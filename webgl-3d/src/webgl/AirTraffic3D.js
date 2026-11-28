@@ -161,6 +161,8 @@ export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) 
                 tours.set(key, T);
             }
             const m = T.mesh, ud = m.userData;
+            m.visible = !st.tourPaused;                     // der Spieler fliegt selbst: die Rundflug-Helis pausieren
+            if (st.tourPaused) continue;
             T.t += dt;
             if (T.phase === 'wait') {
                 T.wait -= dt; T.alt = 0;

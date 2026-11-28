@@ -5438,6 +5438,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     }
     // Luftverkehr: Werbeflugzeug (solange eine Kampagne läuft) und Gäste am Gleitschirm
     const airTraffic = createAirTraffic({ scene, half, heightAt: (x, z) => surfaceAt(x, z), topY: () => yAtSmooth(RSX, RSY), makeTourHeli: () => makeTourHeli() });
+    let playerTour = false;            // der Spieler fliegt gerade selbst einen Rundflug
     const airState = { adText: '', launches: [], land: { x: 0, z: 0 }, day: true, guests: 0, storm: false, onLanded: null };
     function updateAir(t, dt) {
         if (replaying) return;
@@ -5449,6 +5450,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         airState.onLanded = () => { money += 45; sim.revenue += 45; sim.dayRevenue += 45; if (onMoney) onMoney(money); };
         airState.heliports = placedBuildings.filter(b => b.type === 'heliport').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y + (b.mesh.userData.padY || 0.3), yaw: b.mesh.rotation.y }));
         { const sp = worldPosSmooth(RSX, RSY); airState.summit = { x: sp.x, z: sp.z }; }
+        airState.tourPaused = playerTour;
         airState.onTour = () => { const fee = 4 * 140; money += fee; sim.revenue += fee; sim.dayRevenue += fee; sim.satisfaction = Math.min(100, sim.satisfaction + 0.4); if (onMoney) onMoney(money); };
         airTraffic.update(t, dt, airState);
     }
@@ -10370,6 +10372,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         wind: () => wind,
         powder: () => weather.powder ?? 0.45,
         // Pistenraupe zum Selbstfahren: die größte Klasse, für die eine Garage steht
+        // Rundflug selbst fliegen: am Heliport einsteigen; solange der Spieler fliegt, bleiben die Rundflug-Helis am Boden unsichtbar
+        tour: {
+            ports: () => placedBuildings.filter(b => b.type === 'heliport').map(b => ({ x: b.rec.x, z: b.rec.z })),
+            make: () => makeTourHeli(),
+            route: (home) => {
+                const sp = worldPosSmooth(RSX, RSY), R = half * 0.2, a0 = Math.atan2(home.x - sp.x, home.z - sp.z), out = [];
+                for (let k = 0; k < 5; k++) { const a = a0 + (k + 0.5) / 5 * Math.PI * 2; out.push({ x: Math.max(-half + 12, Math.min(half - 12, sp.x + Math.sin(a) * R)), z: Math.max(-half + 12, Math.min(half - 12, sp.z + Math.cos(a) * R)) }); }
+                return out;
+            },
+            done: () => { const fee = 4 * 140; money += fee; sim.revenue += fee; sim.dayRevenue += fee; sim.satisfaction = Math.min(100, sim.satisfaction + 0.4); if (onMoney) onMoney(money); return fee; },
+            active: (on) => { playerTour = !!on; }
+        },
         // Auto selbst fahren: an jedem Parkplatz steht eines bereit
         car: {
             lots: () => parkingLots.map(l => { const wp = worldPosSmooth(l.gx, l.gy); return { x: wp.x, z: wp.z }; }),

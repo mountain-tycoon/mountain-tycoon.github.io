@@ -251,6 +251,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - `stepRescue`: in der Nähe eines Verletzten langsam werden nimmt ihn auf (`pickup`), an der eigenen Station
   langsam werden liefert ihn ab (`deliver`: Prämie, Laune, Punkte). Das HUD zeigt Zahl der Wartenden sowie
   Richtung und Entfernung zum Ziel. Wer mit einem Verletzten aussteigt, legt ihn wieder ab (`drop`).
+- Skidoo-Sprünge (`stepCat`, nur `sled`): der Schlitten merkt sich die Steiggeschwindigkeit des Bodens (`d.vy`); fällt
+  der Boden hinter einer Kuppe schneller weg, hebt er ab (`d.air`), fliegt mit `FALL` und landet mit Staubwolke, Nicken
+  und Punkten ab knapp einer halben Sekunde Flug. In der Luft wird nicht auf den Hang ausgerichtet (`settle` entfällt).
+  Schneestaub: kräftige Fahne, im Tiefschnee abseits der Piste zusätzlich Wolken (`deep` aus `deps.powder`).
 - Der Fahrer auf dem Skidoo ist aus Gelenkpunkten gebaut (`limbTo`: Hüfte → Schulter, Schulter → Ellbogen → Griff,
   Hüfte → Knie → Fuß) – mit frei gedrehten Kapseln griffen die Arme am Lenker vorbei.
 - Skidoo (`makeRescueSled` in `Vehicles3D.js`, auch das gelbe der Werkstatt): fährt wie die Raupe, nur schneller und
@@ -339,6 +343,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Ablauf `stepTours` in `AirTraffic3D.js`): je Heliport ein blau-weißer Heli, der tagsüber bei genug Betrieb abhebt,
   eine Schleife um den Gipfel fliegt (Höhe über Grund) und wieder landet; jeder Flug bringt Geld (`onTour`).
   Prüfen: `air().forceTour()`, `air().tourState()`.
+- **Rundflug selbst fliegen** (`catOffer.kind === 'tour'` am Heliport, `deps.tour` in der Szene, `stepTour` in
+  `SkiRun.js`): derselbe Heli wie bei der Rettung (`isHeli(kind)`), statt Verletzten gibt es fünf Wegpunkte rund um den
+  Gipfel (blaue Lichtsäulen, `tour.route`), danach landen am Heliport – das zahlt die Rundflug-Einnahme (`tour.done`)
+  und Punkte, dann beginnt die nächste Runde. Solange der Spieler fliegt, pausieren die Rundflug-Helis (`tourPaused`).
 - **Wolken** (`makeClouds` in `Sky3D.js`): jede Wolke ein Haufen aus mehreren Puscheln, die atmen und sich gegeneinander
   verschieben; sie ziehen sichtbar mit dem Wind der Szene. Alle Puschel sind direkte Kinder der Gruppe (die Szene
   blendet sie einzeln aus, Grunddeckkraft in `userData.op`).

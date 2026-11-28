@@ -1069,6 +1069,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, 
                         {ski.driving && <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: '#c8ccd2' }}>{ski.driving}</span>}
                         {ski.heli && <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: ski.heli.low ? '#86efac' : '#e8eef6', fontVariantNumeric: 'tabular-nums' }}>Höhe {ski.heli.alt} m</span>}
                         {typeof ski.load === 'number' && <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: ski.load > 5 ? '#e8eef6' : '#9aa0a8', fontVariantNumeric: 'tabular-nums' }}>Schild {ski.load} %</span>}
+                        {ski.tour && (
+                            <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: ski.tour.guide?.home ? '#86efac' : '#93c5fd', fontVariantNumeric: 'tabular-nums' }}>
+                                {ski.tour.guide?.home ? 'Heliport' : `Wegpunkt ${Math.min(ski.tour.i + 1, ski.tour.n)}/${ski.tour.n}`}{ski.tour.guide ? ` ${ski.tour.guide.arrow} ${ski.tour.guide.m} m` : ''}
+                            </span>
+                        )}
                         {ski.rescue && (
                             <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: ski.rescue.carry ? '#86efac' : ski.rescue.waiting ? '#fcd34d' : '#9aa0a8', fontVariantNumeric: 'tabular-nums' }}>
                                 {ski.rescue.carry ? 'Verletzter an Bord · Station' : ski.rescue.waiting ? `${ski.rescue.waiting} ${ski.rescue.waiting === 1 ? 'Verletzter wartet' : 'Verletzte warten'}` : 'kein Notfall'}
@@ -1135,7 +1140,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, 
                 )}
                 {(ski.cat || ski.driving) && (
                     <button onClick={onCat} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
-                        {ski.driving ? 'Aussteigen' : ski.cat === 'heli' ? 'Rettungsheli fliegen' : ski.cat === 'sled' ? 'Skidoo fahren' : ski.cat === 'car' ? 'Auto fahren' : 'Pistenraupe fahren'}{touch ? '' : ' (P)'}
+                        {ski.driving ? 'Aussteigen' : ski.cat === 'tour' ? 'Rundflug fliegen' : ski.cat === 'heli' ? 'Rettungsheli fliegen' : ski.cat === 'sled' ? 'Skidoo fahren' : ski.cat === 'car' ? 'Auto fahren' : 'Pistenraupe fahren'}{touch ? '' : ' (P)'}
                     </button>
                 )}
                 {ski.launch && (
@@ -1160,8 +1165,8 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, 
                 )}
                 {!ski.riding && !ski.resting && !aim && !ski.hint && (touch ? ski.kmh < 4 : true) && (
                     <div style={{ ...chip, color: '#c8ccd2', fontSize: 11.5, lineHeight: 1.45 }}>
-                        {ski.driving === 'Rettungsheli'
-                            ? (touch ? 'Bild halten = fliegen · Seitentasten drehen · ohne Gas landet er' : 'W fliegen · A / D drehen · S bremsen · ohne Gas landet er · P aussteigen')
+                        {ski.heli
+                            ? (touch ? 'Bild halten = fliegen · Seitentasten drehen · ▲ ▼ steigen und sinken' : 'W fliegen · A / D drehen · S bremsen · R steigen · F sinken · P aussteigen (am Boden)')
                             : ski.driving
                             ? (touch ? 'Bild halten = Gas · Seitentasten lenken · beide = bremsen, dann rückwärts' : 'W Gas · A / D lenken · S bremsen, dann rückwärts · P aussteigen')
                             : ski.flying
