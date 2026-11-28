@@ -255,6 +255,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   der Boden hinter einer Kuppe schneller weg, hebt er ab (`d.air`), fliegt mit `FALL` und landet mit Staubwolke, Nicken
   und Punkten ab knapp einer halben Sekunde Flug. In der Luft wird nicht auf den Hang ausgerichtet (`settle` entfällt).
   Schneestaub: kräftige Fahne, im Tiefschnee abseits der Piste zusätzlich Wolken (`deep` aus `deps.powder`).
+- Skidoo am Hang und Spur: bergauf zäher, bergab schneller (`hill` aus der Steigung in Fahrtrichtung, 0,38…1,4 mal
+  Höchsttempo); hinter dem Schlitten bleibt eine Spur (`stepTrail` mit breiteren Bändern, im Tiefschnee breiter, in der
+  Luft eine Lücke). Schräglage: `setLean(roll > 0)` kippt nach RECHTS – die rechte Seite des Modells liegt bei −x; das
+  Vorzeichen war einmal verkehrt, der Schlitten legte sich dann aus der Kurve heraus.
 - Der Fahrer auf dem Skidoo ist aus Gelenkpunkten gebaut (`limbTo`: Hüfte → Schulter, Schulter → Ellbogen → Griff,
   Hüfte → Knie → Fuß) – mit frei gedrehten Kapseln griffen die Arme am Lenker vorbei.
 - Skidoo (`makeRescueSled` in `Vehicles3D.js`, auch das gelbe der Werkstatt): fährt wie die Raupe, nur schneller und

@@ -954,7 +954,9 @@ export function makeRescueSled() {
     g.userData.patient = patient;
     let bob = 0;
     /** Schräglage (rad, + = nach rechts), Nicken (rad, + = Nase hoch) und Tempoanteil 0…1 fürs Rütteln. */
-    g.userData.setLean = (roll, pitch, speed = 0) => { core.rotation.z = -roll; core.rotation.x = -pitch; bob = speed; akja.rotation.y = roll * 0.5; };
+    // Vorzeichen: der Schlitten schaut nach +z, seine rechte Seite liegt bei −x – eine positive Drehung um z kippt die
+    // Oberseite nach rechts. (Mit −roll legte er sich aus der Kurve heraus.)
+    g.userData.setLean = (roll, pitch, speed = 0) => { core.rotation.z = roll; core.rotation.x = -pitch; bob = speed; akja.rotation.y = -roll * 0.4; };
     g.userData.update = (t) => {
         beacon.material.emissiveIntensity = 1 + Math.abs(Math.sin(t * 7)) * 3;
         core.position.y = Math.sin(t * 31) * 0.012 * bob;

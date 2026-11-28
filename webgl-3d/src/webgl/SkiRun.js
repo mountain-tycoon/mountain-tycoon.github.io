@@ -160,19 +160,19 @@ export function createSkiRun(deps) {
     let trLast = null, trGap = true;
     const clearTrail = () => { trPos.fill(-1e5); trGeo.attributes.position.needsUpdate = true; trLast = null; trGap = true; };
     /** Spur fortschreiben; `draw` = die Ski liegen gerade im Schnee. */
-    const stepTrail = (draw) => {
+    const stepTrail = (draw, spread = 0.095 * PLAYER_SCALE, width = null) => {
         if (trLast && Math.hypot(pos.x - trLast.x, pos.z - trLast.z) < TR_STEP) return;
         trLast = { x: pos.x, z: pos.z };
         trPos.copyWithin(0, 12);                                   // ältesten Abschnitt fallen lassen
         const o = (TR_N - 1) * 12, rx = Math.cos(th), rz = -Math.sin(th);
-        const half = draw ? 0.04 + 0.05 * deepS : 0;               // Breite 0 = Lücke (Sprung, zu Fuß); im Tiefschnee eine breite Furche
+        const half = draw ? (width ?? 0.04 + 0.05 * deepS) : 0;               // Breite 0 = Lücke (Sprung, zu Fuß); im Tiefschnee eine breite Furche
         if (!draw || trGap) {
             // nach einer Lücke: vorletzte Reihe an dieselbe Stelle legen, damit kein Band quer durchs Bild läuft
             for (let k = 0; k < 4; k++) { trPos[o - 12 + k * 3] = pos.x; trPos[o - 12 + k * 3 + 1] = pos.y; trPos[o - 12 + k * 3 + 2] = pos.z; }
         }
         let k = 0;
         for (const side of [-1, 1]) for (const e of [-1, 1]) {
-            const off = side * 0.095 * PLAYER_SCALE + e * half;
+            const off = side * spread + e * half;
             const x = pos.x + rx * off, z = pos.z + rz * off;
             trPos[o + k * 3] = x; trPos[o + k * 3 + 1] = surfaceAt(x, z) + 0.05; trPos[o + k * 3 + 2] = z;
             k++;
@@ -935,10 +935,19 @@ export function createSkiRun(deps) {
         stepDust(dt, Math.abs(v) > 2 && snowHere && !road ? 26 : 0, 0);
     };
     const stepCat = (dt, inp, t) => {
-        const d = drive, sled = d.kind === 'sled', vmax = d.vmax * (isForest(pos.x, pos.z) ? 0.35 : 1);
+        const d = drive, sled = d.kind === 'sled';
+        // Skidoo am Hang: bergauf zäher, bergab schneller (Steigung in Fahrtrichtung, rückwärts entsprechend umgekehrt)
+        let hill = 1;
+        if (sled) {
+            const hx = Math.sin(th), hz = Math.cos(th), e = 1.3;
+            const slope = (surfaceAt(pos.x + hx * e, pos.z + hz * e) - surfaceAt(pos.x - hx * e, pos.z - hz * e)) / (2 * e) * (v < -0.1 ? -1 : 1);
+            hill = clamp(1 - slope * 1.6, 0.38, 1.4);
+            d.hill += (hill - d.hill) * ease(3, dt); hill = d.hill;
+        }
+        const vmax = d.vmax * (isForest(pos.x, pos.z) ? 0.35 : 1) * hill;
         const want = inp.tuck && !inp.brake ? vmax : inp.brake ? (v > 0.3 ? 0 : -vmax * 0.45) : 0;
         const v0 = v;
-        v += (want - v) * ease(want === 0 || Math.sign(want) !== Math.sign(v) ? 2.6 : sled ? 1.9 : 1.1, dt);
+        v += (want - v) * ease(want === 0 || Math.sign(want) !== Math.sign(v) ? 2.6 : sled ? 1.9 * Math.min(1.2, hill) : 1.1, dt);
         const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
         steerS += (steer - steerS) * ease(4, dt);
         th -= steerS * (sled ? 1.7 * Math.min(1, Math.abs(v) / 1.5 + 0.25) / (1 + Math.abs(v) * 0.035) : 0.85) * (v < -0.1 ? -1 : 1) * dt;
@@ -998,6 +1007,8 @@ export function createSkiRun(deps) {
         // Schnee aufwirbeln: das Skidoo zieht eine Fahne hinter sich her, im Tiefschnee abseits der Piste eine richtige Wolke
         const deep = sled && snowHere && !onPisteAt(pos.x, pos.z) ? clamp(deps.powder?.() ?? 0, 0, 1) : 0;
         if (sled && !d.air && deep > 0.15 && Math.abs(v) > 3) { d.sprayAcc = (d.sprayAcc || 0) + dt * deep * Math.abs(v) * 2.2; while (d.sprayAcc >= 1) { d.sprayAcc -= 1; burstDust(3); } }
+        // Spur im Schnee: zwei breite Bänder (Raupe und Kufen), im Tiefschnee tiefer und breiter; in der Luft bleibt eine Lücke
+        if (sled) stepTrail(snowHere && !d.air && Math.abs(v) > 0.2, 0.2, 0.15 + deep * 0.08);
         stepDust(dt, Math.abs(v) > 1 && snowHere && !(sled && d.air) ? (sled ? 60 + Math.abs(steerS) * 90 + Math.abs(v) * 7 + deep * (120 + Math.abs(v) * 14) : 22) : 0, sled ? steerS * (0.6 + deep) : 0);
     };
     /**
@@ -1585,7 +1596,7 @@ export function createSkiRun(deps) {
                 : kind === 'car' ? { kind, mesh: m, name: 'Auto', vmax: 13, width: 1, acc: 0, done: 0 } : kind === 'cat'
                 ? { kind, mesh: m, name: `PistenBully ${model}`, vmax: model === '600' ? 3.6 : model === '500' ? 4.0 : 4.4,
                     width: model === '600' ? 3.4 : model === '500' ? 2.8 : 2.0, acc: 0, done: 0, load: 0, laid: 0 }
-                : { kind, mesh: m, name: kind === 'heli' ? 'Rettungsheli' : 'Skidoo', vmax: kind === 'heli' ? 13 : 10, width: 1, acc: 0, done: 0,
+                : { kind, mesh: m, name: kind === 'heli' ? 'Rettungsheli' : 'Skidoo', vmax: kind === 'heli' ? 13 : 10, width: 1, acc: 0, done: 0, hill: 1,
                     home: { x: catOffer.x, z: catOffer.z }, carry: null, saved: 0, scan: 0, list: [], guide: null, alt: 0, vAlt: 0, base: pos.y, hover: 0 };
             if (isResc(kind)) deps.rescue.active(true);
             if (kind === 'tour') deps.tour.active(true);
