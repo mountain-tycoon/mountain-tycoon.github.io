@@ -1662,7 +1662,10 @@ export function createSkiRun(deps) {
             else if (drive) (isHeli(drive.kind) ? stepHeli : drive.kind === 'car' ? stepCar : stepCat)(dt, readInput(), t);
             else if (glide) stepGlide(dt, readInput());
             else if (ride) stepRide(dt); else s = stepSki(dt, readInput());
-            sound.update({ v, carve: glide ? 0 : Math.abs(steerS) + brakeS, air: air || !!glide, snow: !walking && !drive, ride: !!ride || !!drive, cabin: !!(ride && ride.inside) });
+            const inM = drive ? readInput() : null;
+            sound.update({ v, dt, carve: glide ? 0 : Math.abs(steerS) + brakeS, air: air || !!glide, snow: !walking && !drive, ride: !!ride, cabin: !!(ride && ride.inside),
+                motor: drive ? { kind: isHeli(drive.kind) ? 'heli' : drive.kind === 'car' ? 'car' : drive.kind === 'cat' ? 'cat' : 'sled', v: isHeli(drive.kind) ? Math.abs(v) + (drive.alt > 0.3 ? 14 : 0) : v,
+                    gas: !!(inM.tuck || inM.up), air: !!drive.air } : null });
             stepPulse(dt, s);
             // Ausrüstung der Sportart anlegen (kurze Verzögerung, damit sie am Loipenrand nicht hin- und herspringt)
             const wantSport = glide ? 'glider' : ride || drive ? 'alpin' : ice ? 'hockey'

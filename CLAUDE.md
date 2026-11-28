@@ -163,7 +163,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Gespielt wird um Punkte (`skiAddScore`). Solange ein Spiel läuft, liegt die gezeichnete Stube dahinter (`HutScene`: SVG mit
   CSS-Bewegung – Feuer im Ofen, Schneefall und Sessel vor dem Fenster, pendelnde Lampe, Uhr, dampfende Krüge).
 - Ton: `SkiSound.js` erzeugt alles aus Rauschen und Summern (Fahrtwind, Kanten, Liftsurren, Landung), keine
-  Dateien. Start erst aus einer Eingabe heraus; „Ton an/aus" im HUD, gespeichert in `localStorage['mt.skiSound']`.
+  Dateien. Motoren der selbst gefahrenen Fahrzeuge ebenso (`MOTORS`: Auto, Skidoo, Raupe als tuckernder Diesel; Heli =
+  von den Rotorblättern zerhacktes Rauschen plus Turbinenpfeifen) – `SkiRun.js` gibt je Bild `motor: { kind, v, gas, air }` mit. Start erst aus einer Eingabe heraus; „Ton an/aus" im HUD, gespeichert in `localStorage['mt.skiSound']`.
 - Lift: nahe einer Talstation bietet das HUD die Bergfahrt an. Die Figur wartet auf das nächste Fahrzeug der
   Anlage (`model.carriers`, Platz über `model.seatPos` wie bei den Gästen) und fährt wirklich mit – aber nur
   in eine fahrende Anlage (im Bau stehen die Fahrzeuge still und sind gestaucht). `skiRun.step` läuft in der
@@ -496,7 +497,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Stellplätze** liegen genau auf den aufgemalten Buchten von `makeParking` (beide Reihen: 8 je gebautem Parkplatz,
   10 am Ortsparkplatz). `lot.occ` zählt Autos, `lot.cap` Gäste – „voll" heißt: jeder Stellplatz belegt
   (`lot.taken.size >= lot.spots.length`) und kürzlich wurde ein Auto abgewiesen (`sim.parkingRejects`).
-- Prüfen: `__mtCam.roads()` liefert Bänder, Platten und Parkplätze.
+- Wie viele Autos fahren (`activeVehicles`): mindestens vier je angebundenem Parkplatz, darüber gleichmäßig mit der
+  Attraktivität bis `nCars`. Ohne Lift kommt niemand. (Quadratisch gerechnet wirkte die Straße bei mittlerem Ruf leer.)
+- Prüfen: `__mtCam.roads()` liefert Bänder, Platten und Parkplätze, `__mtCam.cars()` die Fahrzeuge (Phase, `p`, `v`).
 
 ## Spielstände (3D)
 - Gespeichert wird nicht die Szene, sondern **was der Spieler getan hat**: jede Bauaktion der Reihe nach

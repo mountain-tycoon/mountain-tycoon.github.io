@@ -1519,6 +1519,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let vehAvoid = null;    // Umfahrung für Raupe UND Skidoo (Wald/Fels/Wasser)
     let sledDrive = null;   // Fahrmodell des Skidoos (wird mit der Raupe definiert)
     let sledCanReach = null; // Erreichbarkeitsprüfung fürs Skidoo (Pfadsuche)
+    let _dbgCars = null;     // nur für Tests: Anreise-Fahrzeuge
     let _dbgWalkers = null;  // nur für Tests: Anreise-Fußgänger
     const emitStats = () => { if (onStats) onStats(getStats()); };
     // ===== SPIELSTAND (früh deklariert: die Bildschleife zählt die Spielzeit von Anfang an) =====
@@ -3043,6 +3044,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const nCars = 52;
         const arrCars = [], arrWalkers = [];
         _dbgWalkers = arrWalkers;
+        _dbgCars = arrCars;
         for (let i = 0; i < nCars; i++) {
             const isBus = (i % 4) === 3;
             const veh = isBus ? makeBus() : makeCar(20 + i);
@@ -3101,7 +3103,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Minimum von einem Auto je Parkplatz. Werbung steckt bereits im
             // Score. So kommt bei einem guten Gebiet spürbar mehr Verkehr.
             const a = (sim.attract || 0) / 100;
-            const wanted = Math.round(lots * 2 + a * a * (nCars - lots * 2));
+            // Grundverkehr: vier Autos je Parkplatz, darüber wächst es gleichmäßig mit der Attraktivität
+            // (mit dem Quadrat kamen bei mittlerem Ruf nur zwei, drei Autos – die Straße wirkte leer).
+            const floor = Math.min(nCars, lots * 4);
+            const wanted = Math.round(floor + a * (nCars - floor));
             return Math.max(lots + busses, Math.min(nCars, wanted + busses));
         };
         const lerpXZ = (ax, az, bx, bz, f) => ({ x: ax + (bx - ax) * f, z: az + (bz - az) * f });
@@ -3425,7 +3430,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 }
                 // 'out' — Heimfahrt
                 carDrive(c, rp, 1, dt2, 1, 8.5);
-                if (c.p >= 1) { c.phase = 'wait'; c.timer = 10 + Math.random() * 25; c.mesh.visible = false; }
+                if (c.p >= 1) { c.phase = 'wait'; c.timer = 5 + Math.random() * 14; c.mesh.visible = false; }
                 if (c.phase === 'in' || c.phase === 'out') c._spot = null;
             }
             // Belegung je Parkplatz für Anzeige und Simulation
@@ -7241,7 +7246,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
-            walkers: () => _dbgWalkers, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen,

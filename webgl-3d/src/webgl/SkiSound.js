@@ -5,6 +5,7 @@
 //   Kanten/Schnee  kratziges Band, in der Kurve und beim Bremsen
 //   Lift           tiefes Surren während der Bergfahrt, in der Kabine gedämpft
 //   Landung        kurzer dumpfer Schlag
+//   Motor          Fahrzeuge, die der Spieler selbst fährt: Auto, Skidoo, Pistenraupe, Heli
 // Der Ton startet erst nach einer Eingabe des Spielers (Browser-Regel)
 // und lässt sich abschalten; die Wahl bleibt je Gerät gespeichert.
 // ============================================================
@@ -15,8 +16,17 @@ export function skiSoundWanted() {
     try { return localStorage.getItem(KEY) !== '0'; } catch { return true; }
 }
 
+// Klang je Fahrzeug: Grundton im Leerlauf (f0) und Zuwachs bis Vollgas (f1), Oberton, Tiefpass, wie stark der
+// Motor „tuckert" (chug: Diesel der Raupe kräftig, Auto kaum), Lautstärke, wie schnell die Drehzahl steigt/fällt.
+const MOTORS = {
+    car:  { f0: 38, f1: 85,  harm: 2.01, saw: 0.5,  sq: 0.12, lp0: 260, lp1: 700,  div: 2, chug: 0.12, vol: 0.16, vmax: 22, idleRev: 0.08, up: 2.2, down: 1.6 },
+    sled: { f0: 62, f1: 150, harm: 1.5,  saw: 0.55, sq: 0.3,  lp0: 500, lp1: 2100, div: 1, chug: 0.3,  vol: 0.17, vmax: 20, idleRev: 0.12, up: 4.5, down: 2.6 },
+    cat:  { f0: 30, f1: 42,  harm: 2.5,  saw: 0.6,  sq: 0.22, lp0: 200, lp1: 380,  div: 4, chug: 0.5,  vol: 0.24, vmax: 7,  idleRev: 0.15, up: 1.4, down: 1.0 },
+    heli: { rotor: true, vmax: 26, idleRev: 0.3, up: 0.8, down: 0.5 },
+};
+
 export function createSkiSound() {
-    let ctx = null, master = null, parts = null, noise = null;
+    let ctx = null, master = null, parts = null, noise = null, engine = null, rev = 0;
     let wanted = skiSoundWanted();
 
     const noiseBuffer = (c) => {
@@ -45,6 +55,24 @@ export function createSkiSound() {
             o.connect(f); f.connect(g); g.connect(master); o.start();
             return { o, f, g };
         };
+        // ---- Motor: zwei Sägezahn-Summer (Grundton + Oberton) hinter einem Tiefpass, im Takt der Zündungen
+        // an- und abschwellend (pulse); für den Heli ein Rauschband, das die Rotorblätter zerhacken (chop).
+        const mix = ctx.createGain(); mix.gain.value = 0; mix.connect(master);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 1.2;
+        const am = ctx.createGain(); am.gain.value = 1; lp.connect(am); am.connect(mix);
+        const osc = (type) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = 40; const g = ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(lp); o.start(); return { o, g }; };
+        const e1 = osc('sawtooth'), e2 = osc('square');
+        const pulse = ctx.createOscillator(); pulse.type = 'sine'; pulse.frequency.value = 12;
+        const pulseG = ctx.createGain(); pulseG.gain.value = 0; pulse.connect(pulseG); pulseG.connect(am.gain); pulse.start();
+        const rs = ctx.createBufferSource(); rs.buffer = buf; rs.loop = true;
+        const rf = ctx.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 520; rf.Q.value = 0.6;
+        const rg = ctx.createGain(); rg.gain.value = 0; const rotor = ctx.createGain(); rotor.gain.value = 0;
+        rs.connect(rf); rf.connect(rg); rg.connect(rotor); rotor.connect(master); rs.start();
+        const chop = ctx.createOscillator(); chop.type = 'sawtooth'; chop.frequency.value = 13;
+        const chopG = ctx.createGain(); chopG.gain.value = 0.5; chop.connect(chopG); chopG.connect(rg.gain); rg.gain.value = 0.5; chop.start();
+        const whine = ctx.createOscillator(); whine.type = 'sine'; whine.frequency.value = 900;
+        const whineG = ctx.createGain(); whineG.gain.value = 0; whine.connect(whineG); whineG.connect(master); whine.start();
+        engine = { mix, lp, e1, e2, pulse, pulseG, rotor, rf, chop, whine, whineG };
         parts = { wind: band('lowpass', 400, 0.4), edge: band('bandpass', 2600, 0.9), lift: hum(58), lift2: hum(87.5) };
         return true;
     };
@@ -70,6 +98,7 @@ export function createSkiSound() {
             if (!ctx) return;
             to(master.gain, 0, 0.15);
             for (const k of ['wind', 'edge', 'lift', 'lift2']) to(parts[k].g.gain, 0, 0.1);
+            to(engine.mix.gain, 0, 0.1); to(engine.rotor.gain, 0, 0.1); to(engine.whineG.gain, 0, 0.1); rev = 0;
         },
         /**
          * Je Bild: v Tempo, carve 0…1 (Kurve/Bremsen), air in der Luft, snow Schnee unter den Ski,
@@ -84,6 +113,29 @@ export function createSkiSound() {
             const grip = s.ride || s.air || !s.snow ? 0 : Math.min(1, s.carve) * (0.1 + sp * 0.5) + sp * 0.035;
             to(parts.edge.g.gain, grip * 0.5, 0.06);
             to(parts.edge.f.frequency, 1700 + sp * 2200);
+            // ---- Motor: Drehzahl folgt träge Tempo und Gas ----
+            const E = engine, m = s.motor;
+            if (m) {
+                const M = MOTORS[m.kind] || MOTORS.car;
+                const want = Math.min(1, M.idleRev + Math.min(1, Math.abs(m.v) / M.vmax) * 0.62 + (m.gas ? 0.22 : 0) + (m.air ? 0.2 : 0));
+                rev += (want - rev) * Math.min(1, (want > rev ? M.up : M.down) * (s.dt || 0.016));
+                if (M.rotor) {
+                    to(E.mix.gain, 0, 0.2);
+                    to(E.rotor.gain, 0.5 + rev * 0.35, 0.3); to(E.rf.frequency, 380 + rev * 500, 0.3);
+                    to(E.chop.frequency, 9 + rev * 9, 0.4);
+                    to(E.whine.frequency, 700 + rev * 700, 0.4); to(E.whineG.gain, 0.012 + rev * 0.014, 0.4);
+                } else {
+                    const f = M.f0 + rev * M.f1;
+                    to(E.e1.o.frequency, f, 0.05); to(E.e2.o.frequency, f * M.harm, 0.05);
+                    to(E.e1.g.gain, M.saw); to(E.e2.g.gain, M.sq);
+                    to(E.lp.frequency, M.lp0 + rev * M.lp1, 0.08);
+                    to(E.pulse.frequency, f / M.div, 0.05); to(E.pulseG.gain, M.chug * (1 - rev * 0.5));
+                    to(E.mix.gain, M.vol * (0.45 + rev * 0.55 + (m.gas ? 0.12 : 0)), 0.1);
+                    to(E.rotor.gain, 0, 0.2); to(E.whineG.gain, 0, 0.2);
+                }
+            } else if (rev > 0 || s.motor === null) {
+                rev = 0; to(E.mix.gain, 0, 0.25); to(E.rotor.gain, 0, 0.4); to(E.whineG.gain, 0, 0.3);
+            }
             const lift = s.ride ? (s.cabin ? 0.05 : 0.03) : 0;
             to(parts.lift.g.gain, lift, 0.4); to(parts.lift2.g.gain, lift * 0.6, 0.4);
         },
