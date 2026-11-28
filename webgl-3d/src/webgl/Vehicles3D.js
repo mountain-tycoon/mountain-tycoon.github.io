@@ -103,430 +103,289 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     const huge = model === '600', big = model === '500' || huge;
     const g = new THREE.Group();
     const w = huge ? 2.1 : big ? 1.75 : 0.9, l = huge ? 3.9 : big ? 3.2 : 1.6;
+    const k = huge ? 1 : big ? 0.92 : 0.6;                 // Höhenmaßstab der Klasse
     // Aufstandsfläche für die Bodenanpassung in der Szene (halbe Maße)
     g.userData.foot = { w: w * 0.5, l: l * 0.5 };
-    // ===== LACKIERUNG =====
-    // Metallic, aber bewusst HELL: Pistenraupen sind kräftig lackiert und
-    // sollen im Schnee nicht als dunkler Klotz erscheinen.
-    const orange = new THREE.MeshStandardMaterial({
-        color: bodyColor, roughness: 0.38, metalness: 0.45, envMapIntensity: 0.5 });
+    // ===== AUFBAU IN KÜRZE =====
+    // Breite Kettenlaufwerke außen (Gummiband mit Stegen, Laufräder sichtbar), dazwischen die Wanne. Darüber die
+    // Plattform in Wagenfarbe, vorn die Kabine mit großer, schräger Panoramascheibe, dahinter der Motordeckel mit
+    // Lüftungsgitter und Auspuff. Vorn das gewölbte Räumschild am Schubrahmen, hinten die Fräse mit Finisher.
+    const orange = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.38, metalness: 0.45, envMapIntensity: 0.5 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.75, metalness: 0.35 });
     const steel = new THREE.MeshStandardMaterial({ color: 0xa8b2bd, roughness: 0.3, metalness: 0.75 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf3f3ef, roughness: 0.4, metalness: 0.25 });
+    const black = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.6, metalness: 0.35 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1f25, roughness: 0.92 });
+    const tint = new THREE.MeshStandardMaterial({ color: 0x1d3146, roughness: 0.12, metalness: 0.7, envMapIntensity: 1.2 });
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide });
+
+    const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, shadow = false) => {
+        const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = shadow; g.add(m); return m;
+    };
+    const box = (mat, bw, bh, bd, x, y, z, rx = 0, ry = 0, rz = 0, shadow = false) => add(new THREE.BoxGeometry(bw, bh, bd), mat, x, y, z, rx, ry, rz, shadow);
+    /** Seitenriss (Punkte [z, y]) quer über die Breite `dx` ausziehen – für Kette, Kabine, Haube. */
+    const profile = (pts, dx, bevel = 0) => {
+        const sh = new THREE.Shape(); pts.forEach(([pz, py], n) => (n ? sh.lineTo(pz, py) : sh.moveTo(pz, py))); sh.closePath();
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: dx - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 });
+        geo.rotateY(-Math.PI / 2); geo.translate(dx / 2 - bevel, 0, 0);
+        return geo;
+    };
 
     // ===== LAUFWERK =====
-    // Kettenlaufwerk mit Trag- und Umlenkrollen sowie Stollen auf dem Band.
+    const tw = w * 0.27, th = 0.44 * k, tx = w / 2 - tw / 2, tl = l * 0.94;
+    {
+        const r = th / 2, pts = [];
+        for (let n = 0; n <= 8; n++) { const a = -Math.PI / 2 + (n / 8) * Math.PI; pts.push([tl / 2 - r + Math.cos(a) * r, r + Math.sin(a) * r]); }
+        for (let n = 0; n <= 8; n++) { const a = Math.PI / 2 + (n / 8) * Math.PI; pts.push([-tl / 2 + r + Math.cos(a) * r, r + Math.sin(a) * r]); }
+        const nCl = big ? 15 : 9, nWh = big ? 5 : 4;
+        for (const sx of [-1, 1]) {
+            add(profile(pts, tw), rubber, sx * tx, 0, 0, 0, 0, 0, true);
+            // Stege oben und unten, dazu je drei um die Umlenkungen
+            for (let n = 0; n < nCl; n++) {
+                const cz = -tl / 2 + r + (n + 0.5) / nCl * (tl - th);
+                box(steel, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, th + 0.012, cz);
+                box(steel, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, -0.004, cz);
+            }
+            for (const sz of [-1, 1]) for (const a of [-0.9, 0, 0.9]) {
+                box(steel, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, r + Math.sin(a) * (r + 0.012), sz * (tl / 2 - r + Math.cos(a) * (r + 0.012)), -sz * (Math.PI / 2 - a) , 0, 0);
+            }
+            // Laufräder: außen sichtbare Scheiben mit Nabe
+            for (let n = 0; n < nWh; n++) {
+                const cz = -tl / 2 + r + n / (nWh - 1) * (tl - th);
+                add(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.03, 14), dark, sx * (tx + tw / 2 + 0.012), r, cz, 0, 0, Math.PI / 2);
+                add(new THREE.CylinderGeometry(r * 0.3, r * 0.3, 0.05, 10), steel, sx * (tx + tw / 2 + 0.02), r, cz, 0, 0, Math.PI / 2);
+            }
+        }
+    }
+    // Wanne zwischen den Ketten
+    box(dark, w - tw * 2 + 0.04, th * 0.7, l * 0.8, 0, th * 0.62, 0);
+
+    // ===== PLATTFORM UND KOTFLÜGEL =====
+    const dy = th + 0.05 * k, dh = 0.15 * k;                // Unterkante und Dicke der Plattform
+    box(orange, w * 0.99, dh, l * 0.84, 0, dy + dh / 2, 0, 0, 0, 0, true);
     for (const sx of [-1, 1]) {
-        const track = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, l), dark);
-        track.position.set(sx * w * 0.44, 0.17, 0); track.castShadow = true; g.add(track);
-        // Umlenkräder vorn und hinten (rund, damit die Kette umläuft)
-        for (const sz of [-l * 0.46, l * 0.46]) {
-            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.36, 12), dark);
-            wheel.rotation.z = Math.PI / 2;
-            wheel.position.set(sx * w * 0.44, 0.17, sz); g.add(wheel);
-        }
-        // Laufrollen dazwischen
-        for (let k = 0; k < (big ? 5 : 3); k++) {
-            const f = (k + 0.5) / (big ? 5 : 3) - 0.5;
-            const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.30, 10), steel);
-            rl.rotation.z = Math.PI / 2;
-            rl.position.set(sx * w * 0.44, 0.10, f * l * 0.8); g.add(rl);
-        }
-        // Stollen auf dem Kettenband
-        const nCleat = big ? 14 : 9;
-        for (let k = 0; k < nCleat; k++) {
-            const cz = -l / 2 + (k + 0.5) * (l / nCleat);
-            const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.05, 0.07), steel);
-            cleat.position.set(sx * w * 0.44, 0.325, cz); g.add(cleat);
-        }
+        for (const sz of [-1, 1]) box(orange, tw + 0.04, 0.03, l * 0.06, sx * tx, dy + dh * 0.5 - l * 0.012, sz * l * 0.445, sz * 0.5);   // abgeschrägte Enden
+        box(white, 0.016, dh * 0.42, l * 0.8, sx * (w * 0.495 + 0.01), dy + dh * 0.68, 0);       // Zierband
+        box(black, 0.016, dh * 0.5, l * 0.8, sx * (w * 0.495 + 0.01), dy + dh * 0.22, 0);        // Sockel
+    }
+    const top = dy + dh;                                   // Oberkante Plattform
+
+    // ===== KABINE (vorn) =====
+    const cw = w * (big ? 0.72 : 0.8), cl = l * 0.4, cz0 = l * 0.17, ch = (big ? 0.86 : 0.9) * k;
+    const belt = ch * 0.36;                                // Brüstungshöhe: darunter Blech, darüber Glas
+    // Unterteil in Wagenfarbe, mit vorgezogener Nase
+    add(profile([[-cl / 2, 0], [cl / 2 + l * 0.05, 0], [cl / 2 + l * 0.05, belt * 0.7], [cl / 2 + l * 0.01, belt], [-cl / 2, belt]], cw, 0.02), orange, 0, top, cz0, 0, 0, 0, true);
+    // Glashaus: Frontscheibe weit nach hinten geneigt, Heck leicht
+    const gz1 = cl / 2 + l * 0.005, gz2 = cl / 2 - cl * 0.3, gb = -cl / 2 + 0.02, gb2 = -cl / 2 + cl * 0.08;
+    add(profile([[gb, belt], [gz1, belt], [gz2, ch], [gb2, ch]], cw - 0.05, 0.015), tint, 0, top, cz0);
+    // Holme und Dachrahmen in Wagenfarbe
+    const rake = Math.atan2(gz1 - gz2, ch - belt), aLen = Math.hypot(gz1 - gz2, ch - belt);
+    for (const sx of [-1, 1]) {
+        box(orange, 0.05 * k + 0.02, aLen, 0.05 * k + 0.02, sx * (cw / 2 - 0.03), top + (belt + ch) / 2, cz0 + (gz1 + gz2) / 2, -rake, 0, 0);       // A-Säule
+        box(orange, 0.05 * k + 0.02, ch - belt, 0.06 * k + 0.02, sx * (cw / 2 - 0.03), top + (belt + ch) / 2, cz0 + (gb + gb2) / 2, 0.1, 0, 0); // C-Säule
+        box(orange, 0.04 * k + 0.015, ch - belt, 0.04 * k + 0.015, sx * (cw / 2 - 0.028), top + (belt + ch) / 2, cz0 - cl * 0.05);              // B-Säule
+    }
+    const roofL = gz2 - gb2 + 0.16 * k, roofZ = cz0 + (gz2 + gb2) / 2;
+    box(orange, cw + 0.03, 0.07 * k, roofL, 0, top + ch + 0.03 * k, roofZ, 0, 0, 0, true);
+    box(white, cw - 0.1, 0.03 * k, roofL - 0.12, 0, top + ch + 0.08 * k, roofZ);
+    const roofY = top + ch + 0.095 * k;
+    // Sonnenblende
+    box(black, cw * 0.96, 0.025, 0.16 * k, 0, top + ch - 0.01, cz0 + gz2 + 0.07 * k, 0.32);
+    // Türgriff und Trittstufe
+    for (const sx of [-1, 1]) {
+        box(steel, 0.02, 0.025, 0.12 * k, sx * (cw / 2 + 0.012), top + belt * 0.75, cz0 - cl * 0.12);
+        box(black, 0.1 * k, 0.03, cl * 0.3, sx * (cw / 2 + 0.05 * k), top + 0.02, cz0 - cl * 0.1);
+    }
+    // Seitenspiegel
+    for (const sx of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.014, 0.014, 0.24 * k + 0.06), black, sx * (cw / 2 + 0.1 * k), top + belt + 0.14 * k, cz0 + gz1 - 0.05, 0, 0, Math.PI / 2);
+        box(black, 0.04, 0.16 * k + 0.04, 0.1 * k + 0.02, sx * (cw / 2 + 0.2 * k + 0.02), top + belt + 0.14 * k, cz0 + gz1 - 0.05);
     }
 
-    // ===== AUFBAU =====
-    // Chassis mit abgesetztem Motorraum, dahinter die Kabine.
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(w, 0.36, l * 0.82), orange);
-    chassis.position.y = 0.48; chassis.castShadow = true; g.add(chassis);
-    // Motorhaube hinten, leicht abgeschrägt
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.30, l * 0.30), orange);
-    hood.position.set(0, 0.78, -l * 0.26); hood.rotation.x = -0.06; hood.castShadow = true; g.add(hood);
-    // Lüftungsgitter auf der Haube
-    for (let k = 0; k < 4; k++) {
-        const grill = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.02, 0.035), dark);
-        grill.position.set(0, 0.94, -l * 0.32 + k * 0.075); g.add(grill);
-    }
-    // Auspuff
-    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.42, 8), steel);
-    exhaust.position.set(w * 0.30, 1.05, -l * 0.30); g.add(exhaust);
+    // ===== MOTORDECKEL (hinten) =====
+    const hz0 = -l * 0.21, hl = l * 0.36, hh = 0.36 * k, hw = w * (big ? 0.78 : 0.84);
+    add(profile([[-hl / 2, 0], [hl / 2, 0], [hl / 2, hh * 1.15], [-hl / 2 + hl * 0.12, hh], [-hl / 2, hh * 0.6]], hw, 0.02), orange, 0, top, hz0, 0, 0, 0, true);
+    for (let n = 0; n < 5; n++) box(black, hw * 0.6, 0.02, hl * 0.07, 0, top + hh * (1.02 + (1 - n / 4) * 0.1) + 0.012, hz0 - hl * 0.22 + n * hl * 0.13, -0.06);   // Lüftungsgitter
+    for (const sx of [-1, 1]) box(black, 0.014, hh * 0.5, hl * 0.5, sx * (hw / 2 + 0.006), top + hh * 0.5, hz0);                                                  // Lufteinlass seitlich
+    box(white, hw * 0.4, hh * 0.3, 0.012, 0, top + hh * 0.34, hz0 - hl / 2 - 0.02, 0.5);                                                                       // Typfeld am Heck
+    // Auspuff mit Regenklappe
+    const exX = hw * 0.36, exZ = hz0 + hl * 0.34, exH = (big ? 0.62 : 0.5) * k;
+    add(new THREE.CylinderGeometry(0.04 * k + 0.012, 0.05 * k + 0.012, exH, 8), steel, exX, top + hh + exH / 2, exZ);
+    box(black, 0.09 * k + 0.02, 0.012, 0.09 * k + 0.02, exX, top + hh + exH + 0.02, exZ, 0.5);
+    if (huge) add(new THREE.CylinderGeometry(0.052, 0.062, exH, 8), steel, -exX, top + hh + exH / 2, exZ);
+    // Werkzeugkasten und Ersatzkanister auf der Plattform
+    box(dark, hw * 0.3, 0.14 * k, l * 0.07, -hw * 0.3, top + 0.07 * k, -l * 0.395);
+    box(black, hw * 0.2, 0.18 * k, l * 0.06, hw * 0.34, top + 0.09 * k, -l * 0.395);
 
-    // ===== KABINE =====
-    // Nach vorn geneigte Panoramascheibe, Dachholm, Rundumleuchte.
-    const cabH = big ? 0.62 : 0.52;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, cabH, l * 0.34), orange);
-    cab.position.set(0, 0.48 + 0.18 + cabH / 2, l * 0.02); cab.castShadow = true; g.add(cab);
-    // umlaufende Verglasung
-    for (const [gx2, gz, ry, gw] of [[w * 0.39, 0, Math.PI / 2, l * 0.30],
-                                     [-w * 0.39, 0, -Math.PI / 2, l * 0.30],
-                                     [0, l * 0.17, 0, w * 0.70],
-                                     [0, -l * 0.17, Math.PI, w * 0.70]]) {
-        const pane = new THREE.Mesh(new THREE.PlaneGeometry(gw, cabH * 0.62), glassMat);
-        pane.position.set(gx2, 0.48 + 0.18 + cabH * 0.56, l * 0.02 + gz);
-        pane.rotation.y = ry; g.add(pane);
-    }
-    // Dachkante und Rundumleuchte
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 0.05, l * 0.36), dark);
-    roof.position.set(0, 0.48 + 0.18 + cabH + 0.02, l * 0.02); g.add(roof);
     // ===== BELEUCHTUNG =====
-    // Eine Pistenraupe strahlt nach VORN — dorthin, wo sie arbeitet. Auf dem
-    // Dach sitzt nur die rotierende orange Rundumleuchte, sonst nichts.
-    // (Ein Rundum-Lichterkranz sah aus wie ein Rummelplatz.)
+    // Eine Pistenraupe strahlt nach VORN — dorthin, wo sie arbeitet. Auf dem Dach sitzt die orange Rundumleuchte.
     const nightParts = [];
-    const lampMat = new THREE.MeshStandardMaterial({
-        color: 0xfff8e2, emissive: 0xffeec0, emissiveIntensity: 0.6, roughness: 0.3 });
-    const workBeamMat = new THREE.MeshBasicMaterial({
-        color: 0xffeec2, transparent: true, opacity: 0, depthWrite: false,
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff8e2, emissive: 0xffeec0, emissiveIntensity: 0.6, roughness: 0.3 });
+    const workBeamMat = new THREE.MeshBasicMaterial({ color: 0xffeec2, transparent: true, opacity: 0, depthWrite: false,
         fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     const beams = [];
-    /** Strahler mit Gehäuse und Lichtkegel — ausschließlich nach vorn. */
-    const workLamp = (x, y, z, len2, rad) => {
-        const hous = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.07), dark);
-        hous.position.set(x, y, z); g.add(hous);
-        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.085, 0.02), lampMat);
-        lens.position.set(x, y, z + 0.045); g.add(lens);
-        // ACHTUNG VORZEICHEN: ConeGeometry hat die Spitze bei +Y. Mit
-        // rotation.x = +PI/2 landet die Spitze bei +Z, also VORN — dann sitzt
-        // die breite Basis an der Lampe und der Kegel läuft nach vorn spitz
-        // zu. Genau falsch herum. -PI/2 dreht die Spitze zur Lampe zurück,
-        // die Basis öffnet sich nach vorn. (Die Frontscheinwerfer machten es
-        // schon immer richtig — hier war es abgeschrieben und dabei gekippt.)
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, len2, 14, 1, true), workBeamMat);
-        cone.rotation.x = -Math.PI / 2;
-        cone.position.set(x, y - len2 * 0.09, z + len2 / 2 + 0.05);
-        cone.renderOrder = 6;
-        g.add(cone); beams.push(cone);
-        return lens;
-    };
-    // Zwei Arbeitsscheinwerfer über der Frontscheibe — mehr braucht es nicht.
-    const roofY = 0.48 + 0.18 + cabH + 0.05;
+    // Arbeitsscheinwerfer an den Dachecken. ConeGeometry hat die Spitze bei +Y: mit rotation.x = −π/2 sitzt die
+    // Spitze an der Lampe und der Kegel öffnet sich nach vorn.
     for (const sx of [-1, 1]) {
-        nightParts.push(workLamp(sx * w * 0.22, roofY, l * 0.20, big ? 6.5 : 5.5, big ? 1.5 : 1.2));
+        const x = sx * cw * 0.4, z = cz0 + gz2 + 0.02, len2 = big ? 6.5 : 5.5;
+        box(dark, 0.13 * k + 0.03, 0.1 * k + 0.02, 0.07, x, roofY + 0.04 * k, z);
+        nightParts.push(box(lampMat, 0.1 * k + 0.025, 0.075 * k + 0.015, 0.02, x, roofY + 0.04 * k, z + 0.04));
+        const cone = add(new THREE.ConeGeometry(big ? 1.5 : 1.2, len2, 14, 1, true), workBeamMat, x, roofY - len2 * 0.09, z + len2 / 2 + 0.05, -Math.PI / 2);
+        cone.renderOrder = 6; beams.push(cone);
     }
-    // ===== ROTIERENDE RUNDUMLEUCHTE =====
-    // Orangefarbener Dom mit innenliegendem Reflektor, der sich wirklich
-    // dreht — der Lichtsektor wandert dadurch sichtbar rundherum.
+    // Lichtbalken über der Frontscheibe
+    const barMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.5, roughness: 0.3 });
+    box(black, cw * 0.56, 0.05 * k + 0.01, 0.05, 0, roofY + 0.035 * k, cz0 + gz2 - 0.02);
+    for (let n = 0; n < (big ? 5 : 3); n++) box(barMat, cw * 0.075, 0.04 * k + 0.008, 0.02, ((n + 0.5) / (big ? 5 : 3) - 0.5) * cw * 0.52, roofY + 0.035 * k, cz0 + gz2 + 0.012);
+    // Rundumleuchte: Dom mit drehendem Reflektor, dessen Lichtsektor mitwandert
     const beaconG = new THREE.Group();
-    const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.05, 12), dark);
-    beaconG.add(beaconBase);
-    const domeMat = new THREE.MeshStandardMaterial({
-        color: 0xff9a1f, emissive: 0xff7a00, emissiveIntensity: 0.9,
-        transparent: true, opacity: 0.72, roughness: 0.25 });
+    beaconG.add(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.05, 12), dark));
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0xff9a1f, emissive: 0xff7a00, emissiveIntensity: 0.9, transparent: true, opacity: 0.72, roughness: 0.25 });
     const dome2 = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 8, 0, 6.283, 0, Math.PI / 2), domeMat);
     dome2.scale.set(1, 1.25, 1); dome2.position.y = 0.025; beaconG.add(dome2);
-    // Rotierender Reflektor im Inneren
     const rotor2 = new THREE.Group();
-    const refl = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 0.03),
-        new THREE.MeshStandardMaterial({ color: 0xfff0c0, emissive: 0xffb340, emissiveIntensity: 2.2 }));
+    const refl = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.055, 0.03), new THREE.MeshStandardMaterial({ color: 0xfff0c0, emissive: 0xffb340, emissiveIntensity: 2.2 }));
     refl.position.y = 0.05; rotor2.add(refl);
-    // Der austretende Lichtsektor: flacher Konus, der mitrotiert
-    const sectorMat = new THREE.MeshBasicMaterial({
-        color: 0xff9a2a, transparent: true, opacity: 0, depthWrite: false,
+    const sectorMat = new THREE.MeshBasicMaterial({ color: 0xff9a2a, transparent: true, opacity: 0, depthWrite: false,
         fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-    // Auch hier: Spitze gehört an die Leuchte, die Öffnung nach außen.
     const sector = new THREE.Mesh(new THREE.ConeGeometry(0.85, 4.2, 10, 1, true), sectorMat);
-    sector.rotation.x = -Math.PI / 2; sector.position.set(0, 0.05, 2.15);
-    sector.renderOrder = 6; rotor2.add(sector);
+    sector.rotation.x = -Math.PI / 2; sector.position.set(0, 0.05, 2.15); sector.renderOrder = 6; rotor2.add(sector);
     beaconG.add(rotor2);
-    beaconG.position.set(w * 0.22, roofY + 0.05, l * 0.02);
+    beaconG.scale.setScalar(0.7 + 0.3 * k);
+    beaconG.position.set(cw * 0.26, roofY + 0.03, roofZ - roofL * 0.25);
     g.add(beaconG);
-
-    // Positions-/Schlussleuchten hinten (leuchten, strahlen aber nicht)
-    const tailMat = new THREE.MeshStandardMaterial({
-        color: 0xff5a4a, emissive: 0xff2a12, emissiveIntensity: 0.8 });
+    // Funkantenne
+    add(new THREE.CylinderGeometry(0.006, 0.01, 0.7 * k, 5), black, -cw * 0.38, roofY + 0.35 * k, roofZ - roofL * 0.35, -0.12);
+    // Schlussleuchten
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0xff5a4a, emissive: 0xff2a12, emissiveIntensity: 0.8 });
+    for (const sx of [-1, 1]) box(tailMat, 0.1 * k + 0.02, 0.06 * k + 0.02, 0.04, sx * w * 0.4, dy + dh * 0.5, -l * 0.42 - 0.01);
+    // Frontscheinwerfer in der Kabinennase, mit Lichtkegel
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8d0, emissive: 0xfff0b0, emissiveIntensity: 1.6 });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.16, depthWrite: false,
+        fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const noseZ = cz0 + cl / 2 + l * 0.05;
+    box(black, cw * 0.5, belt * 0.34, 0.02, 0, top + belt * 0.36, noseZ + 0.012);                 // Kühlergrill
     for (const sx of [-1, 1]) {
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.04), tailMat);
-        tl.position.set(sx * w * 0.4, 0.6, -l * 0.5); g.add(tl);
+        box(black, cw * 0.2, belt * 0.4, 0.03, sx * cw * 0.36, top + belt * 0.4, noseZ + 0.012);
+        box(headMat, cw * 0.15, belt * 0.26, 0.03, sx * cw * 0.36, top + belt * 0.4, noseZ + 0.022);
+        const beam = add(new THREE.ConeGeometry(1.1, 6.5, 14, 1, true), beamMat, sx * cw * 0.36, top + belt * 0.3, noseZ + 3.3, -Math.PI / 2);
+        beam.renderOrder = 6;
     }
     g.userData.nightLamps = nightParts;
     g.userData.beamMat = workBeamMat;
     g.userData.lampMat = lampMat;
     g.userData.tailMat = tailMat;
-    // Die Frontscheinwerfer entstehen weiter unten im Aufbau; sie tragen
-    // sich hier nachträglich ein, damit sie im selben Nachtmodus hängen.
-    const extraNight = [];
-    g.userData.registerNightMat = (mat, dayI, nightI) =>
-        extraNight.push({ mat, dayI, nightI });
+    g.userData.headBeamMat = beamMat;
+    const extraNight = [{ mat: headMat, dayI: 0.8, nightI: 3.2 }, { mat: barMat, dayI: 0.5, nightI: 2.6 }];
+    g.userData.registerNightMat = (mat, dayI, nightI) => extraNight.push({ mat, dayI, nightI });
     g.userData.setNight = (dark2) => {
         const d = Math.max(0, Math.min(1, dark2));
         lampMat.emissiveIntensity = 0.2 + d * 2.0;
         tailMat.emissiveIntensity = 0.3 + d * 1.3;
         workBeamMat.opacity = d * 0.13;
         for (const b of beams) b.visible = d > 0.05;
-        // Die Rundumleuchte blinkt IMMER — sie ist eine Warnleuchte, keine
-        // Beleuchtung. Nachts wirkt ihr Lichtsektor nur stärker.
+        // Die Rundumleuchte blinkt IMMER — sie ist eine Warnleuchte. Nachts wirkt ihr Lichtsektor nur stärker.
         sectorMat.opacity = 0.03 + d * 0.16;
-        sector.visible = true;
         for (const e of extraNight) e.mat.emissiveIntensity = e.dayI + d * (e.nightI - e.dayI);
-        if (g.userData.headBeamMat) g.userData.headBeamMat.opacity = 0.03 + d * 0.15;
+        beamMat.opacity = 0.03 + d * 0.15;
     };
     g.userData.beaconRotor = rotor2;
+    g.userData.beacon = dome2;
+    g.userData.roofBeacon = refl;
     g.userData.setNight(0);
 
-    // Räumschild vorne — beim 500er breiter und mit Mittelsteg
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x23282f, roughness: 0.45, metalness: 0.55 });
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(w * (big ? 1.65 : 1.35), big ? 0.6 : 0.45, 0.12), bladeMat);
-    blade.position.set(0, big ? 0.45 : 0.38, l * 0.55); blade.castShadow = true; g.add(blade);
-    if (big) {
-        for (const sx3 of [-0.62, 0, 0.62]) {   // Verstärkungsrippen am großen Schild
-            const rib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.6, 0.06), dark);
-            rib.position.set(sx3 * w, 0.45, l * 0.55 - 0.08); g.add(rib);
+    // ===== RÄUMSCHILD: gewölbt, mit Flügeln, am Schubrahmen =====
+    const bladeW = w * (big ? 1.62 : 1.4), bladeH = (big ? 0.68 : 0.62) * k, bR = bladeH * 0.85, bladeY = bladeH * 0.52, bladeZ = l * 0.56;
+    {
+        const arc = 0.66;
+        const bg = new THREE.CylinderGeometry(bR, bR, bladeW, 8, 1, true, Math.PI - arc, arc * 2); bg.rotateZ(Math.PI / 2);
+        add(bg, bladeMat, 0, bladeY, bladeZ + bR, 0, 0, 0, true);
+        const eZ = bladeZ + bR - Math.cos(arc) * bR, eY = Math.sin(arc) * bR;
+        box(orange, bladeW, 0.06 * k + 0.01, 0.1 * k + 0.02, 0, bladeY + eY, eZ + 0.02, 0.5);            // Oberkante in Wagenfarbe
+        box(steel, bladeW, 0.045 * k + 0.01, 0.1 * k + 0.02, 0, bladeY - eY + 0.01, eZ + 0.02, -0.5);    // Schürfleiste
+        for (const sx of [-1, 1]) {
+            // Flügel, außen nach vorn angestellt
+            box(bladeMat, bladeW * 0.16, bladeH * 0.92, 0.06, sx * (bladeW * 0.5 + bladeW * 0.068), bladeY, bladeZ + 0.03 * k + bladeW * 0.04, 0, -sx * 0.5, 0, true);
+            box(orange, bladeW * 0.16, 0.05 * k + 0.01, 0.08, sx * (bladeW * 0.5 + bladeW * 0.068), bladeY + bladeH * 0.47, bladeZ + 0.03 * k + bladeW * 0.04, 0, -sx * 0.5, 0);
+            box(orange, 0.03, bladeH * 0.9, 0.12 * k + 0.03, sx * bladeW * 0.5, bladeY, bladeZ + 0.05 * k);   // Seitenwange
+            // Schubrahmen und Hubzylinder
+            const fz0 = l * 0.4, fl = bladeZ - fz0 + 0.02;
+            box(dark, 0.08 * k + 0.02, 0.08 * k + 0.02, fl, sx * w * 0.24, th * 0.7, fz0 + fl / 2, 0.06);
+            add(new THREE.CylinderGeometry(0.03 * k + 0.008, 0.03 * k + 0.008, fl * 0.95, 6), steel, sx * w * 0.12, th * 1.05, fz0 + fl / 2, Math.PI / 2 - 0.32);
         }
-        // Hydraulikarme zum Schild
-        for (const sx3 of [-1, 1]) {
-            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.8), M0.metalDark);
-            arm.rotation.x = Math.PI / 2.3; arm.position.set(sx3 * w * 0.3, 0.42, l * 0.36); g.add(arm);
-        }
+        for (let n = 0; n < (big ? 4 : 2); n++) box(dark, 0.04, bladeH * 0.75, 0.05, ((n + 0.5) / (big ? 4 : 2) - 0.5) * bladeW * 0.8, bladeY, bladeZ - 0.015);   // Rippen hinten
     }
-    // Heckfräse mit Auslegern — beim 500er deutlich breiter und mit Finisher
-    const tiller = new THREE.Mesh(new THREE.BoxGeometry(w * (big ? 1.6 : 1.25), big ? 0.36 : 0.28, 0.22), dark);
-    tiller.position.set(0, 0.3, -l * 0.55); g.add(tiller);
-    if (big) {
-        const finisher = new THREE.Mesh(new THREE.BoxGeometry(w * 1.6, 0.05, 0.3),
-            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 }));
-        finisher.position.set(0, 0.16, -l * 0.68); g.add(finisher);
-        // Zusatzscheinwerfer auf dem Kabinendach
-        for (const sx3 of [-0.3, 0.3]) {
-            const spot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1),
-                new THREE.MeshStandardMaterial({ color: 0xfff8d0, emissive: 0xfff0b0, emissiveIntensity: 1.4 }));
-            spot.position.set(sx3, 1.24, 0.05); g.add(spot);
-        }
-        // Seilwindenturm (typisch für die großen Maschinen)
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.75), M0.metalDark);
-        mast.position.set(0, 1.5, -0.25); g.add(mast);
-    }
-    for (const sx2 of [-1, 1]) {
-        const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7), dark);
-        boom.rotation.x = Math.PI / 2.6; boom.position.set(sx2 * w * 0.4, 0.5, -l * 0.45); g.add(boom);
-    }
-    // ===== FEINDETAILS =====
-    // Kettenprofil: quer laufende Stollen auf beiden Laufwerken
-    const cleat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
-    const nCleat = big ? 11 : 7;
-    for (const sx3 of [-1, 1]) for (let ci = 0; ci < nCleat; ci++) {
-        const cz = -l * 0.46 + (ci / (nCleat - 1)) * l * 0.92;
-        const st = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.07), cleat);
-        st.position.set(sx3 * w * 0.42, 0.03, cz); g.add(st);
-        const st2 = st.clone(); st2.position.y = 0.29; g.add(st2);
-    }
-    // Umlenkrollen an den Kettenenden
-    for (const sx3 of [-1, 1]) for (const cz of [-l * 0.46, l * 0.46]) {
-        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.34, 10), M0.metalDark);
-        roll.rotation.z = Math.PI / 2; roll.position.set(sx3 * w * 0.42, 0.16, cz); g.add(roll);
-    }
-    // (Die Rundumleuchte sitzt weiter oben im Aufbau — es gab hier
-    //  versehentlich eine ZWEITE, die dicht daneben stand.)
-    // Seitenspiegel
-    for (const sx3 of [-1, 1]) {
-        const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26), M0.metalDark);
-        arm2.rotation.z = Math.PI / 2; arm2.position.set(sx3 * w * 0.46, 1.1, 0.12); g.add(arm2);
-        const mir = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.09), M0.metalDark);
-        mir.position.set(sx3 * w * 0.6, 1.1, 0.12); g.add(mir);
-    }
-    // Frontscheinwerfer über dem Räumschild
-    for (const sx3 of [-0.34, 0.34]) {
-        const hl2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.06),
-            new THREE.MeshStandardMaterial({ color: 0xfff8d0, emissive: 0xffe9a0, emissiveIntensity: 1.5 }));
-        hl2.position.set(sx3 * w, 0.72, l * 0.4); g.add(hl2);
-    }
-    // Fahrer in der Kabine
-    const driver = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.16),
-        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.75 }));
-    driver.position.set(0, 0.95, -0.02); g.add(driver);
-    const dHead = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0xf1c9a5, roughness: 0.6 }));
-    dHead.position.set(0, 1.14, -0.02); g.add(dHead);
-    // Heckklappe / Werkzeugkasten
-    const box = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.22, 0.2), M0.metalDark);
-    box.position.set(0, 0.62, -l * 0.42); g.add(box);
-    // Auspuffrohr + Abgaswolke (zieht entgegen der Fahrtrichtung ab)
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5), M0.metalDark);
-    pipe.position.set(0.3, 1.15, -0.55); g.add(pipe);
-    // Warnstreifen (rot/weiß) an Chassis-Seiten
-    for (const sx2 of [-1, 1]) {
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, l * 0.75), M0.warn);
-        stripe.position.set(sx2 * w * 0.5, 0.5, 0); g.add(stripe);
-    }
-    // Front-Kühlergrill
-    const grill = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.22, 0.05), M0.metalDark);
-    grill.position.set(0, 0.5, l * 0.4); g.add(grill);
-    // Kabinenfenster rundum (Seiten + Heck)
-    for (const [px, pz, ry] of [[-w*0.38, -0.1, Math.PI/2], [w*0.38, -0.1, Math.PI/2], [0, -0.3, 0]]) {
-        const side = new THREE.Mesh(new THREE.PlaneGeometry(l * 0.34, 0.34), glassMat);
-        side.position.set(px, 0.98, pz); side.rotation.y = ry; g.add(side);
-    }
-    // FRONTSCHEINWERFER (leuchtend) + Lichtkegel
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8d0, emissive: 0xfff0b0, emissiveIntensity: 1.6 });
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.16,
-        depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-    g.userData.headBeamMat = beamMat;
-    g.userData.registerNightMat(headMat, 0.8, 3.2);
-    for (const sx2 of [-1, 1]) {
-        const hl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), headMat);
-        hl.position.set(sx2 * w * 0.32, 0.55, l * 0.5); g.add(hl);
-        // Deutlich weiter reichender Kegel — 1.6 Einheiten waren nachts
-        // kaum als Licht zu erkennen.
-        const beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 6.5, 14, 1, true), beamMat);
-        beam.rotation.x = -Math.PI / 2; beam.position.set(sx2 * w * 0.32, 0.5, l * 0.5 + 3.3);
-        beam.renderOrder = 6; g.add(beam);
-    }
-    // ARBEITSSCHEINWERFER auf dem Kabinendach
-    for (const sx2 of [-1, 1]) {
-        const wl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.06), headMat);
-        wl.position.set(sx2 * w * 0.28, 1.22, 0.05); g.add(wl);
-    }
-    // Rundumleuchte
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfca5a5, emissive: 0xff5555, emissiveIntensity: 0.9 }));
-    beacon.position.set(0, 1.25, -0.1); g.add(beacon);
-    g.userData.beacon = beacon;
 
-    // AUSPUFFRAUCH (dunkelgrau, steigt auf) — als Kind, fährt mit
-    const NS = 40;
-    const smokePos = new Float32Array(NS * 3);
-    for (let i = 0; i < NS; i++) { smokePos[i*3]=0.3; smokePos[i*3+1]=1.1; smokePos[i*3+2]=-0.6; }
-    const smokeGeo = new THREE.BufferGeometry();
-    smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
-    const smoke = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: 0x555a63, size: 0.3, transparent: true, opacity: 0.5, depthWrite: false }));
-    g.add(smoke);
+    // ===== HECKFRÄSE mit Finisher =====
+    const tillW = w * (big ? 1.58 : 1.3), tR = 0.2 * k, tZ = -l * 0.57;
+    {
+        const cover = new THREE.CylinderGeometry(tR, tR, tillW, 9, 1, false, 0, Math.PI); cover.rotateZ(Math.PI / 2);
+        add(cover, dark, 0, tR * 0.75, tZ, 0, 0, 0, true);
+        box(orange, tillW * 0.2, 0.03, tR * 1.3, 0, tR * 1.76, tZ);                                           // Mittelabdeckung
+        for (const sx of [-1, 1]) {
+            box(orange, 0.04, tR * 1.6, tR * 2.4, sx * tillW * 0.5, tR * 0.9, tZ - 0.03 * k);                 // Seitenschild
+            box(dark, 0.07 * k + 0.02, 0.07 * k + 0.02, l * 0.2, sx * w * 0.3, th * 0.8, -l * 0.46, -0.25);   // Hubarme
+            box(orange, tillW * 0.28, 0.03, tR * 1.2, sx * tillW * 0.3, tR * 1.72, tZ);
+        }
+        box(black, tillW, 0.03, tR * 1.9, 0, tR * 0.42, tZ - tR * 1.75, -0.2);                                // Gummimatte
+        const nT = big ? 10 : 6;
+        for (let n = 0; n < nT; n++) box(steel, tillW / nT * 0.7, 0.012, 0.08 * k + 0.02, (n + 0.5) / nT * tillW - tillW / 2, tR * 0.25, tZ - tR * 2.75);   // Kamm
+    }
 
-    // SCHNEEFONTÄNE hinter der Fräse (weiß, spritzt nach hinten/oben)
-    const NF = 90;
-    const sprayPos = new Float32Array(NF * 3);
-    for (let i = 0; i < NF; i++) { sprayPos[i*3]=0; sprayPos[i*3+1]=0.35; sprayPos[i*3+2]=-1.0; }
-    const sprayGeo = new THREE.BufferGeometry();
-    sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+    if (huge) {
+        // ===== SEILWINDE (PistenBully 600 W) =====
+        // Trommel auf dem Motordeckel, Ausleger über die Kabine nach vorn, Seil läuft talwärts aus.
+        const wy = top + hh + 0.34, wz = hz0 - hl * 0.1;
+        add(new THREE.CylinderGeometry(0.26, 0.26, w * 0.4, 14), steel, 0, wy, wz, 0, 0, Math.PI / 2, true);
+        for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.33, 0.33, 0.04, 14), orange, sx * w * 0.21, wy, wz, 0, 0, Math.PI / 2);
+        box(dark, w * 0.5, 0.16, 0.5, 0, top + hh + 0.06, wz);
+        const boomLen = l * 0.62, ba = 0.3;
+        box(orange, 0.11, 0.11, boomLen, 0, wy + 0.2 + Math.sin(ba) * boomLen / 2, wz + Math.cos(ba) * boomLen / 2, -ba, 0, 0, true);
+        const hy = wy + 0.2 + Math.sin(ba) * boomLen, hz = wz + Math.cos(ba) * boomLen;
+        add(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), steel, 0, hy, hz, 0, 0, Math.PI / 2);
+        add(new THREE.CylinderGeometry(0.012, 0.012, 2.4, 5), black, 0, hy - 0.24, hz + 1.16, Math.PI / 2 - 0.2);
+    }
+
+    // ===== RAUCH UND SCHNEEFONTÄNE (bewegt, bleiben eigene Objekte) =====
+    const exTop = top + hh + exH;
+    const NS = 40, smokePos = new Float32Array(NS * 3);
+    const smokeGeo = new THREE.BufferGeometry(); smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
+    const smoke = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: 0x555a63, size: 0.3 * (0.6 + 0.4 * k), transparent: true, opacity: 0.5, depthWrite: false }));
+    smoke.frustumCulled = false; g.add(smoke);
+    const NF = 90, sprayPos = new Float32Array(NF * 3);
+    const sprayGeo = new THREE.BufferGeometry(); sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
     const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.85, depthWrite: false }));
-    g.add(spray);
-
+    spray.frustumCulled = false; g.add(spray);
     const rnd = (i) => { const x = Math.sin(i * 12.9898) * 43758.5; return x - Math.floor(x); };
     // Fahrtrichtung aus der Weltbewegung ableiten (für den Abgas-Schweif)
-    const _wp = new THREE.Vector3(), _prev = new THREE.Vector3(), _loc = new THREE.Vector3();
+    const _wp = new THREE.Vector3(), _prev = new THREE.Vector3(), _loc = new THREE.Vector3(), _q = new THREE.Quaternion();
     let hasPrev = false, driveZ = 1, driveX = 0, driveSpeed = 0;
-    g.userData.roofBeacon = refl;
     g.userData.update = (t) => {
-        // Rundumleuchte: der Reflektor dreht sich, der Lichtsektor wandert mit.
-        if (g.userData.beaconRotor) g.userData.beaconRotor.rotation.y = t * 4.2;
-        beacon.material.emissiveIntensity = 0.5 + 0.5 * Math.abs(Math.sin(t * 6));
-        // aktuelle Fahrtrichtung in LOKALEN Koordinaten bestimmen
+        rotor2.rotation.y = t * 4.2;
+        domeMat.emissiveIntensity = 0.5 + 0.5 * Math.abs(Math.sin(t * 6));
         g.getWorldPosition(_wp);
         if (hasPrev) {
             _loc.copy(_wp).sub(_prev);
             driveSpeed = _loc.length();
-            if (driveSpeed > 1e-5) {
-                // Weltrichtung -> lokale Richtung (ohne Translation)
-                const q = g.getWorldQuaternion(new THREE.Quaternion()).invert();
-                _loc.normalize().applyQuaternion(q);
-                driveX = _loc.x; driveZ = _loc.z;
-            }
+            if (driveSpeed > 1e-5) { _loc.normalize().applyQuaternion(g.getWorldQuaternion(_q).invert()); driveX = _loc.x; driveZ = _loc.z; }
         }
         _prev.copy(_wp); hasPrev = true;
         // Rauch steigt auf und wird ENTGEGEN der Fahrtrichtung weggeweht
-        const drift = Math.min(1, driveSpeed * 26);          // schneller = längerer Schweif
-        const bx = -driveX * drift, bz = -driveZ * drift;
+        const drift = Math.min(1, driveSpeed * 26), bx = -driveX * drift, bz = -driveZ * drift;
         const sp = smoke.geometry.attributes.position;
         for (let i = 0; i < sp.count; i++) {
-            let ph = ((i / sp.count) + t * 0.5) % 1;
-            sp.setX(i, 0.3 + Math.sin(t * 2 + i) * 0.12 * ph + bx * ph * 2.2);
-            sp.setY(i, 1.1 + ph * 1.6);
-            sp.setZ(i, -0.6 - ph * 0.4 + bz * ph * 2.2);
+            const ph = ((i / sp.count) + t * 0.5) % 1;
+            sp.setXYZ(i, exX + Math.sin(t * 2 + i) * 0.12 * ph + bx * ph * 2.2, exTop + ph * 1.6, exZ - ph * 0.4 + bz * ph * 2.2);
         }
         sp.needsUpdate = true;
-        // Schneefontäne: fliegt ebenfalls nach hinten (relativ zur Fahrtrichtung)
-        const fp = spray.geometry.attributes.position;
+        // Schneefontäne hinter der Fräse – nur in Fahrt
+        const fp = spray.geometry.attributes.position, go = Math.min(1, driveSpeed * 60);
         for (let i = 0; i < fp.count; i++) {
-            let ph = ((i / fp.count) + t * 1.4) % 1;
-            const spread = (rnd(i) - 0.5) * 0.9;
-            fp.setX(i, spread * ph + bx * ph * 1.6);
-            fp.setY(i, 0.35 + ph * 1.1 - ph * ph * 1.3);
-            fp.setZ(i, -1.0 - ph * 1.4 + bz * ph * 1.6);
+            const ph = ((i / fp.count) + t * 1.4) % 1;
+            fp.setXYZ(i, (rnd(i) - 0.5) * tillW * ph + bx * ph * 1.6, 0.2 * k + (ph * 1.1 - ph * ph * 1.3) * go * k, tZ - 0.3 * k - ph * 1.4 * go * k + bz * ph * 1.6);
         }
         fp.needsUpdate = true;
     };
-    // ===== FEINSCHLIFF: Lackierung, Schild, Fräse, Lichtbalken =====
-    const white = new THREE.MeshStandardMaterial({ color: 0xf3f3ef, roughness: 0.4, metalness: 0.25 });
-    const black = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.6, metalness: 0.35 });
-    const bladeW = w * (big ? 1.65 : 1.35), bladeH = big ? 0.6 : 0.45, bladeY = big ? 0.45 : 0.38, bladeZ = l * 0.55;
-    // Kettenabdeckungen in Wagenfarbe, vorn und hinten abgeschrägt
-    for (const sx of [-1, 1]) {
-        const fender = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, l * 0.86), orange);
-        fender.position.set(sx * w * 0.44, 0.37, 0); fender.castShadow = true; g.add(fender);
-        for (const sz of [-1, 1]) {
-            const lip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, 0.2), orange);
-            lip.position.set(sx * w * 0.44, 0.33, sz * l * 0.5); lip.rotation.x = sz * 0.5; g.add(lip);
-        }
-        // Zierband: weiß über schwarzem Sockel, über die ganze Flanke
-        const band = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.07, l * 0.8), white);
-        band.position.set(sx * (w * 0.5 + 0.012), 0.6, 0); g.add(band);
-        const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.1, l * 0.8), black);
-        skirt.position.set(sx * (w * 0.5 + 0.012), 0.36, 0); g.add(skirt);
-        // Schildflügel: außen nach vorn angestellt, wie beim Zwölf-Wege-Schild
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(bladeW * 0.2, bladeH, 0.09), bladeMat);
-        wing.position.set(sx * bladeW * 0.57, bladeY, bladeZ + bladeW * 0.045); wing.rotation.y = -sx * 0.5; wing.castShadow = true; g.add(wing);
-    }
-    // Schild: Oberkante in Wagenfarbe, Schürfleiste unten, Rippen
-    const topEdge = new THREE.Mesh(new THREE.BoxGeometry(bladeW, 0.07, 0.15), orange);
-    topEdge.position.set(0, bladeY + bladeH / 2 + 0.02, bladeZ + 0.03); topEdge.rotation.x = 0.35; g.add(topEdge);
-    const cutEdge = new THREE.Mesh(new THREE.BoxGeometry(bladeW, 0.05, 0.14), steel);
-    cutEdge.position.set(0, bladeY - bladeH / 2 + 0.02, bladeZ + 0.03); g.add(cutEdge);
-    for (let k2 = 0; k2 < (big ? 5 : 3); k2++) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.035, bladeH * 0.8, 0.03), steel);
-        rib.position.set((k2 / ((big ? 5 : 3) - 1) - 0.5) * bladeW * 0.8, bladeY, bladeZ + 0.07); g.add(rib);
-    }
-    // Fräse: Finisher (Gummimatte mit Kamm) hinter der Fräswelle, Seitenfinisher
-    const tillW = w * (big ? 1.6 : 1.25);
-    const mat2 = new THREE.Mesh(new THREE.BoxGeometry(tillW, 0.03, 0.34), black);
-    mat2.position.set(0, 0.1, -l * 0.55 - 0.27); mat2.rotation.x = -0.12; g.add(mat2);
-    for (let k2 = 0; k2 < (big ? 9 : 6); k2++) {
-        const tooth = new THREE.Mesh(new THREE.BoxGeometry(tillW / (big ? 9 : 6) * 0.7, 0.012, 0.08), steel);
-        tooth.position.set((k2 + 0.5) / (big ? 9 : 6) * tillW - tillW / 2, 0.075, -l * 0.55 - 0.43); g.add(tooth);
-    }
-    for (const sx of [-1, 1]) {
-        const side = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.36), orange);
-        side.position.set(sx * tillW * 0.5, 0.26, -l * 0.55 - 0.05); g.add(side);
-    }
-    // Sonnenblende und Lichtbalken über der Frontscheibe
-    const roofTop = 0.48 + 0.18 + cabH + 0.045;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.03, 0.16), black);
-    visor.position.set(0, roofTop - 0.03, l * 0.02 + l * 0.2); visor.rotation.x = 0.3; g.add(visor);
-    const barMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.5, roughness: 0.3 });
-    g.userData.registerNightMat(barMat, 0.5, 2.6);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.66, 0.05, 0.05), black);
-    bar.position.set(0, roofTop + 0.07, l * 0.02 + l * 0.1); g.add(bar);
-    for (let k2 = 0; k2 < (big ? 6 : 4); k2++) {
-        const led = new THREE.Mesh(new THREE.BoxGeometry(w * 0.07, 0.04, 0.02), barMat);
-        led.position.set(((k2 + 0.5) / (big ? 6 : 4) - 0.5) * w * 0.62, roofTop + 0.07, l * 0.02 + l * 0.1 + 0.03); g.add(led);
-    }
-    // Funkantenne
-    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.01, 0.7, 5), black);
-    antenna.position.set(-w * 0.32, roofTop + 0.35, l * 0.02 - l * 0.13); antenna.rotation.x = -0.12; g.add(antenna);
-    // Stirnseite der Haube: Kühlerjalousie in Schwarz, weißes Typfeld
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 0.11, 0.012), white);
-    plate.position.set(0, 0.5, -l * 0.41 - 0.006); g.add(plate);
-    if (huge) {
-        // ===== SEILWINDE (PistenBully 600 W) =====
-        // Trommel auf dem Heck, drehbarer Ausleger über die Kabine nach vorn, Seil läuft talwärts aus.
-        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, w * 0.42, 14), steel);
-        drum.rotation.z = Math.PI / 2; drum.position.set(0, 1.12, -l * 0.3); drum.castShadow = true; g.add(drum);
-        for (const sx of [-1, 1]) {
-            const cheek = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.04, 14), orange);
-            cheek.rotation.z = Math.PI / 2; cheek.position.set(sx * w * 0.22, 1.12, -l * 0.3); g.add(cheek);
-        }
-        const boomLen = l * 0.8;
-        const boom = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, boomLen), orange);
-        boom.position.set(0, 1.5 + boomLen * 0.11, -l * 0.3 + boomLen * 0.46); boom.rotation.x = -0.26; boom.castShadow = true; g.add(boom);
-        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), steel);
-        head.rotation.z = Math.PI / 2; head.position.set(0, 1.5 + boomLen * 0.225, -l * 0.3 + boomLen * 0.93); g.add(head);
-        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.4, 5), black);
-        rope.rotation.x = Math.PI / 2 - 0.2; rope.position.set(0, 1.5 + boomLen * 0.225 - 0.24, -l * 0.3 + boomLen * 0.93 + 1.16); g.add(rope);
-        // zweiter Auspuff
-        const ex2 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.42, 8), steel);
-        ex2.position.set(-w * 0.30, 1.05, -l * 0.30); g.add(ex2);
-    }
     // ===== ZUSAMMENFASSEN =====
     // Die Raupe besteht aus weit über hundert Einzelteilen. Jedes kostete einen eigenen Zeichenaufruf (und einen
     // zweiten für den Schatten) – mit ein paar Raupen auf der Piste ruckelte es auf Tablets. Alle festen Teile mit

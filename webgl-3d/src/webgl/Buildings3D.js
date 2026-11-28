@@ -237,13 +237,17 @@ function makePrismRoof(w, d, h) {
     const roof = new THREE.Mesh(geo, M.roof);
     roof.castShadow = true;
     grp.add(roof);
-    // Schnee: leicht größeres, flaches Prisma oben drauf
-    const sgeo = new THREE.ExtrudeGeometry(shape, { depth: w + 0.15, bevelEnabled: false });
-    sgeo.translate(0, 0.06, -(w + 0.15) / 2);
-    sgeo.rotateY(Math.PI / 2);
-    sgeo.scale(1.04, 0.6, 1);
-    const snow = new THREE.Mesh(sgeo, M.snow);
-    grp.add(snow);
+    // Schnee: je Dachseite eine Decke, die der Neigung folgt, an der Traufe ein Wulst, dazu die Firstkappe.
+    // (Früher ein gestauchtes Prisma – das lag fast ganz IM Dach und war nur als heller Rand zu sehen.)
+    const a = Math.atan2(h, d / 2), sl = Math.hypot(h, d / 2), th = 0.1;
+    for (const sz of [-1, 1]) {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, th, sl * 0.95), M.snow);
+        slab.position.set(0, h / 2 + Math.cos(a) * th * 0.5, sz * (d / 4 + Math.sin(a) * th * 0.5)); slab.rotation.x = sz * a; grp.add(slab);
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, th * 1.5, 0.16), M.snow);
+        lip.position.set(0, 0.07, sz * (d / 2 - 0.02)); lip.rotation.x = sz * a; grp.add(lip);
+    }
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.12, 0.3), M.snow);
+    cap.position.y = h + 0.03; grp.add(cap);
     return grp;
 }
 
@@ -2654,6 +2658,13 @@ export function makeBusStop() {
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.04),
         new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 }));
     sign.position.set(1.25, 1.5, 0.3); g.add(sign);
+    // Schnee auf dem Dach, Sitzbank, Fahrplankasten, Rahmenpfosten, Abfalleimer
+    const sn = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.1, 1.1), M.snow); sn.position.y = 1.24; g.add(sn);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.28), M.woodDark); seat.position.set(-0.1, 0.42, -0.26); g.add(seat);
+    for (const sx of [-0.7, 0.5]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.24), M.metal); leg.position.set(sx, 0.25, -0.26); g.add(leg); }
+    for (const sx of [-1, 1]) for (const sz of [-0.45, 0.42]) { const fr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), M.metal); fr.position.set(sx * 0.98, 0.6, sz); g.add(fr); }
+    const plan = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.03), new THREE.MeshStandardMaterial({ color: 0xf4f6f9, roughness: 0.6 })); plan.position.set(0.72, 0.75, -0.41); g.add(plan);
+    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.3, 8), M.metal); bin.position.set(-1.2, 0.25, 0.25); g.add(bin);
     return g;
 }
 /** Pistenraupen-Garage (2D: snowcat_garage) — orange Halle mit Rolltor. */
@@ -2689,6 +2700,33 @@ export function makeSnowcatGarage(bays = 1, model = '300') {
     const sign2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.06),
         new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.5 }));
     sign2.position.set(w / 2 - 0.7, H - 0.3, D / 2 + 0.03); g.add(sign2);
+    // ===== AUSSTATTUNG: Sockel, Schneedach, Attika, Fensterband, Hintertür, Torlampen, Anfahrschutz, Tankstelle =====
+    const dk = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.7, metalness: 0.3 });
+    const warn = new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 0.6 });
+    const sock = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.22, D + 0.12), M.stone); sock.position.y = 0.11; g.add(sock);
+    const att = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.2, D + 0.34), dk); att.position.y = H - 0.05; g.add(att);
+    const sn = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.14, D + 0.24), M.snow); sn.position.y = H + 0.18; g.add(sn);
+    const nWin = Math.max(2, Math.round(D / 1.1));
+    for (const sx of [-1, 1]) for (let i = 0; i < nWin; i++) {
+        const wz = ((i + 0.5) / nWin - 0.5) * D * 0.8;
+        const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, D * 0.8 / nWin * 0.8), dk); fr.position.set(sx * (w / 2 + 0.005), H * 0.6, wz); g.add(fr);
+        const wn = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, D * 0.8 / nWin * 0.66), M.winGlow); wn.position.set(sx * (w / 2 + 0.012), H * 0.6, wz); g.add(wn);
+    }
+    const bdoor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.95, 0.05), dk); bdoor.position.set(w * 0.3, 0.22 + 0.47, -D / 2 - 0.01); g.add(bdoor);
+    for (let b = 0; b < bays; b++) {
+        const cx = -w / 2 + gap * (b + 0.5), dw = Math.min(doorW, gap - 0.3);
+        const lp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.1), M.winGlow); lp.position.set(cx, doorH + 0.14, D / 2 + 0.06); g.add(lp);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.16, 0.1, 0.09), dk); frame.position.set(cx, doorH + 0.03, D / 2 + 0.03); g.add(frame);
+        for (const sd of [-1, 1]) {
+            const jam = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 0.09), dk); jam.position.set(cx + sd * (dw / 2 + 0.04), doorH / 2, D / 2 + 0.03); g.add(jam);
+            const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8), warn); bol.position.set(cx + sd * (dw / 2 + 0.16), 0.25, D / 2 + 0.3); g.add(bol);
+        }
+    }
+    // Dieseltank und Zapfsäule an der Seite
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.1, 12), new THREE.MeshStandardMaterial({ color: 0xd9dee5, roughness: 0.5, metalness: 0.3 }));
+    tank.rotation.x = Math.PI / 2; tank.position.set(-w / 2 - 0.5, 0.5, -D * 0.15); tank.castShadow = true; g.add(tank);
+    for (const sz of [-0.35, 0.35]) { const ft = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.08), dk); ft.position.set(-w / 2 - 0.5, 0.1, -D * 0.15 + sz); g.add(ft); }
+    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.6, 0.18), warn); pump.position.set(-w / 2 - 0.45, 0.3, D * 0.25); g.add(pump);
     return g;
 }
 
@@ -2917,6 +2955,17 @@ export function makeMedicalStation() {
     door.position.set(-0.7, 0.78, 1.02); g.add(door);
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.05), M.winGlow);
     win.position.set(0.8, 1.0, 1.02); g.add(win);
+    // Roter Streifen ums Haus, Fenster an den Seiten und hinten, Vordach, Lampe, Rampe
+    const band = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.12, 2.04), red); band.position.y = 0.5; g.add(band);
+    const frame = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
+    for (const [x, z, ry] of [[1.31, -0.4, Math.PI / 2], [1.31, 0.45, Math.PI / 2], [-1.31, -0.4, Math.PI / 2], [-1.31, 0.45, Math.PI / 2], [-0.6, -1.01, 0], [0.6, -1.01, 0]]) {
+        const fr = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.04), frame); fr.position.set(x, 1.15, z); fr.rotation.y = ry; g.add(fr);
+        const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.4, 0.06), M.winGlow); w2.position.set(x, 1.15, z); w2.rotation.y = ry; g.add(w2);
+    }
+    const can = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.5), red); can.position.set(-0.7, 1.38, 1.25); can.rotation.x = 0.2; g.add(can);
+    const cs = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.07, 0.46), M.snow); cs.position.set(-0.7, 1.44, 1.25); cs.rotation.x = 0.2; g.add(cs);
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.8), M.stone); ramp.position.set(-0.7, 0.14, 1.45); ramp.rotation.x = 0.3; g.add(ramp);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), M.winGlow); lamp.position.set(-0.7, 1.6, 1.06); g.add(lamp);
     return g;
 }
 /** Krankenhaus (2D: hospital) — großer Klinikbau mit Hubschrauber-Landeplatz. */
@@ -2968,6 +3017,28 @@ export function makeWorkshop() {
     board.position.set(-1.3, 1.4, 1.43); g.add(board);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), M.winGlow);
     lamp.position.set(1.4, 1.7, 1.45); g.add(lamp);
+    // Schnee auf dem Scheitel, Sektionaltor mit Fensterreihe, Seitenfenster, Schild, Abluftrohr, Fässer und Paletten
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.56, 3.9, 12, 1, true, Math.PI / 2 - 0.62, 1.24), M.snow);
+    cap.rotation.z = Math.PI / 2; cap.position.y = 2.1; g.add(cap);
+    const dk = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.7, metalness: 0.3 });
+    const warn = new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 0.6 });
+    for (let i = 0; i < 4; i++) { const lam = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.025, 0.02), dk); lam.position.set(0, 0.5 + i * 0.3, 1.46); g.add(lam); }
+    for (let i = 0; i < 4; i++) { const dw = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.02), M.winGlow); dw.position.set(-0.69 + i * 0.46, 1.42, 1.46); g.add(dw); }
+    const band = new THREE.Mesh(new THREE.BoxGeometry(3.84, 0.16, 2.84), warn); band.position.y = 1.98; g.add(band);
+    for (const sx of [-1, 1]) for (const wz of [-0.8, 0, 0.8]) {
+        const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.6), dk); fr.position.set(sx * 1.905, 1.3, wz); g.add(fr);
+        const wn = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.5), M.winGlow); wn.position.set(sx * 1.915, 1.3, wz); g.add(wn);
+    }
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.44, 0.06), dk); back.position.set(0, 2.45, 1.48); g.add(back);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.36), new THREE.MeshBasicMaterial({ map: makeLabelTexture('WERKSTATT', 0x1d2430, 0xf2b21c) })); plate.position.set(0, 2.45, 1.52); g.add(plate);
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.3, 8), M.metal); pipe.position.set(1.2, 3.4, -0.7); g.add(pipe);
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.14, 8), M.metal); hood.position.set(1.2, 4.1, -0.7); g.add(hood);
+    for (const [bx, bz, c] of [[2.25, 0.7, 0x2563eb], [2.55, 0.5, 0xdc2626], [2.3, 0.3, 0x2563eb]]) {
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.46, 10), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.3 })); br.position.set(bx, 0.23, bz); g.add(br);
+        const bs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 10), M.snow); bs.position.set(bx, 0.48, bz); g.add(bs);
+    }
+    const pal = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.36, 0.6), M.woodDark); pal.position.set(-2.4, 0.18, 0.6); g.add(pal);
+    const pals = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.07, 0.64), M.snow); pals.position.set(-2.4, 0.39, 0.6); g.add(pals);
     return g;
 }
 /** Wasserspeicher / Stausee (2D: stausee) — Becken mit Damm und Pumpenhaus. */
@@ -3326,6 +3397,11 @@ export function makeToilet() {
     }
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), M.winGlow);
     lamp.position.set(0, 1.45, 0.72); g.add(lamp);
+    // Holzverkleidung unten, Oberlichter an den Seiten, Vordach
+    const clad = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.6, 1.34), M.woodDark); clad.position.y = 0.24 + 0.3; g.add(clad);
+    for (const sx of [-1, 1]) { const ow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.6), M.winGlow); ow.position.set(sx * 0.9, 1.4, 0); g.add(ow); }
+    const can = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.4), M.woodDark); can.position.set(0, 1.56, 0.85); can.rotation.x = 0.22; g.add(can);
+    const cs = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.07, 0.36), M.snow); cs.position.set(0, 1.62, 0.85); cs.rotation.x = 0.22; g.add(cs);
     return g;
 }
 
@@ -4123,13 +4199,13 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
  */
 const VILLAGE_STYLES = {
     // wall, roof, trim, tower: 'spitz' | 'zwiebel' | 'flach' | 'pagode'
-    alpin:      { wall: 0xe8e2d6, roof: 0x8a4a3a, trim: 0x6b4a30, tower: 'zwiebel', steep: 0.85 },
-    schwarzwald:{ wall: 0xefe9dc, roof: 0x6d5545, trim: 0x4a382a, tower: 'spitz',   steep: 1.0  },
-    dolomiten:  { wall: 0xf0e6d2, roof: 0x9c5a3c, trim: 0x7a5230, tower: 'spitz',   steep: 0.7  },
-    nordisch:   { wall: 0xa8433a, roof: 0x37404a, trim: 0x2e3640, tower: 'spitz',   steep: 0.95 },
-    nordamerika:{ wall: 0x7d6247, roof: 0x4a5158, trim: 0x3a2f24, tower: 'spitz',   steep: 0.8  },
-    anden:      { wall: 0xdcd2c0, roof: 0x8f6b4a, trim: 0x6a4f38, tower: 'flach',   steep: 0.45 },
-    japan:      { wall: 0x2f3238, roof: 0x54595f, trim: 0x8a6a48, tower: 'pagode',  steep: 0.55 }
+    alpin:      { wall: 0xf1ebdf, roof: 0x7a4034, trim: 0x5a3c26, wood: 0x7a5232, shutter: 0x3f6b4a, flower: 0xd8343c, tower: 'zwiebel', steep: 0.85 },
+    schwarzwald:{ wall: 0xf3eee2, roof: 0x5c463a, trim: 0x3f2f24, wood: 0x5e4230, shutter: 0x8a2f2a, flower: 0xe0453a, tower: 'spitz',   steep: 1.0  },
+    dolomiten:  { wall: 0xf4ead6, roof: 0x8f5034, trim: 0x6e4a2c, wood: 0x8a6038, shutter: 0x4a6a8a, flower: 0xe26aa0, tower: 'spitz',   steep: 0.7  },
+    nordisch:   { wall: 0xa8433a, roof: 0x37404a, trim: 0xf1ede4, wood: 0x8f3830, shutter: 0xf1ede4, frame: 0xf7f4ec, upperWood: false, plain: true, tower: 'spitz', steep: 0.95 },
+    nordamerika:{ wall: 0x8a6c4e, roof: 0x3f5a4a, trim: 0x3a2f24, wood: 0x6e5238, shutter: 0x2f4a3a, flower: 0xd8343c, tower: 'spitz',   steep: 0.8  },
+    anden:      { wall: 0xe6dcc8, roof: 0x9a5a3a, trim: 0x6a4f38, wood: 0x7a5a3c, shutter: 0x2f6f8a, flower: 0xf0a020, upperWood: false, tower: 'flach', steep: 0.45 },
+    japan:      { wall: 0xe9e4d8, roof: 0x4a4f56, trim: 0x3a2c22, wood: 0x4a3526, frame: 0x3a2c22, tower: 'pagode',  steep: 0.55 }
 };
 
 export function makeVillage(opts = {}) {
@@ -4162,52 +4238,167 @@ export function makeVillage(opts = {}) {
     const winMat = new THREE.MeshStandardMaterial({
         color: 0xffe6a8, emissive: 0xffca6a, emissiveIntensity: 0.75, roughness: 0.4 });
 
-    /** Satteldach aus zwei geneigten Platten + Firstbalken. */
-    const gable = (parent, w, d, y, pitch) => {
-        const rw = w * 0.62;
-        for (const sx of [-1, 1]) {
-            const r = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.12, d + 0.35), roofMat);
-            r.position.set(sx * w * 0.21, y + rw * 0.5 * Math.sin(pitch) * 0.5, 0);
-            r.rotation.z = -sx * pitch; r.castShadow = true; parent.add(r);
-        }
-        const snow = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.07, d + 0.2), M.snow);
-        snow.position.y = y + rw * 0.5 * Math.sin(pitch) * 0.62; parent.add(snow);
-        const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, d + 0.35), trimMat);
-        ridge.position.y = y + rw * 0.5 * Math.sin(pitch); parent.add(ridge);
-        return y + rw * 0.5 * Math.sin(pitch);
-    };
+    // Weitere Baustoffe der Häuser. Alle Häuser und Scheunen eines Ortes werden am Ende je Material zu EINEM Netz
+    // verschmolzen (bakeHouses) – deshalb nur wenige, geteilte Materialien und keine Farbe je Haus.
+    const woodMat = new THREE.MeshStandardMaterial({ color: S.wood ?? S.trim, roughness: 0.92 });
+    const wall2Mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(S.wall).multiplyScalar(0.9).offsetHSL(0.02, 0.03, 0), roughness: 0.88 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: S.frame ?? 0xf3efe6, roughness: 0.8 });
+    const shutMat = new THREE.MeshStandardMaterial({ color: S.shutter ?? 0x3f6b4a, roughness: 0.85 });
+    const bloomMat = new THREE.MeshStandardMaterial({ color: S.flower ?? 0xd8343c, roughness: 0.8 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(S.wood ?? S.trim).multiplyScalar(0.7), roughness: 0.85 });
+    const baked = [];                                  // Gruppen, die am Ende verschmolzen werden
 
-    /** Wohnhaus mit beleuchteten Fenstern. */
-    const house = (x, z, rot, w, d, h) => {
-        const hs = new THREE.Group();
-        const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), M.stone);
-        base.position.y = 0.1; hs.add(base);
-        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-        body.position.y = 0.2 + h / 2; body.castShadow = true; hs.add(body);
-        // Fenster ringsum
-        for (const [fx, fz, ry] of [[w / 2 + 0.01, 0, Math.PI / 2], [-w / 2 - 0.01, 0, Math.PI / 2],
-                                    [0, d / 2 + 0.01, 0], [0, -d / 2 - 0.01, 0]]) {
-            for (const off of [-0.28, 0.28]) {
-                const win = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.36), winMat);
-                if (ry) win.position.set(fx, 0.2 + h * 0.58, off);
-                else win.position.set(off, 0.2 + h * 0.58, fz);
-                win.rotation.y = ry; hs.add(win);
+    /**
+     * Satteldach: zwei Dachflächen mit Überstand an Traufe und Giebel, Giebeldreiecke (damit das Dach nicht über der
+     * Kiste schwebt), Schneedecke, die der Dachneigung folgt, und Ortgangbretter. Liefert die Firsthöhe.
+     */
+    const gable = (parent, w, d, y, pitch, opt = {}) => {
+        const over = opt.over ?? 0.3, ovD = opt.ovD ?? 0.28, th = 0.1;
+        const rh = Math.tan(pitch) * w / 2, run = w / 2 + over, sl = run / Math.cos(pitch);
+        const gMat = opt.gableMat || woodMat;
+        // Giebeldreiecke
+        const tri = new THREE.Shape(); tri.moveTo(-w / 2, 0); tri.lineTo(w / 2, 0); tri.lineTo(0, rh); tri.closePath();
+        const tg = new THREE.ExtrudeGeometry(tri, { depth: d, bevelEnabled: false }); tg.translate(0, y, -d / 2);
+        const gm = new THREE.Mesh(tg, gMat); gm.castShadow = true; parent.add(gm);
+        for (const sx of [-1, 1]) {
+            const cx = sx * run / 2, cy = y + rh - Math.tan(pitch) * run / 2;
+            const r = new THREE.Mesh(new THREE.BoxGeometry(sl, th, d + ovD * 2), roofMat);
+            r.position.set(cx, cy + th * 0.5, 0); r.rotation.z = -sx * pitch; r.castShadow = true; parent.add(r);
+            // Schnee: etwas kleiner als die Dachfläche, an der Traufe dicker Wulst
+            const sn = new THREE.Mesh(new THREE.BoxGeometry(sl * 0.94, 0.09, d + ovD * 2 - 0.1), M.snow);
+            sn.position.set(cx - sx * Math.sin(pitch) * -0.1, cy + th + 0.045 / Math.cos(pitch), 0); sn.rotation.z = -sx * pitch; parent.add(sn);
+            const lip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, d + ovD * 2 - 0.1), M.snow);
+            lip.position.set(sx * (run - 0.1), y + rh - Math.tan(pitch) * (run - 0.1) + th + 0.07, 0); lip.rotation.z = -sx * pitch; parent.add(lip);
+            // Ortgangbretter an beiden Giebeln
+            for (const sz of [-1, 1]) {
+                const fb = new THREE.Mesh(new THREE.BoxGeometry(sl, 0.13, 0.05), trimMat);
+                fb.position.set(cx, cy, sz * (d / 2 + ovD)); fb.rotation.z = -sx * pitch; parent.add(fb);
             }
         }
-        // Balkon zur Talseite (typisch alpin)
-        if (S.tower !== 'pagode') {
-            const bal = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.06, 0.4), trimMat);
-            bal.position.set(0, 0.2 + h * 0.42, d / 2 + 0.2); hs.add(bal);
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.22, 0.05), trimMat);
-            rail.position.set(0, 0.2 + h * 0.42 + 0.14, d / 2 + 0.38); hs.add(rail);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, d + ovD * 2 - 0.1), M.snow);
+        cap.position.y = y + rh + th + 0.06; parent.add(cap);
+        return y + rh;
+    };
+
+    /** Fenster: Rahmen, leuchtende Scheibe, Sprossenkreuz, auf Wunsch Läden und Blumenkasten. An der Wand ±z (ry = 0) oder ±x. */
+    const windowAt = (hs, x, y, z, ry, ww, wh, shutters, flowers) => {
+        const wg = new THREE.Group();
+        const fr = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.09, wh + 0.09, 0.04), frameMat); wg.add(fr);
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), winMat); pane.position.z = 0.024; wg.add(pane);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.025, wh, 0.05), frameMat); wg.add(bar);
+        const bar2 = new THREE.Mesh(new THREE.BoxGeometry(ww, 0.025, 0.05), frameMat); wg.add(bar2);
+        if (shutters) for (const sx of [-1, 1]) {
+            const sh = new THREE.Mesh(new THREE.BoxGeometry(ww * 0.46, wh + 0.06, 0.035), shutMat);
+            sh.position.set(sx * (ww * 0.73 + 0.05), 0, 0.005); wg.add(sh);
         }
-        gable(hs, w, d, 0.2 + h, 0.5 * S.steep + 0.15);
-        // Kamin mit Rauchfahne
-        const chim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), M.stone);
-        chim.position.set(w * 0.28, 0.2 + h + 0.3, -d * 0.2); hs.add(chim);
+        if (flowers) {
+            const bx = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.12, 0.07, 0.1), woodMat); bx.position.set(0, -wh / 2 - 0.07, 0.06); wg.add(bx);
+            const fl = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.08, 0.07, 0.09), bloomMat); fl.position.set(0, -wh / 2 - 0.01, 0.07); wg.add(fl);
+        } else {
+            const sill = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.14, 0.035, 0.09), M.snow); sill.position.set(0, -wh / 2 - 0.04, 0.05); wg.add(sill);
+        }
+        wg.position.set(x, y, z); wg.rotation.y = ry; hs.add(wg);
+    };
+
+    /**
+     * Wohnhaus: Steinsockel, verputztes Erdgeschoss, bei höheren Häusern ein Obergeschoss aus Holz, Giebel in
+     * Holz, Fenster mit Läden, Haustür mit Vordach, Balkon mit Geländer und Blumen, Kamin, manchmal ein Holzstoß.
+     */
+    const house = (x, z, rot, w, d, h) => {
+        const hs = new THREE.Group();
+        const jap = S.tower === 'pagode', plain = jap || S.plain;
+        const two = h > 1.75, hg = two ? h * 0.52 : h;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.24, d + 0.1), M.stone);
+        base.position.y = 0.12; hs.add(base);
+        const wm = vr() < 0.4 ? wall2Mat : wallMat;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, hg, d), wm);
+        body.position.y = 0.24 + hg / 2; body.castShadow = true; hs.add(body);
+        const upMat = S.upperWood === false ? wm : woodMat;
+        if (two) {
+            const up = new THREE.Mesh(new THREE.BoxGeometry(w + 0.07, h - hg, d + 0.07), upMat);
+            up.position.y = 0.24 + hg + (h - hg) / 2; up.castShadow = true; hs.add(up);
+            const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.13, 0.06, d + 0.13), trimMat);
+            belt.position.y = 0.24 + hg; hs.add(belt);
+        }
+        const top = 0.24 + h, yG = 0.24 + hg * 0.56, yU = 0.24 + hg + (h - hg) * 0.52;
+        const ww = 0.26, wh = 0.34, shut = !plain, eps = 0.022;
+        // Fenster: Giebelseiten (±z) und Traufseiten (±x), je Geschoss
+        const rows = two ? [[yG, 0], [yU, 0.035]] : [[yG, 0]];
+        for (const [yy, ex] of rows) {
+            const nz = w > 1.9 ? [-w * 0.27, w * 0.27] : [0];
+            for (const off of nz) {
+                if (!(yy === yG && Math.abs(off) < 0.01) || w <= 1.9) { if (!(yy === yG && nz.length === 1)) windowAt(hs, off, yy, d / 2 + eps + ex, 0, ww, wh, shut, shut && yy === yU); }
+                windowAt(hs, off, yy, -d / 2 - eps - ex, Math.PI, ww, wh, shut, false);
+            }
+            const nx = d > 2.2 ? [-d * 0.26, d * 0.26] : [0];
+            for (const off of nx) for (const sx of [-1, 1]) windowAt(hs, sx * (w / 2 + eps + ex), yy, off, sx * Math.PI / 2, ww, wh, shut, false);
+        }
+        // Haustür an der Giebelseite, mit Stufe und kleinem Vordach
+        {
+            const dx = w > 1.9 ? 0 : -w * 0.22;
+            const door = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 0.05), doorMat); door.position.set(dx, 0.24 + 0.31, d / 2 + 0.02); hs.add(door);
+            const dfr = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.7, 0.03), frameMat); dfr.position.set(dx, 0.24 + 0.33, d / 2 + 0.008); hs.add(dfr);
+            const step = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.3), M.stone); step.position.set(dx, 0.06, d / 2 + 0.2); hs.add(step);
+            if (!two || plain) {
+                const can = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 0.34), roofMat); can.position.set(dx, 0.24 + 0.78, d / 2 + 0.16); can.rotation.x = 0.28; hs.add(can);
+                const cs = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.3), M.snow); cs.position.set(dx, 0.24 + 0.83, d / 2 + 0.16); cs.rotation.x = 0.28; hs.add(cs);
+            }
+            if (w <= 1.9) windowAt(hs, w * 0.2, yG, d / 2 + eps, 0, ww, wh, shut, false);
+        }
+        // Balkon vor dem Obergeschoss (typisch alpin): Platte, Pfosten, Brüstung aus Brettern, Blumen
+        if (two && !plain) {
+            const by = 0.24 + hg - 0.02, bw = w + 0.36, bz = d / 2 + 0.26;
+            const fl = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.06, 0.5), woodMat); fl.position.set(0, by, bz); hs.add(fl);
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.26, 0.04), woodMat); rail.position.set(0, by + 0.19, bz + 0.23); hs.add(rail);
+            const hand = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.04, 0.045, 0.08), trimMat); hand.position.set(0, by + 0.34, bz + 0.23); hs.add(hand);
+            const bsn = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.05, 0.1), M.snow); bsn.position.set(0, by + 0.385, bz + 0.23); hs.add(bsn);
+            for (const sx of [-1, 1]) {
+                const side = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.48), woodMat); side.position.set(sx * bw / 2, by + 0.19, bz); hs.add(side);
+                const brace = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.6), trimMat); brace.position.set(sx * (w / 2 - 0.12), by - 0.22, bz - 0.06); brace.rotation.x = -0.75; hs.add(brace);
+            }
+            const fb = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.9, 0.08, 0.09), bloomMat); fb.position.set(0, by + 0.3, bz + 0.29); hs.add(fb);
+        }
+        const pitch = 0.5 * S.steep + 0.15;
+        const ridge = gable(hs, w, d, top, pitch, { gableMat: upMat, over: jap ? 0.42 : 0.3 });
+        // Kamin mit Abdeckplatte und Schneehaube
+        {
+            const cx = w * 0.24, cyb = top + Math.tan(pitch) * (w / 2 - cx) - 0.1, chH = ridge - cyb + 0.34;
+            const chim = new THREE.Mesh(new THREE.BoxGeometry(0.2, chH, 0.2), M.stone); chim.position.set(cx, cyb + chH / 2, -d * 0.18); hs.add(chim);
+            const cc = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 0.28), trimMat); cc.position.set(cx, cyb + chH + 0.02, -d * 0.18); hs.add(cc);
+            const csn = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.24), M.snow); csn.position.set(cx, cyb + chH + 0.07, -d * 0.18); hs.add(csn);
+        }
+        // Holzstoß an der Traufseite
+        if (vr() < 0.45) {
+            const pl = 0.7 + vr() * 0.5;
+            const pile = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, pl), doorMat); pile.position.set(-w / 2 - 0.13, 0.25, -d * 0.12); hs.add(pile);
+            const ps = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, pl + 0.06), M.snow); ps.position.set(-w / 2 - 0.13, 0.51, -d * 0.12); hs.add(ps);
+        }
         hs.position.set(x, 0, z); hs.rotation.y = rot;
-        g.add(hs);
+        g.add(hs); baked.push(hs);
         return hs;
+    };
+
+    /** Häuser und Scheunen je Material zu einem Netz verschmelzen – ein Ort kostet so eine Handvoll Zeichenaufrufe. */
+    const bakeHouses = () => {
+        const by = new Map();
+        g.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), mm = new THREE.Matrix4();
+        for (const hs of baked) {
+            hs.traverse(o => {
+                if (!o.isMesh) return;
+                let q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+                for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') q.deleteAttribute(k);
+                q.applyMatrix4(mm.multiplyMatrices(inv, o.matrixWorld));
+                let e = by.get(o.material); if (!e) by.set(o.material, e = { parts: [], shadow: false });
+                e.parts.push(q); if (o.castShadow) e.shadow = true;
+            });
+            g.remove(hs);
+        }
+        for (const [mat, e] of by) {
+            const m = new THREE.Mesh(mergeGeometries(e.parts), mat);
+            m.castShadow = e.shadow; m.receiveShadow = true; g.add(m);
+            for (const q of e.parts) q.dispose();
+        }
     };
 
     // ===== KIRCHE ODER KAPELLE =====
@@ -4218,7 +4409,7 @@ export function makeVillage(opts = {}) {
     const ch = new THREE.Group();
     const nave = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 4.2), wallMat);
     nave.position.y = 1.1; nave.castShadow = true; ch.add(nave);
-    gable(ch, 2.4, 4.2, 2.2, 0.55 * S.steep + 0.2);
+    gable(ch, 2.4, 4.2, 2.2, 0.55 * S.steep + 0.2, { gableMat: wallMat, over: 0.22 });
     // Rundbogenfenster
     for (const sx of [-1, 1]) for (const oz of [-1.2, 0, 1.2]) {
         const w2 = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.7), winMat);
@@ -4334,10 +4525,17 @@ export function makeVillage(opts = {}) {
         const r = extent * (0.62 + vr() * 0.3);
         const shw = 1.7 + vr() * 1.3;
         const shed = new THREE.Group();
-        const b = new THREE.Mesh(new THREE.BoxGeometry(shw, 1.5, shw * 0.8), trimMat);
-        b.position.y = 0.75; b.castShadow = true; shed.add(b);
-        gable(shed, shw, shw * 0.8, 1.5, 0.4);
+        const shd = shw * 0.8;
+        const sb = new THREE.Mesh(new THREE.BoxGeometry(shw + 0.08, 0.5, shd + 0.08), M.stone); sb.position.y = 0.25; shed.add(sb);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(shw, 1.1, shd), woodMat);
+        b.position.y = 1.0; b.castShadow = true; shed.add(b);
+        // Scheunentor und Heuluke
+        const gate = new THREE.Mesh(new THREE.BoxGeometry(shw * 0.42, 0.95, 0.05), doorMat); gate.position.set(0, 0.72, shd / 2 + 0.02); shed.add(gate);
+        const gfr = new THREE.Mesh(new THREE.BoxGeometry(shw * 0.42 + 0.1, 0.06, 0.06), trimMat); gfr.position.set(0, 1.22, shd / 2 + 0.03); shed.add(gfr);
+        const hatch = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.04), doorMat); hatch.position.set(0, 1.75, shd / 2 + 0.03); shed.add(hatch);
+        gable(shed, shw, shd, 1.55, 0.5, { over: 0.34 });
         shed.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+        baked.push(shed);
         shed.rotation.y = vr() * Math.PI; g.add(shed);
     }
     // Dorfplatz mit Brunnen — nur im Platzdorf, und dort passend gross
@@ -4398,6 +4596,7 @@ export function makeVillage(opts = {}) {
     signG.scale.setScalar(0.8 + Math.min(0.45, size * 0.16));
     g.add(signG);
 
+    bakeHouses();
     g.userData.isVillage = true;
     g.userData.signPos = { x: 0, z: signZ };
     // Für den Aufrufer: tatsächliche Ausdehnung, Grundriss und Hausanzahl.

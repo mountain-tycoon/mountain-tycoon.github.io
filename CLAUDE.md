@@ -240,6 +240,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Abseits der Pisten hinterlässt die eigene Raupe eine Walzspur (`stepCatTrail`: geripptes Band der letzten rund
   300 m; das Band braucht sein Normalen-Attribut – ohne es war die Spur schwarz); darauf fährt es sich wie auf der Piste (`onCatTrack` zählt in `onPisteAt` mit).
 
+## Abgestellte Fahrzeuge
+- Wer aussteigt, lässt das Fahrzeug stehen (`parkVehicle`, Liste `parked` in `SkiRun.js`, höchstens acht – das älteste
+  räumt der Betrieb weg). Steht man direkt daneben, bietet das HUD das Einsteigen in genau dieses Fahrzeug an
+  (`catOffer.parked`); es behält Schildfüllung, Rundenzahl usw. Auch nach „Fahren beenden" bleiben sie stehen; nur
+  ein Heli, den man in der Luft verlässt, verschwindet.
+
 ## Auto selbst fahren
 - An jedem Parkplatz bietet das HUD „Auto fahren" an (`catOffer.kind === 'car'`, Taste P; `deps.car` in der Szene:
   `lots`, `make`, `settle`, `onRoad`). `stepCar` in `SkiRun.js`: auf der Straße zügig, abseits davon mühsam (Schnee,
@@ -282,9 +288,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Wer spricht: jede Meldung trägt `who` (`boss` Betriebsleitung, `rescue` Bergrettung, `piste` Pistenchef, `tech`
   Werkstatt; Zuordnung je Thema in `WHO`). `World3D.jsx` zeigt die Karte OBEN unter der Kopfleiste mit Bild und Namen.
   Jedes Gebiet hat eine eigene Mannschaft (`RADIO_TEAMS` je Level-Id: Namen aus der Gegend; Bilder
-  `public/icons/radio_<level>_<rolle>.png`). Die Bilder entstehen mit `tools/make-radio-faces.py` aus den gemalten
-  Gästeporträts (Kleidung je Rolle und Gebiet umgefärbt, teils gespiegelt) – ein neues Level dort und in `RADIO_TEAMS`
-  eintragen, sonst spricht die erste Mannschaft. Solange ein Ereignis läuft, schweigt
+  `public/icons/radio_<level>_<rolle>.png`). Die Bilder sind gezeichnete Comic-Porträts aus Bausteinen (Haut, Frisur,
+  Bart, Kopfbedeckung und Jacke je Rolle, Hintergrund je Gebiet): `node tools/make-radio-faces.cjs` baut sie als SVG
+  und rastert sie mit dem vorhandenen Chromium – ein neues Level dort (`TEAMS`) und in `RADIO_TEAMS` eintragen, sonst
+  spricht die erste Mannschaft. (Bildgenerierung über Hugging Face war in den Cloud-Sitzungen nicht nutzbar.) Solange ein Ereignis läuft, schweigt
   der übrige Funk.
 - Ort eines Spruchs: die Szene gibt `at: { x, z }` mit (`radioSpot(id)`: längste Schlange, ältester Verletzter,
   schlechteste Piste, vollster Parkplatz, defekte Talstation …). Antippen der Karte fliegt dorthin (`focusAt`); zur Seite
@@ -467,7 +474,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   unter der Raupe (`groomAround`), auch auf Pisten, die sie nur kreuzt. Pisten sind für sie immer befahrbar
   (`catPassable` fragt zuerst `pisteCover`). Kommt sie nicht voran, überspringt sie den Wegpunkt.
 - Pistenraupen: drei Klassen – PB 300, PB 500, PB 600 Winde (`garage…`, `garage5_…`, `garage6_…`; `makeSnowcat`
-  in `Vehicles3D.js`, Modell '300' | '500' | '600'). Größere Klassen präparieren mehr (`groomRate`). Am Ende von
+  in `Vehicles3D.js`, Modell '300' | '500' | '600'). Aufbau (Nov. 2026 neu): Ketten außen als ausgezogener Seitenriss
+  mit Stegen und Laufrädern, Kabine VORN mit schräger Panoramascheibe (dunkles Glashaus, Holme in Wagenfarbe),
+  Motordeckel hinten, gewölbtes Schild am Schubrahmen, Fräse mit Finisher; alle Maße hängen an `w`, `l` und dem
+  Höhenmaßstab `k` – keine festen Zahlen einbauen, sonst passt es nur für eine Klasse. Größere Klassen präparieren mehr (`groomRate`). Am Ende von
   `makeSnowcat` werden alle festen Teile je Material zu einem Netz verschmolzen (rund 30 statt 200 Zeichenaufrufe
   je Raupe) – neue Teile davor anfügen; was sich bewegt oder ein-/ausgeblendet wird, als Gruppe oder mit eigenem
   Material anlegen. Für andere Fahrzeuge mit vielen Einzelteilen gilt dasselbe Rezept.
@@ -477,6 +487,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   wird beim Bauen (`liftTooLong`: Vorschau rot, Hinweis im HUD), nicht beim Nachbauen eines Spielstands.
 - Bodenlifte (Förderband, Teller-, Schlepplift) roden beim Bau den Wald entlang der Trasse und beschneien sie
   (`constructLift`). Gerodet werden die Bäume selbst (`clearForestAlongPath`), die Bodenart bleibt.
+
+## Ortschaften und Gebäude (Aussehen)
+- Dorfhäuser (`makeVillage` in `Buildings3D.js`): Steinsockel, verputztes Erdgeschoss, bei höheren Häusern ein
+  Obergeschoss aus Holz, Satteldach mit Überstand, Giebeldreiecken, Ortgangbrettern und Schneedecke entlang der
+  Neigung (`gable`), Fenster mit Rahmen, Sprossen, Läden und Blumenkästen (`windowAt`), Haustür mit Vordach, Balkon,
+  Kamin, Holzstoß; Scheunen mit Tor. Farben je Baustil in `VILLAGE_STYLES` (`wood`, `shutter`, `flower`, `frame`,
+  `upperWood`, `plain`). Alle Häuser und Scheunen eines Ortes werden am Ende je Material zu EINEM Netz verschmolzen
+  (`bakeHouses`) – deshalb nur geteilte Materialien verwenden, keine Farbe je Haus.
+- `makePrismRoof` (Satteldach vieler Betriebsgebäude) trägt jetzt eine Schneedecke je Dachseite. Garage, Werkstatt,
+  Sanitätsstation, WC und Bushaltestelle haben Sockel, Fenster ringsum, Schnee, Schilder und Beiwerk bekommen.
+- Modelle freigestellt ansehen: im Dev-Server lässt sich ein Modul direkt laden
+  (`import('/src/webgl/Buildings3D.js')` in der Seite) und mit eigener kleiner Szene zeichnen – schneller als ein
+  Bild aus dem Spiel.
 
 ## Straßen und Parkplätze
 - **Straßenbett** (`gradeRoad` in `Scene3D.js`): jede Straße (Ortszufahrt, Stich, selbst gebaute) formt das Gelände

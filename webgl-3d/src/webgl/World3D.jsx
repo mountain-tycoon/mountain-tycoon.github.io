@@ -666,8 +666,8 @@ const SteerPad = ({ side, onHold }) => {
 // Wer am Funk spricht: Betriebsleitung, Bergrettung, Pistenchef, Werkstatt – in jedem Gebiet eine eigene Mannschaft
 // mit Namen aus der Gegend (Bilder aus public/icons). Ohne Eintrag (Sandbox) gilt die erste Mannschaft.
 const RADIO_ROLES = { boss: 'Betriebsleitung', rescue: 'Bergrettung', piste: 'Pistenchef', tech: 'Werkstatt' };
-// Bilder: public/icons/radio_<level>_<rolle>.png – aus den gemalten Gästeporträts abgeleitet (Kleidung je Rolle und
-// Gebiet umgefärbt, teils gespiegelt; erzeugt mit tools/make-radio-faces.py).
+// Bilder: public/icons/radio_<level>_<rolle>.png – gezeichnete Comic-Porträts aus Bausteinen (Haut, Frisur, Bart,
+// Kopfbedeckung und Jacke je Rolle; erzeugt mit tools/make-radio-faces.cjs).
 const RADIO_TEAMS = {
     mittelgebirge: { boss: 'Toni', rescue: 'Vroni', piste: 'Sepp', tech: 'Lois' },
     vorland:       { boss: 'Resi', rescue: 'Flori', piste: 'Hias', tech: 'Wastl' },
