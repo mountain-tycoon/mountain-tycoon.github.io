@@ -1348,7 +1348,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
-        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0 };
+        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
     // ===== BETTEN =====
     // Jede Unterkunft hat eine echte Kapazität statt der pauschalen 40 Betten
@@ -1818,6 +1818,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             sauna:      { icon: '🧖', name: 'Sauna-Anlage',    desc: 'Wellness nach dem Skitag.' },
             therme:     { icon: '♨️', name: 'Große Therme',    desc: 'Glaskuppel, Becken, Whirlpool — Top-Attraktion.' },
             eisbahn:    { icon: '⛸️', name: 'Eislaufbahn',     desc: 'Abwechslung abseits der Piste.' },
+            heliport:   { icon: '🚁', name: 'Heliport (Rundflüge)', desc: 'Landeplatz mit eigenem Heli: fliegt Gäste in einer Schleife um den Gipfel. Jeder Rundflug bringt Geld und hebt die Attraktivität.' },
             paraglide:  { icon: '🪂', name: 'Gleitschirm-Startplatz', desc: 'Startrampe mit Windsack – beim Selbstfahren hebst du hier mit Ski und Schirm ab und gleitest ins Tal.' },
             biathlon:   { icon: '🎯', name: 'Biathlon-Schießstand', desc: 'Drei Stände, fünf Scheiben – beim Selbstfahren kannst du hier schießen. Hoher Puls lässt das Visier wackeln.' }
         }[t] || { icon: '📍', name: t, desc: '' };
@@ -2139,7 +2140,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Verschleiß bewusst TRÄGE: eine frisch gewalzte Piste soll lange gut
         // aussehen und erst gegen Nachmittag zerfahren wirken. Die Testwerte
         // von vorher waren rund viermal so schnell.
-        const bedWear = dt * (0.0013 + Math.min(0.010, sim.active * 0.0002));    // Nov. 2026 nochmals halbiert: der Zustand fiel schneller, als die Raupen walzen konnten
+        const bedWear = dt * (0.0006 + Math.min(0.0045, sim.active * 0.00009));    // Nov. 2026 nochmals halbiert: der Zustand fiel schneller, als die Raupen walzen konnten
         let bedSum = 0, bedN = 0;
         for (const bed of pisteBeds) {
             if (!bed.groom || bed.noWear) continue;      // Loipen verspuren nicht (keine Raupe fährt sie ab)
@@ -2156,7 +2157,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Funpark hebt die Laune — je größer, desto stärker; Toiletten ebenfalls
         const funMood = built.funpark_s * 4 + built.funpark * 9 + built.funpark_l * 16
             + built.kicker * 3 + built.halfpipe * 20 + built.racecourse * 26
-            + built.biathlon * 8 + built.paraglide * 6 + Math.min(12, loipen.list().length * 4);
+            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + Math.min(12, loipen.list().length * 4);
         const target = Math.max(20, Math.min(98, 55 + totalGastro() * 5 + funMood + totalHotels() * 2 + totalNight() * 4 + totalWell() * 5 + built.toilet * 3 + built.medical * 2 + built.hospital * 4 - overcrowd * 60 - groomPenalty));
         sim.satisfaction += (target - sim.satisfaction) * Math.min(1, dt * 0.3);
         // Lift-Auslastung -> besetzte Sessel/Bügel (nur wenn wirklich Gäste da sind)
@@ -4825,7 +4826,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // EIN Sturz — und der war meist schon geborgen, bevor man hinsah.
     // 0.0012 ergibt bei denselben Bedingungen rund alle 30 Sekunden einen
     // Sturz, also durchgehend ein bis zwei Verletzte im Gebiet.
-    const FALL_RATE = 0.0012;
+    const FALL_RATE = 0.00045;       // Nov. 2026 deutlich gesenkt: es lagen ständig mehrere Verletzte im Gebiet
     let playerRescue = false;        // die Spielfigur fährt gerade selbst Rettung (dann rückt sonst niemand aus)
     const injured = [];              // wartende Verletzte
     const rescues = [];              // laufende Einsätze
@@ -5355,27 +5356,58 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (liftHit && !breakdown) startBreakdown(liftHit, 'avalanche');
         sim.satisfaction = Math.max(10, sim.satisfaction - 3);
         A.result = { beds, lift: liftHit ? (liftHit.name || 'Bahn') : '', buried };
-        // Lawinenkegel: buckliges Schneeband über die Bahn der Lawine
-        const pos = [], idx = [];
-        for (let i = 0; i < pts.length; i++) {
-            const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        // Lawinenkegel: Schollen und Brocken aus gepresstem Schnee, zum Auslauf hin breiter und höher gestapelt.
+        // Jeder Brocken ist eine Instanz; die Raupen räumen sie weg, sobald sie darüberfahren (`clearDebris`).
+        const lumps = [];
+        for (let i = 2; i < pts.length; i++) {
+            const a = pts[i - 1], b = pts[Math.min(pts.length - 1, i + 1)];
             let tx = b.gx - a.gx, ty = b.gy - a.gy; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-            const w = AVA.width * (0.45 + 0.55 * Math.min(1, i / (pts.length * 0.6))) * (i > pts.length - 4 ? 0.7 : 1);
-            for (let c = 0; c < 5; c++) {
-                const f = c / 4 * 2 - 1, wp = worldPosSmooth(pts[i].gx - ty * w * f, pts[i].gy + tx * w * f);
-                const bump = (c === 0 || c === 4) ? 0.05 : 0.35 + ((i * 7 + c * 13) % 10) / 10 * 0.9;
-                pos.push(wp.x, wp.y + bump, wp.z);
+            const f = i / (pts.length - 1), w = AVA.width * (0.35 + 0.75 * f), n = 3 + Math.round(f * 6);
+            for (let k = 0; k < n; k++) {
+                const r1 = ((i * 73 + k * 151) % 97) / 97, r2 = ((i * 31 + k * 57) % 89) / 89, r3 = ((i * 17 + k * 211) % 83) / 83;
+                const side = (r1 * 2 - 1) * w, along = (r2 - 0.5) * 1.4;
+                lumps.push({ gx: pts[i].gx - ty * side + tx * along, gy: pts[i].gy + tx * side + ty * along,
+                             s: (0.7 + r3 * 1.1) * (0.8 + f * 0.9) * (1 - Math.abs(side) / (w * 1.6)), ry: r1 * 6.28, rx: (r2 - 0.5) * 0.9, rz: (r3 - 0.5) * 0.9, on: true });
             }
-            if (i > 0) for (let c = 0; c < 4; c++) { const p0 = (i - 1) * 5 + c, p1 = i * 5 + c; idx.push(p0, p0 + 1, p1, p0 + 1, p1 + 1, p1); }
         }
-        const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); dg.setIndex(idx); dg.computeVertexNormals();
-        const dm = new THREE.MeshStandardMaterial({ color: 0xdde4ec, roughness: 1, flatShading: true, side: THREE.DoubleSide });
-        A.debris = new THREE.Mesh(dg, dm); A.debris.receiveShadow = true; A.debris.frustumCulled = false; scene.add(A.debris);
+        // weiß und leicht selbstleuchtend, mit weicheren Kanten: grau und scharfkantig sahen die Brocken wie Fels aus
+        const lg = new THREE.IcosahedronGeometry(1, 1);
+        const lm = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 1, flatShading: true, emissive: 0xaebccd, emissiveIntensity: 0.42 });
+        const inst = new THREE.InstancedMesh(lg, lm, lumps.length);
+        const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3();
+        lumps.forEach((q, i) => {
+            const wp = worldPosSmooth(q.gx, q.gy);
+            E.set(q.rx, q.ry, q.rz); Q.setFromEuler(E); S.set(q.s * 1.7, q.s * 0.6, q.s * 1.4);
+            M.compose(new THREE.Vector3(wp.x, wp.y + q.s * 0.18, wp.z), Q, S); inst.setMatrixAt(i, M);
+        });
+        inst.castShadow = true; inst.receiveShadow = true; inst.frustumCulled = false;
+        A.debris = inst; A.lumps = lumps; scene.add(inst);
+    };
+    /** Raupe (selbst gefahren oder allein unterwegs) räumt die Lawinenbrocken in ihrer Breite weg. */
+    const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+    const clearDebris = (gx, gy, rad) => {
+        const A = avalanche; if (!A || !A.lumps) return 0;
+        let n = 0; const r2 = (rad + 0.6) * (rad + 0.6);
+        A.lumps.forEach((q, i) => {
+            if (!q.on) return;
+            const dx = q.gx - gx, dy = q.gy - gy;
+            if (dx * dx + dy * dy > r2) return;
+            q.on = false; A.debris.setMatrixAt(i, ZERO_M); n++;
+        });
+        if (n) { A.debris.instanceMatrix.needsUpdate = true; A.left = A.lumps.reduce((m, q) => m + (q.on ? 1 : 0), 0); }
+        return n;
+    };
+    /** Wie viele Brocken liegen noch AUF einer Piste? Nur die zählen fürs Räumen – der Rest darf im Gelände liegen bleiben. */
+    const pisteDebrisLeft = () => {
+        const A = avalanche; if (!A || !A.lumps) return 0;
+        let n = 0;
+        for (const q of A.lumps) if (q.on && pisteRouteAt(q.gx, q.gy)) n++;
+        return n;
     };
     const clearAvalanche = () => {
         const A = avalanche; if (!A) return;
         if (A.cloud) { scene.remove(A.cloud); A.geo.dispose(); for (const q of A.puffs) q.m.material.dispose(); }
-        if (A.debris) { scene.remove(A.debris); A.debris.geometry.dispose(); A.debris.material.dispose(); }
+        if (A.debris) { scene.remove(A.debris); A.debris.geometry.dispose(); A.debris.material.dispose(); A.debris.dispose?.(); }
         avalanche = null;
     };
     function updateAvalanche(t, dt) {
@@ -5405,7 +5437,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
     }
     // Luftverkehr: Werbeflugzeug (solange eine Kampagne läuft) und Gäste am Gleitschirm
-    const airTraffic = createAirTraffic({ scene, half, heightAt: (x, z) => surfaceAt(x, z), topY: () => yAtSmooth(RSX, RSY) });
+    const airTraffic = createAirTraffic({ scene, half, heightAt: (x, z) => surfaceAt(x, z), topY: () => yAtSmooth(RSX, RSY), makeTourHeli: () => makeTourHeli() });
     const airState = { adText: '', launches: [], land: { x: 0, z: 0 }, day: true, guests: 0, storm: false, onLanded: null };
     function updateAir(t, dt) {
         if (replaying) return;
@@ -5415,6 +5447,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (v) { const wp = worldPosSmooth(v.gx, v.gy); airState.land.x = wp.x; airState.land.z = wp.z; }
         airState.day = dayNow > 0.45; airState.guests = sim.active; airState.storm = (weather.fall || 0) > 0.6;
         airState.onLanded = () => { money += 45; sim.revenue += 45; sim.dayRevenue += 45; if (onMoney) onMoney(money); };
+        airState.heliports = placedBuildings.filter(b => b.type === 'heliport').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y + (b.mesh.userData.padY || 0.3), yaw: b.mesh.rotation.y }));
+        { const sp = worldPosSmooth(RSX, RSY); airState.summit = { x: sp.x, z: sp.z }; }
+        airState.onTour = () => { const fee = 4 * 140; money += fee; sim.revenue += fee; sim.dayRevenue += fee; sim.satisfaction = Math.min(100, sim.satisfaction + 0.4); if (onMoney) onMoney(money); };
         airTraffic.update(t, dt, airState);
     }
     /** Wo spielt das Thema eines Funkspruchs? Weltpunkt für den Sprung der Kamera – oder null, wenn es keinen Ort hat. */
@@ -5521,10 +5556,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!ok) sim.satisfaction = Math.max(10, sim.satisfaction - 6); }
         },
         avalanche: {
-            name: 'Lawine', secs: 170, goal: 'Räumen: Pistenzustand wieder mindestens 55 % und alle Bahnen laufen',
+            name: 'Lawine', secs: 170, goal: 'Räumen: Lawinenkegel auf den Pisten wegwalzen, alle Bahnen laufen',
             ok() { avaPlan = planAvalanche(); return !!avaPlan; },
             start() { startAvalanche(avaPlan); evSay('warn', 'Lawine! Oberhalb der Piste hat sich ein Schneebrett gelöst – Achtung im Hang!', 'piste'); },
-            end() { const ok = sim.groom >= 55 && !breakdown;
+            tick() { if (avalanche && avalanche.hit && avalanche.t > AVA.dur + 6 && pisteDebrisLeft() === 0 && !breakdown) ev.left = Math.min(ev.left, 0.5); },
+            end() { const ok = pisteDebrisLeft() === 0 && !breakdown;
                 clearAvalanche();
                 if (ok) evPay(7000);
                 evSay(ok ? 'good' : 'tip', ok ? 'Lawinenkegel geräumt, alles läuft wieder. Die Gemeinde zahlt 7.000 € für den schnellen Einsatz.' : 'Der Lawinenkegel ist weg, aber Pisten oder Bahn sind noch nicht wieder in Schuss. Mehr Raupen und eine Werkstatt hätten geholfen.', 'piste'); }
@@ -5573,6 +5609,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     /** Alle Pisten- und Loipenbänder im Umkreis (Rasterkoordinaten) frisch walzen; liefert die Zahl der Abschnitte. */
     function groomAround(gx, gy, rad) {
         let n = 0;
+        if (avalanche && avalanche.lumps) clearDebris(gx, gy, rad);
         for (const bed of pisteBeds) {
             if (!bed.groom || !bed.grid) continue;
             const grid = bed.grid, gi = bed.gIdx, last = bed.groom.length - 1;
@@ -5661,7 +5698,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // in festen Abständen GARANTIERT jemanden stürzen lässt — solange nicht
     // ohnehin schon genug Verletzte auf Bergung warten.
     let _fallTimer = 14;
-    const FALL_MIN_GAP = 11, FALL_MAX_GAP = 26, FALL_MAX_WAITING = 4;
+    const FALL_MIN_GAP = 45, FALL_MAX_GAP = 110, FALL_MAX_WAITING = 2;     // vorher 11–26 s und bis zu 4 Wartende: es stürzte ständig jemand
     const tickScheduledFalls = (dt) => {
         _fallTimer -= dt;
         if (_fallTimer > 0) return;
@@ -5678,7 +5715,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!cand.length) return;
         // Schlechte Pisten erhöhen die Chance, dass der Takt auch greift
         const groomBad = Math.max(0, (85 - sim.groom) / 85);
-        if (Math.random() > 0.45 + groomBad * 0.55) return;
+        if (Math.random() > 0.3 + groomBad * 0.5) return;
         const g = cand[(Math.random() * cand.length) | 0];
         const p = g.route.path;
         let at = g.lastGrid || null;
@@ -7202,7 +7239,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
-            walkers: () => _dbgWalkers, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen,
@@ -7223,12 +7260,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (sun.castShadow && (++shadowTick % QUALITY[qTier].shEvery === 0)) sun.shadow.needsUpdate = true;
         playSeconds += dt;
         const dayNow = applyDaylight(t);
-        if (clouds.userData.update) clouds.userData.update(dt);
+        if (clouds.userData.update) clouds.userData.update(dt, wind);
         // Wolken sind Himmelsschmuck: steigt die Kamera in ihre Höhe oder darüber,
         // blenden sie aus – sonst liegen sie im Überblick als weiße Flecken über dem Gebiet.
         for (const spr of clouds.children) {
             const k = Math.max(0, Math.min(1, (spr.position.y - camera.position.y) / (worldSpan * 0.05)));
-            spr.material.opacity = 0.55 * k;
+            spr.material.opacity = (spr.userData.op || 0.55) * k;
             spr.visible = k > 0.01;
             // nachts nicht grellweiß vor dunklem Himmel, sondern gedämpft im Mondlicht
             spr.material.color.setScalar(0.30 + 0.70 * dayNow);
@@ -7303,6 +7340,37 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // ============================================================
     // INTERAKTIVES BAUEN: Raycast aufs Terrain, Ghost-Vorschau, Klick platziert
     // ============================================================
+    /** Heliport für Rundflüge: Betonplatte mit gelbem H und Randmarkierung, kleines Abfertigungshäuschen, Windsack. */
+    const makeHeliport = () => {
+        const g = new THREE.Group();
+        const conc = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.9 });
+        const yel = new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.7 });
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.8, 0.3, 28), conc); pad.position.y = 0.15; pad.receiveShadow = true; g.add(pad);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(3.0, 3.25, 36), yel); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.31; g.add(ring);
+        for (const [x, z, w, d] of [[-0.7, 0, 0.32, 2.0], [0.7, 0, 0.32, 2.0], [0, 0, 1.4, 0.32]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), yel); b.position.set(x, 0.32, z); g.add(b); }
+        const hut = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 1.3), new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.85 })); hut.position.set(-3.6, 0.65, 2.9); hut.castShadow = true; g.add(hut);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.6), new THREE.MeshStandardMaterial({ color: 0xeef2f7, roughness: 0.95 })); roof.position.set(-3.6, 1.38, 2.9); g.add(roof);
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.36, 0.06), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 })); sign.position.set(-3.6, 1.05, 3.58); g.add(sign);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 6), conc); pole.position.set(3.7, 1.6, 3.0); g.add(pole);
+        const sock = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.1, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xe8452c, roughness: 0.8, side: THREE.DoubleSide }));
+        sock.rotation.z = Math.PI / 2; sock.position.set(4.2, 3.05, 3.0); g.add(sock);
+        g.userData.padY = 0.32;
+        return g;
+    };
+    /** Rundflug-Heli: der Rettungsheli in Blau-Weiß, ohne Bergesack. */
+    const makeTourHeli = () => {
+        const m = makeRescueHeli();
+        m.traverse(o => {
+            if (!o.isMesh || !o.material || !o.material.color) return;
+            const hex = o.material.color.getHex();
+            if (hex === 0xf5b60a) { o.material = o.material.clone(); o.material.color.setHex(0x1d4ed8); }
+            else if (hex === 0xdc2626) { o.material = o.material.clone(); o.material.color.setHex(0xf2f4f7); }
+        });
+        if (m.userData.victim) m.userData.victim.visible = false;
+        if (m.userData.setWinch) m.userData.setWinch(0.05);
+        m.scale.setScalar(0.9);
+        return m;
+    };
     const BUILD_DEFS = {
         chalet:     { cost: 40000,  r: 2.2, make: () => makeChalet({ w: 2.4, d: 2 }, 1) },
         hotel:      { cost: 180000, r: 3.2, make: () => makeHotelClass('standard') },
@@ -7363,7 +7431,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         therme:       { cost: 2600000,r: 5.6, make: () => makeThermalBath() },
         eisbahn:      { cost: 975000, r: 7.5, make: () => makeIceRink() },
         biathlon:     { cost: 160000, r: BIATHLON_R, make: () => makeBiathlonRange() },
-        paraglide:    { cost: 68000, r: LAUNCH_R, make: () => makeGliderLaunch() }
+        paraglide:    { cost: 68000, r: LAUNCH_R, make: () => makeGliderLaunch() },
+        heliport:     { cost: 260000, r: 4.6, make: () => makeHeliport() }
     };
     let currentBuild = null;
     let ghost = null;
@@ -10301,6 +10370,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         wind: () => wind,
         powder: () => weather.powder ?? 0.45,
         // Pistenraupe zum Selbstfahren: die größte Klasse, für die eine Garage steht
+        // Auto selbst fahren: an jedem Parkplatz steht eines bereit
+        car: {
+            lots: () => parkingLots.map(l => { const wp = worldPosSmooth(l.gx, l.gy); return { x: wp.x, z: wp.z }; }),
+            make: () => makeCar(3 + Math.floor(Math.random() * 40)),
+            settle: (mesh, dx, dz) => settleCat(mesh, { dx, dy: dz }, 0.9 / tile, 0.45 / tile),
+            onRoad: (wx, wz) => roadTiles.has(roadKey((wx + half) / tile, (wz + half) / tile))
+        },
         cat: {
             garages: () => placedBuildings.filter(b => b.type.startsWith('garage')).map(b => ({ x: b.rec.x, z: b.rec.z })),
             make: () => {

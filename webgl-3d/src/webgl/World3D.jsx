@@ -65,7 +65,9 @@ const UNLOCK = {
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
     // ab dem 4. Level
     liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, hotel_resort: 3, hotel_lux: 3, chalet_lux: 3,
-    garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3
+    garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
+    // ab dem 6. Level
+    heliport: 5
 };
 /** Index des Levels, ab dem das Werkzeug frei ist – oder -1, wenn es hier schon gewählt werden darf. */
 const lockedUntil = (item, level) => {
@@ -180,6 +182,7 @@ const CATEGORIES = [
             { key: 'racecourse', tool: 'build', icon: '🏁', name: 'Rennstrecke', cost: 340000 },
             { key: 'biathlon',   tool: 'build', icon: '🎯', name: 'Biathlon-Schießstand', cost: 160000 },
             { key: 'paraglide',  tool: 'build', icon: '🪂', name: 'Gleitschirm-Startplatz', cost: 68000 },
+            { key: 'heliport',   tool: 'build', icon: '🚁', name: 'Heliport (Rundflüge)', cost: 260000 },
             { key: 'skischool', tool: 'build', icon: '🎿', name: 'Skischule',  cost: 45000 },
             { key: 'skirental', tool: 'build', icon: '⛷️', name: 'Skiverleih', cost: 38000 },
             { key: 'shop',      tool: 'build', icon: '🛍️', name: 'Sport-Shop', cost: 52000 },
@@ -1132,7 +1135,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, 
                 )}
                 {(ski.cat || ski.driving) && (
                     <button onClick={onCat} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
-                        {ski.driving ? 'Aussteigen' : ski.cat === 'heli' ? 'Rettungsheli fliegen' : ski.cat === 'sled' ? 'Skidoo fahren' : 'Pistenraupe fahren'}{touch ? '' : ' (P)'}
+                        {ski.driving ? 'Aussteigen' : ski.cat === 'heli' ? 'Rettungsheli fliegen' : ski.cat === 'sled' ? 'Skidoo fahren' : ski.cat === 'car' ? 'Auto fahren' : 'Pistenraupe fahren'}{touch ? '' : ' (P)'}
                     </button>
                 )}
                 {ski.launch && (

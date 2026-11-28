@@ -259,6 +259,7 @@ export function createSkiRun(deps) {
     // Fahrzeuge selbst fahren: Pistenraupe (Garage), Skidoo (Sanitätsstation), Rettungsheli (Klinik).
     // `catOffer` = Fahrzeug in Reichweite { kind, x, z }, `drive` = laufende Fahrt.
     let catOffer = null, drive = null;
+    const isResc = (k) => k === 'sled' || k === 'heli';      // Rettungsfahrzeuge (Raupe und Auto gehören nicht dazu)
     // Walzspur der eigenen Raupe abseits der Pisten: ein breites, geripptes Band – darauf fährt es sich wie auf der Piste
     const CT_N = 420, CT_STEP = 0.8;
     const ctPos = new Float32Array(CT_N * 2 * 3).fill(-1e5), ctUv = new Float32Array(CT_N * 2 * 2);
@@ -487,7 +488,7 @@ export function createSkiRun(deps) {
             driving: drive ? drive.name : null,
             heli: drive && drive.kind === 'heli' ? { alt: Math.round(drive.alt * 3.3), low: drive.alt < HELI.pickAlt } : null,
             load: drive && drive.kind === 'cat' ? Math.round(drive.load * 100) : null,
-            rescue: drive && drive.kind !== 'cat' ? { waiting: (drive.list || []).length, carry: !!drive.carry, saved: drive.saved, guide: drive.guide } : null,
+            rescue: drive && isResc(drive.kind) ? { waiting: (drive.list || []).length, carry: !!drive.carry, saved: drive.saved, guide: drive.guide } : null,
             range: !ride && !rest && !shoot && !!rangeOffer,
             shooting: shoot ? { left: shoot.shots, hits: shoot.hits, done: shoot.done > 0, ring: shoot.ring / (camera.fov * Math.PI / 180), marks: shoot.sh.targets.map(m => !!m.userData.hit) } : null,
             timer: race ? fmtS(race.t + race.pen) : null,
@@ -822,6 +823,7 @@ export function createSkiRun(deps) {
         if (v < 3) {
             let bd = 11;
             if (deps.cat) for (const r of deps.cat.garages()) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (d < bd) { bd = d; catOffer = { kind: 'cat', x: r.x, z: r.z }; } }
+            if (deps.car) for (const r of deps.car.lots()) { const d = Math.hypot(r.x - pos.x, r.z - pos.z) - 2; if (d < bd) { bd = d; catOffer = { kind: 'car', x: r.x, z: r.z }; } }
             if (deps.rescue) for (const r of deps.rescue.stations()) { const d = Math.hypot(r.x - pos.x, r.z - pos.z) - (r.kind === 'heli' ? 4 : 0); if (d < bd) { bd = d; catOffer = { kind: r.kind, x: r.x, z: r.z }; } }
         }
         launchOffer = null;
@@ -901,6 +903,34 @@ export function createSkiRun(deps) {
      * Raupe und Skidoo: „vorwärts" gibt Gas, „bremsen" hält an und fährt dann rückwärts, links/rechts lenkt (die
      * Raupe dreht auch im Stand). Was die Raupe überfährt, ist frisch gewalzt – abseits der Pisten bleibt eine Walzspur.
      */
+    // Auto selbst fahren: auf der Straße zügig, abseits davon mühsam (im Schnee und im Wald fast gar nicht).
+    // Lenken wie ein Auto – nur in Fahrt, rückwärts gegensinnig; auf Schnee rutscht das Heck etwas nach.
+    const stepCar = (dt, inp) => {
+        const d = drive, C = deps.car;
+        const road = C.onRoad(pos.x, pos.z), snowHere = hasSnowAt(toG(pos.x), toG(pos.z)), forest = isForest(pos.x, pos.z);
+        const vmax = road ? d.vmax : forest ? 1.8 : snowHere ? 3.0 : 5.5;
+        const want = inp.tuck && !inp.brake ? vmax : inp.brake ? (v > 0.3 ? 0 : -3.2) : 0;
+        const dv = want - v, braking = inp.brake && v > 0.3;
+        const rate = braking ? 10 : want === 0 ? 1.6 : v > vmax ? 6 : (road ? 4.6 : 2.4);
+        v += Math.max(-rate * dt, Math.min(rate * dt, dv));
+        const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+        steerS += (steer - steerS) * ease(road ? 6 : 3.5, dt);          // auf Schnee reagiert die Lenkung träger
+        th -= steerS * Math.max(-1, Math.min(1, v / 2.2)) * 1.25 / (1 + Math.abs(v) * 0.05) * dt;
+        const dx = Math.sin(th), dz = Math.cos(th);
+        const nx = pos.x + dx * v * dt, nz = pos.z + dz * v * dt;
+        const why = blockedAt(nx + dx * Math.sign(v || 1) * 1.1, nz + dz * Math.sign(v || 1) * 1.1);
+        if (why && Math.abs(v) > 0.05) {
+            if (Math.abs(v) > 1 && bumpT <= 0) { bumpT = 4; say(why === 'water' ? 'Wasser – hier geht es nicht weiter' : why === 'edge' ? 'Ende des Skigebiets' : why === 'rock' ? 'Fels im Weg' : 'Gebäude im Weg'); if (Math.abs(v) > 4) sound.thump(0.6); }
+            v = 0;
+        } else { pos.x = nx; pos.z = nz; }
+        bumpT -= dt;
+        if (!road && Math.abs(v) > 1 && !d.offTip) { d.offTip = true; say('Abseits der Straße kommt das Auto kaum voran', 3); }
+        pos.y = surfaceAt(pos.x, pos.z); lastGround = pos.y;
+        d.mesh.position.set(pos.x, pos.y, pos.z);
+        C.settle(d.mesh, dx, dz);
+        if (d.mesh.userData.setBrake) d.mesh.userData.setBrake(braking || (inp.brake && v < -0.1));
+        stepDust(dt, Math.abs(v) > 2 && snowHere && !road ? 26 : 0, 0);
+    };
     const stepCat = (dt, inp, t) => {
         const d = drive, sled = d.kind === 'sled', vmax = d.vmax * (isForest(pos.x, pos.z) ? 0.35 : 1);
         const want = inp.tuck && !inp.brake ? vmax : inp.brake ? (v > 0.3 ? 0 : -vmax * 0.45) : 0;
@@ -1256,7 +1286,7 @@ export function createSkiRun(deps) {
             let d = th - camTh; d = Math.atan2(Math.sin(d), Math.cos(d));
             camTh += d * ease(2, dt);
             const kind = drive.kind, cx = Math.sin(camTh), cz = Math.cos(camTh), k = ease(5, dt);
-            const back = kind === 'heli' ? 13 : kind === 'sled' ? 6 : 8.5 + drive.width, up = kind === 'heli' ? 4.5 : kind === 'sled' ? 2.6 : 4.4;
+            const back = kind === 'heli' ? 13 : kind === 'sled' ? 6 : kind === 'car' ? 7 : 8.5 + drive.width, up = kind === 'heli' ? 4.5 : kind === 'sled' ? 2.6 : kind === 'car' ? 2.9 : 4.4;
             const wx = pos.x - cx * back, wz = pos.z - cz * back;
             camPos.x += (wx - camPos.x) * k; camPos.z += (wz - camPos.z) * k;
             camPos.y += (Math.max(pos.y + up, solidAt(wx, wz) + 1.6) - camPos.y) * k;
@@ -1422,7 +1452,7 @@ export function createSkiRun(deps) {
             endShoot();
             if (drive) {
                 if (drive.carry) deps.rescue.drop(drive.carry);
-                if (drive.kind !== 'cat') deps.rescue.active(false);
+                if (isResc(drive.kind)) deps.rescue.active(false);
                 scene.remove(drive.mesh); drive = null; if (beacon) beacon.visible = false;
             }
             scene.remove(catTrail); ctPts.length = 0; ctPos.fill(-1e5); ctLast = null; ctGap = true;
@@ -1486,33 +1516,34 @@ export function createSkiRun(deps) {
                 for (const sd of [1, -1]) { const q = { x: pos.x + rx * sd * 2.6, z: pos.z + rz * sd * 2.6 }; if (!blockedAt(q.x, q.z)) { spot = q; break; } }
                 const d = drive;
                 if (d.carry) { deps.rescue.drop(d.carry); }
-                if (d.kind !== 'cat') deps.rescue.active(false);
+                if (isResc(d.kind)) deps.rescue.active(false);
                 scene.remove(d.mesh); drive = null; if (beacon) beacon.visible = false;
                 mesh.visible = true;
                 if (spot) { pos.x = spot.x; pos.z = spot.z; }
                 pos.y = surfaceAt(pos.x, pos.z); lastGround = pos.y; v = 0; steerS = 0; camTh = th;
-                say(d.kind === 'cat' ? (d.done > 0 ? 'Ausgestiegen – die Piste ist frisch gewalzt' : 'Ausgestiegen')
+                say(d.kind === 'car' ? 'Ausgestiegen' : d.kind === 'cat' ? (d.done > 0 ? 'Ausgestiegen – die Piste ist frisch gewalzt' : 'Ausgestiegen')
                     : d.saved > 0 ? `Ausgestiegen – ${d.saved} ${d.saved === 1 ? 'Verletzter' : 'Verletzte'} versorgt` : 'Ausgestiegen', 2.8);
                 emitT = 0;
                 return true;
             }
             if (!catOffer) return false;
-            const kind = catOffer.kind, src = kind === 'cat' ? deps.cat : deps.rescue;
-            const m = kind === 'cat' ? src.make() : src.make(kind), model = m.userData.model || '300';
+            const kind = catOffer.kind, src = kind === 'cat' ? deps.cat : kind === 'car' ? deps.car : deps.rescue;
+            const m = isResc(kind) ? src.make(kind) : src.make(), model = m.userData.model || '300';
             scene.add(m); scene.add(catTrail);
-            drive = kind === 'cat'
+            drive = kind === 'car' ? { kind, mesh: m, name: 'Auto', vmax: 13, width: 1, acc: 0, done: 0 } : kind === 'cat'
                 ? { kind, mesh: m, name: `PistenBully ${model}`, vmax: model === '600' ? 3.6 : model === '500' ? 4.0 : 4.4,
                     width: model === '600' ? 3.4 : model === '500' ? 2.8 : 2.0, acc: 0, done: 0, load: 0, laid: 0 }
                 : { kind, mesh: m, name: kind === 'heli' ? 'Rettungsheli' : 'Skidoo', vmax: kind === 'heli' ? 13 : 10, width: 1, acc: 0, done: 0,
                     home: { x: catOffer.x, z: catOffer.z }, carry: null, saved: 0, scan: 0, list: [], guide: null, alt: 0, vAlt: 0, base: pos.y, hover: 0 };
-            if (kind !== 'cat') deps.rescue.active(true);
+            if (isResc(kind)) deps.rescue.active(true);
             v = 0; vy = 0; air = false; jump = null; race = null; crashT = 0; steerS = 0; deepS = 0;
             walking = false; striding = false; skating = false; autoSk = false; ice = false;
             mesh.visible = false; catOffer = null;
             m.visible = true; m.position.copy(pos);
             if (kind !== 'heli') src.settle(m, Math.sin(th), Math.cos(th));
             const T = deps.touch?.();
-            say(kind === 'cat' ? (T ? 'Pistenraupe: Bild halten = Gas · Seitentasten lenken · beide = bremsen, dann rückwärts' : 'Pistenraupe: W Gas · A / D lenken · S bremsen, dann rückwärts – was du überfährst, ist frisch gewalzt')
+            say(kind === 'car' ? (T ? 'Auto: Bild halten = Gas · Seitentasten lenken · beide = bremsen, dann rückwärts. Auf der Straße geht es flott, im Schnee kaum' : 'Auto: W Gas · A / D lenken · S bremsen, dann rückwärts. Auf der Straße geht es flott, im Schnee kaum')
+                : kind === 'cat' ? (T ? 'Pistenraupe: Bild halten = Gas · Seitentasten lenken · beide = bremsen, dann rückwärts' : 'Pistenraupe: W Gas · A / D lenken · S bremsen, dann rückwärts – was du überfährst, ist frisch gewalzt')
                 : kind === 'sled' ? (T ? 'Skidoo: Bild halten = Gas · Seitentasten lenken. Zum Verletzten fahren, langsam werden – dann zurück zur Station' : 'Skidoo: W Gas · A / D lenken · S bremsen. Zum Verletzten fahren, langsam werden – dann zurück zur Station')
                 : (T ? 'Heli: Bild halten = fliegen · Seitentasten drehen · ▲ ▼ steigen und sinken. Der Lichtsäule folgen, über dem Verletzten tief und langsam – an der Station landen' : 'Heli: W fliegen · A / D drehen · S bremsen · R steigen · F sinken. Der Lichtsäule folgen, über dem Verletzten tief und langsam – an der Station landen'), 8);
             emitT = 0;
@@ -1563,7 +1594,7 @@ export function createSkiRun(deps) {
                 shoot.t += dt; shoot.cool -= dt;
                 if (shoot.done > 0) { shoot.done -= dt; if (shoot.done <= 0) endShoot(); }
             }
-            else if (drive) (drive.kind === 'heli' ? stepHeli : stepCat)(dt, readInput(), t);
+            else if (drive) (drive.kind === 'heli' ? stepHeli : drive.kind === 'car' ? stepCar : stepCat)(dt, readInput(), t);
             else if (glide) stepGlide(dt, readInput());
             else if (ride) stepRide(dt); else s = stepSki(dt, readInput());
             sound.update({ v, carve: glide ? 0 : Math.abs(steerS) + brakeS, air: air || !!glide, snow: !walking && !drive, ride: !!ride || !!drive, cabin: !!(ride && ride.inside) });

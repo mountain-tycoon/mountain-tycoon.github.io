@@ -2,35 +2,65 @@ import * as THREE from 'three';
 
 // Weiche Wolken-Billboards, die langsam über die Karte driften.
 export function makeClouds(worldSpan, count = 10, baseY = null) {
+    // Jede Wolke ist ein Haufen aus mehreren Puscheln (alle direkte Kinder der Gruppe – die Szene blendet sie
+    // einzeln aus). Die Wolken ziehen sichtbar mit dem Wind, die Puschel atmen und verschieben sich langsam
+    // gegeneinander: so quillt die Wolke, statt als starres Bild am Himmel zu kleben.
     const group = new THREE.Group();
-    // weiche Wolken-Textur (radiale Puschel)
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-    const ctx = cv.getContext('2d');
-    for (let i = 0; i < 7; i++) {
-        const x = 30 + Math.random() * 68, y = 40 + Math.random() * 48, r = 18 + Math.random() * 26;
-        const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
-        grd.addColorStop(0, 'rgba(255,255,255,0.85)');
-        grd.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
-    const tex = new THREE.CanvasTexture(cv);
-    const clouds = [];
-    for (let i = 0; i < count; i++) {
-        const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false }));
-        const scl = worldSpan * (0.12 + Math.random() * 0.14);
-        spr.scale.set(scl * 1.7, scl, 1);
-        // Höhe: deutlich über dem höchsten Gipfel (baseY), sonst hängt die
-        // Kamera in der Übersicht ständig in den Wolken.
-        const y = baseY != null ? baseY + worldSpan * (0.10 + Math.random() * 0.16) : worldSpan * (0.32 + Math.random() * 0.18);
-        spr.position.set((Math.random() - 0.5) * worldSpan * 1.4, y, (Math.random() - 0.5) * worldSpan * 1.4);
-        group.add(spr);
-        clouds.push({ spr, speed: 0.4 + Math.random() * 0.6 });
-    }
-    group.userData.update = (dt) => {
-        for (const c of clouds) {
-            c.spr.position.x += c.speed * dt;
-            if (c.spr.position.x > worldSpan * 0.75) c.spr.position.x = -worldSpan * 0.75;
+    const puffTex = (seed) => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+        const ctx = cv.getContext('2d');
+        let s = seed * 9301 + 49297;
+        const rnd = () => { s = (s * 233280 + 12345) % 2147483647; return (s % 10000) / 10000; };
+        for (let i = 0; i < 8; i++) {
+            const x = 34 + rnd() * 60, y = 44 + rnd() * 40, r = 16 + rnd() * 26;
+            const grd = ctx.createRadialGradient(x, y, 0, x, y, r);
+            grd.addColorStop(0, 'rgba(255,255,255,0.8)');
+            grd.addColorStop(0.6, 'rgba(255,255,255,0.32)');
+            grd.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         }
+        return new THREE.CanvasTexture(cv);
+    };
+    const texs = [puffTex(1), puffTex(2), puffTex(3), puffTex(4)];
+    const clouds = [];
+    const LIM = worldSpan * 0.85;
+    for (let i = 0; i < count; i++) {
+        const scl = worldSpan * (0.07 + Math.random() * 0.08);
+        // Höhe: deutlich über dem höchsten Gipfel (baseY), sonst hängt die Kamera in der Übersicht ständig in den Wolken.
+        const y = baseY != null ? baseY + worldSpan * (0.10 + Math.random() * 0.16) : worldSpan * (0.32 + Math.random() * 0.18);
+        const c = { x: (Math.random() * 2 - 1) * LIM, y, z: (Math.random() * 2 - 1) * LIM, speed: 0.7 + Math.random() * 0.6, puffs: [] };
+        const n = 4 + Math.floor(Math.random() * 4);
+        for (let k = 0; k < n; k++) {
+            const op = 0.34 + Math.random() * 0.24;
+            const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: texs[(i + k) % texs.length], transparent: true, opacity: op, depthWrite: false }));
+            const s2 = scl * (0.7 + Math.random() * 0.7);
+            spr.userData.op = op;
+            group.add(spr);
+            c.puffs.push({ spr, ox: (k - (n - 1) / 2) * scl * 0.55 + (Math.random() - 0.5) * scl * 0.4, oy: (Math.random() - 0.3) * scl * 0.3, oz: (Math.random() - 0.5) * scl * 0.9,
+                           w: s2 * 1.7, h: s2, ph: Math.random() * 6.28, rate: 0.05 + Math.random() * 0.07 });
+        }
+        clouds.push(c);
+    }
+    let t = 0;
+    const place = () => {
+        for (const c of clouds) for (const p of c.puffs) {
+            const br = 1 + Math.sin(t * p.rate * 2 + p.ph) * 0.12;
+            p.spr.position.set(c.x + p.ox + Math.sin(t * p.rate + p.ph) * p.w * 0.12, c.y + p.oy + Math.sin(t * p.rate * 1.3 + p.ph * 2) * p.h * 0.08, c.z + p.oz + Math.cos(t * p.rate * 0.8 + p.ph) * p.w * 0.1);
+            p.spr.scale.set(p.w * br, p.h * (2 - br), 1);
+        }
+    };
+    place();
+    /** `wind`: das Windobjekt der Szene (Richtung `x`/`z`, `strength` 0…1) – ohne es ziehen die Wolken gemächlich nach Osten. */
+    group.userData.update = (dt, wind) => {
+        t += dt;
+        const v = 2.2 + (wind ? (wind.strength || 0) * 7 : 0);
+        const dx = (wind ? wind.x : 1) * v * dt, dz = (wind ? wind.z : 0) * v * dt;
+        for (const c of clouds) {
+            c.x += dx * c.speed; c.z += dz * c.speed;
+            if (c.x > LIM) c.x -= 2 * LIM; else if (c.x < -LIM) c.x += 2 * LIM;
+            if (c.z > LIM) c.z -= 2 * LIM; else if (c.z < -LIM) c.z += 2 * LIM;
+        }
+        place();
     };
     return group;
 }

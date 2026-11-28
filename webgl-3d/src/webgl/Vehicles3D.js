@@ -912,16 +912,29 @@ export function makeRescueSled() {
         add(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 6), steel, sx * 0.22, 0.2, 0.52, 0, 0, sx * 0.95);
         add(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8), red, sx * 0.3, 0.2, 0.5, 0.25, 0, sx * 0.35);
     }
-    // Fahrer: nach vorn gebeugt, Arme am Lenker, Knie am Tunnel
+    // Fahrer: aus Gelenkpunkten gebaut (Hüfte → Schulter, Schulter → Ellbogen → Griff, Hüfte → Knie → Fuß), damit die
+    // Hände wirklich am Lenker liegen und die Füße auf den Trittbrettern stehen.
     const suit = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 });
     const helmet = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-    add(new THREE.CapsuleGeometry(0.13, 0.3, 3, 8), suit, 0, 0.86, -0.18, 0.42, 0, 0, true);
-    add(new THREE.SphereGeometry(0.115, 12, 10), helmet, 0, 1.16, -0.03);
-    add(new THREE.BoxGeometry(0.17, 0.06, 0.04), dark, 0, 1.17, 0.07);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = new THREE.Vector3(0, 1, 0);
+    const limbTo = (a, b, r, mat) => {
+        const d = b.clone().sub(a), len = d.length();
+        const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, len), 3, 8), mat);
+        m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); m.castShadow = true; core.add(m);
+        return m;
+    };
+    const hip = V(0, 0.6, -0.34), neck = V(0, 1.0, -0.14);
+    limbTo(hip, neck, 0.15, suit).scale.set(1.15, 1, 0.85);                       // Rumpf, leicht nach vorn geneigt
+    add(new THREE.BoxGeometry(0.22, 0.26, 0.1), dark, 0, 0.84, -0.36, -0.45);      // Rucksack
+    add(new THREE.SphereGeometry(0.125, 14, 10), helmet, 0, 1.17, -0.06);
+    add(new THREE.BoxGeometry(0.19, 0.07, 0.06), dark, 0, 1.18, 0.045);           // Visier, nach vorn
     for (const sx of [-1, 1]) {
-        add(new THREE.CapsuleGeometry(0.045, 0.34, 3, 6), suit, sx * 0.2, 0.86, 0.05, 1.15, 0, sx * -0.28);
-        add(new THREE.CapsuleGeometry(0.06, 0.3, 3, 6), suit, sx * 0.17, 0.58, -0.08, 1.25, 0, 0);
-        add(new THREE.CapsuleGeometry(0.055, 0.28, 3, 6), dark, sx * 0.2, 0.36, 0.06, 0.2, 0, 0);
+        const sh = V(sx * 0.19, 0.96, -0.15), el = V(sx * 0.27, 0.8, 0.03), hand = V(sx * 0.26, 0.71, 0.21);
+        limbTo(sh, el, 0.05, suit); limbTo(el, hand, 0.045, suit);
+        add(new THREE.SphereGeometry(0.055, 8, 6), dark, hand.x, hand.y, hand.z);  // Handschuh am Griff
+        const hp = V(sx * 0.11, 0.6, -0.32), knee = V(sx * 0.2, 0.55, 0.02), foot = V(sx * 0.26, 0.27, -0.02);
+        limbTo(hp, knee, 0.07, suit); limbTo(knee, foot, 0.06, suit);
+        add(new THREE.BoxGeometry(0.1, 0.08, 0.22), dark, foot.x, 0.25, 0.04);     // Stiefel auf dem Trittbrett
     }
     const beacon = add(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 2 }), 0, 0.76, -0.68);
     // Akja am Heck: flache Wanne, der Patient wird sichtbar geschaltet

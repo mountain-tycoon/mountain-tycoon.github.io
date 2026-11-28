@@ -239,12 +239,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Abseits der Pisten hinterlässt die eigene Raupe eine Walzspur (`stepCatTrail`: geripptes Band der letzten rund
   300 m; das Band braucht sein Normalen-Attribut – ohne es war die Spur schwarz); darauf fährt es sich wie auf der Piste (`onCatTrack` zählt in `onPisteAt` mit).
 
+## Auto selbst fahren
+- An jedem Parkplatz bietet das HUD „Auto fahren" an (`catOffer.kind === 'car'`, Taste P; `deps.car` in der Szene:
+  `lots`, `make`, `settle`, `onRoad`). `stepCar` in `SkiRun.js`: auf der Straße zügig, abseits davon mühsam (Schnee,
+  Wald), lenken nur in Fahrt, rückwärts gegensinnig, Bremslicht. Gebäude, Wasser, Fels und Kartenrand halten auf.
+  `isResc(kind)` trennt Rettungsfahrzeuge (Skidoo, Heli) von Raupe und Auto.
+
 ## Rettung selbst fahren
 - Nahe einer Sanitätsstation steht das Skidoo bereit, nahe einer Klinik der Heli (`catOffer.kind`, dieselbe Taste P;
   `deps.rescue` in der Szene). Solange der Spieler fährt, rückt sonst niemand aus (`playerRescue`).
 - `stepRescue`: in der Nähe eines Verletzten langsam werden nimmt ihn auf (`pickup`), an der eigenen Station
   langsam werden liefert ihn ab (`deliver`: Prämie, Laune, Punkte). Das HUD zeigt Zahl der Wartenden sowie
   Richtung und Entfernung zum Ziel. Wer mit einem Verletzten aussteigt, legt ihn wieder ab (`drop`).
+- Der Fahrer auf dem Skidoo ist aus Gelenkpunkten gebaut (`limbTo`: Hüfte → Schulter, Schulter → Ellbogen → Griff,
+  Hüfte → Knie → Fuß) – mit frei gedrehten Kapseln griffen die Arme am Lenker vorbei.
 - Skidoo (`makeRescueSled` in `Vehicles3D.js`, auch das gelbe der Werkstatt): fährt wie die Raupe, nur schneller und
   wendiger; es legt sich in die Kurve, hebt beim Gasgeben die Nase und nickt beim Bremsen (`userData.setLean`, alles
   außer dem Akja hängt dafür in `core`). Die Materialfarben sind Kennfarben fürs Umfärben – nicht ändern.
@@ -273,7 +281,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   schlechteste Piste, vollster Parkplatz, defekte Talstation …). Antippen der Karte fliegt dorthin (`focusAt`); zur Seite
   wischen schließt sie (`RadioCard`, am Rechner zusätzlich ein Kreuz). Sprüche über eine Bahn nennen ihren Namen – bei neuen Meldungen ebenso halten.
 - Pistenzustand: gefunkt wird erst unter 32 % (ohne Raupe 42 %) und höchstens alle sieben Minuten, mit der Zahl im
-  Text – der Wert schwankt ständig, die frühere Schwelle von 50 % ergab Dauerfunk. Der Verschleiß (`bedWear`) ist dazu halbiert.
+  Text – der Wert schwankt ständig, die frühere Schwelle von 50 % ergab Dauerfunk. Der Verschleiß (`bedWear`) wurde
+  zweimal halbiert (Nov. 2026: jetzt rund ein Viertel des alten Werts).
+- Stürze: zwei Quellen – `FALL_RATE` je Fahrer und der Taktgeber `tickScheduledFalls` (alle `FALL_MIN_GAP`…`FALL_MAX_GAP`
+  Sekunden, höchstens `FALL_MAX_WAITING` Wartende). Beide wurden Nov. 2026 deutlich gesenkt, weil ständig Verletzte lagen.
 
 ## Ereignisse, eigene Einsätze, Belohnungen
 - **Ereignisse** (`EVENTS`, `eventTick` in `Scene3D.js`): Ferienansturm, Sturm, Unfall, Presse – kommen von Zeit zu
@@ -315,12 +326,22 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Lawine** (Ereignis `EVENTS.avalanche`): `planAvalanche` sucht oberhalb einer Piste eine Falllinie, `startAvalanche`
   lässt die Staubwolke hinunterlaufen (`updateAvalanche` im Bildtakt), `avalancheDamage` setzt getroffene
   Pistenabschnitte auf Zustand 0, legt eine getroffene Bahn über den Pannen-Ablauf still (`startBreakdown(L,
-  'avalanche')`), verschüttet bis zu zwei Fahrer und legt den Lawinenkegel als Netz hin (bis zum Ende des Ereignisses).
-  Prüfen: `__mtCam.avalanche()`, `avaStep(t, dt)`, `avaState()`.
+  'avalanche')`), verschüttet bis zu zwei Fahrer und legt den Lawinenkegel hin: Schollen und Brocken als Instanzen
+  (`A.lumps`, zum Auslauf hin breiter). Jede Raupe räumt sie in ihrer Breite sofort weg – `groomAround` ruft
+  `clearDebris`, egal ob die Raupe allein fährt oder der Spieler. Das Ereignis ist geschafft, sobald auf den Pisten
+  kein Brocken mehr liegt (`pisteDebrisLeft`) und alle Bahnen laufen; was im freien Gelände liegt, zählt nicht.
+  Prüfen: `__mtCam.avalanche()`, `avaStep(t, dt)`, `avaState()`, `debris()`, `groomAt(gx, gy, r)`.
 - **Luftverkehr** (`AirTraffic3D.js`, `updateAir`): solange eine Werbekampagne läuft (`eco.ad.daysLeft > 0`), fliegt alle
   ein bis zwei Minuten ein Flugzeug mit Banner („SKI <Ort> – JETZT!") quer übers Gebiet. Steht ein Gleitschirm-Startplatz,
   starten tagsüber ab und zu Gäste (höchstens drei zugleich), gleiten zum Hauptort und bringen bei der Landung eine kleine
   Gebühr. Prüfen: `__mtCam.air().force('plane' | 'glider')`, `airStep(t, dt)`, `air().state()`.
+- **Rundflüge** (Gebäude `heliport`, Menü „Extras", ab dem 6. Level; `makeHeliport`, `makeTourHeli` in `Scene3D.js`,
+  Ablauf `stepTours` in `AirTraffic3D.js`): je Heliport ein blau-weißer Heli, der tagsüber bei genug Betrieb abhebt,
+  eine Schleife um den Gipfel fliegt (Höhe über Grund) und wieder landet; jeder Flug bringt Geld (`onTour`).
+  Prüfen: `air().forceTour()`, `air().tourState()`.
+- **Wolken** (`makeClouds` in `Sky3D.js`): jede Wolke ein Haufen aus mehreren Puscheln, die atmen und sich gegeneinander
+  verschieben; sie ziehen sichtbar mit dem Wind der Szene. Alle Puschel sind direkte Kinder der Gruppe (die Szene
+  blendet sie einzeln aus, Grunddeckkraft in `userData.op`).
 
 ## Liftpannen und Werkstatt
 - `updateBreakdowns` in `Scene3D.js`: alle paar Minuten (`BREAK`) bleibt eine fertige Anlage stehen (`route.broken`),

@@ -2,7 +2,8 @@
  * Luftverkehr als Kulisse:
  *  - Werbeflugzeug mit Banner – fliegt von Zeit zu Zeit quer übers Gebiet, solange eine Werbekampagne läuft.
  *  - Gäste am Gleitschirm – starten ab und zu an einem gebauten Startplatz, gleiten ins Tal und landen beim Ort.
- * Alles rein optisch (die Gleitschirm-Gäste bringen eine kleine Gebühr); die Szene ruft `update(t, dt, lage)`.
+ *  - Rundflug-Heli – startet am gebauten Heliport, dreht eine Schleife um den Gipfel und landet wieder.
+ * Alles rein optisch (Gleitschirm-Gäste und Rundflüge bringen Geld); die Szene ruft `update(t, dt, lage)`.
  */
 import * as THREE from 'three';
 import { makeCanopy } from './Paraglider3D.js';
@@ -68,7 +69,7 @@ const makePilot = (color) => {
     return g;
 };
 
-export function createAirTraffic({ scene, half, heightAt, topY }) {
+export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) {
     // ---------- Werbeflugzeug ----------
     let plane = null, planeText = '', planeWait = 25 + Math.random() * 30, leg = null;
     const stepPlane = (t, dt, st) => {
@@ -143,8 +144,71 @@ export function createAirTraffic({ scene, half, heightAt, topY }) {
         }
     };
 
+    // ---------- Rundflüge ab dem Heliport ----------
+    // Je Heliport ein Heli: steht auf dem Platz, nimmt Gäste auf, steigt, fliegt eine Schleife um den Gipfel und landet
+    // wieder. Jeder Flug bringt Geld (`st.onTour`). Bei Nacht, Sturm oder wenig Betrieb bleibt er am Boden.
+    const tours = new Map();               // Heliport (Schlüssel "x|z") → { mesh, phase, t, wait, path, s }
+    let tourCount = 0;
+    const TOUR = { alt: 26, speed: 15, climb: 5 };
+    const stepTours = (t, dt, st) => {
+        const seen = new Set();
+        for (const hp of st.heliports || []) {
+            const key = hp.x.toFixed(1) + '|' + hp.z.toFixed(1); seen.add(key);
+            let T = tours.get(key);
+            if (!T) {
+                const m = makeTourHeli(); scene.add(m);
+                T = { mesh: m, phase: 'wait', t: 0, wait: 20 + Math.random() * 30, x: hp.x, z: hp.z, y: hp.y, alt: 0, th: hp.yaw || 0, s: 0, path: null };
+                tours.set(key, T);
+            }
+            const m = T.mesh, ud = m.userData;
+            T.t += dt;
+            if (T.phase === 'wait') {
+                T.wait -= dt; T.alt = 0;
+                if (ud.setRotor) ud.setRotor(T.wait < 6 ? 0.6 : 0);
+                if (T.wait <= 0) {
+                    if (!st.day || st.storm || st.guests < 18) T.wait = 15;
+                    else {
+                        // Schleife: hinaus zum Gipfel, einmal herum, zurück
+                        const sx = st.summit.x, sz = st.summit.z, R = half * 0.2, a0 = Math.atan2(hp.x - sx, hp.z - sz), dir = Math.random() < 0.5 ? 1 : -1;
+                        const path = [{ x: hp.x, z: hp.z }];
+                        for (let k = 0; k <= 8; k++) { const a = a0 + dir * (k / 8) * Math.PI * 2; path.push({ x: sx + Math.sin(a) * R, z: sz + Math.cos(a) * R }); }
+                        path.push({ x: hp.x, z: hp.z });
+                        T.path = path; T.s = 0; T.i = 0; T.phase = 'up'; T.px = hp.x; T.pz = hp.z;
+                    }
+                }
+            } else if (T.phase === 'up') {
+                if (ud.setRotor) ud.setRotor(1);
+                T.alt += TOUR.climb * dt;
+                if (T.alt >= 9) T.phase = 'fly';
+            } else if (T.phase === 'fly') {
+                if (ud.setRotor) ud.setRotor(1);
+                const tg = T.path[T.i + 1];
+                const dx = tg.x - T.px, dz = tg.z - T.pz, d = Math.hypot(dx, dz);
+                const want = Math.atan2(dx, dz); let dd = want - T.th; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+                const turn = Math.max(-1.1 * dt, Math.min(1.1 * dt, dd)); T.th += turn; T.roll = -turn / Math.max(1e-4, dt) * 0.25;
+                const last = T.i + 1 === T.path.length - 1, v = last ? Math.min(TOUR.speed, 2 + d * 0.5) : TOUR.speed;
+                T.px += Math.sin(T.th) * v * dt; T.pz += Math.cos(T.th) * v * dt;
+                // Höhe über Grund halten – über dem Gipfel steigt er mit
+                const g = heightAt(T.px, T.pz), wantY = Math.max(g + TOUR.alt, T.y + 9);
+                T.fy = (T.fy == null ? T.y + T.alt : T.fy) + (wantY - (T.fy == null ? T.y + T.alt : T.fy)) * Math.min(1, dt * 0.9);
+                if (d < (last ? 1.2 : 14)) { T.i++; if (T.i >= T.path.length - 1) { T.phase = 'down'; T.alt = T.fy - T.y; T.fy = null; T.px = hp.x; T.pz = hp.z; } }
+            } else if (T.phase === 'down') {
+                T.alt = Math.max(0, T.alt - TOUR.climb * dt); T.roll = 0;
+                if (T.alt <= 0) { T.phase = 'wait'; T.wait = 35 + Math.random() * 45; tourCount++; if (st.onTour) st.onTour(); }
+            }
+            const flying = T.phase === 'fly';
+            m.position.set(flying ? T.px : hp.x, flying ? T.fy : T.y + T.alt, flying ? T.pz : hp.z);
+            m.rotation.order = 'YXZ';
+            m.rotation.set(flying ? 0.12 : 0, T.th, flying ? (T.roll || 0) : 0);
+            if (ud.update) ud.update(t, dt);
+        }
+        for (const [key, T] of tours) if (!seen.has(key)) { scene.remove(T.mesh); tours.delete(key); }      // Heliport abgerissen
+    };
+
     return {
-        update(t, dt, st) { if (dt <= 0) return; stepPlane(t, dt, st); stepGliders(t, dt, st); },
+        update(t, dt, st) { if (dt <= 0) return; stepPlane(t, dt, st); stepGliders(t, dt, st); if (makeTourHeli) stepTours(t, dt, st); },
+        tourState: () => [...tours.values()].map(T => ({ phase: T.phase, alt: T.alt, wait: T.wait })).concat([{ tours: tourCount }]),
+        forceTour() { for (const T of tours.values()) if (T.phase === 'wait') T.wait = 0; },
         state: () => ({ plane: !!leg, gliders: gliders.length, flights, planeWait, gliderWait }),
         force(what) { if (what === 'plane') planeWait = 0; else gliderWait = 0; }
     };
