@@ -291,7 +291,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `public/icons/radio_<level>_<rolle>.png`). Die Bilder sind gezeichnete Comic-Porträts aus Bausteinen (Haut, Frisur,
   Bart, Kopfbedeckung und Jacke je Rolle, Hintergrund je Gebiet): `node tools/make-radio-faces.cjs` baut sie als SVG
   und rastert sie mit dem vorhandenen Chromium – ein neues Level dort (`TEAMS`) und in `RADIO_TEAMS` eintragen, sonst
-  spricht die erste Mannschaft. (Bildgenerierung über Hugging Face war in den Cloud-Sitzungen nicht nutzbar.) Solange ein Ereignis läuft, schweigt
+  spricht die erste Mannschaft. Sie werden nach und nach durch generierte Comic-Bilder ersetzt: `python3 tools/gen-radio-faces.py` (in `webgl-3d/`) holt, so weit das anonyme Tageskontingent des Bildgenerators reicht, die nächsten fehlenden und trägt sie in `tools/radio-faces-done.txt` ein – danach committen und pushen. Solange ein Ereignis läuft, schweigt
   der übrige Funk.
 - Ort eines Spruchs: die Szene gibt `at: { x, z }` mit (`radioSpot(id)`: längste Schlange, ältester Verletzter,
   schlechteste Piste, vollster Parkplatz, defekte Talstation …). Antippen der Karte fliegt dorthin (`focusAt`); zur Seite
