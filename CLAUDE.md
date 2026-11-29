@@ -495,6 +495,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Kamin, Holzstoß; Scheunen mit Tor. Farben je Baustil in `VILLAGE_STYLES` (`wood`, `shutter`, `flower`, `frame`,
   `upperWood`, `plain`). Alle Häuser und Scheunen eines Ortes werden am Ende je Material zu EINEM Netz verschmolzen
   (`bakeHouses`) – deshalb nur geteilte Materialien verwenden, keine Farbe je Haus.
+- Lifte (`makeLift`): über dem Umlenkrad von Sessel- und Kabinenbahnen steht eine Stationshaube (`buildHall`:
+  gewölbtes Dach, Farbband in der Kabinenfarbe, Glasschürzen, Portalstützen; Breite richtet sich nach Sessel bzw.
+  Kabine), Bodenlifte haben ein Stahlportal. Mastkopf: Querjoch quer zur Trasse (mit `yaw` gedreht – das alte Joch
+  lag immer in Weltrichtung), Rollenwippen, Wartungssteg. Sessel kommen aus `makeChairKit` (Form einmal je Bahn,
+  drei Netze je Sessel: Rahmen, Schale, Polster; Sitzfläche bei y ≈ −0,72 passend zu `seatInfo`). Freigestellt
+  ansehen: Modul laden und `makeChairlift(a, b, null, {})` usw. mit zwei `Vector3` aufrufen (`.group`).
 - `makePrismRoof` (Satteldach vieler Betriebsgebäude) trägt jetzt eine Schneedecke je Dachseite. Garage, Werkstatt,
   Sanitätsstation, WC und Bushaltestelle haben Sockel, Fenster ringsum, Schnee, Schilder und Beiwerk bekommen.
 - Modelle freigestellt ansehen: im Dev-Server lässt sich ein Modul direkt laden
