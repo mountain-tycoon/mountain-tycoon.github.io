@@ -488,7 +488,27 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Bodenlifte (Förderband, Teller-, Schlepplift) roden beim Bau den Wald entlang der Trasse und beschneien sie
   (`constructLift`). Gerodet werden die Bäume selbst (`clearForestAlongPath`), die Bodenart bleibt.
 
+## Grundstücke (Land kaufen)
+- Das Spielfeld ist in `LAND_N` × `LAND_N` (4 × 4) Grundstücke geteilt (`landOwned` in `Scene3D.js`, Block „GRUNDSTÜCKE"
+  vor `getSave`). Zu Beginn gehört dem Betrieb das Stück um den Hauptort samt Nachbarn; gebaut werden darf nur auf
+  eigenem Grund (`landOK` in `placeBuildingAt`, Lift-Start und -Ende, Pistenpunkte, Straßen; Hinweis `LAND_WHY`).
+  Beim Nachbauen eines Spielstands (`replaying`) gilt die Sperre nicht.
+- Kaufen: nur Stücke, die an eigenes Land grenzen (`landBuyable`); Preis `landPrice()` = 10 % des Startgelds des
+  Levels, je gekauftem Stück 4 Prozentpunkte mehr. Spielstand-Aktion `ld` (Index); der Stand trägt `land: 1` –
+  Stände ohne dieses Feld und die Sandbox besitzen alles. Wer ein neues Bauwerkzeug ergänzt, prüft `landOK`.
+- Grenze: gelbe Pfähle als Instanzen (`rebuildLandStakes`, alle drei Kacheln, nicht im Wasser), neu gesetzt nach
+  jedem Kauf. HUD: Knopf „Land" oben links neben „Menü" öffnet `LandPanel` in `World3D.jsx` (Raster, Preis, Kaufen;
+  Antippen zeigt das Stück im Gelände über `showLand`). Schnittstelle: `getLand`, `setOnLand`, `buyLand`, `showLand`.
+  Prüfen: `__mtCam.land()`, `buyLand(i)`, `ownAllLand()` (für Tests, die irgendwo bauen wollen).
+
 ## Ortschaften und Gebäude (Aussehen)
+- Hütten, Hotels und Gasthäuser: `dressHouse` in `Buildings3D.js` gestaltet Seiten und Rückwand (verputztes
+  Erdgeschoss, Eckbalken, Fenster mit Rahmen, Läden und Schneesims); aufgerufen in `makeChalet`, `makeHotel`,
+  `makeRestaurant` und `makeApresSkiBar` – die Klassen-Varianten bauen darauf auf.
+- Skybar (`makeSkyBar`, Gebäude `skybar`, Menü „Gastro", ab dem 3. Level): Glasbau mit auskragender Dachterrasse,
+  Bar, Lounge, Feuerschalen, Lichterkette; acht Figuren schlendern in `userData.update` über die Terrasse. Zählt als
+  Nachtleben (`totalNight`), Besuchsziel und Einkehr (`HUT_NAMES`). Menü-Icons lassen sich aus dem Modell rendern
+  (durchsichtiger Hintergrund, 256 px) und als `public/icons/<key>.png` ablegen.
 - Dorfhäuser (`makeVillage` in `Buildings3D.js`): Steinsockel, verputztes Erdgeschoss, bei höheren Häusern ein
   Obergeschoss aus Holz, Satteldach mit Überstand, Giebeldreiecken, Ortgangbrettern und Schneedecke entlang der
   Neigung (`gable`), Fenster mit Rahmen, Sprossen, Läden und Blumenkästen (`windowAt`), Haustür mit Vordach, Balkon,

@@ -118,6 +118,50 @@ function makeChimneySmoke(x, y, z) {
     return { pts, update };
 }
 
+const DRESS = {
+    plaster: new THREE.MeshStandardMaterial({ color: 0xf1ebdf, roughness: 0.9 }),
+    frame: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.8 }),
+    shutter: new THREE.MeshStandardMaterial({ color: 0x2f5d43, roughness: 0.85 }),
+    beam: new THREE.MeshStandardMaterial({ color: 0x3f2c1e, roughness: 0.9 }),
+};
+/**
+ * Fassaden-Ausstattung für Hütten, Hotels und Gasthäuser, die sonst nur vorn gestaltet sind: Seiten und Rückwand
+ * bekommen ein verputztes Erdgeschoss, Eckbalken und Fenster mit Rahmen, Läden und verschneitem Sims.
+ * w, d = Grundfläche des Baukörpers, y0 = Unterkante, h = Höhe; rows = Fensterhöhen (Mitte) je Geschoss.
+ */
+function dressHouse(g, w, d, y0, h, opt = {}) {
+    const rows = opt.rows || [y0 + h * 0.5], hg = opt.plasterH ?? Math.min(h * 0.46, 1.15);
+    const box = (mat, bw, bh, bd, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(x, y, z); g.add(m); return m; };
+    if (opt.plaster !== false) {
+        for (const sx of [-1, 1]) box(DRESS.plaster, 0.05, hg, d + 0.04, sx * (w / 2 + 0.005), y0 + hg / 2, 0);
+        box(DRESS.plaster, w + 0.06, hg, 0.05, 0, y0 + hg / 2, -d / 2 - 0.005);
+        box(DRESS.beam, w + 0.1, 0.07, 0.07, 0, y0 + hg, -d / 2 - 0.01);
+        for (const sx of [-1, 1]) box(DRESS.beam, 0.07, 0.07, d + 0.08, sx * (w / 2 + 0.01), y0 + hg, 0);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(DRESS.beam, 0.1, h, 0.1, sx * (w / 2 + 0.005), y0 + h / 2, sz * (d / 2 + 0.005));
+    const ww = opt.ww ?? 0.42, wh = opt.wh ?? 0.5;
+    const win = (x, y, z, side) => {
+        // side: 'x+' | 'x-' | 'z-'  → Fenster zeigt nach außen
+        const along = side === 'z-' ? 'x' : 'z', out = side === 'x+' ? 1 : -1;
+        const mk = (mat, a, bh, t, off, dy = 0, da = 0) => (along === 'x'
+            ? box(mat, a, bh, t, x + da, y + dy, z - off)
+            : box(mat, t, bh, a, x + out * off, y + dy, z + da));
+        mk(DRESS.frame, ww + 0.1, wh + 0.1, 0.04, 0.03);
+        mk(M.winGlow, ww, wh, 0.04, 0.045);
+        mk(DRESS.frame, 0.03, wh, 0.04, 0.05);
+        for (const sd of [-1, 1]) mk(DRESS.shutter, ww * 0.46, wh + 0.06, 0.035, 0.04, 0, sd * (ww * 0.75 + 0.05));
+        mk(M.snow, ww + 0.16, 0.05, 0.1, 0.07, -wh / 2 - 0.06);
+    };
+    const nSide = opt.nSide ?? Math.max(1, Math.round(d / 1.3)), nBack = opt.nBack ?? Math.max(2, Math.round(w / 1.3));
+    for (const y of rows) {
+        for (let k = 0; k < nSide; k++) {
+            const z = ((k + 0.5) / nSide - 0.5) * d * 0.82;
+            win(w / 2, y, z, 'x+'); win(-w / 2, y, z, 'x-');
+        }
+        if (opt.back !== false) for (let k = 0; k < nBack; k++) win(((k + 0.5) / nBack - 0.5) * w * 0.84, y, -d / 2, 'z-');
+    }
+}
+
 function addWindows(group, w, d, h, y0) {
     // vier Fenster vorne + hinten, warm leuchtend
     const wg = new THREE.PlaneGeometry(0.5, 0.6);
@@ -151,6 +195,7 @@ export function makeChalet(size = { w: 2.4, d: 2 }, floors = 1) {
     body.position.y = 0.35 + bodyH / 2; body.castShadow = body.receiveShadow = true;
     g.add(body);
     addWindows(g, w, d, bodyH, 0.35);
+    dressHouse(g, w, d, 0.35, bodyH, { back: false, rows: floors > 1 ? [0.35 + bodyH * 0.27, 0.35 + bodyH * 0.74] : [0.35 + bodyH * 0.5], plasterH: floors > 1 ? bodyH * 0.5 : bodyH * 0.42, wh: 0.42 });
 
     // Giebeldach (Prisma) + Schneeauflage
     const roofH = 0.8;
@@ -497,6 +542,7 @@ export function makeHotel(floorsHint = 4) {
             const win2 = win.clone(); win2.position.z = -d / 2 - 0.02; win2.rotation.y = Math.PI; g.add(win2);
         }
     }
+    dressHouse(g, w, d, 0.4, bodyH, { back: false, rows: [1.25, 2.25, 3.25], plasterH: 0.5, nSide: 2, wh: 0.5 });
     const rp = makePrismRoof(w + 0.5, d + 0.4, 1.1);
     rp.position.y = 0.4 + bodyH; g.add(rp);
     // ===== Hotel-Details: Namensschild, Vordach, Fahnen, Balkongeländer, Blumen =====
@@ -573,6 +619,7 @@ export function makeRestaurant() {
         const shade = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.28, 8), M.cabinR);
         shade.position.set(x, 0.95, d / 2 + 0.75); g.add(shade);
     }
+    dressHouse(g, w, d, 0.3, bodyH, { rows: [0.3 + bodyH * 0.58], plasterH: bodyH * 0.38, wh: 0.44 });
     const rp = makePrismRoof(w + 0.4, d + 0.3, 0.7);
     rp.position.y = 0.3 + bodyH; g.add(rp);
     const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.6, 0.28), M.stone);
@@ -3216,6 +3263,7 @@ export function makeApresSkiBar() {
     const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 2.4), M.woodDark);
     body.position.y = 0.3 + 0.75; body.castShadow = body.receiveShadow = true; g.add(body);
     const rp = makePrismRoof(3.7, 2.9, 0.6); rp.position.y = 1.8; g.add(rp);
+    dressHouse(g, 3.2, 2.4, 0.3, 1.5, { rows: [1.15], plaster: false, wh: 0.44 });
     // Terrasse mit Stehtischen
     const deck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.1, 1.6), M.wood);
     deck.position.set(0, 0.3, 2.0); g.add(deck);
@@ -3238,6 +3286,121 @@ export function makeApresSkiBar() {
     return g;
 }
 /** Partyzelt (2D: partyzelt) — gestreiftes Zelt mit Girlanden. */
+/**
+ * SKYBAR: moderner Glasbau mit auskragender Dachterrasse. Unten Lounge hinter getönter Verglasung, außen ein
+ * Treppenturm, oben Bar unter einem Segel, Loungemöbel, Feuerschalen, Lichterkette – und Gäste, die auf der
+ * Terrasse umherschlendern (`userData.update`). Vorderseite = +z.
+ */
+export function makeSkyBar() {
+    const g = new THREE.Group();
+    const w = 3.6, d = 3.0, base = 0.4, H = 3.1, top = base + H;          // Oberkante Baukörper = Terrassenboden
+    const dark = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.6, metalness: 0.4 });
+    const concrete = new THREE.MeshStandardMaterial({ color: 0xcdd2d8, roughness: 0.85 });
+    const tint = new THREE.MeshStandardMaterial({ color: 0x27425c, roughness: 0.1, metalness: 0.7, emissive: 0x3a2a10, emissiveIntensity: 0.5 });
+    const glow = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb347, emissiveIntensity: 1.1 });
+    const pink = new THREE.MeshStandardMaterial({ color: 0xff5fae, emissive: 0xff2f92, emissiveIntensity: 1.3 });
+    const cyan = new THREE.MeshStandardMaterial({ color: 0x7fe9f2, emissive: 0x25c7d9, emissiveIntensity: 1.2 });
+    const rail = new THREE.MeshStandardMaterial({ color: 0x9fd0e6, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+    const deckM = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.85 });
+    const sofa = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.9 });
+    const box = (mat, bw, bh, bd, x, y, z, shadow = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(x, y, z); m.castShadow = shadow; g.add(m); return m; };
+    // Sockel und Baukörper: dunkles Tragwerk, dazwischen getönte Glasbänder mit warmem Lichtstreifen je Geschoss
+    box(M.stone, w + 0.3, base, d + 0.3, 0, base / 2, 0);
+    box(tint, w - 0.1, H, d - 0.1, 0, base + H / 2, 0, true);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(dark, 0.22, H, 0.22, sx * (w / 2 - 0.08), base + H / 2, sz * (d / 2 - 0.08), true);
+    for (let f = 0; f <= 2; f++) {
+        const y = base + f * (H / 2);
+        box(dark, w + 0.08, 0.16, d + 0.08, 0, y + (f === 2 ? -0.08 : 0.08), 0);
+        if (f < 2) { box(glow, w - 0.2, 0.05, 0.02, 0, y + H / 2 - 0.2, d / 2 - 0.03); for (const sx of [-1, 1]) box(glow, 0.02, 0.05, d - 0.2, sx * (w / 2 - 0.03), y + H / 2 - 0.2, 0); }
+    }
+    for (let k = -2; k <= 2; k++) { box(dark, 0.05, H, 0.05, k * w / 5, base + H / 2, d / 2 - 0.03); box(dark, 0.05, H, 0.05, k * w / 5, base + H / 2, -d / 2 + 0.03); }
+    // Eingang mit Vordach und Schriftzug
+    box(dark, 1.1, 1.3, 0.08, 0, base + 0.65, d / 2 + 0.02);
+    box(glow, 0.9, 1.1, 0.04, 0, base + 0.6, d / 2 + 0.05);
+    box(dark, 1.6, 0.08, 0.8, 0, base + 1.42, d / 2 + 0.4);
+    box(pink, 1.5, 0.04, 0.04, 0, base + 1.36, d / 2 + 0.79);
+    // Treppenturm an der Seite
+    box(concrete, 0.9, top + 1.0, 1.1, -w / 2 - 0.5, (top + 1.0) / 2, -d / 2 + 0.6, true);
+    for (let k = 0; k < 4; k++) box(glow, 0.02, 0.5, 0.18, -w / 2 - 0.96, 0.9 + k * 0.85, -d / 2 + 0.6);
+    box(dark, 1.0, 0.08, 1.2, -w / 2 - 0.5, top + 1.04, -d / 2 + 0.6);
+    box(M.snow, 0.96, 0.08, 1.16, -w / 2 - 0.5, top + 1.12, -d / 2 + 0.6);
+    // ===== DACHTERRASSE: kragt rundum aus =====
+    const tw = w + 1.5, td = d + 1.3, ty = top + 0.12;
+    box(dark, tw, 0.2, td, 0, top, 0, true);
+    box(deckM, tw - 0.1, 0.05, td - 0.1, 0, ty, 0);
+    box(cyan, tw + 0.02, 0.03, 0.03, 0, top - 0.11, td / 2); box(cyan, 0.03, 0.03, td + 0.02, tw / 2, top - 0.11, 0); box(cyan, 0.03, 0.03, td + 0.02, -tw / 2, top - 0.11, 0);
+    // Glasbrüstung mit Handlauf
+    for (const sz of [-1, 1]) { box(rail, tw, 0.55, 0.03, 0, ty + 0.3, sz * td / 2); box(dark, tw, 0.04, 0.06, 0, ty + 0.59, sz * td / 2); }
+    for (const sx of [-1, 1]) { box(rail, 0.03, 0.55, td, sx * tw / 2, ty + 0.3, 0); box(dark, 0.06, 0.04, td, sx * tw / 2, ty + 0.59, 0); }
+    // Bar unter einem Segeldach (hinten)
+    box(dark, 2.2, 0.55, 0.5, 0.6, ty + 0.3, -td / 2 + 0.6);
+    box(glow, 2.2, 0.04, 0.03, 0.6, ty + 0.12, -td / 2 + 0.86);
+    box(sofa, 2.3, 0.05, 0.6, 0.6, ty + 0.59, -td / 2 + 0.6);
+    for (let k = 0; k < 5; k++) { const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.2, 6), [pink, cyan, glow][k % 3]); bt.position.set(-0.2 + k * 0.4, ty + 0.72, -td / 2 + 0.45); g.add(bt); }
+    for (const sx of [-0.55, 1.75]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 6), dark); post.position.set(sx, ty + 0.75, -td / 2 + 0.2); g.add(post); }
+    const sail = box(new THREE.MeshStandardMaterial({ color: 0xf6f3ec, roughness: 0.9, side: THREE.DoubleSide }), 2.7, 0.04, 1.3, 0.6, ty + 1.5, -td / 2 + 0.75); sail.rotation.x = 0.16;
+    box(M.snow, 2.6, 0.06, 1.2, 0.6, ty + 1.56, -td / 2 + 0.75).rotation.x = 0.16;
+    for (let k = 0; k < 3; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.4, 8), dark); st.position.set(-0.1 + k * 0.7, ty + 0.2, -td / 2 + 1.15); g.add(st); }
+    // Lounge-Ecken und Feuerschalen
+    for (const [lx, lz] of [[-tw / 2 + 0.75, td / 2 - 0.7], [tw / 2 - 0.75, td / 2 - 0.7]]) {
+        box(sofa, 1.1, 0.22, 0.4, lx, ty + 0.14, lz + 0.3); box(sofa, 1.1, 0.3, 0.1, lx, ty + 0.36, lz + 0.46);
+        box(sofa, 0.4, 0.22, 0.7, lx - Math.sign(lx) * 0.5, ty + 0.14, lz - 0.1);
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.12, 0.26, 10), dark); bowl.position.set(lx + Math.sign(lx) * -0.05, ty + 0.16, lz - 0.2); g.add(bowl);
+        const fire = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 7), new THREE.MeshStandardMaterial({ color: 0xffc04a, emissive: 0xff6a1a, emissiveIntensity: 2.2 })); fire.position.set(bowl.position.x, ty + 0.42, bowl.position.z); g.add(fire);
+        fire.userData.flame = true;
+    }
+    // Heizpilze
+    for (const [hx, hz] of [[-tw / 2 + 0.5, -0.3], [tw / 2 - 0.5, -0.2]]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.0, 6), dark); pole.position.set(hx, ty + 0.5, hz); g.add(pole);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.12, 10), M.metal); cap.position.set(hx, ty + 1.06, hz); g.add(cap);
+        const heat = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8), glow); heat.position.set(hx, ty + 0.94, hz); g.add(heat);
+    }
+    // Lichterkette rund um die Terrasse an vier Masten
+    const bulbs = [];
+    const corners = [[-tw / 2 + 0.1, td / 2 - 0.1], [tw / 2 - 0.1, td / 2 - 0.1], [tw / 2 - 0.1, -td / 2 + 0.1], [-tw / 2 + 0.1, -td / 2 + 0.1]];
+    corners.forEach(([cx, cz], n) => {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.7, 5), dark); mast.position.set(cx, ty + 0.85, cz); g.add(mast);
+        const [nx, nz] = corners[(n + 1) % 4];
+        for (let k = 1; k < 7; k++) {
+            const f = k / 7, sag = Math.sin(f * Math.PI) * 0.28;
+            const bl = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), [glow, pink, cyan][(k + n) % 3]);
+            bl.position.set(cx + (nx - cx) * f, ty + 1.68 - sag, cz + (nz - cz) * f); g.add(bl); bulbs.push(bl);
+        }
+    });
+    // Leuchtschrift über der Front
+    const sign = makeNeonBanner('SKYBAR', { width: 2.6, height: 0.6, color: 0xff5fae, color2: 0x36e0ea });
+    sign.position.set(0, top - 0.75, d / 2 + 0.16); g.add(sign);
+    // ===== GÄSTE auf der Terrasse: schlendern auf einer Runde, bleiben an Bar und Brüstung stehen =====
+    const people = [];
+    const cols = [0xef4444, 0x2563eb, 0x16a34a, 0xf59e0b, 0x9333ea, 0x0ea5e9, 0xf43f5e, 0xfacc15];
+    const bodyGeo = new THREE.CapsuleGeometry(0.075, 0.2, 3, 6), headGeo = new THREE.SphereGeometry(0.06, 7, 6), legGeo = new THREE.BoxGeometry(0.11, 0.2, 0.08);
+    const skin = new THREE.MeshStandardMaterial({ color: 0xf1c9a5, roughness: 0.7 }), legM = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
+    const rx = tw / 2 - 0.55, rz = td / 2 - 0.5;
+    for (let k = 0; k < 8; k++) {
+        const pg = new THREE.Group();
+        const bd = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: cols[k], roughness: 0.75 })); bd.position.y = 0.36; pg.add(bd);
+        const hd = new THREE.Mesh(headGeo, skin); hd.position.y = 0.6; pg.add(hd);
+        const lg = new THREE.Mesh(legGeo, legM); lg.position.y = 0.1; pg.add(lg);
+        g.add(pg);
+        people.push({ g: pg, ph: k / 8 + (k % 3) * 0.031, sp: 0.018 + (k % 4) * 0.004, dir: k % 2 ? 1 : -1, r: 0.72 + (k % 3) * 0.13, pause: k * 1.7 });
+    }
+    g.userData.update = (t) => {
+        for (const q of people) {
+            // Runde als abgerundetes Rechteck; alle paar Sekunden bleibt die Figur stehen (Aussicht, Getränk)
+            const cyc = (t * 0.13 + q.pause) % 5, moving = cyc < 3.4;
+            if (moving) q.ph = (q.ph + q.dir * q.sp * 0.016 * 3.2 + 1) % 1;
+            const a = q.ph * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+            const x = Math.sign(c) * Math.pow(Math.abs(c), 0.55) * rx * q.r, z = Math.sign(sn) * Math.pow(Math.abs(sn), 0.55) * rz * q.r + 0.25;
+            q.g.position.set(x, ty + 0.03 + (moving ? Math.abs(Math.sin(t * 7 + q.pause)) * 0.02 : 0), z);
+            q.g.rotation.y = moving ? Math.atan2(-sn * q.dir, c * q.dir) + Math.PI / 2 : Math.atan2(x, z);
+        }
+        for (let k = 0; k < bulbs.length; k++) bulbs[k].scale.setScalar(0.85 + 0.3 * Math.abs(Math.sin(t * 2.2 + k * 0.9)));
+        g.traverse(o => { if (o.userData.flame) o.scale.set(1, 0.8 + 0.4 * Math.abs(Math.sin(t * 9 + o.position.x * 5)), 1); });
+    };
+    g.userData.footprintY = ty + 1.7;
+    return g;
+}
+
 export function makePartyTent() {
     // ===== FESTZELT ALS ECHTE GASTRO =====
     // Rechteckiges Bierzelt mit offener Front: Holzterrasse, Bierbänke,

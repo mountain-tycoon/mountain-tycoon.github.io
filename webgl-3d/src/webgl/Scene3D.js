@@ -4,13 +4,14 @@
 // mit gelände-folgender Gondelbahn, animierte Details.
 // ============================================================
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE } from './TerrainMesh.js';
 import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
 import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
-    makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSauna, makeThermalBath,
+    makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeSauna, makeThermalBath,
     setLevelCountry, setWindGust } from './Buildings3D.js';
 import { PEAK_NAMES } from './PeakNames.js';
 import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
@@ -1346,7 +1347,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Zähler gebauter Objekte (für Missions-HUD)
     const built = { lift: 0, chalet: 0, hotel: 0, restaurant: 0, ticket: 0, snowcannon: 0, funpark: 0, funpark_s: 0, funpark_l: 0, parking: 0, parkgarage: 0, skischool: 0, skirental: 0, shop: 0, imbiss: 0, busstop: 0, garage: 0, garage2: 0, garage4: 0, garage5_1: 0, garage5_2: 0, garage5_4: 0, garage6_1: 0, garage6_2: 0, garage6_4: 0, toilet: 0,
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
-        huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, souvenir: 0,
+        huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
         sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
@@ -1369,7 +1370,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Für Attraktivität/Umsatz weiterhin ein grobes "Hotel-Äquivalent"
     const totalHotels = () => totalBeds() / 90;
     const totalGastro = () => built.restaurant + built.imbiss + built.huette + built.bergrest + built.panorama * 2 + built.sterne * 2;
-    const totalNight  = () => built.apres + built.partyzelt + built.disco * 2;
+    const totalNight  = () => built.apres + built.partyzelt + built.disco * 2 + built.skybar * 2;
     const totalWell   = () => built.sauna + built.therme * 3 + built.eisbahn * 2;
     // ===== LEVEL-FARBEN: Pistenraupen & Liftkabinen variieren dezent je Level =====
     // Schwarzwald + Alpenländer fahren knallrot; andere Level bekommen eine
@@ -1603,11 +1604,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // (Funpark, Kicker, Halfpipe, Rennstrecke sind KEINE Besuchsziele mehr:
         //  sie liegen auf der Piste und werden nur in Fahrtrichtung durchfahren —
         //  niemand läuft dafür extra hin oder hoch.)
-        'apres', 'partyzelt', 'disco', 'sauna', 'therme', 'eisbahn',
+        'apres', 'partyzelt', 'disco', 'skybar', 'sauna', 'therme', 'eisbahn',
         // Toiletten sind ein vollwertiges Ziel — ohne sie in dieser Liste
         // wurden sie nie angesteuert und die Blase konnte nie geleert werden.
         'toilet'];
-    const PARTY_TYPES = ['restaurant', 'imbiss', 'huette', 'bergrest', 'panorama', 'sterne', 'apres', 'partyzelt', 'disco', 'eisbahn'];
+    const PARTY_TYPES = ['restaurant', 'imbiss', 'huette', 'bergrest', 'panorama', 'sterne', 'apres', 'partyzelt', 'disco', 'skybar', 'eisbahn'];
     // Anlagen, die in einer Richtung durchfahren werden und bei denen ein
     // Trick gezeigt wird — Funparks wie auch Kicker, Halfpipe, Rennstrecke.
     const RIDE_THROUGH = ['kicker', 'halfpipe', 'racecourse'];
@@ -1805,6 +1806,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             apres:      { icon: '🍻', name: 'Après-Ski-Bar',   desc: 'Feiern nach der letzten Abfahrt.' },
             partyzelt:  { icon: '⛺', name: 'Partyzelt',       desc: 'Günstige Partylocation mit Girlanden.' },
             disco:      { icon: '🪩', name: 'Diskothek',       desc: 'Nachtleben im Skigebiet.' },
+            skybar:     { icon: '🍸', name: 'Skybar',          desc: 'Dachterrasse mit Aussicht – Drinks über den Dächern.' },
             souvenir:   { icon: '🎁', name: 'Souvenir-Shop',   desc: 'Andenken für die Heimreise.' },
             medical:    { icon: '⛑️', name: 'Krankenstation',  desc: 'Erstversorgung bei Pistenunfällen.' },
             hospital:   { icon: '🏥', name: 'Krankenhaus',     desc: 'Klinik mit Helipad — maximale Sicherheit.' },
@@ -6293,7 +6295,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         const sleeping = SLEEP_TYPES.includes(g.visitType);
                         g.visitT = sleeping ? 9 + Math.random() * 6 : 3 + Math.random() * 4;   // Übernachten dauert länger
                         // Umsatz je Ort (Luxus & Nightlife bringen mehr)
-                        const spend = ({ hotel_lux: 40, sterne: 35, therme: 30, chalet_lux: 28, disco: 22,
+                        const spend = ({ hotel_lux: 40, sterne: 35, therme: 30, chalet_lux: 28, skybar: 26, disco: 22,
                             panorama: 20, hotel_mid: 18, sauna: 16, bergrest: 14, apres: 14, eisbahn: 12,
                             hotel_budget: 10, chalet_l: 10, hotel: 12, huette: 8, partyzelt: 7, chalet_s: 6 })[g.visitType] || 5;
                         money += spend; sim.revenue += spend; sim.dayRevenue += spend;
@@ -6606,7 +6608,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                             const wpv = worldPosSmooth(gp2.gx, gp2.gy + 2.2);
                             g.mesh.position.set(wpv.x, wpv.y + 0.06, wpv.z);
                             ridePose(g.mesh, g.isBoarder);
-                            const spend2 = ({ sterne: 35, panorama: 20, bergrest: 14, apres: 14,
+                            const spend2 = ({ sterne: 35, skybar: 26, panorama: 20, bergrest: 14, apres: 14,
                                 restaurant: 12, eisbahn: 12, huette: 8, partyzelt: 7, imbiss: 6 })[near.type] || 6;
                             money += spend2; sim.revenue += spend2; sim.dayRevenue += spend2;
                             g.spent += spend2;
@@ -7246,7 +7248,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
-            walkers: () => _dbgWalkers, cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen,
@@ -7423,6 +7425,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         apres:        { cost: 65000,  r: 3.0, make: () => makeApresSkiBar() },
         partyzelt:    { cost: 16200,  r: 2.8, make: () => makePartyTent() },
         disco:        { cost: 325000, r: 3.6, make: () => makeDisco() },
+        skybar:       { cost: 420000, r: 3.6, make: () => makeSkyBar() },
         souvenir:     { cost: 39000,  r: 2.0, make: () => makeShop() },
         medical:      { cost: 65000,  r: 2.2, make: () => makeMedicalStation() },
         hospital:     { cost: 325000, r: 4.4, make: () => makeHospital() },
@@ -9435,7 +9438,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (let yy = par.oy; yy < par.oy + par.n && tilesOK; yy++)
             for (let xx = par.ox; xx < par.ox + par.n; xx++)
                 if (!tileBuildable(xx, yy)) { tilesOK = false; break; }
-        const ok = par.free && tilesOK && money >= def.cost && st.slope <= MAX_SLOPE;
+        const onLandOK = landOK(gr.gx, gr.gy);
+        ghost.userData.offLand = !onLandOK;
+        const ok = par.free && tilesOK && onLandOK && money >= def.cost && st.slope <= MAX_SLOPE;
         showParcel(par, ok);
         const tint = ok ? 0x66ff88 : 0xff5555;
         ghost.traverse(o => { if (o.material && o.material.emissive) { o.material.emissive.setHex(tint); o.material.emissiveIntensity = 0.5; } });
@@ -9571,7 +9576,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const gdef = BUILD_DEFS[ghost.userData.type];
         const cost = gdef ? gdef.cost : 0;
         setPending({ kind: 'build', pt: pt.clone(), cost, ok: !!ghost.userData.buildable,
-            why: money < cost ? 'zu wenig Geld'
+            why: ghost.userData.offLand ? LAND_WHY : money < cost ? 'zu wenig Geld'
                 : (DIRECTED[ghost.userData.type] && runFailReason) ? runFailReason
                 : 'belegt, zu steil oder hier nicht erlaubt' });
     };
@@ -9651,11 +9656,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 }
                 return false;
             })();
-            const roadOK = len >= 2 && !blocked && money >= cost && roadGradeOK(roadStart.gx, roadStart.gy, sgx, sgy);
+            const roadLand = landOK(sgx, sgy) && landOK(roadStart.gx, roadStart.gy);
+            if (!roadLand && onBuildHint) onBuildHint(LAND_WHY);
+            const roadOK = len >= 2 && !blocked && roadLand && money >= cost && roadGradeOK(roadStart.gx, roadStart.gy, sgx, sgy);
             if (needConfirm) {
                 onMove({ __pt: pt.clone() });              // Vorschau der Trasse bis zum angetippten Punkt
                 setPending({ kind: 'road', pt: pt.clone(), cost, ok: roadOK,
-                    why: len < 2 ? 'zu kurz' : blocked ? 'Gebäude im Weg' : money < cost ? 'zu wenig Geld' : 'zu steil' });
+                    why: !roadLand ? LAND_WHY : len < 2 ? 'zu kurz' : blocked ? 'Gebäude im Weg' : money < cost ? 'zu wenig Geld' : 'zu steil' });
                 return;
             }
             // Finger: nach dem Bestätigen geht es am Endpunkt weiter – das zeigt die Leiste wieder an
@@ -9680,6 +9687,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (!pt) return;
             if (!liftStart) {
                 const gr = worldToGrid(pt.x, pt.z);
+                if (!landOK(gr.gx, gr.gy)) { if (onBuildHint) onBuildHint(LAND_WHY); if (isTouchEvent(e)) setPending({ kind: 'liftStart', ok: false, why: LAND_WHY }); return; }
                 liftStart = { pt: pt.clone(), gx: gr.gx, gy: gr.gy };
                 liftMarker = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 12), new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.6 }));
                 liftMarker.position.copy(pt); scene.add(liftMarker);
@@ -9692,10 +9700,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 onMove({ __pt: pt.clone() });              // Vorschau der ganzen Anlage zum angetippten Punkt
                 const longEnough = liftStart.pt.distanceTo(pt) > 6;
                 const tooLongT = liftTooLong(liftStart.pt, pt);
-                setPending({ kind: 'lift', pt: pt.clone(), cost, ok: money >= cost && longEnough && !tooLongT,
-                    why: !longEnough ? 'zu kurz' : tooLongT || 'zu wenig Geld' });
+                const endG = worldToGrid(pt.x, pt.z), endOK = landOK(endG.gx, endG.gy);
+                setPending({ kind: 'lift', pt: pt.clone(), cost, ok: money >= cost && longEnough && !tooLongT && endOK,
+                    why: !endOK ? LAND_WHY : !longEnough ? 'zu kurz' : tooLongT || 'zu wenig Geld' });
                 return;
             }
+            { const endG = worldToGrid(pt.x, pt.z); if (!landOK(endG.gx, endG.gy)) { if (onBuildHint) onBuildHint(LAND_WHY); return; } }
             // zu lang für diese Liftart: nichts bauen, die Talstation bleibt gesetzt – einfach näher klicken
             if (!e.__confirmed && liftTooLong(liftStart.pt, pt)) { if (onBuildHint) onBuildHint(liftTooLong(liftStart.pt, pt)); return; }
             if (money >= cost && liftStart.pt.distanceTo(pt) > 6) constructLift(liftStart, pt, cost);
@@ -9713,6 +9723,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const gr = worldToGrid(pt.x, pt.z);
             const np = { gx: gr.gx, gy: gr.gy };
             // Regeln: kein Wasser/Fels, nicht bergauf > 5°
+            if (!landOK(np.gx, np.gy)) { if (onBuildHint) onBuildHint(LAND_WHY); if (isTouchEvent(e)) pistePending(LAND_WHY); return; }
             const pointOK = pistePts.length === 0 ? isBuildableGround(np.gx, np.gy) : segmentValid(pistePts[pistePts.length - 1], np);
             if (!pointOK) {
                 // Mit der Maus zeigt die rote Vorschaulinie, dass es hier nicht geht – am Handy sagt es die Leiste.
@@ -9746,6 +9757,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const par = snapToParcel(gr0.gx, gr0.gy, def.r);
         let gr = { gx: par.gx, gy: par.gy };
         let wx = par.x, wz = par.z;
+        if (!landOK(gr.gx, gr.gy)) { if (onBuildHint) onBuildHint(LAND_WHY); return false; }
         // Durchfahrts-Anlagen: nur auf extrabreiter Piste, Mitte auf der Pistenachse
         const run = DIRECTED[type] ? pisteRunAt(gr0.gx, gr0.gy, DIRECTED[type]) : null;
         if (DIRECTED[type]) {
@@ -10357,7 +10369,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const k = Math.min(1, Math.max(0, (u - 0.75) / 0.15));       // an den Enden weich aufs Gelände
         return yShell + (base - yShell) * k;
     };
-    const HUT_NAMES = { restaurant: 'Restaurant', imbiss: 'Imbiss', huette: 'Hütte', bergrest: 'Bergrestaurant', panorama: 'Panoramarestaurant', sterne: 'Sternerestaurant', apres: 'Après-Ski-Bar' };
+    const HUT_NAMES = { restaurant: 'Restaurant', imbiss: 'Imbiss', huette: 'Hütte', bergrest: 'Bergrestaurant', panorama: 'Panoramarestaurant', sterne: 'Sternerestaurant', apres: 'Après-Ski-Bar', skybar: 'Skybar' };
     skiRun = createSkiRun({
         scene, camera, dom: canvas, surfaceAt: skiSurfaceAt, solidAt: (wx, wz) => Math.max(solidAt(wx, wz), skiSurfaceAt(wx, wz)), half, tile, lcAt, hasSnowAt,
         runAt: skiRunAt,
@@ -10470,11 +10482,98 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                       // eigene Einsätze des Spielers (Levelziele)
                       'aSki', 'aLoipe', 'aGroom', 'aRescue', 'aBiath', 'aGoals', 'aFlights', 'aLoops', 'aTricks', 'aRace'];
     /** Aktueller Spielstand als schlichtes Objekt (JSON-tauglich). */
+    /**
+     * ===== GRUNDSTÜCKE =====
+     * Das Spielfeld ist in LAND_N × LAND_N Grundstücke geteilt. Zu Beginn gehört dem Betrieb nur das Stück um den
+     * Hauptort (samt Nachbarn); weitere, angrenzende Stücke kauft man im Land-Menü. Gebaut werden darf nur auf
+     * eigenem Grund. Die Grenze ist mit kleinen gelben Pfählen abgesteckt. Sandbox und Spielstände aus der Zeit
+     * davor besitzen alles (`land` fehlt im Stand).
+     */
+    const LAND_N = 4, landSize = gridSize / LAND_N;
+    const landOwned = new Uint8Array(LAND_N * LAND_N);
+    let landBought = 0, onLand = null, landStakes = null, landHi = null;
+    const landIdx = (gx, gy) => Math.max(0, Math.min(LAND_N - 1, Math.floor(gy / landSize))) * LAND_N + Math.max(0, Math.min(LAND_N - 1, Math.floor(gx / landSize)));
+    const landOK = (gx, gy) => replaying || !!landOwned[landIdx(gx, gy)];
+    const LAND_WHY = 'außerhalb deines Gebiets – Land dazukaufen (Menü „Land")';
+    const landPrice = () => Math.round(((level && level.startingMoney) || 2000000) * (0.10 + 0.04 * landBought) / 1000) * 1000;
+    const landBuyable = (i) => {
+        if (landOwned[i]) return false;
+        const x = i % LAND_N, y = Math.floor(i / LAND_N);
+        return (x > 0 && landOwned[i - 1]) || (x < LAND_N - 1 && landOwned[i + 1]) || (y > 0 && landOwned[i - LAND_N]) || (y < LAND_N - 1 && landOwned[i + LAND_N]);
+    };
+    const landState = () => ({ n: LAND_N, owned: Array.from(landOwned), buyable: Array.from(landOwned, (_, i) => landBuyable(i)), price: landPrice(),
+        all: landOwned.every(v => v) });
+    /** Grenzpfähle: gelber Stab mit orangem Kopf, alle drei Kacheln entlang jeder Grenze zwischen eigenem und fremdem Grund. */
+    const rebuildLandStakes = () => {
+        if (landStakes) { scene.remove(landStakes); landStakes.geometry.dispose(); landStakes = null; }
+        const pts = [];
+        const edge = (x0, y0, x1, y1) => {
+            const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / 3));
+            for (let k = 0; k < n; k++) {
+                const gx = Math.max(0.5, Math.min(gridSize - 1.5, x0 + (x1 - x0) * k / n)), gy = Math.max(0.5, Math.min(gridSize - 1.5, y0 + (y1 - y0) * k / n));
+                if (lcAt(gx, gy) !== 2) pts.push([gx, gy]);
+            }
+        };
+        for (let i = 0; i < landOwned.length; i++) {
+            if (!landOwned[i]) continue;
+            const x = i % LAND_N, y = Math.floor(i / LAND_N), x0 = x * landSize, y0 = y * landSize, x1 = x0 + landSize, y1 = y0 + landSize;
+            if (x === 0 || !landOwned[i - 1]) edge(x0, y1, x0, y0);
+            if (x === LAND_N - 1 || !landOwned[i + 1]) edge(x1, y0, x1, y1);
+            if (y === 0 || !landOwned[i - LAND_N]) edge(x0, y0, x1, y0);
+            if (y === LAND_N - 1 || !landOwned[i + LAND_N]) edge(x1, y1, x0, y1);
+        }
+        if (!pts.length) return;
+        if (!rebuildLandStakes.geo) {
+            const col = (g2, hex) => { const c = new THREE.Color(hex), n = g2.attributes.position.count, a = new Float32Array(n * 3); for (let k = 0; k < n; k++) { a[k * 3] = c.r; a[k * 3 + 1] = c.g; a[k * 3 + 2] = c.b; } g2.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g2.toNonIndexed(); };
+            const pole = col(new THREE.CylinderGeometry(0.035, 0.045, 1.0, 5).translate(0, 0.5, 0), 0xf7c81e);
+            const band = col(new THREE.CylinderGeometry(0.05, 0.05, 0.16, 5).translate(0, 0.72, 0), 0x1d2430);
+            const head = col(new THREE.SphereGeometry(0.085, 6, 5).translate(0, 1.04, 0), 0xff7a1a);
+            rebuildLandStakes.geo = mergeGeometries([pole, band, head]).scale(2.2, 1.7, 2.2);
+            rebuildLandStakes.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0xb08a00, emissiveIntensity: 0.8 });
+        }
+        landStakes = new THREE.InstancedMesh(rebuildLandStakes.geo, rebuildLandStakes.mat, pts.length);
+        const m4 = new THREE.Matrix4();
+        pts.forEach(([gx, gy], k) => { m4.makeTranslation(gx * tile - half, yAtSmooth(gx, gy), gy * tile - half); landStakes.setMatrixAt(k, m4); });
+        landStakes.instanceMatrix.needsUpdate = true; landStakes.frustumCulled = false;
+        scene.add(landStakes);
+    };
+    /** Ein Grundstück im Gelände hervorheben (Umriss knapp über dem Boden) – oder mit -1 wieder ausblenden. */
+    const showLand = (i) => {
+        if (landHi) { scene.remove(landHi); landHi.geometry.dispose(); landHi = null; }
+        if (!(i >= 0)) return;
+        const x = i % LAND_N, y = Math.floor(i / LAND_N), x0 = x * landSize, y0 = y * landSize, x1 = x0 + landSize, y1 = y0 + landSize, v = [];
+        const run = (ax, ay, bx, by) => { const n = Math.ceil(landSize); for (let k = 0; k < n; k++) { const gx = Math.max(0, Math.min(gridSize - 1, ax + (bx - ax) * k / n)), gy = Math.max(0, Math.min(gridSize - 1, ay + (by - ay) * k / n)); v.push(gx * tile - half, yAtSmooth(gx, gy) + 0.7, gy * tile - half); } };
+        run(x0, y0, x1, y0); run(x1, y0, x1, y1); run(x1, y1, x0, y1); run(x0, y1, x0, y0);
+        const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+        landHi = new THREE.LineLoop(g2, new THREE.LineBasicMaterial({ color: landOwned[i] ? 0x66ff88 : 0xffd23a, depthTest: false, transparent: true, opacity: 0.95, fog: false }));
+        landHi.renderOrder = 20; landHi.frustumCulled = false; scene.add(landHi);
+    };
+    const landChanged = () => { rebuildLandStakes(); if (onLand) onLand(landState()); };
+    const ownAllLand = () => { landOwned.fill(1); landChanged(); };
+    const buyLand = (i, free = false) => {
+        if (!(i >= 0 && i < landOwned.length) || !landBuyable(i)) return false;
+        const cost = landPrice();
+        if (!free && money < cost) { if (onToast) onToast('Zu wenig Geld für dieses Grundstück'); return false; }
+        if (!free) { money -= cost; if (onMoney) onMoney(money); }
+        landOwned[i] = 1; landBought++;
+        logAction({ a: 'ld', i });
+        landChanged(); showLand(-1);
+        if (!free) { emitStats(); if (onToast) onToast(`Grundstück gekauft · −${cost.toLocaleString('de-DE')} €`); }
+        return true;
+    };
+    if (level && level.isSandbox) landOwned.fill(1);
+    else {
+        const bx = Math.floor(Math.max(0, Math.min(gridSize - 1, BASE_GX)) / landSize), by = Math.floor(Math.max(0, Math.min(gridSize - 1, BASE_GY)) / landSize);
+        for (let y = by - 1; y <= by + 1; y++) for (let x = bx - 1; x <= bx + 1; x++)
+            if (x >= 0 && y >= 0 && x < LAND_N && y < LAND_N) landOwned[y * LAND_N + x] = 1;
+    }
+    rebuildLandStakes();
+
     const getSave = () => {
         const simOut = {};
         for (const k of SIM_KEYS) if (Number.isFinite(sim[k])) simOut[k] = +sim[k].toFixed(3);
         return {
-            v: 1, st: START_EMPTY ? 1 : 0, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
+            v: 1, st: START_EMPTY ? 1 : 0, land: 1, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
             money: Math.round(money), played: Math.round(playSeconds),
             sim: simOut,
             eco: { skiPass: eco.skiPass, ad: { id: eco.ad.id, daysLeft: eco.ad.daysLeft } },
@@ -10501,6 +10600,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                        ghostRot, liftKind, pisteWidth, pisteLit, pendingLift };
         onMoney = onStats = onBuildDone = onToast = onSelect = onBuildHint = onPending = null;
         replaying = true;
+        if (!data.land) landOwned.fill(1);            // Stand aus der Zeit vor den Grundstücken: alles gehört dazu
         const at = (x, z) => new THREE.Vector3(x, yAtSmooth((x + half) / tile, (z + half) / tile), z);
         let applied = 0, skipped = 0;
         for (const a of data.log.slice(0, 5000)) {
@@ -10523,6 +10623,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     ok = !!buildPistePath((a.pts || []).map(q => ({ gx: +q[0], gy: +q[1] })));
                 } else if (a.a === 'r') {
                     addRoad(+a.x0, +a.y0, +a.x1, +a.y1, 3.6); ok = true;
+                } else if (a.a === 'ld') {
+                    const li = +a.i;
+                    if (li >= 0 && li < landOwned.length && !landOwned[li]) { landOwned[li] = 1; landBought++; ok = true; }
                 } else if (a.a === 'dp') {
                     const prt = guestRoutes.find(r => r.kind === 'piste' && r.parts && Math.hypot(r.path[0].gx - a.x, r.path[0].gy - a.y) < 1.5);
                     if (prt) ok = !!removePiste(prt, false);
@@ -10554,6 +10657,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (lot && Number.isFinite(q.p)) lot.price = q.p;
         }
         replaying = false;
+        landChanged();
         ({ onMoney, onStats, onBuildDone, onToast, onSelect, onBuildHint, onPending, ghostRot, liftKind, pisteWidth, pisteLit, pendingLift } = keep);
         deselect();
         if (onMoney) onMoney(money);
@@ -10621,6 +10725,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
          * Verletzten der erste Wartende — so sieht der Spieler sofort, wo es hakt.
          */
         /** Kamera zu einem Weltpunkt führen (Funkspruch angeklickt). Beim Selbstfahren bleibt die Kamera bei der Figur. */
+        /** Grundstücke: Stand abfragen, kaufen, im Gelände zeigen (Kamera fliegt hin). */
+        getLand: () => landState(),
+        setOnLand(cb) { onLand = cb; if (cb) cb(landState()); },
+        buyLand: (i) => buyLand(i),
+        showLand(i) {
+            showLand(i);
+            if (i >= 0 && !(skiRun && skiRun.active())) {
+                const cx = ((i % LAND_N) + 0.5) * landSize * tile - half, cz = (Math.floor(i / LAND_N) + 0.5) * landSize * tile - half;
+                orbit.flyTo(new THREE.Vector3(cx, surfaceAt(cx, cz), cz), worldSpan * 0.3);
+            }
+        },
         focusAt(x, z) {
             if (skiRun && skiRun.active()) return false;
             orbit.flyTo(new THREE.Vector3(x, surfaceAt(x, z), z), worldSpan * 0.11);

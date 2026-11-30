@@ -64,7 +64,7 @@ const UNLOCK = {
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
     // ab dem 4. Level
-    liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, hotel_resort: 3, hotel_lux: 3, chalet_lux: 3,
+    liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
     // ab dem 6. Level
     heliport: 5
@@ -117,7 +117,8 @@ const CATEGORIES = [
             { key: 'sterne',     tool: 'build', icon: '⭐', name: 'Restaurant', group: 'Restaurant', variant: 'Sterne',   cost: 520000 },
             { key: 'apres',      tool: 'build', icon: '🍻', name: 'Après-Ski-Bar', cost: 65000 },
             { key: 'partyzelt',  tool: 'build', icon: '⛺', name: 'Partyzelt',  cost: 16200 },
-            { key: 'disco',      tool: 'build', icon: '🪩', name: 'Diskothek',  cost: 325000 }
+            { key: 'disco',      tool: 'build', icon: '🪩', name: 'Diskothek',  cost: 325000 },
+            { key: 'skybar',     tool: 'build', icon: '🍸', name: 'Skybar',     cost: 420000 }
         ]
     },
     {
@@ -1189,6 +1190,53 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, 
     );
 };
 
+/**
+ * Land-Menü: das Gebiet als kleines Raster. Eigene Stücke grün, kaufbare (an eigenes Land grenzend) gelb mit Preis.
+ * Antippen zeigt das Stück im Gelände (die Kamera fliegt hin), „Kaufen" erwirbt es.
+ */
+const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
+    const [sel, setSel] = useState(-1);
+    if (!land) return null;
+    const pick = (i) => { setSel(i); onPick(i); };
+    const canBuy = sel >= 0 && land.buyable[sel] && money >= land.price;
+    return (
+        <div style={{ position: 'fixed', top: `calc(${compact ? 56 : 64}px + ${SAFE_T})`, left: `calc(${compact ? 8 : 100}px + ${SAFE_L})`, zIndex: 30,
+            width: compact ? 'min(300px, calc(100vw - 16px))' : 300, padding: 14, borderRadius: 16, color: '#e8eef6', ...glass }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase' }}>Land</span>
+                <button onClick={onClose} title="Schließen" style={{ background: 'none', border: 'none', color: '#e8eef6', fontSize: 18, cursor: 'pointer', padding: '0 4px' }}>×</button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${land.n}, 1fr)`, gap: 4 }}>
+                {land.owned.map((own, i) => {
+                    const buy = land.buyable[i], on = sel === i;
+                    return (
+                        <button key={i} onClick={() => pick(i)} title={own ? 'Dein Grund' : buy ? 'Kann gekauft werden' : 'Grenzt nicht an dein Gebiet'} style={{
+                            aspectRatio: '1', borderRadius: 6, cursor: 'pointer', padding: 0, fontSize: 15, color: '#e8eef6',
+                            border: on ? '2px solid #fff' : '1px solid rgba(255,255,255,0.18)',
+                            background: own ? 'rgba(52,168,83,0.55)' : buy ? 'rgba(247,200,30,0.30)' : 'rgba(255,255,255,0.06)' }}>
+                            {own ? '' : buy ? '€' : ''}
+                        </button>
+                    );
+                })}
+            </div>
+            <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.45, opacity: .92 }}>
+                {land.all ? 'Das ganze Gebiet gehört dir.'
+                    : sel < 0 ? 'Grün ist dein Grund – die gelben Pfähle im Gelände zeigen die Grenze. Tippe ein gelbes Stück an, um es dir anzusehen.'
+                    : land.owned[sel] ? 'Dieses Stück gehört dir bereits.'
+                    : land.buyable[sel] ? <>Preis: <b>{fmt(land.price)}</b>{money < land.price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
+                    : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
+            </div>
+            {sel >= 0 && land.buyable[sel] && (
+                <button disabled={!canBuy} onClick={() => { if (onBuy(sel)) setSel(-1); }} style={{
+                    marginTop: 10, width: '100%', padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: canBuy ? 'pointer' : 'default',
+                    border: '1px solid rgba(255,255,255,0.25)', color: '#10141b', background: canBuy ? '#f7c81e' : 'rgba(255,255,255,0.25)', opacity: canBuy ? 1 : .6 }}>
+                    Kaufen · {fmt(land.price)}
+                </button>
+            )}
+        </div>
+    );
+};
+
 const World3D = ({ level, onExit, initialSave = null }) => {
     const canvasRef = useRef(null);
     const apiRef = useRef(null);
@@ -1215,6 +1263,9 @@ const World3D = ({ level, onExit, initialSave = null }) => {
     const [wonDismissed, setWonDismissed] = useState(false);
     const [selInfo, setSelInfo] = useState(null);   // Infofeld für angeklicktes Objekt
     const [buildHint, setBuildHint] = useState('');  // Grund, warum es gerade nicht baubar ist
+    const [land, setLand] = useState(null);             // Grundstücke { n, owned[], buyable[], price, all }
+    const [landOpen, setLandOpen] = useState(false);
+    const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
     const radioAt = useRef(0);
@@ -1270,6 +1321,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         api.setOnBuildDone(() => setActive(null));
         api.setOnBuildHint?.((h) => setBuildHint(h || ''));
         api.setOnEvent?.((e) => setGameEvent(e));
+        api.setOnLand?.((l) => setLand(l));
         api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 11000); });
         api.setOnToast?.((m) => { setToast(m); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setToast(''), 25000); });
         api.setOnSelect?.((info) => setSelInfo(info));
@@ -1434,20 +1486,32 @@ const World3D = ({ level, onExit, initialSave = null }) => {
                         onGlide={() => apiRef.current?.skiGlide?.()} onCat={() => apiRef.current?.skiCat?.()}
                         onShoot={() => apiRef.current?.skiToggleShoot?.()} onFire={() => apiRef.current?.skiFire?.()} onInput={(part) => apiRef.current?.skiInput?.(part)} />
             ) : compact ? (
-                <div style={{ position: 'fixed', top: `calc(8px + ${SAFE_T})`, left: `calc(8px + ${SAFE_L})`, zIndex: 10 }}>
+                <div style={{ position: 'fixed', top: `calc(8px + ${SAFE_T})`, left: `calc(8px + ${SAFE_L})`, zIndex: 10, display: 'flex' }}>
                     <button onClick={onExit} title="Zurück zum Hauptmenü"
                             style={{ ...glass, width: 40, height: 40, borderRadius: 13, padding: 0, cursor: 'pointer', color: '#e8eaed',
                                      display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Ico name="back" size={16} />
                     </button>
+                    {land && !land.all && (
+                        <button onClick={() => (landOpen ? closeLand() : setLandOpen(true))} title="Land dazukaufen"
+                                style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
+                                         letterSpacing: '0.08em', textTransform: 'uppercase', border: landOpen ? '1px solid #f7c81e' : glass.border }}>Land</button>
+                    )}
                 </div>
             ) : (
-                <div {...rvMenu.props} style={{ position: 'fixed', top: 14, left: 14, zIndex: 10, ...rvMenu.style }}>
+                <div {...rvMenu.props} style={{ position: 'fixed', top: 14, left: 14, zIndex: 10, display: 'flex', ...rvMenu.style }}>
                     <button onClick={onExit} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 6 }} title="Zurück zum Hauptmenü">
                         <Ico name="back" size={12} /> Menü
                     </button>
+                    {land && !land.all && (
+                        <button onClick={() => (landOpen ? closeLand() : setLandOpen(true))} title="Land dazukaufen"
+                                style={{ ...btn, marginLeft: 8, border: landOpen ? '1px solid #f7c81e' : btn.border }}>Land</button>
+                    )}
                 </div>
             )}
+
+            {landOpen && !skiing && <LandPanel land={land} money={money} fmt={fmt} compact={compact}
+                onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}
 
             {/* Beschneiungs-Zentrale: Wasservorrat, Bedarf und aktuelles Wetter */}
             {stats && !skiing && <StatusBoard stats={stats} onFocus={focusProblem} money={money} level={level} fmt={fmt} compact={compact} />}
