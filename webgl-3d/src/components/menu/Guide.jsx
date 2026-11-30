@@ -23,7 +23,7 @@ const FLOW = [
     ['Fahrer einkleiden', 'Such dir je Sportart Outfit und Ausrüstung aus – mit dieser Figur bist du später selbst im Gebiet unterwegs.'],
     ['Level wählen', 'Die Kampagne beginnt im Schwarzwald. Jedes Level hat Aufgaben; das nächste öffnet sich, sobald sie erfüllt sind.'],
     ['Kasse, Lift, Piste', 'Dein Gebiet ist anfangs leer – nur Ort und Zufahrt stehen. Bau eine Kasse beim Ort, einen Lift den Hang hinauf und eine Piste zurück ins Tal.'],
-    ['Dein Land', 'Gebaut wird nur auf eigenem Grund – gelbe Pfähle im Gelände zeigen die Grenze. Über „Land“ oben links kaufst du angrenzende Stücke dazu; jedes weitere wird teurer.'],
+    ['Dein Land', 'Dein Gebiet ist mit gelben Pfählen abgesteckt. Rundherum liegt weiteres Land, das du über „Land“ oben links dazukaufen kannst – es ist teuer, und jedes weitere Stück kostet mehr.'],
     ['Gäste und Geld', 'Gäste kaufen an der Kasse den Skipass und fahren los. Mit den Einnahmen baust du weiter: mehr Lifte und Pisten, Hütten, Beschneiung, Pistenraupen.'],
     ['Aufgaben erfüllen', 'Die Betriebsleitung meldet sich per Funk, wenn etwas fehlt oder ein Ziel in Reichweite ist. Kontostand und Aufgaben hast du im Spiel immer im Blick. Sind alle erledigt, ist das Level geschafft. Der Stand wird von selbst gesichert.'],
     ['Selbst fahren', 'Tippe auf „Fahren" und setz deine Figur irgendwo im Gebiet ab: Pisten, Lifte, Funpark und Halfpipe gehören dir.']

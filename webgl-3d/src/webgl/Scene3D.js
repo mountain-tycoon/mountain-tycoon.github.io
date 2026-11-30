@@ -495,6 +495,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const hScale = 0.09, tile = 1;
     const worldSpan = (gridSize-1)*tile;
     const half = worldSpan/2;
+    // Startgebiet: der Teil des Spielfelds, der dem Betrieb von Anfang an gehört und nach dem sich Ort, Zufahrt und
+    // Gipfel richten. Dahinter liegt ein Ring kaufbares Land (siehe „GRUNDSTÜCKE“). IN0…IN1 sind seine Kanten.
+    const IN0 = world.inner ? world.inner.off : 0, INS = world.inner ? world.inner.size : gridSize, IN1 = IN0 + INS - 1;
     const heightmap = world.heightmap;
     // Stellgrößen der Schneedecke – Spielfeld und Umland teilen sie sich (SnowSurface.js)
     const snowU = createSnowUniforms();
@@ -2252,15 +2255,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const xi = Math.max(1, Math.min(G - 2, x)), yi = Math.max(1, Math.min(G - 2, y)), i = yi * G + xi, z = hm[i];
             return Math.max(Math.abs(z - hm[i - 1]), Math.abs(z - hm[i + 1]), Math.abs(z - hm[i - G]), Math.abs(z - hm[i + G]));
         };
-        const okTile = (x, y) => { if (x < 3 || y < 3 || x >= G - 3 || y >= G - 3) return false; const i = (y | 0) * G + (x | 0); return lc[i] !== 2 && lc[i] !== 3 && slopeAt(x, y) < 8; };
+        const okTile = (x, y) => { if (x < IN0 + 3 || y < IN0 + 3 || x > IN1 - 3 || y > IN1 - 3) return false; const i = (y | 0) * G + (x | 0); return lc[i] !== 2 && lc[i] !== 3 && slopeAt(x, y) < 8; };
         // Gipfel (höchster Punkt, innen)
         let maxZ = -1e9;
-        for (let y = 8; y < G - 8; y++) for (let x = 8; x < G - 8; x++) { const h = hm[y * G + x]; if (h > maxZ) { maxZ = h; RSX = x; RSY = y; } }
+        for (let y = IN0 + 8; y <= IN1 - 8; y++) for (let x = IN0 + 8; x <= IN1 - 8; x++) { const h = hm[y * G + x]; if (h > maxZ) { maxZ = h; RSX = x; RSY = y; } }
         // tiefste begehbare RANDkachel (Talausgang am Spielfeldrand)
-        const M = 4; let minZ = 1e18, EDGE_X = M, EDGE_Y = M;
+        const M = 4; let minZ = 1e18, EDGE_X = IN0 + M, EDGE_Y = IN0 + M;
         const consider = (x, y) => { const i = y * G + x; if (lc[i] === 2 || slopeAt(x, y) > 8) return; const h = hm[i]; if (h < minZ) { minZ = h; EDGE_X = x; EDGE_Y = y; } };
-        for (let x = M; x < G - M; x++) { consider(x, M); consider(x, G - 1 - M); }
-        for (let y = M; y < G - M; y++) { consider(M, y); consider(G - 1 - M, y); }
+        for (let x = IN0 + M; x <= IN1 - M; x++) { consider(x, IN0 + M); consider(x, IN1 - M); }
+        for (let y = IN0 + M; y <= IN1 - M; y++) { consider(IN0 + M, y); consider(IN1 - M, y); }
         // Basis-ZENTRUM ein gutes Stück in die Karte hinein (Richtung Gipfel): Talstation, Ort
         // und Parkplatz brauchen Platz, und die Zufahrt muss zwischen Ort und Kartenrand
         // durchpassen. Früher lag es fest 17 Kacheln hinter der Randkachel – lief die Linie zum
@@ -2269,16 +2272,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         let ux = RSX - EDGE_X, uy = RSY - EDGE_Y; const ul0 = Math.hypot(ux, uy) || 1; ux /= ul0; uy /= ul0;
         const BASE_IN = 44;                                   // Mindestabstand der Talstation zu jeder Kartenkante
         let tIn = 17;
-        const edgeGap = (t) => { const x = EDGE_X + ux * t, y = EDGE_Y + uy * t; return Math.min(x, y, G - 1 - x, G - 1 - y); };
+        const edgeGap = (t) => { const x = EDGE_X + ux * t, y = EDGE_Y + uy * t; return Math.min(x - IN0, y - IN0, IN1 - x, IN1 - y); };
         while (tIn < Math.min(90, ul0 * 0.4) && edgeGap(tIn) < BASE_IN) tIn += 1;
-        RVX = Math.max(M + 2, Math.min(G - M - 2, Math.round(EDGE_X + ux * tIn)));
-        RVY = Math.max(M + 2, Math.min(G - M - 2, Math.round(EDGE_Y + uy * tIn)));
+        RVX = Math.max(IN0 + M + 2, Math.min(IN1 - M - 1, Math.round(EDGE_X + ux * tIn)));
+        RVY = Math.max(IN0 + M + 2, Math.min(IN1 - M - 1, Math.round(EDGE_Y + uy * tIn)));
         // ===== BAUPLATZ FÜR DEN ORT: flach und tief, kein Sockel am Hang =====
         // Der Punkt auf der Linie Rand–Gipfel liegt in manchen Gebieten schon mitten im Anstieg. Dort eingeebnet
         // steht der Ort auf einer aufgeschütteten Kuppe hoch über dem Tal. Deshalb wird im Umkreis nach einer
         // ruhigeren Stelle gesucht – nur wenn sie deutlich besser ist, sonst bleibt alles, wie es war.
         {
-            const gap = (x, y) => Math.min(x, y, G - 1 - x, G - 1 - y);
+            const gap = (x, y) => Math.min(x - IN0, y - IN0, IN1 - x, IN1 - y);
             const relief = (cx, cy) => {                      // Höhenspanne im künftigen Platz (Halbmesser 24)
                 let mn = 1e18, mx = -1e18;
                 for (const r of [8, 16, 24]) for (let a = 0; a < 12; a++) {
@@ -2397,7 +2400,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (const m of (forestBelt.userData.extraMeshes || [])) { m.castShadow = false; scene.add(m); }
     }
     // Felsen um mehrere Gipfel konzentrieren (nicht flächendeckend)
-    const rockPeaks = findTopPeaks(heightmap, gridSize, 7, gridSize * 0.09);
+    const rockPeaks = findTopPeaks(heightmap, gridSize, 7, INS * 0.09);
     const rocks = buildRocks(world, gridSize, { hScale, tile, rock: rockStyle, peaks: rockPeaks });
     if (rocks) scene.add(rocks);
     // ===== FELSEN ALS HINDERNIS FÜR DIE KAMERA =====
@@ -3001,7 +3004,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const pk0r = P(-9, 0);
         const pk0 = { gx: snapRoad(pk0r.gx), gy: snapRoad(pk0r.gy) };
         // Achsen-ausgerichteter Parkplatz: nächste Kartenkante bestimmt die Ausrichtung
-        const _eL = pk0.gx - 2, _eR = (gridSize - 3) - pk0.gx, _eT = pk0.gy - 2, _eB = (gridSize - 3) - pk0.gy;
+        const _eL = pk0.gx - IN0 - 2, _eR = (IN1 - 2) - pk0.gx, _eT = pk0.gy - IN0 - 2, _eB = (IN1 - 2) - pk0.gy;
         const _mE = Math.min(_eL, _eR, _eT, _eB);
         const parkEdge = (_mE === _eT) ? 'T' : (_mE === _eB) ? 'B' : (_mE === _eL) ? 'L' : 'R';
         const edgeDir = parkEdge === 'T' ? { x: 0, y: -1 } : parkEdge === 'B' ? { x: 0, y: 1 } : parkEdge === 'L' ? { x: -1, y: 0 } : { x: 1, y: 0 };
@@ -3025,10 +3028,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Parkplatzes (NICHT über das Pad) senkrecht zur nächsten Kartenkante.
         const edgeOff = 6; // Tiles vom Pad-Zentrum zur Vorderkante (~Pad-Tiefe/2)
         const sPk = { gx: snapRoad(pgx + edgeDir.x * edgeOff), gy: snapRoad(pgy + edgeDir.y * edgeOff) };
-        const border = parkEdge === 'T' ? { gx: sPk.gx, gy: 1 }
-            : parkEdge === 'B' ? { gx: sPk.gx, gy: gridSize - 2 }
-            : parkEdge === 'L' ? { gx: 1, gy: sPk.gy }
-            : { gx: gridSize - 2, gy: sPk.gy };
+        const border = parkEdge === 'T' ? { gx: sPk.gx, gy: IN0 + 1 }
+            : parkEdge === 'B' ? { gx: sPk.gx, gy: IN1 - 1 }
+            : parkEdge === 'L' ? { gx: IN0 + 1, gy: sPk.gy }
+            : { gx: IN1 - 1, gy: sPk.gy };
         // KEIN initialer Parkplatz mehr: jede Ortschaft bringt ihre eigene
         // Zufahrt und ihren eigenen Parkplatz mit, dort kommen die Gäste an.
         // Der Startbereich besteht nur noch aus Lift und Kasse.
@@ -3965,7 +3968,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             return false;
         };
         const names = PEAK_NAMES[level.id] || PEAK_NAMES.sandbox;
-        const cand = findTopPeaks(heightmap, gridSize, 9, gridSize * 0.12);
+        const cand = findTopPeaks(heightmap, gridSize, 9, INS * 0.12);
         const peaks = cand.filter(pk => hasSkiableFlank(pk.x, pk.y)).slice(0, 3);
         peaks.forEach((pk, i) => {
             const cross = makeSummitCross(i === 0 ? 1.25 : 1.0);
@@ -8599,14 +8602,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // --- Kandidaten: die vier Kartenecken, nach Eignung bewertet ---
         const M = 34;
         const CORNERS = [
-            { gx: M, gy: M }, { gx: gridSize - 1 - M, gy: M },
-            { gx: gridSize - 1 - M, gy: gridSize - 1 - M }, { gx: M, gy: gridSize - 1 - M }
+            { gx: IN0 + M, gy: IN0 + M }, { gx: IN1 - M, gy: IN0 + M },
+            { gx: IN1 - M, gy: IN1 - M }, { gx: IN0 + M, gy: IN1 - M }
         ];
         /** Sucht nahe einem Zielpunkt die flachste, tiefste bebaubare Stelle. */
         const bestNear = (cx, cy, radius) => {
             let best = null;
-            for (let gy = Math.max(M, cy - radius); gy <= Math.min(gridSize - 1 - M, cy + radius); gy += 4) {
-                for (let gx = Math.max(M, cx - radius); gx <= Math.min(gridSize - 1 - M, cx + radius); gx += 4) {
+            for (let gy = Math.max(IN0 + M, cy - radius); gy <= Math.min(IN1 - M, cy + radius); gy += 4) {
+                for (let gx = Math.max(IN0 + M, cx - radius); gx <= Math.min(IN1 - M, cx + radius); gx += 4) {
                     const idx = gy * gridSize + gx;
                     const lc2 = world.landcover[idx];
                     if (lc2 === 2 || lc2 === 3 || lc2 === 8) continue;    // Wasser/Fels/Eis
@@ -8656,7 +8659,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (main) break;
             }
             // Notplatz, falls nichts Passendes frei ist: neben der Talstation, aber mit Abstand zum Kartenrand
-            spots.push(main || { gx: Math.max(M, Math.min(gridSize - 1 - M, RVX)), gy: Math.max(M, Math.min(gridSize - 1 - M, RVY + (RVY > gridSize / 2 ? -18 : 18))) });
+            spots.push(main || { gx: Math.max(IN0 + M, Math.min(IN1 - M, RVX)), gy: Math.max(IN0 + M, Math.min(IN1 - M, RVY + (RVY > (IN0 + IN1) / 2 ? -18 : 18))) });
         }
 
         // --- NEBENORTE: in den ENTFERNTESTEN Ecken, weit weg vom Hauptort ---
@@ -8681,11 +8684,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // vom Weiler mit fünf Höfen bis zum ausgewachsenen Bergdorf.
             // Der Seed ist ortsspezifisch, damit dieselbe Karte reproduzierbar
             // bleibt, die Orte untereinander sich aber klar unterscheiden.
-            let vseed = ((i + 1) * 2246822519 + gridSize * 374761393) >>> 0;
+            let vseed = ((i + 1) * 2246822519 + INS * 374761393) >>> 0;
             const vrand = () => { vseed = (vseed * 1664525 + 1013904223) >>> 0; return vseed / 4294967296; };
             const wish = i === 0 ? 2.4 + vrand() * 1.0        // Hauptort: gross
                        : 0.7 + vrand() * vrand() * 2.6;       // Nebenorte: meist klein
-            const v = makeVillage({ style, name: vname, size: wish, seed: i * 977 + gridSize });
+            const v = makeVillage({ style, name: vname, size: wish, seed: i * 977 + INS });
             // Tatsächliche Ausdehnung aus dem Modell übernehmen: ein grosser
             // Ort braucht mehr eingeebnete und waldfreie Fläche als ein Weiler.
             const vRad = Math.ceil((v.userData.radius || 8) + 2.5);
@@ -8735,7 +8738,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             //  wird nur noch gebaut, was der Plan vorgibt.
             const vgx = Math.round(sp.gx), vgy = Math.round(sp.gy);
             const plan = planVillageAccess({
-                gridSize, vgx, vgy, vRad,
+                gridSize, vgx, vgy, vRad, lo: IN0, hi: IN1,
                 blocked: (x, y) => occAt(x, y) === OCC_BUILD,
                 buildable: (x, y) => tileBuildable(x, y),
                 avoid: (x, y) => nearPisteOrLift(x, y, 5),
@@ -10484,24 +10487,26 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     /** Aktueller Spielstand als schlichtes Objekt (JSON-tauglich). */
     /**
      * ===== GRUNDSTÜCKE =====
-     * Das Spielfeld ist in LAND_N × LAND_N Grundstücke geteilt. Zu Beginn gehört dem Betrieb nur das Stück um den
-     * Hauptort (samt Nachbarn); weitere, angrenzende Stücke kauft man im Land-Menü. Gebaut werden darf nur auf
-     * eigenem Grund. Die Grenze ist mit kleinen gelben Pfählen abgesteckt. Sandbox und Spielstände aus der Zeit
-     * davor besitzen alles (`land` fehlt im Stand).
+     * Das Startgebiet (IN0…IN1) gehört dem Betrieb von Anfang an. Rundherum liegt ein Ring kaufbares Land, geteilt
+     * in zwölf Stücke: vier Ecken und je Seite zwei Hälften. Als 4 × 4-Raster gedacht ist die Mitte (2 × 2) das
+     * Startgebiet. Gekauft wird im Land-Menü, immer angrenzend an eigenen Grund. Gebaut werden darf nur auf eigenem
+     * Grund; die Außengrenze ist mit kleinen gelben Pfählen abgesteckt. Die Sandbox besitzt alles.
      */
-    const LAND_N = 4, landSize = gridSize / LAND_N;
+    const LAND_N = 4, LAND_MID = Math.round((IN0 + IN1 + 1) / 2);
+    const LAND_B = [0, IN0, LAND_MID, IN1 + 1, gridSize];              // Kanten der vier Spalten bzw. Zeilen
+    const landCol = (g) => (g < LAND_B[1] ? 0 : g < LAND_B[2] ? 1 : g < LAND_B[3] ? 2 : 3);
     const landOwned = new Uint8Array(LAND_N * LAND_N);
     let landBought = 0, onLand = null, landStakes = null, landHi = null;
-    const landIdx = (gx, gy) => Math.max(0, Math.min(LAND_N - 1, Math.floor(gy / landSize))) * LAND_N + Math.max(0, Math.min(LAND_N - 1, Math.floor(gx / landSize)));
+    const landIdx = (gx, gy) => landCol(gy) * LAND_N + landCol(gx);
     const landOK = (gx, gy) => replaying || !!landOwned[landIdx(gx, gy)];
     const LAND_WHY = 'außerhalb deines Gebiets – Land dazukaufen (Menü „Land")';
-    const landPrice = () => Math.round(((level && level.startingMoney) || 2000000) * (0.10 + 0.04 * landBought) / 1000) * 1000;
+    const landPrice = () => Math.round(((level && level.startingMoney) || 2000000) * (0.45 + 0.2 * landBought) / 10000) * 10000;
     const landBuyable = (i) => {
         if (landOwned[i]) return false;
         const x = i % LAND_N, y = Math.floor(i / LAND_N);
         return (x > 0 && landOwned[i - 1]) || (x < LAND_N - 1 && landOwned[i + 1]) || (y > 0 && landOwned[i - LAND_N]) || (y < LAND_N - 1 && landOwned[i + LAND_N]);
     };
-    const landState = () => ({ n: LAND_N, owned: Array.from(landOwned), buyable: Array.from(landOwned, (_, i) => landBuyable(i)), price: landPrice(),
+    const landState = () => ({ n: LAND_N, ring: IN0 / Math.max(1, INS / 2), owned: Array.from(landOwned), buyable: Array.from(landOwned, (_, i) => landBuyable(i)), price: landPrice(),
         all: landOwned.every(v => v) });
     /** Grenzpfähle: gelber Stab mit orangem Kopf, alle drei Kacheln entlang jeder Grenze zwischen eigenem und fremdem Grund. */
     const rebuildLandStakes = () => {
@@ -10516,7 +10521,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         };
         for (let i = 0; i < landOwned.length; i++) {
             if (!landOwned[i]) continue;
-            const x = i % LAND_N, y = Math.floor(i / LAND_N), x0 = x * landSize, y0 = y * landSize, x1 = x0 + landSize, y1 = y0 + landSize;
+            const x = i % LAND_N, y = Math.floor(i / LAND_N), x0 = LAND_B[x], y0 = LAND_B[y], x1 = LAND_B[x + 1], y1 = LAND_B[y + 1];
+            if (x1 - x0 < 1 || y1 - y0 < 1) continue;
             if (x === 0 || !landOwned[i - 1]) edge(x0, y1, x0, y0);
             if (x === LAND_N - 1 || !landOwned[i + 1]) edge(x1, y0, x1, y1);
             if (y === 0 || !landOwned[i - LAND_N]) edge(x0, y0, x1, y0);
@@ -10541,8 +10547,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const showLand = (i) => {
         if (landHi) { scene.remove(landHi); landHi.geometry.dispose(); landHi = null; }
         if (!(i >= 0)) return;
-        const x = i % LAND_N, y = Math.floor(i / LAND_N), x0 = x * landSize, y0 = y * landSize, x1 = x0 + landSize, y1 = y0 + landSize, v = [];
-        const run = (ax, ay, bx, by) => { const n = Math.ceil(landSize); for (let k = 0; k < n; k++) { const gx = Math.max(0, Math.min(gridSize - 1, ax + (bx - ax) * k / n)), gy = Math.max(0, Math.min(gridSize - 1, ay + (by - ay) * k / n)); v.push(gx * tile - half, yAtSmooth(gx, gy) + 0.7, gy * tile - half); } };
+        const x = i % LAND_N, y = Math.floor(i / LAND_N), x0 = LAND_B[x], y0 = LAND_B[y], x1 = LAND_B[x + 1], y1 = LAND_B[y + 1], v = [];
+        const run = (ax, ay, bx, by) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 2)); for (let k = 0; k < n; k++) { const gx = Math.max(0, Math.min(gridSize - 1, ax + (bx - ax) * k / n)), gy = Math.max(0, Math.min(gridSize - 1, ay + (by - ay) * k / n)); v.push(gx * tile - half, yAtSmooth(gx, gy) + 0.7, gy * tile - half); } };
         run(x0, y0, x1, y0); run(x1, y0, x1, y1); run(x1, y1, x0, y1); run(x0, y1, x0, y0);
         const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         landHi = new THREE.LineLoop(g2, new THREE.LineBasicMaterial({ color: landOwned[i] ? 0x66ff88 : 0xffd23a, depthTest: false, transparent: true, opacity: 0.95, fog: false }));
@@ -10561,19 +10567,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!free) { emitStats(); if (onToast) onToast(`Grundstück gekauft · −${cost.toLocaleString('de-DE')} €`); }
         return true;
     };
-    if (level && level.isSandbox) landOwned.fill(1);
-    else {
-        const bx = Math.floor(Math.max(0, Math.min(gridSize - 1, BASE_GX)) / landSize), by = Math.floor(Math.max(0, Math.min(gridSize - 1, BASE_GY)) / landSize);
-        for (let y = by - 1; y <= by + 1; y++) for (let x = bx - 1; x <= bx + 1; x++)
-            if (x >= 0 && y >= 0 && x < LAND_N && y < LAND_N) landOwned[y * LAND_N + x] = 1;
-    }
+    if ((level && level.isSandbox) || IN0 < 1) landOwned.fill(1);
+    else for (const i of [5, 6, 9, 10]) landOwned[i] = 1;             // die Mitte: das Startgebiet
     rebuildLandStakes();
 
     const getSave = () => {
         const simOut = {};
         for (const k of SIM_KEYS) if (Number.isFinite(sim[k])) simOut[k] = +sim[k].toFixed(3);
         return {
-            v: 1, st: START_EMPTY ? 1 : 0, land: 1, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
+            v: 1, st: START_EMPTY ? 1 : 0, land: 2, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
             money: Math.round(money), played: Math.round(playSeconds),
             sim: simOut,
             eco: { skiPass: eco.skiPass, ad: { id: eco.ad.id, daysLeft: eco.ad.daysLeft } },
@@ -10600,10 +10602,20 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                        ghostRot, liftKind, pisteWidth, pisteLit, pendingLift };
         onMoney = onStats = onBuildDone = onToast = onSelect = onBuildHint = onPending = null;
         replaying = true;
-        if (!data.land) landOwned.fill(1);            // Stand aus der Zeit vor den Grundstücken: alles gehört dazu
+        // Stände aus der Zeit vor dem Landring zählen ihre Kacheln ab der alten Spielfeldkante: um den Ring verschieben.
+        // (Weltkoordinaten – Lifte, Abriss – sind gleich geblieben.)
+        const sh = data.land === 2 ? 0 : IN0;
         const at = (x, z) => new THREE.Vector3(x, yAtSmooth((x + half) / tile, (z + half) / tile), z);
         let applied = 0, skipped = 0;
-        for (const a of data.log.slice(0, 5000)) {
+        const shifted = (a) => {
+            if (!sh) return a;
+            if (a.a === 'b' || a.a === 'dp') return { ...a, x: +a.x + sh, y: +a.y + sh };
+            if (a.a === 'p') return { ...a, pts: (a.pts || []).map(q => [+q[0] + sh, +q[1] + sh]) };
+            if (a.a === 'r') return { ...a, x0: +a.x0 + sh, y0: +a.y0 + sh, x1: +a.x1 + sh, y1: +a.y1 + sh };
+            return a;
+        };
+        for (const a0 of data.log.slice(0, 5000)) {
+            const a = shifted(a0);
             money = 1e12;                                  // Nachbauen kostet nichts
             let ok = false;
             try {
@@ -10625,7 +10637,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     addRoad(+a.x0, +a.y0, +a.x1, +a.y1, 3.6); ok = true;
                 } else if (a.a === 'ld') {
                     const li = +a.i;
-                    if (li >= 0 && li < landOwned.length && !landOwned[li]) { landOwned[li] = 1; landBought++; ok = true; }
+                    if (data.land === 2 && li >= 0 && li < landOwned.length && !landOwned[li]) { landOwned[li] = 1; landBought++; ok = true; }
                 } else if (a.a === 'dp') {
                     const prt = guestRoutes.find(r => r.kind === 'piste' && r.parts && Math.hypot(r.path[0].gx - a.x, r.path[0].gy - a.y) < 1.5);
                     if (prt) ok = !!removePiste(prt, false);
@@ -10653,7 +10665,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             eco.ad = (ad && AD_PACKAGES.some(pk => pk.id === ad.id) && ad.daysLeft > 0) ? { id: ad.id, daysLeft: +ad.daysLeft } : { id: null, daysLeft: 0 };
         }
         for (const q of (Array.isArray(data.lots) ? data.lots : [])) {
-            const lot = parkingLots.find(l => Math.abs(l.gx - q.x) < 1 && Math.abs(l.gy - q.y) < 1);
+            const lot = parkingLots.find(l => Math.abs(l.gx - (q.x + sh)) < 1 && Math.abs(l.gy - (q.y + sh)) < 1);
             if (lot && Number.isFinite(q.p)) lot.price = q.p;
         }
         replaying = false;
@@ -10732,8 +10744,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         showLand(i) {
             showLand(i);
             if (i >= 0 && !(skiRun && skiRun.active())) {
-                const cx = ((i % LAND_N) + 0.5) * landSize * tile - half, cz = (Math.floor(i / LAND_N) + 0.5) * landSize * tile - half;
-                orbit.flyTo(new THREE.Vector3(cx, surfaceAt(cx, cz), cz), worldSpan * 0.3);
+                const lx = i % LAND_N, ly = Math.floor(i / LAND_N);
+                const cx = (LAND_B[lx] + LAND_B[lx + 1]) / 2 * tile - half, cz = (LAND_B[ly] + LAND_B[ly + 1]) / 2 * tile - half;
+                orbit.flyTo(new THREE.Vector3(cx, surfaceAt(cx, cz), cz), worldSpan * 0.22);
             }
         },
         focusAt(x, z) {

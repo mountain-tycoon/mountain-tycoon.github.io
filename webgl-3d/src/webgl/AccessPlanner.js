@@ -107,10 +107,12 @@ export function planVillageAccess(inp) {
     const anchorX = inp.anchorX ?? vgx, anchorY = inp.anchorY ?? vgy;
 
     // ---- 1) Zufahrtsrichtung: die nächste Kartenkante ----
-    const dxE = Math.min(vgx, gridSize - 1 - vgx);
-    const dyE = Math.min(vgy, gridSize - 1 - vgy);
+    // lo/hi: Grenzen des Startgebiets – die Zufahrt endet an DIESER Kante (dahinter liegt kaufbares Land)
+    const lo = inp.lo ?? 0, hi = inp.hi ?? gridSize - 1;
+    const dxE = Math.min(vgx - lo, hi - vgx);
+    const dyE = Math.min(vgy - lo, hi - vgy);
     const toX = dxE <= dyE;
-    const sgn = toX ? (vgx < gridSize / 2 ? -1 : 1) : (vgy < gridSize / 2 ? -1 : 1);
+    const sgn = toX ? (vgx < (lo + hi) / 2 ? -1 : 1) : (vgy < (lo + hi) / 2 ? -1 : 1);
     const dirX = toX ? sgn : 0, dirY = toX ? 0 : sgn;
 
     // ---- 2) Ortseingang: am Ortsrand, zur Kante hin ----
@@ -143,20 +145,20 @@ export function planVillageAccess(inp) {
     // nicht passieren, sonst endet die Straße im Fels. Liegt die direkte
     // Kantenkachel nicht frei, rutscht das Ziel an der Kante entlang zur
     // nächsten freien Stelle.
-    let edge = { x: toX ? (sgn < 0 ? 1 : gridSize - 2) : entry.x,
-                 y: toX ? entry.y : (sgn < 0 ? 1 : gridSize - 2) };
+    let edge = { x: toX ? (sgn < 0 ? lo + 1 : hi - 1) : entry.x,
+                 y: toX ? entry.y : (sgn < 0 ? lo + 1 : hi - 1) };
     if (!passable(edge.x, edge.y)) {
         for (let d = 1; d < gridSize; d++) {
             const cands = toX ? [{ x: edge.x, y: edge.y + d }, { x: edge.x, y: edge.y - d }]
                               : [{ x: edge.x + d, y: edge.y }, { x: edge.x - d, y: edge.y }];
-            const hit = cands.find(c => c.x >= 1 && c.y >= 1 && c.x < gridSize - 1 && c.y < gridSize - 1
+            const hit = cands.find(c => c.x >= lo + 1 && c.y >= lo + 1 && c.x <= hi - 1 && c.y <= hi - 1
                                         && passable(c.x, c.y) && passable(c.x - dirX, c.y - dirY));
             if (hit) { edge = hit; break; }
         }
     }
     const parcelFree = (ox, oy, n) => {
         for (let y = oy; y < oy + n; y++) for (let x = ox; x < ox + n; x++) {
-            if (x < 2 || y < 2 || x >= gridSize - 2 || y >= gridSize - 2) return false;
+            if (x < lo + 2 || y < lo + 2 || x > hi - 2 || y > hi - 2) return false;
             if (blocked(x, y) || !buildable(x, y) || avoid(x, y)) return false;
         }
         return true;

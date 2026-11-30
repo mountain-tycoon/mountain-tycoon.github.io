@@ -489,17 +489,26 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`constructLift`). Gerodet werden die Bäume selbst (`clearForestAlongPath`), die Bodenart bleibt.
 
 ## Grundstücke (Land kaufen)
-- Das Spielfeld ist in `LAND_N` × `LAND_N` (4 × 4) Grundstücke geteilt (`landOwned` in `Scene3D.js`, Block „GRUNDSTÜCKE"
-  vor `getSave`). Zu Beginn gehört dem Betrieb das Stück um den Hauptort samt Nachbarn; gebaut werden darf nur auf
-  eigenem Grund (`landOK` in `placeBuildingAt`, Lift-Start und -Ende, Pistenpunkte, Straßen; Hinweis `LAND_WHY`).
-  Beim Nachbauen eines Spielstands (`replaying`) gilt die Sperre nicht.
-- Kaufen: nur Stücke, die an eigenes Land grenzen (`landBuyable`); Preis `landPrice()` = 10 % des Startgelds des
-  Levels, je gekauftem Stück 4 Prozentpunkte mehr. Spielstand-Aktion `ld` (Index); der Stand trägt `land: 1` –
-  Stände ohne dieses Feld und die Sandbox besitzen alles. Wer ein neues Bauwerkzeug ergänzt, prüft `landOK`.
-- Grenze: gelbe Pfähle als Instanzen (`rebuildLandStakes`, alle drei Kacheln, nicht im Wasser), neu gesetzt nach
-  jedem Kauf. HUD: Knopf „Land" oben links neben „Menü" öffnet `LandPanel` in `World3D.jsx` (Raster, Preis, Kaufen;
-  Antippen zeigt das Stück im Gelände über `showLand`). Schnittstelle: `getLand`, `setOnLand`, `buyLand`, `showLand`.
-  Prüfen: `__mtCam.land()`, `buyLand(i)`, `ownAllLand()` (für Tests, die irgendwo bauen wollen).
+- Das Spielfeld ist größer als das Startgebiet: `buildLevelWorld` schneidet je Seite `LAND_RING` (64) Rasterpunkte
+  mehr aus dem erzeugten Gebiet (`world.inner = { off, size }`). Die Szene kennt die Kanten des Startgebiets als
+  `IN0`…`IN1`; ALLES, was die Anlage eines Levels bestimmt (Gipfel, Talausgang, Ort, Nebenorte, Parkplatz-Ausrichtung,
+  Zufahrt samt Tunnel, Saat der Dörfer), rechnet mit `IN0`/`IN1`/`INS` und NICHT mit `gridSize` – sonst wandert der Ort
+  an die neue Außenkante. `planVillageAccess` bekommt dafür `lo`/`hi`. Die Landschaft selbst ist dieselbe geblieben
+  (Weltkoordinaten unverändert), nur die Rasterzählung beginnt 64 weiter außen.
+- Besitz (`landOwned`, Block „GRUNDSTÜCKE" vor `getSave`): als 4 × 4-Raster mit den Kanten `LAND_B` ist die Mitte
+  (2 × 2) das Startgebiet und gehört von Anfang an dazu; die zwölf Randstücke (vier Ecken, je Seite zwei Hälften) sind
+  kaufbar, immer angrenzend an eigenen Grund (`landBuyable`). Preis `landPrice()`: 45 % des Startgelds des Levels, je
+  gekauftem Stück 20 Prozentpunkte mehr. Gebaut wird nur auf eigenem Grund (`landOK` in `placeBuildingAt`, Lift-Start
+  und -Ende, Pistenpunkte, Straßen; Hinweis `LAND_WHY`); beim Nachbauen eines Stands (`replaying`) gilt das nicht.
+  Die Sandbox besitzt alles. Wer ein neues Bauwerkzeug ergänzt, prüft `landOK`.
+- Spielstand: Aktion `ld` (Index), der Stand trägt `land: 2`. Ältere Stände (ohne Ring) zählen ihre Kacheln ab der
+  alten Kante – `loadSave` verschiebt sie um `IN0` (`shifted`; Gebäude, Pisten, Straßen, Parkplatzpreise).
+- Grenze: gelbe Pfähle als Instanzen entlang der Außengrenze des eigenen Landes (`rebuildLandStakes`, alle drei
+  Kacheln, nicht im Wasser), neu gesetzt nach jedem Kauf. HUD: Knopf „Land" oben links neben „Menü" öffnet `LandPanel`
+  in `World3D.jsx` (Raster, Preis, Kaufen; Antippen zeigt das Stück im Gelände über `showLand`). Schnittstelle:
+  `getLand`, `setOnLand`, `buyLand`, `showLand`. Prüfen: `__mtCam.land()`, `buyLand(i)`, `ownAllLand()`.
+- Kosten: das Geländenetz hat dadurch je Level rund die Hälfte mehr Eckpunkte (Schwarzwald 639² statt 511²) – bei
+  Klagen über Ruckeln hier zuerst nachsehen (`LAND_RING` kleiner).
 
 ## Ortschaften und Gebäude (Aussehen)
 - Hütten, Hotels und Gasthäuser: `dressHouse` in `Buildings3D.js` gestaltet Seiten und Rückwand (verputztes

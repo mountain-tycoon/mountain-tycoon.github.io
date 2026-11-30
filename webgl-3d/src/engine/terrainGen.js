@@ -27,6 +27,9 @@ export const TERRAIN_GEN = 2;
 export const AREA_F = 1.75;
 /** Umland in Basiskacheln je Seite (Vielfaches von 4, damit es hochgerechnet ganzzahlig bleibt). */
 export const OUTER_MARGIN = 128;
+// Kaufbares Land: so viele Rasterpunkte (nach dem Hochrechnen) ragt das Spielfeld je Seite über das Startgebiet
+// hinaus. Dieser Ring gehört anfangs nicht dem Betrieb; die Szene verkauft ihn stückweise (Grundstücke).
+export const LAND_RING = 64;
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -1009,7 +1012,9 @@ export function buildLevelWorld(level, massif, opts = {}) {
     const ext = generateWorldData(baseSize, { ...(level?.terrain || {}), theme: level?.theme, massif, margin });
     const E = baseSize + 2 * margin;
     const up = upsampleWorld(ext, E, AREA_F, { seed, offset: margin });
-    const G = Math.round(baseSize * AREA_F), S = up.gridSize, O = Math.round(margin * AREA_F);
+    const G0 = Math.round(baseSize * AREA_F), S = up.gridSize, O0 = Math.round(margin * AREA_F);
+    const ring = Math.max(0, Math.min(opts.ring ?? LAND_RING, O0 - 32));        // Spielfeld = Startgebiet + Ring
+    const G = G0 + 2 * ring, O = O0 - ring;
     const crop = (src, Ctor) => {
         const out = new Ctor(G * G);
         for (let y = 0; y < G; y++) out.set(src.subarray((y + O) * S + O, (y + O) * S + O + G), y * G);
@@ -1020,6 +1025,7 @@ export function buildLevelWorld(level, massif, opts = {}) {
         decorations: crop(up.decorations, Uint8Array), variety: crop(up.variety, Uint8Array),
         buildings: [], lifts: [], theme: level?.theme || null,
         gridSize: G, baseSize, upsampled: AREA_F, gen: TERRAIN_GEN,
+        inner: { off: ring, size: G0 },            // das Startgebiet im Spielfeld: [off, off + size)
         outer: { heightmap: up.heightmap, landcover: up.landcover, variety: up.variety, gridSize: S, offset: O },
         far: ext.far
     };

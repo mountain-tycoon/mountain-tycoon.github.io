@@ -1206,12 +1206,12 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
                 <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase' }}>Land</span>
                 <button onClick={onClose} title="Schließen" style={{ background: 'none', border: 'none', color: '#e8eef6', fontSize: 18, cursor: 'pointer', padding: '0 4px' }}>×</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${land.n}, 1fr)`, gap: 4 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2.2fr 2.2fr 1fr', gridTemplateRows: '34px 76px 76px 34px', gap: 4 }}>
                 {land.owned.map((own, i) => {
                     const buy = land.buyable[i], on = sel === i;
                     return (
                         <button key={i} onClick={() => pick(i)} title={own ? 'Dein Grund' : buy ? 'Kann gekauft werden' : 'Grenzt nicht an dein Gebiet'} style={{
-                            aspectRatio: '1', borderRadius: 6, cursor: 'pointer', padding: 0, fontSize: 15, color: '#e8eef6',
+                            borderRadius: 6, cursor: 'pointer', padding: 0, fontSize: 15, color: '#e8eef6',
                             border: on ? '2px solid #fff' : '1px solid rgba(255,255,255,0.18)',
                             background: own ? 'rgba(52,168,83,0.55)' : buy ? 'rgba(247,200,30,0.30)' : 'rgba(255,255,255,0.06)' }}>
                             {own ? '' : buy ? '€' : ''}
@@ -1221,7 +1221,7 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
             </div>
             <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.45, opacity: .92 }}>
                 {land.all ? 'Das ganze Gebiet gehört dir.'
-                    : sel < 0 ? 'Grün ist dein Grund – die gelben Pfähle im Gelände zeigen die Grenze. Tippe ein gelbes Stück an, um es dir anzusehen.'
+                    : sel < 0 ? 'Grün ist dein Gebiet – gelbe Pfähle im Gelände zeigen die Grenze. Rundherum liegt Land, das du dazukaufen kannst: tippe ein gelbes Stück an, um es dir anzusehen.'
                     : land.owned[sel] ? 'Dieses Stück gehört dir bereits.'
                     : land.buyable[sel] ? <>Preis: <b>{fmt(land.price)}</b>{money < land.price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
                     : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
