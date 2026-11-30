@@ -3,3 +3,11 @@ radio_mittelgebirge_rescue
 radio_mittelgebirge_piste
 radio_mittelgebirge_tech
 radio_vorland_boss
+radio_vorland_rescue
+radio_vorland_piste
+radio_vorland_tech
+radio_schweiz_boss
+radio_schweiz_rescue
+radio_schweiz_piste
+radio_schweiz_tech
+radio_frankreich_boss
