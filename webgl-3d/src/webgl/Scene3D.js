@@ -5786,7 +5786,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // =====================================================================
     const cachedInstructor = {};   // Lehrer-Meshes, Schlüssel = Schule + Slot
     const CLASS_SIZE = 6;          // Gäste je Kurs
-    const CLASS_GAP  = 0.030;      // Abstand in Streckenanteil je Schüler
     const CLASS_RIDE = 600;        // 10 Minuten Echtzeit unterwegs
     const CLASS_REST = 300;        // danach 5 Minuten Pause vor der Schule
     const INSTRUCTORS_PER_SCHOOL = 2;
@@ -5869,89 +5868,121 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return best;
     };
 
+    /**
+     * Ablauf eines Kurses – ohne dass je ein Gast versetzt wird:
+     *  gather  Der Lehrer steht oben an einer Piste und winkt. Gäste, die dort gerade losfahren wollen, stellen
+     *          sich zu ihm (beim ersten Sammeln jeder, später nur die eigenen Schüler). Sind genug da, geht es los.
+     *  ride    Der Lehrer fährt in ruhigen Schwüngen vor, die Schüler in einer Schlange hinterher – jeder hält
+     *          seinen Abstand und fährt erst an, wenn der Vordermann weit genug weg ist.
+     *  lift    Unten löst sich die Schlange auf, alle fahren selbst mit der Bahn hinauf (der Lehrer ist solange
+     *          nicht zu sehen). Wo der erste Schüler oben ankommt, wird wieder gesammelt.
+     */
+    const CLASS_MIN = 3;           // so viele Schüler braucht eine Abfahrt
+    const CLASS_TILES = 3.2;       // Abstand in der Schlange (Kacheln)
+    const CLASS_SPEED = 5.0;       // Tempo des Lehrers (Kacheln je Sekunde)
+    const CLASS_TOP = 0.035;       // hier oben auf der Piste wartet der Lehrer
+    const routeTiles = (r) => Math.max(8, arcAt(r, 1));
+    const closeSkiClass = (cls, t, rest) => {
+        endSkiClass(cls);
+        cls.mesh.rotation.z = 0;
+        classSlots.set(slotKey(cls.school, cls.slot), t + rest);
+        const k = skiClasses.indexOf(cls); if (k >= 0) skiClasses.splice(k, 1);
+    };
+    const placeOnRoute = (mesh, r, prog, lane = 0) => {
+        const fi = Math.max(0, Math.min(1, prog)) * (r.path.length - 1);
+        const i0 = Math.min(r.path.length - 2, Math.floor(fi)), fr = fi - i0, pa = r.path[i0], pb = r.path[i0 + 1];
+        let dx = pb.gx - pa.gx, dy = pb.gy - pa.gy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+        const gx = pa.gx + (pb.gx - pa.gx) * fr - dy * lane, gy = pa.gy + (pb.gy - pa.gy) * fr + dx * lane;
+        const wp = worldPosSmooth(gx, gy), ah = worldPosSmooth(gx + dx * 3, gy + dy * 3);
+        mesh.position.set(wp.x, wp.y + GROUND_CLEAR, wp.z);
+        mesh.lookAt(ah.x, mesh.position.y, ah.z);
+    };
+
     const updateSkiClasses = (t, dt, pistes) => {
         // =============== LAUFENDE KURSE ===============
         for (let i = skiClasses.length - 1; i >= 0; i--) {
             const cls = skiClasses[i];
             cls.age += dt;
-            // Ausgefallene Schüler (verletzt, ausgeblendet) verlassen die Gruppe
+            // Ausgefallene Schüler (verletzt, heimgefahren) verlassen die Gruppe
             cls.members = cls.members.filter(g => g.inClass === cls && !g.hurt && g.mesh.visible);
-
-            // ---- Kursende nach CLASS_RIDE Sekunden ----
-            if (cls.age > CLASS_RIDE || cls.members.length === 0) {
-                endSkiClass(cls);
-                classSlots.set(slotKey(cls.school, cls.slot), t + CLASS_REST);
-                skiClasses.splice(i, 1);
+            const im = cls.mesh, r = cls.route;
+            const routeGone = !r || !r.path || r.path.length < 2 || !pistes.includes(r);
+            if (cls.age > CLASS_RIDE || (cls.formed && cls.members.length === 0) || (routeGone && cls.mode !== 'lift')) {
+                closeSkiClass(cls, t, cls.formed ? CLASS_REST : 30);
                 continue;
             }
 
-            const im = cls.mesh;
-            const r = cls.route;
-
-            // ---- SAMMELN: nach einer Abfahrt findet sich die Gruppe oben
-            //      wieder zusammen. Die Schüler fahren derweil ganz normal
-            //      mit dem Lift hoch, der Lehrer ist so lange „im Lift“ und
-            //      damit unsichtbar.
-            if (cls.mode === 'regroup') {
+            // ---- BERGFAHRT: jeder fährt selbst hoch; wo der erste oben ankommt, wird gesammelt ----
+            if (cls.mode === 'lift') {
                 im.visible = false;
                 cls.wait += dt;
-                // Wer ist wieder oben auf einer Piste unterwegs?
-                let lead = null;
-                for (const g of cls.members) {
-                    if (g.state === 'piste' && g.route && g.route.path && g.prog < 0.25) {
-                        if (!lead || g.prog > lead.prog) lead = g;
-                    }
+                const lead = cls.members.find(g => g.state === 'piste' && g.route && g.route.path && g.prog < 0.08 && pistes.includes(g.route));
+                if (lead) { cls.route = lead.route; cls.mode = 'gather'; cls.wait = 0; cls.prog = CLASS_TOP; }
+                else if (cls.wait > 150) closeSkiClass(cls, t, CLASS_REST);      // niemand kommt mehr hoch
+                continue;
+            }
+
+            const gap = Math.max(0.006, Math.min(0.05, CLASS_TILES / routeTiles(r)));
+            const followers = cls.members.filter(g => g.classFollow && g.route === r);
+
+            // ---- SAMMELN oben an der Piste ----
+            if (cls.mode === 'gather') {
+                cls.wait += dt;
+                im.visible = true;
+                placeOnRoute(im, r, CLASS_TOP, 0);
+                im.rotation.z = 0;
+                const ud = im.userData;
+                if (ud.torso) ud.torso.rotation.x = 0.04 * Math.sin(t * 1.3);
+                if (ud.armL) { ud.armL.rotation.x = -2.2 + Math.sin(t * 8) * 0.35; if (ud.armR) ud.armR.rotation.x = 0; }   // winkt die Gruppe zusammen
+                // Wer hier gerade losfährt, stellt sich dazu
+                for (const g of guestPool) {
+                    if (followers.length >= CLASS_SIZE) break;
+                    if (g.classFollow || g.hurt || !g.mesh.visible || g.state !== 'piste' || g.route !== r || g.prog > 0.09) continue;
+                    if (cls.formed ? g.inClass !== cls : !!g.inClass) continue;
+                    if (!cls.formed) { g.inClass = cls; cls.members.push(g); g.mood = Math.min(100, g.mood + 8); }
+                    g.classFollow = true; followers.push(g);
+                    if (g.mark) g.mark.visible = false;
+                    if (g.sad) g.sad.visible = false;
                 }
-                if (lead) {
-                    cls.route = lead.route;
-                    cls.prog = Math.min(0.9, lead.prog + CLASS_GAP * (CLASS_SIZE + 1));
-                    cls.mode = 'ride';
-                    cls.wait = 0;
-                } else if (cls.wait > 70) {
-                    // Niemand kommt hoch — Kurs abbrechen, statt ewig zu warten
-                    endSkiClass(cls);
-                    classSlots.set(slotKey(cls.school, cls.slot), t + CLASS_REST);
-                    skiClasses.splice(i, 1);
+                // in zwei kurzen Reihen neben und hinter dem Lehrer aufstellen
+                followers.forEach((g, k) => {
+                    g.prog = Math.max(0.004, CLASS_TOP - gap * 0.45 * (1 + (k >> 1)));
+                    g.classLane = ((k % 2) ? 1 : -1) * (0.9 + (k >> 1) * 0.25);
+                });
+                const need = cls.formed ? Math.min(cls.members.length, 2) : CLASS_MIN;
+                const full = followers.length >= (cls.formed ? cls.members.length : CLASS_SIZE);
+                if (followers.length >= need && (full || cls.wait > (cls.formed ? 18 : 26))) {
+                    if (!cls.formed) { cls.formed = true; if (onToast && !replaying) onToast('Skikurs gestartet – ' + followers.length + ' Schüler'); }
+                    cls.mode = 'ride'; cls.prog = CLASS_TOP; cls.wait = 0;
+                    if (ud.armL) ud.armL.rotation.x = 0;
+                } else if (cls.wait > (cls.formed ? 60 : 75)) {
+                    // es kommt niemand: die Wartenden fahren allein weiter, der Lehrer versucht es später wieder
+                    for (const g of followers) g.classFollow = false;
+                    if (cls.formed) { cls.mode = 'lift'; cls.wait = 0; } else closeSkiClass(cls, t, 30);
                 }
                 continue;
             }
 
-            // ---- FAHREN ----
-            if (!r || !r.path || r.path.length < 2) {
-                for (const g of cls.members) g.classFollow = false;
-                cls.mode = 'regroup'; cls.wait = 0; continue;
-            }
-            cls.prog += dt * cls.v;
+            // ---- FAHREN: Lehrer voraus, Schlange hinterher ----
+            cls.prog += dt * CLASS_SPEED / routeTiles(r);
             if (cls.prog >= 1) {
-                // Unten angekommen: Schüler dürfen selbst zum Lift, die
-                // Gruppe sammelt sich oben wieder.
-                cls.prog = 1;
-                // Ab hier steuern sich die Schüler wieder selbst: sie
-                // fahren die Abfahrt zu Ende und stellen sich am Lift an.
-                // Bliebe `classFollow` an, würden sie unten einfrieren.
-                for (const g of cls.members) { g.prog = 0.999; g.classFollow = false; }
-                cls.mode = 'regroup'; cls.wait = 0;
+                // Unten: die Schlange löst sich auf, jeder stellt sich selbst am Lift an
+                for (const g of followers) { g.classFollow = false; g.prog = Math.min(0.999, Math.max(g.prog, 0.97)); }
+                cls.mode = 'lift'; cls.wait = 0; im.visible = false; im.rotation.z = 0;
                 continue;
             }
-            const fi = cls.prog * (r.path.length - 1);
-            const i0b = Math.min(r.path.length - 2, Math.floor(fi)), fr = fi - i0b;
-            const pa = r.path[i0b], pb = r.path[i0b + 1];
-            const gx = pa.gx + (pb.gx - pa.gx) * fr, gy = pa.gy + (pb.gy - pa.gy) * fr;
-            const wp = worldPosSmooth(gx, gy);
             im.visible = true;
-            im.position.set(wp.x, wp.y + GROUND_CLEAR, wp.z);
-            const ah = worldPosSmooth(pb.gx, pb.gy);
-            im.lookAt(ah.x, im.position.y, ah.z);
-            im.rotation.z = Math.sin(t * 1.9) * 0.20;      // ruhige Vorfahrschwünge
+            placeOnRoute(im, r, cls.prog, Math.sin(cls.prog * routeTiles(r) * 0.16) * 1.1);
+            im.rotation.z = Math.sin(cls.prog * routeTiles(r) * 0.16 + 1.2) * 0.2;      // ruhige Vorfahrschwünge
             if (im.userData.torso) im.userData.torso.rotation.x = 0.18;
-
-            // ---- Schüler in einer Reihe hinterher ----
-            cls.members.forEach((g, k) => {
-                g.route = r;
-                g.state = 'piste';
-                g.classFollow = true;      // Position kommt vom Lehrer
-                g.prog = Math.max(0, cls.prog - (k + 1) * CLASS_GAP);
-                g.classLane = ((k % 2) ? 1 : -1) * (0.35 + (k >> 1) * 0.12);
+            // Nachzügler der eigenen Gruppe, die erst jetzt oben losfahren, hängen sich hinten an
+            if (cls.prog < 0.5) for (const g of cls.members) {
+                if (!g.classFollow && g.state === 'piste' && g.route === r && g.prog < 0.06 && followers.length < CLASS_SIZE) { g.classFollow = true; followers.push(g); }
+            }
+            followers.forEach((g, k) => {
+                // jeder fährt erst an, wenn der Vordermann weit genug weg ist – so entsteht die Schlange von selbst
+                g.prog = Math.max(g.prog, Math.min(0.999, cls.prog - (k + 1) * gap));
+                g.classLane = ((k % 2) ? 1 : -1) * 0.3;
             });
         }
 
@@ -5963,34 +5994,22 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             for (let slot = 0; slot < INSTRUCTORS_PER_SCHOOL; slot++) {
                 const key = slotKey(b, slot);
                 if (skiClasses.some(c => c.school === b && c.slot === slot)) continue;
-                // Pause noch nicht vorbei? Beim allerersten Mal die beiden
-                // Lehrer versetzt starten lassen, sonst brechen sie im
-                // Gleichschritt auf.
+                // Pause noch nicht vorbei? Beim allerersten Mal die beiden Lehrer versetzt starten lassen.
                 if (!classSlots.has(key)) classSlots.set(key, t + 5 + slot * 45);
                 if (t < classSlots.get(key)) continue;
-
-                const best = pisteNear(pistes, b.rec.x, b.rec.z, Infinity);
+                // Dorthin, wo gerade am meisten los ist (bei Gleichstand die nächstgelegene Piste) – und nicht
+                // auf eine Piste, an der schon ein anderer Kurs sammelt
+                let best = null, bs = -1;
+                for (const r of pistes) {
+                    if (!r.path || r.path.length < 4 || skiClasses.some(c => c.route === r && c.mode === 'gather')) continue;
+                    let n = 0; for (const g of guestPool) if (g.state === 'piste' && g.route === r && g.mesh.visible) n++;
+                    const tp = routeTop(r), w = worldPosSmooth(tp.gx, tp.gy);
+                    const sc = n - Math.hypot(w.x - b.rec.x, w.z - b.rec.z) * 0.004;
+                    if (n > 0 && sc > bs) { bs = sc; best = r; }
+                }
                 if (!best) continue;
-                const pool = [];
-                for (const g of guestPool) {
-                    if (pool.length >= CLASS_SIZE) break;
-                    if (!g.mesh.visible || g.hurt || g.inClass) continue;
-                    if (g.state === 'lift' || g.state === 'queue' || g.state === 'visit') continue;
-                    pool.push(g);
-                }
-                if (pool.length < CLASS_SIZE) continue;   // erst ab voller Gruppe
-                const cls = { school: b, slot, route: best, prog: 0, age: 0, wait: 0,
-                              mode: 'ride', v: 0.020, mesh: instructorFor(b, slot),
-                              members: pool, done: false };
-                for (const g of pool) {
-                    leaveQueue(g);
-                    g.inClass = cls; g.state = 'piste'; g.route = best; g.prog = 0;
-                    g.mesh.visible = true;
-                    if (g.mark) g.mark.visible = false;
-                    if (g.sad) g.sad.visible = false;
-                    g.mood = Math.min(100, g.mood + 8);   // Unterricht hebt die Laune
-                }
-                skiClasses.push(cls);
+                skiClasses.push({ school: b, slot, route: best, prog: CLASS_TOP, age: 0, wait: 0, mode: 'gather',
+                                  formed: false, mesh: instructorFor(b, slot), members: [], done: false });
                 return;                                    // pro Tick nur ein Kurs
             }
         }
@@ -6588,7 +6607,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Steht direkt neben der Abfahrt eine Hütte oder Bar, kann der
             // Gast dort einkehren — muss aber nicht. Hunger und Durst erhöhen
             // die Wahrscheinlichkeit deutlich.
-            if (g.state === 'piste' && g.prog > 0.08 && g.prog < 0.9 && !g.justAte) {
+            if (g.state === 'piste' && g.prog > 0.08 && g.prog < 0.9 && !g.justAte && !g.classFollow) {
                 g.stopAcc = (g.stopAcc || 0) + dt;
                 if (g.stopAcc > 1.5) {
                     g.stopAcc = 0;
@@ -6684,7 +6703,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     r.lenTiles = Math.max(4, L2);
                 }
                 const walkSpd = 1.1 / (r.lenTiles || 30);   // ~1,1 Kacheln pro Sekunde
-                g.prog += dt * (walkSpd - spd);             // Fahranteil auf Gehtempo korrigieren
+                if (!g.classFollow) g.prog += dt * (walkSpd - spd);             // Fahranteil auf Gehtempo korrigieren (Kursteilnehmer führt der Lehrer)
                 const bob = walkPose(g.mesh, t, g.off);     // Ski geschultert, Beine schwingen
                 const wpos = worldPosSmooth(gx, gy);
                 g.mesh.position.lerp(new THREE.Vector3(wpos.x, wpos.y + 0.09 + bob, wpos.z), 0.3);
@@ -7244,6 +7263,43 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return day;
     };
 
+    /**
+     * DIAMANTSTAUB: nach Neuschnee funkeln an klaren Tagen feine Eiskristalle in der Luft. Zwei Punktwolken rings
+     * um die Kamera, die abwechselnd aufblitzen und langsam sinken; nur auf den höheren Qualitätsstufen und nur,
+     * solange lockerer Neuschnee liegt, die Sonne scheint und es nicht schneit.
+     */
+    let diamond = null;
+    const updateDiamondDust = (t) => {
+        const want = qTier >= 3 ? Math.max(0, Math.min(1, ((weather.powder ?? 0.45) - 0.4) * 2.2)) * dayNow * Math.max(0, 1 - weather.snowfall * 4) : 0;
+        if (want < 0.03) { if (diamond) for (const d of diamond) d.visible = false; return; }
+        if (!diamond) {
+            const tex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g2 = c.getContext('2d'), gr = g2.createRadialGradient(16, 16, 0, 16, 16, 16);
+                gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 32, 32);
+                g2.fillRect(15, 2, 2, 28); g2.fillRect(2, 15, 28, 2); return new THREE.CanvasTexture(c); })();
+            diamond = [0, 1].map((k) => {
+                const N = 170, pos = new Float32Array(N * 3);
+                for (let i = 0; i < N * 3; i++) pos[i] = Math.random();
+                const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: k ? 0xfff4d6 : 0xdff0ff, size: 0.34, map: tex, transparent: true, opacity: 0,
+                    depthWrite: false, blending: THREE.AdditiveBlending, fog: false, sizeAttenuation: true }));
+                pts.frustumCulled = false; pts.renderOrder = 8; pts.userData.seed = pos.slice(); scene.add(pts); return pts;
+            });
+        }
+        const R = 46, H = 22, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+        diamond.forEach((pts, k) => {
+            pts.visible = true;
+            const sd = pts.userData.seed, arr = pts.geometry.attributes.position.array, n = sd.length / 3;
+            const wrap = (a, c, span) => c + ((((a - c) % span) + span * 1.5) % span) - span / 2;
+            for (let i = 0; i < n; i++) {
+                // feste Plätze im Raum (rund um die Kamera wiederholt), langsam sinkend und leicht treibend
+                arr[i * 3] = wrap(sd[i * 3] * 2 * R + Math.sin(t * 0.3 + i) * 0.6, cx, 2 * R);
+                arr[i * 3 + 1] = wrap(sd[i * 3 + 1] * H - t * (0.25 + (i % 5) * 0.05), cy - 3, H);
+                arr[i * 3 + 2] = wrap(sd[i * 3 + 2] * 2 * R + Math.cos(t * 0.27 + i * 1.7) * 0.6, cz, 2 * R);
+            }
+            pts.geometry.attributes.position.needsUpdate = true;
+            pts.material.opacity = want * (0.35 + 0.65 * Math.pow(Math.abs(Math.sin(t * (1.7 + k * 0.9) + k * 1.3)), 3));
+        });
+    };
     let raf=0; const clock=new THREE.Clock(); let lastT=0;
     let shadowTick = 0;
     let skipRender = false;   // nur beim Entwickeln: Bild auslassen, um die Rechenzeit je Bild zu messen
@@ -7251,7 +7307,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
-            walkers: () => _dbgWalkers, land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen,
@@ -7325,8 +7381,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         sp.needsUpdate=true;
         updateGustVeil(t);
+        updateDiamondDust(t);
         if (skipRender) { /* nur rechnen (Zeitmessung beim Entwickeln) */ }
         else if (composer) {
+            snowU.uTime.value = t % 1000;
             if (gradePass) gradePass.uniforms.uTime.value = t;
             if (bloomPass && bloomPass.enabled) {
                 // Nah am Gelände strahlten Schneekappen und Dächer als weiße Höfe aus. Das
@@ -8309,6 +8367,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Der Wald im Umland zieht mit, sonst stünde hinter der Kante ein dunkler Wald neben einem verschneiten.
         if (surround) surround.userData.setSnowLoad(weather.treeLoad);
         snowU.uFreshLoad.value = weather.treeLoad;
+        snowU.uPowder.value = Math.max(0, Math.min(1, ((weather.powder ?? 0.45) - 0.12) * 1.5));
         // Felsen bekommen nur einen Hauch Schnee — halb so viel wie die Bäume.
         if (rocks?.userData?.setSnow) rocks.userData.setSnow(weather.treeLoad * 0.5);
         _snowLine = snowLineY();

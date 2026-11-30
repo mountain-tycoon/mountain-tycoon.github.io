@@ -34,7 +34,8 @@ export function createSnowUniforms() {
         uFresh: { value: new Float32Array(FRESH_BINS) },           // Neuschnee je Höhenstufe (Umland)
         uFreshTop: { value: 1 },                                   // Welt-Y der obersten Stufe
         uDetail: { value: 1 },                                     // Feinstruktur 0..1 (Qualitätsstufe)
-        uTime: { value: 0 }
+        uTime: { value: 0 },
+        uPowder: { value: 0 }                                      // lockerer Neuschnee 0..1: Kissen, Samtglanz, dichtes Glitzern
     };
 }
 
@@ -67,7 +68,7 @@ const NOISE_GLSL = /* glsl */`
 `;
 
 const FRAG_DECL = /* glsl */`
-    uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime;
+    uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime, uPowder;
     uniform vec3 uSunDirW, uSunCol, uShade, uRockCol, uSnowCol, uHorizon;
     uniform vec2 uRim;
     #ifdef SNOW_BINS
@@ -152,6 +153,10 @@ const FRAG_COLOR = /* glsl */`
         vec3 snow = uSnowCol;
         float drift = snNoise(vec2(dot(xz, vec2(0.83, 0.55)) * 0.03, dot(xz, vec2(-0.55, 0.83)) * 0.14));
         snow *= 0.962 + 0.055 * drift;                   // Verwehungen: leichte Helligkeitsbänder
+        // Neuschnee: reiner und heller, in den Mulden zwischen den Kissen ein Hauch Blau
+        float pillow = snNoise(xz * 0.33 + 4.0) * 0.6 + snNoise(xz * 0.9 - 2.0) * 0.4;
+        snow = mix(snow, vec3(0.975, 0.985, 1.0), uPowder * 0.55);
+        snow *= mix(vec3(1.0), mix(vec3(0.90, 0.945, 1.0), vec3(1.03), smoothstep(0.25, 0.75, pillow)), uPowder * 0.8 * gSnowNear);
         snow = mix(snow, snow * vec3(0.86, 0.90, 0.89), canopy * 0.6);       // Nadeln, Tropfkanten
         // dünner Schnee am Rand der Decke ist grauer, der Grund scheint durch
         snow = mix(snow * vec3(0.90, 0.92, 0.95), snow, smoothstep(0.25, 0.85, cover));
@@ -178,7 +183,11 @@ const FRAG_NORMAL = /* glsl */`
             float e = 0.30;
             float h0 = snRelief(q), hx = snRelief(q + vec2(e, 0.0)), hz = snRelief(q + vec2(0.0, e));
             vec3 tilt = vec3(h0 - hx, 0.0, h0 - hz) / e;
-            normal = normalize(normal + (viewMatrix * vec4(tilt, 0.0)).xyz * 0.30 * k);
+            // Neuschnee deckt die Windrippen zu und legt sich in weichen Kissen über das Gelände
+            float e2 = 0.9;
+            float p0 = snNoise(q * 0.33 + 4.0), px = snNoise((q + vec2(e2, 0.0)) * 0.33 + 4.0), pz = snNoise((q + vec2(0.0, e2)) * 0.33 + 4.0);
+            vec3 soft = vec3(p0 - px, 0.0, p0 - pz) / e2;
+            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.30 - 0.17 * uPowder) + soft * 2.6 * uPowder, 0.0)).xyz * k);
         }
     }
 `;
@@ -187,19 +196,35 @@ const FRAG_LIGHT = /* glsl */`
     {
         // Schatten auf Schnee sind blau: dort kommt nur Himmelslicht an
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShade, gSnowCover);
-        // Glitzern: einzelne Kristalle blitzen auf, wo die Sonne hinkommt (nur in der Nähe)
+        // Samtglanz: flach angeschaute Schneeflächen leuchten auf (Streulicht in der lockeren Decke)
+        vec3 Vw = normalize(cameraPosition - vSnowPos);
+        float rimS = pow(1.0 - max(dot(normalize(vSnowN), Vw), 0.0), 3.0);
+        reflectedLight.indirectDiffuse += uShade * rimS * gSnowCover * (0.05 + 0.13 * uPowder);
+        // Glitzern: einzelne Kristalle blitzen auf, wo die Sonne hinkommt – im Neuschnee dichter, in zwei Größen,
+        // leicht in Regenbogenfarben gebrochen und funkelnd (jeder Kristall hat seinen eigenen Takt)
         float near = gSnowCover * gSnowNear;
         if (near > 0.02) {
-            vec3 Vw = normalize(cameraPosition - vSnowPos);
             vec3 Hw = normalize(Vw + normalize(uSunDirW));
-            vec2 cell = floor(vSnowPos.xz * 11.0);
-            float pick = snHash(cell + 3.7);
-            vec3 facet = normalize(normalize(vSnowN) + (vec3(snHash(cell), snHash(cell + 9.1), snHash(cell + 21.3)) - 0.5) * 1.3);
-            float glint = pow(max(dot(facet, Hw), 0.0), 320.0) * step(0.90, pick);
             float sunlit = clamp(dot(reflectedLight.directDiffuse, vec3(0.5)), 0.0, 1.0);
-            // nur ganz nah: weiter weg würden die Funken flimmern
-            float close = 1.0 - smoothstep(25.0, 110.0, length(cameraPosition - vSnowPos));
-            reflectedLight.directSpecular += uSunCol * glint * sunlit * near * close * 2.6;
+            float dist = length(cameraPosition - vSnowPos);
+            vec3 spark = vec3(0.0);
+            for (int L = 0; L < 2; L++) {
+                float sc = L == 0 ? 11.0 : 27.0;
+                vec2 cell = floor(vSnowPos.xz * sc);
+                float pick = snHash(cell + 3.7 + float(L) * 17.0);
+                vec3 rnd = vec3(snHash(cell), snHash(cell + 9.1), snHash(cell + 21.3));
+                vec3 facet = normalize(normalize(vSnowN) + (rnd - 0.5) * 1.3);
+                float twinkle = 0.65 + 0.35 * sin(uTime * (2.0 + pick * 5.0) + pick * 50.0);
+                // jeder Kristall ist ein kleiner runder Punkt irgendwo in seiner Zelle – nicht die ganze Zelle (das ergab Konfetti)
+                vec2 inCell = fract(vSnowPos.xz * sc) - 0.5 - (rnd.xy - 0.5) * 0.6;
+                float dotS = smoothstep(0.17, 0.03, length(inCell));
+                float glint = pow(max(dot(facet, Hw), 0.0), L == 0 ? 90.0 : 60.0) * step(0.74 - 0.16 * uPowder, pick) * twinkle * dotS;
+                // nur nah: weiter weg würden die Funken flimmern (die feine Lage noch näher)
+                float close = 1.0 - smoothstep(L == 0 ? 30.0 : 12.0, L == 0 ? 130.0 : 46.0, dist);
+                vec3 tintC = mix(vec3(1.0), 0.6 + 0.8 * rnd.zxy, 0.35 + 0.25 * uPowder);
+                spark += tintC * glint * close * (L == 0 ? 7.0 : 4.5 * (0.35 + 0.65 * uPowder));
+            }
+            reflectedLight.directSpecular += uSunCol * spark * sunlit * near * (1.0 + 0.9 * uPowder);
         }
     }
 `;

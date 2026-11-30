@@ -375,6 +375,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Prüfen: `__mtCam.breakLift()` löst eine Panne aus, `breakStep(t, dt)` spult sie vor, `breakState()` zeigt die Phase.
 
 ## Tiefschnee
+- Aussehen: `snowU.uPowder` (aus `weather.powder`) schaltet im Schnee-Material (`SnowSurface.js`) den Neuschnee-Look zu:
+  heller und reiner, weiche Kissen statt Windrippen (zweite, weite Normalenstörung, Blau in den Mulden), Samtglanz
+  bei flachem Blick, dichteres Glitzern. Das Glitzern besteht aus kleinen RUNDEN Punkten je Zelle in zwei Größen,
+  leicht farbig gebrochen, jeder mit eigenem Takt (`uTime`) – ganze Zellen aufblitzen zu lassen sah aus wie Konfetti.
+  In der Luft funkelt bei Sonne und Neuschnee Diamantstaub (`updateDiamondDust` in `Scene3D.js`, ab Qualitätsstufe 3).
+  Die Staubfahne der Spielfigur (`stepDust`) ist im Tiefschnee höher, breiter und steht länger.
 - `weather.powder` (0…1 ≙ bis rund 60 cm): wächst bei Schneefall, setzt sich danach über Minuten (tagsüber
   schneller). Abseits von Piste und Loipe (`deepS` in `SkiRun.js`) bremst er, die Ski drehen träger, die Figur sinkt
   ein und schwimmt mit Tempo auf, es staubt kräftiger und die Spur wird zur Furche; zu Fuß stapft es sich mühsam.
@@ -451,6 +457,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   ihren Startpunkt gesetzt; zur Station gehen sie (`queueAt` in `planNext`), statt sich aus bis zu `R_LINK`
   Kacheln Entfernung direkt anzustellen. Prüfen: `__mtCam.fastForward(n, dt, each)` spult Gäste und Anlagen vor,
   `__mtCam.guests()` liefert die Figuren.
+- Skikurs (`updateSkiClasses`, je Skischule zwei Lehrer): der Lehrer stellt sich oben an die belebteste Piste und
+  winkt (`gather`); Gäste, die dort gerade losfahren, stellen sich dazu. Ab `CLASS_MIN` Schülern fährt er vor
+  (`ride`, `CLASS_SPEED` Kacheln/s), die Gruppe als Schlange mit `CLASS_TILES` Abstand hinterher – jeder fährt erst
+  an, wenn der Vordermann weit genug weg ist. Unten löst sich die Schlange auf, alle nehmen selbst den Lift (`lift`),
+  und wo der erste Schüler oben ankommt, wird wieder gesammelt. NIE Gäste in einen Kurs versetzen (das war der alte
+  Fehler: sie wurden von überall her an den Pistenanfang gezogen, auch aus dem Lift). Wer `classFollow` trägt, bewegt
+  sich nicht selbst – jede Stelle, die `g.prog` weiterzählt, muss das beachten. Prüfen: `__mtCam.classes()`,
+  `classDbg()`; `fastForward` bewegt die Liftfahrzeuge nicht und zählt die Uhr je Aufruf neu ab der echten Zeit.
 - Gäste am Berg: oben an einer Bergstation steigt ein Teil in eine Anschlussbahn um, wenn eine weiter hinaufführt
   (`planNext`, „Umsteigen"). Wer am Ende einer Abfahrt steht und keinen Anschluss in der Nähe hat, geht zur
   nächsten Talstation bis `WALK_HARD_MAX_LIFT` (Schritt 7b) – die Regel „nie zu Fuß in einen fremden Ort" gilt nur

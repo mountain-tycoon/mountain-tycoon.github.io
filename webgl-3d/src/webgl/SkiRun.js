@@ -184,7 +184,7 @@ export function createSkiRun(deps) {
     // ===== SCHNEESTAUB =====
     // Ein kleiner Vorrat an Flocken, die hinter den Skiern aufstieben: beim Fahren ein feiner
     // Schleier, in der Kurve und beim Bremsen eine Fahne zur Außenseite.
-    const DUST_N = 260;
+    const DUST_N = 460;
     const dustPos = new Float32Array(DUST_N * 3).fill(-1e5), dustVel = new Float32Array(DUST_N * 3), dustLife = new Float32Array(DUST_N);
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -195,7 +195,7 @@ export function createSkiRun(deps) {
         g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
         return new THREE.CanvasTexture(c);
     })();
-    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xd3deee, size: 0.42, sizeAttenuation: true, map: dustTex,
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xeaf1fb, size: 0.42, sizeAttenuation: true, map: dustTex,
         transparent: true, opacity: 0.7, depthWrite: false }));
     dust.frustumCulled = false;
     let dustNext = 0, dustAcc = 0;
@@ -205,21 +205,23 @@ export function createSkiRun(deps) {
         while (dustAcc >= 1) {
             dustAcc -= 1;
             const i = dustNext; dustNext = (dustNext + 1) % DUST_N;
-            const r = Math.random, sp = (r() - 0.5) * 0.5;
+            const r = Math.random, sp = (r() - 0.5) * (0.5 + deepS * 0.9);
             dustPos[i * 3] = pos.x - dx * 0.3 - dz * sp; dustPos[i * 3 + 1] = pos.y + 0.08; dustPos[i * 3 + 2] = pos.z - dz * 0.3 + dx * sp;
             // ein Teil der Fahrt bleibt im Staub, dazu seitlich weg (Kurvenaußenseite) und nach oben
             const out = side * (1.2 + r() * 1.6) + (r() - 0.5) * 0.9, fw = v * (0.25 + r() * 0.2);
-            dustVel[i * 3] = dx * fw + dz * out; dustVel[i * 3 + 1] = 0.7 + r() * 1.3 + Math.abs(side) * 0.8; dustVel[i * 3 + 2] = dz * fw - dx * out;
-            dustLife[i] = 0.5 + r() * 0.6;
+            // im Tiefschnee steigt eine hohe, lang stehende Fahne auf – in der Kurve bis über den Kopf
+            dustVel[i * 3] = dx * fw + dz * out * (1 + deepS * 0.6); dustVel[i * 3 + 1] = 0.7 + r() * 1.3 + Math.abs(side) * (0.8 + deepS * 2.6) + deepS * (0.8 + r() * 1.6); dustVel[i * 3 + 2] = dz * fw - dx * out * (1 + deepS * 0.6);
+            dustLife[i] = (0.5 + r() * 0.6) * (1 + deepS * 1.3);
         }
         for (let i = 0; i < DUST_N; i++) {
             if (dustLife[i] <= 0) continue;
             dustLife[i] -= dt;
             if (dustLife[i] <= 0) { dustPos[i * 3 + 1] = -1e5; continue; }
             const k = Math.exp(-2.2 * dt);
-            dustVel[i * 3] *= k; dustVel[i * 3 + 2] *= k; dustVel[i * 3 + 1] -= 3.2 * dt;
+            dustVel[i * 3] *= k; dustVel[i * 3 + 2] *= k; dustVel[i * 3 + 1] -= (3.2 - deepS * 1.5) * dt;      // Pulverschnee schwebt länger
             dustPos[i * 3] += dustVel[i * 3] * dt; dustPos[i * 3 + 1] += dustVel[i * 3 + 1] * dt; dustPos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
         }
+        dust.material.size = 0.42 + deepS * 0.26; dust.material.opacity = 0.7 + deepS * 0.2;
         dustGeo.attributes.position.needsUpdate = true;
     };
     /** Schneewolke auf einen Schlag (Landung nach einem Sprung). */
@@ -743,8 +745,8 @@ export function createSkiRun(deps) {
             }
             if (snow && !walking && !ice && v > 0.5) achieve(nordic ? 'aLoipe' : 'aSki', v * dt * 3.3);      // gefahrene Meter
             // Schneestaub: mit dem Tempo mehr, in der Kurve und beim Bremsen eine Fahne
-            const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 + brakeS * 18) * v) * (1 + 2.5 * deepS) : 0;
-            stepDust(dt, Math.min(260, spray), steerS * Math.min(1, v / 6));
+            const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 + brakeS * 18) * v) * (1 + 4.5 * deepS) : 0;
+            stepDust(dt, Math.min(460, spray), steerS * Math.min(1, v / 6));
         } else { stepDust(dt, 0, 0); skating = false; autoSk = false; }
         bumpT -= dt; boardT -= dt; brakeHeld = inp.brake;
         if (mesh.userData.carrying !== walking) mesh.userData.setCarry(walking);
