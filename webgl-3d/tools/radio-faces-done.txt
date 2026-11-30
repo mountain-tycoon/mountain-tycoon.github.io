@@ -2,3 +2,4 @@ radio_mittelgebirge_boss
 radio_mittelgebirge_rescue
 radio_mittelgebirge_piste
 radio_mittelgebirge_tech
+radio_vorland_boss
