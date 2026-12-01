@@ -59,7 +59,7 @@ const warnBtn = (col) => ({
 const UNLOCK = {
     // ab dem 2. Level
     chair6: 1, lift4: 1, lift: 1, piste_xw: 1, piste_lit: 1, bergrest: 1, apres: 1, hotel: 1, chalet_l: 1,
-    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, biathlon: 1, paraglide: 1,
+    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, biathlon: 1, paraglide: 1,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
@@ -149,7 +149,8 @@ const CATEGORIES = [
         key: 'infra', label: 'Infrastruktur', short: 'Infra', icon: '🎫',
         items: [
             { key: 'road',       tool: 'road',  icon: '🛣️', name: 'Straße',      cost: 'ab €400' },
-            { key: 'ticket',     tool: 'build', icon: '🎫', name: 'Kasse',       cost: 29200 },
+            { key: 'ticket',     tool: 'build', icon: '🎫', name: 'Kleine Kasse', cost: 29200 },
+            { key: 'ticket_l',   tool: 'build', icon: '🎫', name: 'Große Kasse',  cost: 86000 },
             { key: 'parking',    tool: 'build', icon: '🅿️', name: 'Parken', group: 'Parken', variant: 'Platz',    cost: 12000 },
             { key: 'parkgarage', tool: 'build', icon: '🏢', name: 'Parken', group: 'Parken', variant: 'Parkhaus', cost: 95000 },
             { key: 'busstop',    tool: 'build', icon: '🚌', name: 'Bushaltestelle', cost: 15000 },

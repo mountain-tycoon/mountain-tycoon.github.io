@@ -1784,7 +1784,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function infoFor(sel) {
         const t = sel.type;
         const meta = {
-            ticket:     { icon: '🎫', name: 'Kasse',        desc: 'Verkauft Skipässe. Ohne Kasse kommen keine Gäste.' },
+            ticket:     { icon: '🎫', name: 'Kleine Kasse', desc: 'Kiosk mit einem Schalter: verkauft Skipässe, bei Andrang bildet sich eine Schlange.' },
+            ticket_l:   { icon: '🎫', name: 'Große Kasse',  desc: 'Kassenhalle mit vier Schaltern: bedient viermal so viele Gäste.' },
             lift:       { icon: '🚡', name: 'Lift',         desc: 'Bringt Gäste den Berg hinauf und erschließt Pisten.' },
             chairlift:  { icon: '🚡', name: 'Sessellift',   desc: 'Komfortabler Lift mit hoher Förderleistung.' },
             surfacelift:{ icon: '🎿', name: 'Schlepplift',  desc: 'Günstiger Lift für Anfängerhänge.' },
@@ -1924,7 +1925,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const lines = [];
         let price = null, appeal = null, ads = null, occupancy = null;
         lines.push({ k: 'Baukosten', v: '€' + (sel.cost || 0).toLocaleString('de-DE') });
-        if (t === 'ticket') {
+        if (isTicket(t)) {
             // Skipass-Preis global einstellbar wie im 2D (50%..200% der Basis)
             price = { label: 'Skipass Tagespreis', value: skiPassPrice(), base: eco.baseSkiPass, min: Math.round(eco.baseSkiPass * 0.5), max: Math.round(eco.baseSkiPass * 2) };
             appeal = catAppeal(skiPassPrice() / eco.baseSkiPass);
@@ -3219,7 +3220,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 lot._deskN = placedBuildings.length;
                 let best = null, bd = 110;                // max. Gehweite zur Kasse (wie TICKET_WALK_FAR)
                 for (const b of placedBuildings) {
-                    if (b.type !== 'ticket') continue;
+                    if (!isTicket(b.type)) continue;
                     const d = Math.hypot((b.rec.x + half) / tile - lot.gx, (b.rec.z + half) / tile - lot.gy);
                     if (d < bd) { bd = d; best = b; }
                 }
@@ -4513,10 +4514,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // statt im Ort. Deshalb gilt die kurze Gehweite nur als Vorzug: liegt keine Kasse so nah, gehen die Gäste
     // auch den längeren Weg (TICKET_WALK_FAR). Weiter entfernte Orte warten weiterhin auf eine eigene Kasse.
     const TICKET_WALK_MAX = 30, TICKET_WALK_FAR = 110;
+    // Schalter: die kleine Kasse bedient einen Gast zur Zeit, die große vier. Wer ankommt, während alle Schalter
+    // besetzt sind, wartet davor, bis einer frei wird.
+    function isTicket(t) { return t === "ticket" || t === "ticket_l"; }
+    const TICKET_SECS = 3.2;
+    const ticketDeskFree = (b, now) => {
+        if (!b) return true;
+        const n = b.type === 'ticket_l' ? 4 : 1;
+        if (!b._desks || b._desks.length !== n) b._desks = new Array(n).fill(0);
+        let k = 0; for (let i = 1; i < n; i++) if (b._desks[i] < b._desks[k]) k = i;
+        if (b._desks[k] > now) return false;
+        b._desks[k] = now + TICKET_SECS;
+        return true;
+    };
     const nearestTicketDesk = (from) => {
         let best = null, bd = TICKET_WALK_FAR;
         for (const b of placedBuildings) {
-            if (b.type !== 'ticket') continue;
+            if (!isTicket(b.type)) continue;
             const p = { gx: (b.rec.x + half) / tile, gy: (b.rec.z + half) / tile };
             const d = dist2D(p, from);
             if (d < bd) { bd = d; best = { pos: p, d, b }; }
@@ -4645,7 +4659,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // den Pass NICHT geschenkt; der Spieler muss eine Kasse hinbauen.
         if (!g.hasTicket) {
             const desk = nearestTicketDesk(at);
-            if (desk && sendWalk(g, at, desk.pos, 'ticket', desk.b)) return;
+            if (desk && sendWalk(g, at, desk.pos, 'ticket', desk.b)) { g.ticketDesk = desk.b; return; }
             g.noTicket = true;                       // fürs Infofeld
             g.state = 'idle'; g.prog = 0;
             g.idleAt = { gx: at.gx, gy: at.gy };
@@ -6326,6 +6340,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         // Kasse erreicht: Skipass lösen, danach regulär weiter
                         g.atPos = { gx: g.walkTo.gx, gy: g.walkTo.gy };
                         if (g.visitType === 'ticket') {
+                            // alle Schalter besetzt: vor der Kasse warten
+                            if (g.ticketDesk && placedBuildings.includes(g.ticketDesk) && !ticketDeskFree(g.ticketDesk, t)) { g.prog = 1; continue; }
+                            g.ticketDesk = null;
                             g.hasTicket = true;
                             const pay = skiPassPrice();
                             money += pay; sim.revenue += pay; sim.dayRevenue += pay; g.spent += pay;
@@ -7224,7 +7241,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         snowU.uSunDirW.value.copy(sun.position).normalize();
         snowU.uSunCol.value.copy(sun.color).multiplyScalar(0.35 + 0.65 * day);
         // Schatten auf Schnee: am Tag kräftig blau (Himmelslicht) – der Kontrast zum warmen Sonnenschnee macht das Relief
-        snowU.uShade.value.setRGB(1 - 0.36 * day, 1 - 0.15 * day, 1 + 0.16 * day);
+        snowU.uShade.value.setRGB(1 - 0.42 * day, 1 - 0.17 * day, 1 + 0.2 * day);
         // ===== MOND =====
         // Gegenüber der Sonne, also gespiegelt an der Weltmitte, und etwas
         // höher, damit er nicht im Gelände klebt. `cyc` zählt die Spieltage:
@@ -7490,6 +7507,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel:      { cost: 180000, r: 3.2, make: () => makeHotelClass('standard') },
         restaurant: { cost: 60000,  r: 2.6, make: () => makeRestaurant() },
         ticket:     { cost: 29200,  r: 2.0, make: () => makeTicketOffice() },
+        ticket_l:   { cost: 86000,  r: 4.2, make: () => makeTicketOffice('large') },
         snowcannon: { cost: 29200,  r: 1.2, make: () => makeSnowCannon() },
         funpark_s:  { cost: 90000,  r: 3.6, make: () => makeRunDressing('funpark_s', 7) },
         funpark:    { cost: 220000, r: 5.2, make: () => makeRunDressing('funpark', 10) },
@@ -8247,6 +8265,43 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         geo.setIndex(idx); geo.computeVertexNormals();
         const m = new THREE.Mesh(geo, parkSnowMat);
         m.castShadow = true; m.receiveShadow = true; m.renderOrder = 2;
+        return m;
+    };
+    /**
+     * Halfpipe als Schneeform: eine glatte Fläche in der Ebene der Anlage – Decks auf Pistenhöhe, runde Wände, ebener
+     * Boden. An beiden Enden läuft die Rinne über gut zwei Kacheln flach aus, außen an den Decks wird die Fläche
+     * durchsichtig: so wächst die Pipe aus der gewalzten Piste heraus, statt als Kasten darauf zu stehen.
+     * Dieselben Maße wie die Fahrfläche (`skiSurfaceAt`): Boden ±1,4, Radius 3,3, Kante bei 4,7.
+     */
+    const makePipeSnow = () => {
+        const STEP = 0.25, W = 7.2, L = 10, FULL = 7.4, R = 3.3;
+        const nx = Math.round(W * 2 / STEP), nz = Math.round(L * 2 / STEP);
+        const pos = [], col = [], idx = [];
+        for (let iz = 0; iz <= nz; iz++) for (let ix = 0; ix <= nx; ix++) {
+            const z = -L + iz * STEP, x = -W + ix * STEP, A = Math.abs(x), Z = Math.abs(z);
+            const xr = Math.max(0, A - 1.4);
+            const depth = A >= 4.7 ? 0 : R - (xr <= 0 ? 0 : R - Math.sqrt(Math.max(0, R * R - xr * xr)));
+            const tp = 1 - sm((Z - FULL) / (L - FULL - 0.3));
+            // kleine Schneewulst an der Kante (Coping) – nur im vollen Teil
+            const lipH = Math.max(0, 1 - Math.abs(A - 4.85) / 0.35) * 0.10 * tp;
+            pos.push(x * tile, -depth * tp + lipH, z * tile);
+            const wall = Math.min(1, depth / R) * (1 - Math.min(1, Math.max(0, (1.9 - A)) / 0.5)) * tp;   // Wände eisig, Boden Schnee
+            const alpha = Math.min(1, (W - A) / 0.9) * Math.min(1, (L - Z) / 0.8) * Math.max(Math.min(1, depth * tp / 0.12), A > 4.6 ? Math.min(1, tp * 1.4) * 0.92 : 0);
+            const edge = A > 4.72 && A < 4.98 && tp > 0.55;
+            if (edge) col.push(0.16, 0.42, 0.84, alpha);
+            else col.push(0.95 - wall * 0.07, 0.97 - wall * 0.04, 1.0, alpha);
+        }
+        for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+            const a = iz * (nx + 1) + ix, b = a + 1, c = a + nx + 1, d = c + 1;
+            idx.push(a, c, b, b, c, d);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+        geo.setIndex(idx); geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, parkSnowMat);
+        m.castShadow = false; m.receiveShadow = true; m.renderOrder = 2;
+        m.userData.pipeR = R;
         return m;
     };
     function fallLineAt(cgx, cgy, len) {
@@ -9927,11 +9982,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Wanken), ihre Decks liegen auf dem Pistenniveau.
             if (PARK[type]) g.add(makeParkSnow({ type, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r }, placeY + 0.05));
             if (type === 'halfpipe') {
-                const shell = makeHalfpipeShell(15);
+                const shell = makePipeSnow();
                 shell.rotation.order = 'YXZ';
                 // Wanken NEGATIV: lokal +x zeigt nach −quer (siehe alignToSlope)
                 shell.rotation.x = strip.pitch; shell.rotation.z = -(strip.roll || 0);
-                shell.position.set(0, -(shell.userData.pipeR) - 0.04, 0);   // Deckoberkante ≈ Pistenniveau (bündig im Schnee)
+                shell.position.set(0, 0.03, 0);   // Decks knapp über dem Pistenband (bündig im Schnee)
                 g.add(shell);
             }
             // Pistenbett unter der Anlage nachziehen (Schnee liegt jetzt tiefer/geneigt)
@@ -10024,6 +10079,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         placedBuildings.push({ mesh: g, cost: def.cost, rec, type, frontX, frontY, radius: def.r,
                                parcel: { ox: par.ox, oy: par.oy, n: par.n } });
         if (built[type] !== undefined) built[type]++;
+        if (type === 'ticket_l') built.ticket++;                 // die große Kasse zählt überall als Kasse
         // Neuer Parkplatz/Parkhaus -> als Auto-Ziel registrieren (wenn per Straße verbunden)
         if (type === 'parking' || type === 'parkgarage') {
             const pry2 = g.rotation.y, padY2 = st.minY + 0.14;
@@ -10078,7 +10134,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             {
                 let bestT = null, btd = 1e9;
                 for (const b of placedBuildings) {
-                    if (b.type !== 'ticket') continue;
+                    if (!isTicket(b.type)) continue;
                     const d = Math.hypot(b.rec.x - wx, b.rec.z - wz);
                     if (d < btd) { btd = d; bestT = b; }
                 }
@@ -10161,6 +10217,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         placedBuildings.splice(best, 1);
         if (b.type && built[b.type] !== undefined) built[b.type]--;
+        if (b.type === 'ticket_l') built.ticket--;
         // Durchfahrts-Anlage: Registrierung an der Piste lösen (sonst bleibt der
         // Abschnitt für immer „belegt“), Schneeband wieder hochholen, Gelände
         // zurücksetzen
@@ -10935,7 +10992,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setSelectedPrice(v){
             if (!selectedSel) return;
             const p = Math.max(1, Math.round(v));
-            if (selectedSel.type === 'ticket') eco.skiPass = p;
+            if (isTicket(selectedSel.type)) eco.skiPass = p;
             else if (selectedSel.lot) selectedSel.lot.price = p;
             if (onSaveChange) onSaveChange();
             if (onSelect) onSelect(infoFor(selectedSel));

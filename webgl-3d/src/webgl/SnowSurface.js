@@ -81,8 +81,22 @@ const FRAG_DECL = /* glsl */`
     varying vec3 vSnowN;
     float gSnowCover = 0.0;      // Schneedecke an diesem Bildpunkt
     float gSnowNear = 0.0;       // 1 nah an der Kamera .. 0 fern (Feinstruktur blendet aus)
+    vec3 gCrust = vec3(0.0);     // Harschplatten: xy Richtung zur Schollenmitte, z Kante – für die Normale
     ${NOISE_GLSL}
     float snFbm(vec2 p) { return snNoise(p) * 0.58 + snNoise(p * 2.13 + 7.1) * 0.28 + snNoise(p * 4.7 - 3.3) * 0.14; }
+    // Harschplatten: der Wind presst die Oberfläche zu unregelmäßigen Schollen mit feinen Kanten (Zellmuster).
+    // Liefert xy = Richtung zur Mitte der Scholle, z = Abstand zur Kante (0 an der Kante).
+    vec3 snCrust(vec2 p) {
+        vec2 ip = floor(p), fp = fract(p);
+        float d1 = 9.0, d2 = 9.0; vec2 to = vec2(0.0);
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = g + vec2(snHash(ip + g), snHash(ip + g + 31.7)) - fp;
+            float d = dot(o, o);
+            if (d < d1) { d2 = d1; d1 = d; to = o; } else if (d < d2) d2 = d;
+        }
+        return vec3(to, sqrt(d2) - sqrt(d1));
+    }
     // Windrippen: quer zum Wind eng, längs gestreckt – dazu feine Körnung
     float snRelief(vec2 q) {
         // die Rippen laufen nicht schnurgerade: ein weites Rauschfeld verbiegt sie
@@ -123,7 +137,16 @@ const FRAG_COLOR = /* glsl */`
         float cover = max(nat, fr * fr * (3.0 - 2.0 * fr));
 
         // Steilflanken: der Schnee rutscht ab, Fels schaut heraus. Frischer Schneefall überzuckert ihn.
-        float rockN = (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.07 * gSnowNear;
+        // Felswände sind längs der Falllinie gestreift: Rinnen (dunkel, feucht) und Rippen. In den Rinnen hält sich
+        // Schnee – die Decke läuft deshalb in Zungen in den Fels hinein statt an einer glatten Kante zu enden.
+        // (zwei feste Blickrichtungen, nach der Hangrichtung gemischt – an der Normalen selbst ausgerichtet verzog
+        //  sich das Muster auf gewölbten Flächen zu Wirbeln)
+        float wx = Nw.x * Nw.x / max(1e-4, Nw.x * Nw.x + Nw.z * Nw.z);
+        float hy = vSnowPos.y;
+        float sA = snNoise(vec2(xz.y * 0.9 + n1 * 2.0, hy * 0.10)) * 0.5 + snNoise(vec2(xz.y * 2.9, hy * 0.22 + 3.0)) * 0.3 + snNoise(vec2(xz.y * 7.0, hy * 0.6)) * 0.2;
+        float sB = snNoise(vec2(xz.x * 0.9 + n1 * 2.0, hy * 0.10 + 9.0)) * 0.5 + snNoise(vec2(xz.x * 2.9, hy * 0.22 + 5.0)) * 0.3 + snNoise(vec2(xz.x * 7.0, hy * 0.6 + 2.0)) * 0.2;
+        float streak = smoothstep(0.25, 0.75, mix(sB, sA, wx));
+        float rockN = (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.07 * gSnowNear + (streak - 0.5) * 0.11;
         float rockFace = smoothstep(0.13, 0.27, steep + rockN);
         float hold = 1.0 - smoothstep(0.16, 0.31, steep + rockN - uFreshLoad * 0.045);
         cover *= hold;
@@ -137,7 +160,11 @@ const FRAG_COLOR = /* glsl */`
         // ---- Untergrund ----
         // Fels: gebändert (Schichten folgen der Höhe), fleckig, in Rinnen dunkler
         float strata = snNoise(vec2(vSnowPos.y * 0.62 + n1 * 3.0, dot(xz, vec2(0.045, 0.03))));
-        vec3 rock = uRockCol * (0.80 + 0.38 * strata) * (0.90 + 0.22 * n2);
+        vec3 rock = uRockCol * (0.84 + 0.26 * strata) * (0.90 + 0.22 * n2);
+        rock *= 0.66 + 0.56 * streak;                                    // Rinnen dunkel, Rippen hell
+        rock *= 0.9 + 0.2 * snNoise(xz * 2.3 + vSnowPos.y) * gSnowNear;  // Körnung aus der Nähe
+        rock = mix(rock, rock * vec3(1.10, 1.0, 0.86), smoothstep(0.55, 0.9, n1) * 0.35);   // rostbraune Partien
+        rock = mix(rock, vec3(0.86, 0.89, 0.93), smoothstep(0.62, 0.95, streak) * 0.30 * (1.0 - smoothstep(0.3, 0.55, steep)));   // Schneereste auf Bändern
         vec3 ground = diffuseColor.rgb;
         // offenes Land ist fleckig: fahle und sattere Stellen, hier und da Braun
         ground *= 0.86 + 0.26 * n1;
@@ -158,6 +185,24 @@ const FRAG_COLOR = /* glsl */`
         snow = mix(snow, vec3(0.975, 0.985, 1.0), uPowder * 0.55);
         snow *= mix(vec3(1.0), mix(vec3(0.90, 0.945, 1.0), vec3(1.03), smoothstep(0.25, 0.75, pillow)), uPowder * 0.8 * gSnowNear);
         snow = mix(snow, snow * vec3(0.86, 0.90, 0.89), canopy * 0.6);       // Nadeln, Tropfkanten
+        // Harschplatten und Triebschnee aus der Nähe: Schollen mit hellen Kanten, die zur Sonne gekippte Seite heller,
+        // dazu vereinzelte helle Eiskörner – das macht die Fläche griffig statt glatt weiß
+        gCrust = vec3(0.0);
+        if (gSnowNear > 0.02) {
+            vec3 cr = snCrust(xz * 0.62 + vec2(n2, n1) * 1.5);
+            float edge = 1.0 - smoothstep(0.0, 0.10, cr.z);
+            float plate = dot(normalize(cr.xy + 1e-4), sunH) * smoothstep(0.0, 0.5, cr.z);
+            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.45 + 0.55 * smoothstep(0.3, 0.7, n2));
+            snow *= 1.0 + (edge * 0.055 - plate * 0.035) * hard;
+            gCrust = vec3(cr.xy, edge) * hard;
+            vec2 gc = floor(xz * 2.3), gf = fract(xz * 2.3) - 0.5;
+            float gh = snHash(gc + 5.3);
+            vec2 gd = gf - (vec2(snHash(gc + 1.1), snHash(gc + 8.4)) - 0.5) * 0.7;
+            float grain = step(0.86, gh) * smoothstep(0.10, 0.02, length(gd * vec2(1.0, 2.6)));
+            snow += vec3(0.10) * grain * gSnowNear;
+        }
+        // an steileren Hängen liegt die Decke dünn: ein grauer Hauch, der Fels und Schutt ahnen lässt
+        snow = mix(snow, snow * vec3(0.80, 0.80, 0.83), smoothstep(0.075, 0.15, steep + rockN) * (0.25 + 0.45 * n1) * (1.0 - uPowder * 0.6));
         // dünner Schnee am Rand der Decke ist grauer, der Grund scheint durch
         snow = mix(snow * vec3(0.90, 0.92, 0.95), snow, smoothstep(0.25, 0.85, cover));
         // Anlagen: Pipe und Schanzen eisig, Deckkante blau (auch ohne Schnee sichtbar)
@@ -187,7 +232,9 @@ const FRAG_NORMAL = /* glsl */`
             float e2 = 0.9;
             float p0 = snNoise(q * 0.33 + 4.0), px = snNoise((q + vec2(e2, 0.0)) * 0.33 + 4.0), pz = snNoise((q + vec2(0.0, e2)) * 0.33 + 4.0);
             vec3 soft = vec3(p0 - px, 0.0, p0 - pz) / e2;
-            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.30 - 0.17 * uPowder) + soft * 2.6 * uPowder, 0.0)).xyz * k);
+            // Harschplatten: jede Scholle ist leicht gekippt, an den Kanten ein kleiner Absatz
+            vec3 plate = vec3(gCrust.x, 0.0, gCrust.y) * (0.10 + 0.5 * gCrust.z);
+            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.42 - 0.26 * uPowder) + soft * 2.6 * uPowder + plate, 0.0)).xyz * k);
         }
     }
 `;
@@ -197,7 +244,7 @@ const FRAG_LIGHT = /* glsl */`
         // Schatten auf Schnee sind blau: dort kommt nur Himmelslicht an
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShade, gSnowCover);
         // in der Sonne ist Schnee nicht kalkweiß, sondern eine Spur warm – cremig gegen das Blau der Schatten
-        reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.07, 1.01, 0.92), gSnowCover);
+        reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.08, 1.0, 0.93), gSnowCover);
         // Samtglanz: flach angeschaute Schneeflächen leuchten auf (Streulicht in der lockeren Decke)
         vec3 Vw = normalize(cameraPosition - vSnowPos);
         float rimS = pow(1.0 - max(dot(normalize(vSnowN), Vw), 0.0), 3.0);

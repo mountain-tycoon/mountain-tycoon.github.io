@@ -819,7 +819,7 @@ export function makeNeonBanner(text, opts = {}) {
 }
 
 /** Ticket-Office / Talstation-Kasse: kleiner Pavillon mit blauem Dach. */
-export function makeTicketOffice() {
+function makeTicketKiosk() {
     const g = new THREE.Group();
     const w = 2.2, d = 2.2, bodyH = 1.1;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), M.wood);
@@ -2984,6 +2984,68 @@ const parkedCar = (g, x, y, z, ry, k) => {
     for (const o of [...c.children]) { o.updateMatrix(); o.geometry.applyMatrix4(c.matrix.clone().multiply(o.matrix)); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrix(); g.add(o); }
 };
 
+/**
+ * Kasse. 'small' = Kiosk mit einem Schalter, 'large' = Kassenhalle mit vier Schaltern unter einem Vordach,
+ * Anzeigetafel, Absperrgittern für die Schlange und Fahnen.
+ */
+export function makeTicketOffice(size = 'small') {
+    if (size !== 'large') {
+        const g = makeTicketKiosk();
+        // Ausstattung des Kiosks: Sockel, Schalterfenster mit Rahmen und Ablage, Vordach, Preistafel, Schneerand, Absperrung
+        dbox(g, M.stone, 2.36, 0.16, 2.36, 0, 0.08, 0);
+        dbox(g, DET.dk, 1.3, 0.06, 0.08, 0, 0.98, 1.13); dbox(g, DET.dk, 1.3, 0.06, 0.08, 0, 0.56, 1.13);
+        for (const sx of [-1, 1]) dbox(g, DET.dk, 0.06, 0.46, 0.08, sx * 0.65, 0.77, 1.13);
+        dbox(g, M.winGlow, 1.2, 0.36, 0.04, 0, 0.77, 1.115);
+        dbox(g, DET.larch, 1.5, 0.05, 0.3, 0, 0.52, 1.28);
+        dbox(g, DET.red, 1.9, 0.05, 0.7, 0, 1.2, 1.4, 0.2, 0, 0, true); dbox(g, M.snow, 1.8, 0.05, 0.55, 0, 1.25, 1.42, 0.2);
+        dbox(g, DET.dk, 0.5, 0.7, 0.05, -1.5, 0.75, 1.3, 0, 0.3); dbox(g, DET.line, 0.42, 0.1, 0.02, -1.49, 0.95, 1.33, 0, 0.3);
+        for (let i = 0; i < 3; i++) dbox(g, DET.line, 0.34, 0.03, 0.02, -1.49, 0.8 - i * 0.1, 1.33, 0, 0.3);
+        dbox(g, M.metal, 0.04, 0.5, 0.04, -1.5, 0.25, 1.3);
+        for (const sx of [-0.8, 0.8]) { dbox(g, M.metal, 0.04, 0.5, 0.04, sx, 0.25, 1.9); dbox(g, M.metal, 0.04, 0.5, 0.04, sx, 0.25, 2.8); dbox(g, DET.red, 0.03, 0.03, 0.9, sx, 0.46, 2.35); }
+        return g;
+    }
+    const g = new THREE.Group();
+    const W = 6.4, D = 3.0, H = 1.6;
+    dbox(g, M.stone, W + 0.3, 0.24, D + 0.3, 0, 0.12, 0);
+    dbox(g, M.wood, W, H, D, 0, 0.24 + H / 2, 0, 0, 0, 0, true);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) dbox(g, M.woodDark, 0.14, H + 0.04, 0.14, sx * W / 2, 0.24 + H / 2, sz * D / 2);
+    dbox(g, DET.conc, W, 0.5, 0.06, 0, 0.5, D / 2 + 0.01);                                  // verputzter Sockelstreifen
+    // vier Schalter: Fenster mit Rahmen, Ablage, Nummer, Sprechschlitz
+    for (let i = 0; i < 4; i++) {
+        const x = -W / 2 + W * (i + 0.5) / 4;
+        dbox(g, DET.dk, 1.2, 0.72, 0.08, x, 1.25, D / 2 + 0.02); dbox(g, M.winGlow, 1.06, 0.58, 0.04, x, 1.25, D / 2 + 0.05).userData.keep = true;
+        dbox(g, DET.larch, 1.3, 0.05, 0.3, x, 0.86, D / 2 + 0.17); dbox(g, DET.dk, 0.3, 0.03, 0.05, x, 1.0, D / 2 + 0.07);
+        dbox(g, DET.blueP, 0.26, 0.2, 0.04, x, 1.78, D / 2 + 0.04).userData.keep = true;
+        // Absperrgitter: je Schalter eine Gasse
+        for (const sx of [-1, 1]) {
+            for (const z of [0.5, 1.6, 2.7]) dbox(g, M.metal, 0.04, 0.55, 0.04, x + sx * 0.7, 0.28, D / 2 + z);
+            dbox(g, DET.red, 0.03, 0.03, 2.2, x + sx * 0.7, 0.5, D / 2 + 1.6);
+        }
+    }
+    // Satteldach mit Schnee, weit vorgezogenes Vordach auf Stützen, Lichtband darunter
+    const roof = makePrismRoof(W + 0.7, D + 0.6, 0.9); roof.position.y = 0.24 + H; g.add(roof);
+    dbox(g, DET.dk, W + 0.5, 0.1, 1.9, 0, 0.24 + H + 0.02, D / 2 + 0.95, 0.06, 0, 0, true);
+    dbox(g, M.snow, W + 0.4, 0.09, 1.8, 0, 0.24 + H + 0.12, D / 2 + 0.95, 0.06);
+    for (const sx of [-1, -0.33, 0.33, 1]) dbox(g, M.woodDark, 0.12, H + 0.1, 0.12, sx * (W / 2 - 0.1), 0.24 + H / 2, D / 2 + 1.75, 0, 0, 0, true);
+    dbox(g, M.winGlow, W - 0.6, 0.04, 0.12, 0, 0.24 + H - 0.08, D / 2 + 0.9).userData.keep = true;
+    // Anzeigetafel über dem Vordach: Schriftzug und Preiszeilen
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.7), new THREE.MeshBasicMaterial({ map: makeLabelTexture('SKIPASS · KASSE', 0xffffff, 0x1d4ed8) }));
+    board.position.set(0, 0.24 + H + 0.75, D / 2 + 1.72); g.add(board);
+    dbox(g, DET.dk, 3.8, 0.84, 0.08, 0, 0.24 + H + 0.75, D / 2 + 1.66); for (const sx of [-1.6, 1.6]) dbox(g, M.metal, 0.06, 0.5, 0.06, sx, 0.24 + H + 0.3, D / 2 + 1.66);
+    // Seiten: Fenster, Personaltür, Infotafel mit Pistenplan, Skiständer, Bank
+    for (const sx of [-1, 1]) { dbox(g, DET.dk, 0.06, 0.6, 1.2, sx * (W / 2 + 0.01), 1.25, 0); dbox(g, M.winGlow, 0.06, 0.48, 1.06, sx * (W / 2 + 0.02), 1.25, 0).userData.keep = true; dbox(g, M.snow, 0.12, 0.05, 1.3, sx * (W / 2 + 0.05), 0.93, 0); }
+    dbox(g, DET.dk, 0.7, 1.2, 0.06, W * 0.3, 0.84, -D / 2 - 0.01);
+    dbox(g, DET.dk, 1.5, 1.0, 0.08, -W / 2 - 1.2, 1.1, D / 2 + 0.8, 0, 0.5); dbox(g, DET.line, 1.36, 0.86, 0.02, -W / 2 - 1.18, 1.1, D / 2 + 0.84, 0, 0.5);
+    for (const o of [-0.6, 0.6]) dbox(g, M.metal, 0.05, 0.7, 0.05, -W / 2 - 1.2 + o * 0.88, 0.35, D / 2 + 0.8 - o * 0.48);
+    dbox(g, M.metal, 1.6, 0.04, 0.04, W / 2 + 1.1, 0.75, D / 2 + 0.4); for (const o of [-0.75, 0.75]) dbox(g, M.metal, 0.04, 0.75, 0.04, W / 2 + 1.1 + o, 0.375, D / 2 + 0.4);
+    for (let i = 0; i < 5; i++) dbox(g, DET.cars[i % DET.cars.length], 0.06, 1.0, 0.03, W / 2 + 0.5 + i * 0.3, 0.55, D / 2 + 0.33, -0.15);
+    dbox(g, DET.larch, 1.4, 0.06, 0.3, 0, 0.4, -D / 2 - 0.5); for (const o of [-0.6, 0.6]) dbox(g, M.woodDark, 0.08, 0.4, 0.26, o, 0.2, -D / 2 - 0.5);
+    // Fahnen an beiden Ecken
+    for (const sx of [-1, 1]) { const fp = makeFlagPole(2.6, {}); fp.position.set(sx * (W / 2 + 0.5), 0, D / 2 + 2.0); g.add(fp); }
+    bakeGroup(g);
+    return g;
+}
+
 /** Skischule (2D: ski_school) — rotes Schild, Fähnchen. */
 export function makeSkiSchool() {
     const g = makeSignHut(2.2, 1.8, 0xdc2626);
@@ -3308,6 +3370,20 @@ export function makeSnowCannon(size = 'medium') {
         }
         const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), M.stone);
         base2.position.y = 0.2; base2.receiveShadow = true; g.add(base2);
+        // Lanze: Schacht mit Deckel und Ventilkasten, drei Abspannseile, Düsenkranz am schräg gestellten Kopf, Schlauch, Warnring
+        dbox(g, DET.dk, 0.9, 0.06, 0.9, 0, 0.43, 0); dbox(g, DET.warn, 0.34, 0.5, 0.3, 0.42, 0.65, 0.2); dbox(g, DET.dk, 0.2, 0.12, 0.02, 0.42, 0.72, 0.36);
+        const ring2 = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.5, 10), DET.red); ring2.position.y = 1.0; g.add(ring2);
+        for (let i = 0; i < 3; i++) {
+            const a2 = i / 3 * Math.PI * 2 + 0.4, L2 = Math.hypot(1.5, 3.2);
+            const guy = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, L2, 4), DET.dk);
+            guy.position.set(Math.cos(a2) * 0.75, 1.6, Math.sin(a2) * 0.75); guy.rotation.set(0, -a2, Math.atan2(1.5, 3.2), 'YXZ'); g.add(guy);
+            dbox(g, DET.conc, 0.22, 0.14, 0.22, Math.cos(a2) * 1.5, 0.07, Math.sin(a2) * 1.5);
+        }
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.3, 8), M.metal); arm.position.set(0.42, 4.95, 0); arm.rotation.z = -0.75; g.add(arm);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.5 })); crown.position.set(0.88, 5.42, 0); crown.rotation.z = -0.75; g.add(crown);
+        for (let i = 0; i < 8; i++) { const a2 = i / 8 * Math.PI * 2; const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 5), DET.dk); nz.position.set(0.98 + Math.cos(a2) * 0.05, 5.52 + Math.cos(a2) * 0.13, Math.sin(a2) * 0.19); nz.rotation.z = -0.75; g.add(nz); }
+        const hose = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 6, 14, Math.PI), DET.dk); hose.position.set(0.9, 0.05, 0.2); hose.rotation.x = Math.PI / 2; g.add(hose);
+        bakeGroup(g);
         return g;
     }
     const s = size === 'small' ? 0.72 : 1;
@@ -3316,6 +3392,19 @@ export function makeSnowCannon(size = 'medium') {
     mast.position.y = 0.7; mast.castShadow = true; g.add(mast);
     const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.6, 14), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.4 }));
     fan.rotation.z = Math.PI / 2; fan.position.set(0, 1.5, 0); fan.castShadow = true; g.add(fan);
+    // Fahrgestell auf Kufen, Schwenkkopf, Ansauggitter, Düsenringe, Schaltkasten, Schlauch und Warnleuchte
+    for (const sz of [-1, 1]) { dbox(g, DET.dk, 1.5, 0.06, 0.12, 0, 0.05, sz * 0.5); dbox(g, DET.dk, 0.2, 0.06, 0.12, 0.8, 0.1, sz * 0.5, 0, 0, 0.5); dbox(g, M.metal, 0.06, 0.6, 0.06, -0.3, 0.35, sz * 0.42, sz * 0.3); dbox(g, M.metal, 0.06, 0.6, 0.06, 0.3, 0.35, sz * 0.42, sz * 0.3); }
+    dbox(g, M.metal, 0.9, 0.08, 0.9, 0, 0.66, 0);
+    for (const sz of [-1, 1]) dbox(g, DET.dk, 0.1, 0.9, 0.06, 0, 1.2, sz * 0.5);                       // Gabel des Schwenkkopfs
+    const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 14), DET.dk); grille.rotation.z = Math.PI / 2; grille.position.set(-0.32, 1.5, 0); g.add(grille);
+    for (let i = 0; i < 5; i++) dbox(g, M.metal, 0.02, 0.86 - Math.abs(i - 2) * 0.12, 0.02, -0.345, 1.5, (i - 2) * 0.16);
+    for (const [x, r] of [[0.3, 0.37], [0.36, 0.33]]) { const rg = new THREE.Mesh(new THREE.TorusGeometry(r, 0.022, 6, 18), M.metal); rg.rotation.y = Math.PI / 2; rg.position.set(x, 1.5, 0); g.add(rg); }
+    for (let i = 0; i < 10; i++) { const a2 = i / 10 * Math.PI * 2; dbox(g, DET.dk, 0.06, 0.025, 0.025, 0.39, 1.5 + Math.cos(a2) * 0.35, Math.sin(a2) * 0.35); }
+    dbox(g, DET.warn, 0.3, 0.4, 0.22, -0.2, 0.92, -0.42); dbox(g, DET.dk, 0.16, 0.1, 0.02, -0.2, 1.0, -0.535);
+    const lampC = dbox(g, DET.warn, 0.08, 0.1, 0.08, 0, 1.98, 0); lampC.userData.keep = false;
+    const hoseC = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 6, 14, Math.PI), DET.dk); hoseC.position.set(-0.75, 0.05, 0); hoseC.rotation.x = Math.PI / 2; g.add(hoseC);
+    const hyd = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.4, 8), DET.blueP); hyd.position.set(-1.2, 0.2, 0); g.add(hyd);
+    bakeGroup(g);
     // Nebel-Partikel
     const N = 60;
     const pos = new Float32Array(N * 3);
@@ -3533,6 +3622,22 @@ export function makeReservoir() {
     const rp = makePrismRoof(1.4, 1.2, 0.4); rp.position.set(3.2, 1.2, 0); g.add(rp);
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.4, 10), M.metal);
     pipe.rotation.z = Math.PI / 2; pipe.position.set(4.5, 0.5, 0); g.add(pipe);
+    // Folienböschung innen, verschneite Dammkrone, Zaun ringsum, Steg mit Entnahmeturm, Eisschollen, Rettungsring, Schieber
+    const liner = new THREE.Mesh(new THREE.CylinderGeometry(3.05, 2.7, 0.3, 26, 1, true), new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.8, side: THREE.DoubleSide })); liner.position.y = 0.45; g.add(liner);
+    const snowRim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.26, 6, 30), M.snow); snowRim.rotation.x = Math.PI / 2; snowRim.scale.z = 0.5; snowRim.position.y = 0.62; g.add(snowRim);
+    for (let i = 0; i < 22; i++) {
+        const a2 = i / 22 * Math.PI * 2; if (Math.abs(a2) < 0.3 || Math.abs(a2 - Math.PI * 2) < 0.3) continue;
+        dbox(g, M.woodDark, 0.06, 0.55, 0.06, Math.cos(a2) * 3.55, 0.75, Math.sin(a2) * 3.55);
+        const a3 = (i + 0.5) / 22 * Math.PI * 2; dbox(g, M.woodDark, 0.04, 0.04, 1.02, Math.cos(a3) * 3.52, 0.92, Math.sin(a3) * 3.52, 0, -a3); dbox(g, M.woodDark, 0.04, 0.04, 1.02, Math.cos(a3) * 3.52, 0.7, Math.sin(a3) * 3.52, 0, -a3);
+    }
+    dbox(g, DET.larch, 2.0, 0.06, 0.5, -2.3, 0.62, 0); for (const sz of [-0.22, 0.22]) dbox(g, M.metal, 2.0, 0.03, 0.03, -2.3, 0.98, sz);
+    for (const x of [-3.2, -2.3, -1.4]) for (const sz of [-0.22, 0.22]) dbox(g, M.metal, 0.03, 0.4, 0.03, x, 0.8, sz);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.9, 10), DET.conc); tower.position.set(-1.2, 0.7, 0); g.add(tower); dbox(g, DET.dk, 0.7, 0.06, 0.7, -1.2, 1.17, 0); dbox(g, DET.blueP, 0.2, 0.3, 0.2, -1.2, 1.34, 0);
+    for (const [x, z, r] of [[0.8, 1.2, 0.7], [1.4, -0.9, 0.5], [-0.3, -1.7, 0.6], [0.2, 0.1, 0.4]]) { const ice = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, 0.05, 7), M.snow); ice.position.set(x, 0.47, z); ice.rotation.y = x; g.add(ice); }
+    const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 6, 12), DET.red); buoy.position.set(3.2, 1.0, 0.52); g.add(buoy);
+    dbox(g, M.winGlow, 0.3, 0.26, 0.04, 3.2, 0.8, 0.51); dbox(g, DET.dk, 0.4, 0.9, 0.05, 3.2, 0.75, -0.51);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 12), DET.red); wheel.position.set(4.6, 0.82, 0); wheel.rotation.x = Math.PI / 2; g.add(wheel); dbox(g, M.metal, 0.04, 0.3, 0.04, 4.6, 0.68, 0);
+    bakeGroup(g);
     return g;
 }
 /**
@@ -3586,6 +3691,18 @@ export function makeBigReservoir() {
         pipe.rotation.x = Math.PI / 2.6; pipe.position.set(ox, 1.5, R + 2.2);
         pipe.castShadow = true; g.add(pipe);
     }
+    // Verschneite Uferkrone, Folienböschung, Handlauf auf der Mauer, Mauerpfeiler, Eisschollen, Bootssteg mit Boot, Pegel, Trafo
+    const snowBank = new THREE.Mesh(new THREE.TorusGeometry(R + 0.1, 0.5, 6, 40, Math.PI * 1.45), M.snow); snowBank.rotation.x = Math.PI / 2; snowBank.rotation.z = -Math.PI * 0.72; snowBank.scale.z = 0.5; snowBank.position.y = 1.2; g.add(snowBank);
+    for (let i = 0; i < 9; i++) { const a2 = -0.55 + ((i + 0.5) / 9) * 1.1; dbox(g, rail, 0.04, 0.04, 1.02, Math.sin(a2) * (R + 1.05), 3.38, Math.cos(a2) * (R + 1.05), 0, a2 + Math.PI / 2); dbox(g, rail, 0.04, 0.04, 1.02, Math.sin(a2) * (R + 1.05), 3.1, Math.cos(a2) * (R + 1.05), 0, a2 + Math.PI / 2); }
+    for (let i = 0; i <= 5; i++) { const a2 = -0.5 + (i / 5) * 1.0; dbox(g, concrete, 0.5, 2.7, 0.7, Math.sin(a2) * (R + 1.45), 1.3, Math.cos(a2) * (R + 1.45), 0.12, a2, 0, true); }
+    for (const [x, z, r] of [[2, 1.5, 1.4], [-3, 2.2, 1.0], [-1.5, -3.5, 1.6], [3.8, -2.2, 1.1], [0.5, -0.8, 0.8], [-4.5, -1, 0.9]]) { const ice = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, 0.06, 7), M.snow); ice.position.set(x, 0.87, z); ice.rotation.y = x; g.add(ice); }
+    dbox(g, DET.larch, 0.7, 0.07, 3.0, -R + 1.6, 0.95, 0, 0, Math.PI / 2 + 0.2); for (const o of [-1.2, 0, 1.2]) dbox(g, M.woodDark, 0.1, 0.9, 0.1, -R + 1.6 + o, 0.6, o * 0.2 - 0.35);
+    dbox(g, DET.red, 1.3, 0.22, 0.5, -R + 2.6, 0.95, 0.9, 0, 0.3); dbox(g, DET.line, 1.1, 0.06, 0.4, -R + 2.6, 1.05, 0.9, 0, 0.3);
+    dbox(g, DET.line, 0.14, 1.6, 0.04, 1.4, 1.6, R + 0.42, 0.1); for (let i = 0; i < 5; i++) dbox(g, DET.red, 0.15, 0.1, 0.045, 1.4, 1.0 + i * 0.3, R + 0.43 - i * 0.03, 0.1);
+    dbox(g, DET.dk, 0.9, 0.9, 0.7, 2.0, 0.45, R + 3.8); dbox(g, DET.warn, 0.3, 0.3, 0.02, 2.0, 0.55, R + 4.16);
+    for (const sx of [-1, 1]) { dbox(g, M.winGlow, 0.5, 0.4, 0.04, sx * 0.5, 0.95, R + 4.51).userData.keep = true; }
+    dbox(g, DET.dk, 0.6, 1.0, 0.05, 0, 0.6, R + 2.69);
+    bakeGroup(g);
     return g;
 }
 
@@ -3961,6 +4078,21 @@ export function makeDisco() {
     ball.position.set(0, 2.9, 1.9); g.add(ball);
     const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), M.metal);
     rope.position.set(0, 3.3, 1.9); g.add(rope);
+    // Eingang mit Vordach und rotem Teppich, Absperrkordeln, Leuchtschrift, Lichtsäulen, Dachstrahler, Bassboxen, Notausgang, Lüftung
+    const neon = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.1 });
+    const pink = neon(0xec4899), cyan = neon(0x22d3ee), vio = neon(0x8b5cf6);
+    dbox(g, DET.dk, 1.5, 1.5, 0.5, 0, 1.05, 1.75); dbox(g, DET.glassDk, 1.1, 1.25, 0.06, 0, 0.95, 2.01); dbox(g, pink, 1.3, 0.05, 0.05, 0, 1.62, 2.02); for (const sx of [-1, 1]) dbox(g, pink, 0.05, 1.3, 0.05, sx * 0.62, 0.97, 2.02);
+    dbox(g, DET.dk, 2.2, 0.1, 1.4, 0, 1.9, 2.5, 0, 0, 0, true); dbox(g, M.snow, 2.1, 0.07, 1.3, 0, 1.98, 2.5); dbox(g, cyan, 2.2, 0.04, 0.04, 0, 1.84, 3.19);
+    dbox(g, DET.red, 1.2, 0.03, 2.2, 0, 0.32, 3.0);
+    for (const sx of [-1, 1]) { for (const z of [2.2, 3.1, 4.0]) { dbox(g, M.metal, 0.05, 0.55, 0.05, sx * 0.75, 0.58, z); } dbox(g, DET.red, 0.03, 0.03, 1.8, sx * 0.75, 0.8, 3.1); }
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.6), new THREE.MeshBasicMaterial({ map: makeLabelTexture('CLUB · DISCO', 0xff7ad9, 0x140f2e) })); sign.position.set(0, 2.95, 1.62); g.add(sign);
+    dbox(g, DET.dk, 2.8, 0.74, 0.1, 0, 2.95, 1.56);
+    for (const sx of [-1, 1]) { dbox(g, vio, 0.08, 2.2, 0.08, sx * 2.06, 1.4, 1.62); dbox(g, cyan, 0.08, 2.2, 0.08, sx * 2.06, 1.4, -1.62); dbox(g, pink, 0.05, 0.05, 3.1, sx * 2.12, 2.3, 0); }
+    for (const x of [-1.5, 0, 1.5]) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.3, 8), DET.dk); sp.position.set(x, 2.75, 0.8); sp.rotation.x = 0.6; g.add(sp); dbox(g, x === 0 ? pink : cyan, 0.14, 0.02, 0.14, x, 2.86, 0.94, 0.6); }
+    for (const sx of [-1, 1]) { dbox(g, DET.dk, 0.6, 0.9, 0.5, sx * 1.45, 0.75, 1.9); const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 12), M.metal); cone.rotation.x = Math.PI / 2; cone.position.set(sx * 1.45, 0.9, 2.16); g.add(cone); }
+    dbox(g, DET.dk, 0.7, 1.3, 0.05, -1.3, 0.95, -1.62); dbox(g, neon(0x22c55e), 0.4, 0.14, 0.04, -1.3, 1.75, -1.63);
+    dbox(g, M.metal, 1.0, 0.4, 0.8, 1.2, 2.78, -0.8); dbox(g, DET.dk, 0.8, 0.05, 0.6, 1.2, 3.0, -0.8); dbox(g, M.snow, 4.3, 0.08, 1.2, 0, 2.62, -1.0);
+    bakeGroup(g);
     return g;
 }
 /** Sauna-Anlage (2D: sauna) — Blockhaus mit Ofenrohr und Aufguss-Dampf. */
@@ -4065,6 +4197,19 @@ export function makeThermalBath() {
     const spa = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.5, 16),
         new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, emissive: 0x0e7490, emissiveIntensity: 0.5 }));
     spa.position.set(4.0, 0.6, 1.6); g.add(spa);
+    // Fensterbänder und Pfeiler am Sockelbau, Eingangspavillon mit Vordach, Außenbecken mit Rand und Dampf-Liegen, Saunaturm, Schnee
+    const wht = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, roughness: 0.6 }), aqua = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, emissive: 0x0e7490, emissiveIntensity: 0.5 });
+    for (const sz of [-1, 1]) { dbox(g, DET.glassDk, 5.2, 0.6, 0.05, 0, 1.0, sz * 2.31); for (let i = 0; i <= 6; i++) dbox(g, wht, 0.14, 0.7, 0.1, -2.6 + i * 5.2 / 6, 1.0, sz * 2.33); }
+    for (const sx of [-1, 1]) { dbox(g, DET.glassDk, 0.05, 0.6, 3.6, sx * 3.01, 1.0, 0); for (let i = 0; i <= 4; i++) dbox(g, wht, 0.1, 0.7, 0.14, sx * 3.03, 1.0, -1.8 + i * 0.9); }
+    dbox(g, DET.larch, 6.2, 0.1, 4.8, 0, 1.58, 0); dbox(g, M.snow, 6.1, 0.06, 0.5, 0, 1.66, -2.1); dbox(g, M.snow, 0.5, 0.06, 4.6, -2.8, 1.66, 0);
+    dbox(g, wht, 2.2, 1.7, 1.6, -1.6, 1.2, 3.0, 0, 0, 0, true); dbox(g, DET.glassDk, 1.5, 1.2, 0.05, -1.6, 1.0, 3.81); for (const x of [-2.3, -1.6, -0.9]) dbox(g, DET.dk, 0.05, 1.2, 0.07, x, 1.0, 3.82);
+    dbox(g, DET.larch, 2.8, 0.1, 1.4, -1.6, 2.1, 4.2, 0, 0, 0, true); dbox(g, M.snow, 2.7, 0.07, 1.3, -1.6, 2.19, 4.2); for (const x of [-2.8, -0.4]) dbox(g, M.metal, 0.08, 1.75, 0.08, x, 1.2, 4.8);
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.4), new THREE.MeshBasicMaterial({ map: makeLabelTexture('THERME · SPA', 0xffffff, 0x0e7490) })); sg.position.set(-1.6, 1.85, 3.82); g.add(sg);
+    dbox(g, M.stone, 3.6, 0.36, 2.6, 4.3, 0.18, -1.2); dbox(g, DET.larch, 3.4, 0.06, 2.4, 4.3, 0.38, -1.2); dbox(g, aqua, 2.6, 0.06, 1.6, 4.3, 0.4, -1.2).userData.keep = true;
+    for (let i = 0; i < 3; i++) { dbox(g, DET.line, 0.5, 0.06, 1.1, 3.4 + i * 0.75, 0.48, 0.9, -0.12); dbox(g, DET.larch, 0.5, 0.05, 0.3, 3.4 + i * 0.75, 0.62, 0.5, -0.9); }
+    for (const [x, z] of [[2.7, -2.4], [5.9, -2.4], [5.9, 0.0]]) { dbox(g, M.metal, 0.04, 0.9, 0.04, x, 0.8, z); dbox(g, M.winGlow, 0.12, 0.12, 0.12, x, 1.3, z).userData.keep = true; }
+    dbox(g, M.wood, 1.4, 1.5, 1.4, 2.2, 1.1, 3.0, 0, 0, 0, true); const sr = makePrismRoof(1.7, 1.7, 0.6); sr.position.set(2.2, 1.85, 3.0); g.add(sr); dbox(g, DET.dk, 0.5, 1.0, 0.05, 2.2, 0.85, 3.71); dbox(g, M.metal, 0.14, 0.7, 0.14, 2.6, 2.4, 2.7);
+    bakeGroup(g);
     return g;
 }
 /** Toilettenhäuschen (2D: toilettenhauschen) — kleines Servicegebäude mit WC-Schildern. */

@@ -210,9 +210,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Pendelbahn-Stützen:** Fachwerktürme (unten breit, Verbände je Feld, Kopfbühne, Joch mit Seilschuh je Fahrbahn,
   Leiter), je Material ein Netz – Block „Fachwerkturm" in `makeAerialTram`.
 - **Betriebsgebäude** (Dez. 2026): Raupengarage, Parkhaus (`makeParkingGarage`: Decks mit Autos, Lamellen, Treppenturm,
-  Rampe, Schranken), Verkaufshütten (`makeSignHut`) und Klinik sind ausgestattet. `bakeGroup(g)` verschmilzt die festen
+  Rampe, Schranken), Verkaufshütten (`makeSignHut`), Klinik, Schneekanonen, Speicherseen, Disco und Therme sind ausgestattet. `bakeGroup(g)` verschmilzt die festen
   Teile je Material – was eine Textur trägt, durchsichtig ist oder `userData.keep` hat, bleibt einzeln. `dbox`, `DET`
   und `parkedCar` sind die Bausteine dafür.
+- **Kassen:** `ticket` (Kiosk, ein Schalter) und `ticket_l` (Kassenhalle, vier Schalter, ab dem 2. Level). `isTicket(t)` gilt
+  überall, wo nach einer Kasse gefragt wird; `built.ticket` zählt beide. Jeder Schalter braucht `TICKET_SECS` je Gast
+  (`ticketDeskFree`) – sind alle besetzt, wartet der Gast vor der Kasse.
+- **Halfpipe:** keine Kastenschale mehr, sondern `makePipeSnow` (Szene): glatte Schneefläche in der Ebene der Anlage, an
+  beiden Enden flach auslaufend, außen durchsichtig. Maße wie die Fahrfläche in `skiSurfaceAt`. `makeHalfpipeShell`
+  in `Buildings3D.js` wird nicht mehr benutzt.
+- **Schnee aus der Nähe** (`SnowSurface.js`, nach GeoPeaks-Bildern): Harschplatten (`snCrust`, ein Zellmuster je Bildpunkt,
+  nur nah), vereinzelte helle Eiskörner, grauer Hauch auf dünner Decke am Steilhang. Fels: Schlieren längs der Falllinie
+  aus ZWEI festen Projektionen (x/Höhe und z/Höhe), nach der Hangrichtung gemischt – an der Normalen ausgerichtet verzog
+  sich das Muster auf gewölbten Flächen zu Wirbeln. Dieselben Schlieren lassen den Schnee in Zungen in den Fels laufen.
 - **Sprünge von Gästen finden:** `__mtCam.jumps()` schaltet ein Protokoll ein (wen der Schrittbegrenzer einfängt, Sprünge im
   Lift). `fastForward` stellt die Uhr jetzt mit vor. Kursteilnehmer holen nur noch mit begrenztem Tempo auf (`catchUp`) –
   ein Satz nach vorn ließ sie quer über den Hang fliegen.
