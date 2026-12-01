@@ -201,6 +201,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   die Anlage für „im Bau" zu halten. Große Kabinen melden `userData.cabinBox`; `fitBigCabin` baut daraus den Innenraum.
 - **Cockpits** (`Cockpit3D.js`): in der Ich-Sicht wird das Fahrzeugmodell ausgeblendet (`setCockpit`) und ein Cockpit vor
   die Kamera gehängt (Heli, Skidoo, Auto, Raupe). Alles liegt jenseits der Nahebene 0,5 – nicht näher bauen.
+  Instrumente sind gezeichnete Skalen (`dialTex`) mit Zeigern, Bildschirme eine Zeichenfläche (`canvasTex`, bei der
+  Raupe zeigt sie Schild/Fräse/Licht und wird nur bei Änderung neu gemalt). `update(camera, dt, {...})` stellt alles.
+- **Arbeitsgeräte der Raupe** (`catCtl` in `SkiRun.js`, Tasten Q / E / L, im HUD `CatPad`): Schild oben = nimmt keinen
+  Schnee auf und legt keinen ab, Fräse aus = es wird nicht gewalzt und keine Spur gelegt; beides macht die Raupe etwas
+  schneller. Licht schaltet die Arbeitsscheinwerfer auch am Tag. Im Cockpit hebt sich das Schild sichtbar; das
+  Außenmodell ist verschmolzen und bewegt sein Schild nicht.
+- **Pendelbahn-Stützen:** Fachwerktürme (unten breit, Verbände je Feld, Kopfbühne, Joch mit Seilschuh je Fahrbahn,
+  Leiter), je Material ein Netz – Block „Fachwerkturm" in `makeAerialTram`.
+- **Betriebsgebäude** (Dez. 2026): Raupengarage, Parkhaus (`makeParkingGarage`: Decks mit Autos, Lamellen, Treppenturm,
+  Rampe, Schranken), Verkaufshütten (`makeSignHut`) und Klinik sind ausgestattet. `bakeGroup(g)` verschmilzt die festen
+  Teile je Material – was eine Textur trägt, durchsichtig ist oder `userData.keep` hat, bleibt einzeln. `dbox`, `DET`
+  und `parkedCar` sind die Bausteine dafür.
 - **Sprünge von Gästen finden:** `__mtCam.jumps()` schaltet ein Protokoll ein (wen der Schrittbegrenzer einfängt, Sprünge im
   Lift). `fastForward` stellt die Uhr jetzt mit vor. Kursteilnehmer holen nur noch mit begrenztem Tempo auf (`catchUp`) –
   ein Satz nach vorn ließ sie quer über den Hang fliegen.

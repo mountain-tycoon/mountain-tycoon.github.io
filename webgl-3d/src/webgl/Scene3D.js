@@ -10788,6 +10788,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiToggleHut(){ return skiRun.toggleHut(); },
         skiSound(on){ skiRun.setSound(on); },
         skiCam(){ return skiRun.nextCam(); },
+        skiCatCtl(what){ return skiRun.catCtl(what); },
         skiToggleShoot(){ return skiRun.toggleShoot(); },
         skiFire(){ return skiRun.fire(); },
         skiGlide(){ return skiRun.launchGlider(); },

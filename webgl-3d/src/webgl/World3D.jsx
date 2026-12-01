@@ -746,6 +746,23 @@ const HeliPad = ({ onInput }) => {
     );
 };
 
+// Arbeitsgeräte der Pistenraupe: Schild, Fräse, Licht – drei Schalter am rechten Rand (Tasten Q / E / L)
+const CatPad = ({ ctl, onCtl, touch }) => {
+    const mk = (key, label, on, hint) => (
+        <button key={key} title={hint} onClick={() => onCtl(key)}
+                style={{ ...glass, minWidth: 92, padding: '9px 12px', borderRadius: 12, cursor: 'pointer', textAlign: 'left', userSelect: 'none', WebkitUserSelect: 'none',
+                         color: '#e8eef6', border: on ? '1px solid rgba(120,220,160,0.55)' : '1px solid rgba(232,238,246,0.16)' }}>
+            <div style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7 }}>{label}{touch ? '' : ` · ${hint}`}</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: on ? '#9be8b8' : '#c9ced6' }}>{on ? (key === 'blade' ? 'unten' : key === 'tiller' ? 'läuft' : 'an') : (key === 'blade' ? 'oben' : 'aus')}</div>
+        </button>
+    );
+    return (
+        <div style={{ position: 'fixed', zIndex: 21, right: `calc(14px + ${SAFE_R})`, top: '50%', transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'auto' }}>
+            {mk('blade', 'Schild', ctl.blade, 'Q')}{mk('tiller', 'Fräse', ctl.tiller, 'E')}{mk('lights', 'Licht', ctl.lights, 'L')}
+        </div>
+    );
+};
+
 // ===== HÜTTENSPIELE (Einkehr) =====
 // Drei kleine Spiele am Stammtisch: „17 und 4" gegen den Wirt, Nageln (den Hammer im richtigen Augenblick schlagen)
 // und Darts (werfen, wenn das wandernde Fadenkreuz gut steht).
@@ -1011,7 +1028,7 @@ const HutGames = ({ onScore, compact }) => {
 };
 
 /** Anzeige und Steuerung beim Selbstfahren. */
-const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onInput, onShoot, onFire, onGlide, onCat, onScore }) => {
+const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onCatCtl, onInput, onShoot, onFire, onGlide, onCat, onScore }) => {
     // Zwei Lenktasten: eine = lenken, beide zugleich = bremsen
     const held = useRef({ l: false, r: false });
     const hold = (k, v) => {
@@ -1192,6 +1209,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
             {steering && <SteerPad side="left" onHold={(v) => hold('l', v)} />}
             {steering && <SteerPad side="right" onHold={(v) => hold('r', v)} />}
             {touch && ski.heli && <HeliPad onInput={onInput} />}
+            {ski.catCtl && <CatPad ctl={ski.catCtl} onCtl={onCatCtl} touch={touch} />}
         </>
     );
 };
@@ -1488,7 +1506,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
             {skiing ? (
                 <SkiHud ski={ski} touch={touch} compact={compact} onStop={stopSki}
                         onLift={() => apiRef.current?.skiTakeLift?.()} onHut={() => apiRef.current?.skiToggleHut?.()} onScore={(n) => apiRef.current?.skiAddScore?.(n)}
-                        onSound={(v) => apiRef.current?.skiSound?.(v)} onCam={() => apiRef.current?.skiCam?.()}
+                        onSound={(v) => apiRef.current?.skiSound?.(v)} onCam={() => apiRef.current?.skiCam?.()} onCatCtl={(w) => apiRef.current?.skiCatCtl?.(w)}
                         onGlide={() => apiRef.current?.skiGlide?.()} onCat={() => apiRef.current?.skiCat?.()}
                         onShoot={() => apiRef.current?.skiToggleShoot?.()} onFire={() => apiRef.current?.skiFire?.()} onInput={(part) => apiRef.current?.skiInput?.(part)} />
             ) : compact ? (

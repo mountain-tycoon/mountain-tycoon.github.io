@@ -2419,72 +2419,106 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
     // oft nur einer oder zweien. Genau das macht ihre Silhouette aus.
     const nMast = Math.max(2, Math.round(len / 55));
     const tramBeacons = [];
-    for (let i = 1; i < nMast; i++) {
-        const t = i / nMast;
-        const top = curve.getPoint(t);
-        const groundY = (groundYs && groundYs.length) ? groundYs[Math.min(groundYs.length - 1, Math.round(t * (pts.length - 1)))] : a.clone().lerp(b, t).y;
-        const h = Math.max(2, top.y - groundY);
-        // Gittermast: vier Eckrohre mit Querringen — moderner und schlanker
-        // als der bisherige massive Kegel.
-        const legR = JUMBO ? 0.85 : 0.62;
-        for (const [ox, oz] of [[-legR, -legR], [legR, -legR], [legR, legR], [-legR, legR]]) {
-            const wo = perp.clone().multiplyScalar(ox).add(nd.clone().multiplyScalar(oz));
-            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, h, 6), M.metal);
-            leg.position.set(top.x + wo.x, groundY + h / 2, top.z + wo.z);
-            leg.castShadow = true; group.add(leg);
-        }
-        // Querverstrebungen: horizontale Ringe UND diagonale Kreuze zwischen
-        // den Etagen — erst die Diagonalen machen das Fachwerk erkennbar.
-        const LVL = 2.2;
-        for (let lv = 1; lv * LVL < h; lv++) {
-            const y0 = groundY + lv * LVL;
-            for (const side of [0, 1]) {            // je Mastseite ein Rahmen
-                const axis = side ? nd : perp;
-                const wo = axis.clone().multiplyScalar(legR);
-                for (const sgn of [1, -1]) {
-                    const ctr = wo.clone().multiplyScalar(sgn);
-                    const bar = new THREE.Mesh(new THREE.BoxGeometry(legR * 2, 0.14, 0.14), M.metal);
-                    bar.position.set(top.x + ctr.x, y0, top.z + ctr.z);
-                    bar.rotation.y = side ? yaw + Math.PI / 2 : yaw;
-                    group.add(bar);
-                    // zwei gegenläufige Diagonalen = Andreaskreuz
-                    const diagLen = Math.hypot(legR * 2, LVL);
-                    for (const dsg of [1, -1]) {
-                        const diag = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.11, 0.11), M.metal);
-                        diag.position.set(top.x + ctr.x, y0 - LVL / 2, top.z + ctr.z);
-                        diag.rotation.y = side ? yaw + Math.PI / 2 : yaw;
-                        diag.rotation.z = dsg * Math.atan2(LVL, legR * 2);
-                        group.add(diag);
-                    }
+    // Fachwerkturm: unten breit, nach oben verjüngt, Betonfüße je Eckstiel, Verbände in jedem Feld, Kopfbühne mit
+    // Geländer, breites Joch mit einem langen Seilschuh je Fahrbahn, Steigleiter mit Rückenschutz. Alle Stützen
+    // werden je Material zu einem Netz verschmolzen.
+    {
+        const steel = MAST_MATS.steel, dark = MAST_MATS.dark, conc = MAST_MATS.conc, red = MAST_MATS.red, plate = MAST_MATS.plate, deck = MAST_MATS.deck;
+        const bins = new Map();
+        const _o = new THREE.Object3D(), _m = new THREE.Matrix4(), _f = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+        const push = (geo, mat) => { if (!bins.has(mat)) bins.set(mat, []); bins.get(mat).push(geo); };
+        const put = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+            _o.position.set(x, y, z); _o.rotation.set(rx, ry, rz); _o.updateMatrix();
+            geo.applyMatrix4(_m.multiplyMatrices(_f, _o.matrix)); push(geo, mat);
+        };
+        // Stab von Punkt zu Punkt (Rohr oder Winkelprofil)
+        const bar = (mat, x0, y0, z0, x1, y1, z1, r, n = 5) => {
+            _p.set(x0, y0, z0); _q.set(x1, y1, z1);
+            const len = _p.distanceTo(_q); if (len < 1e-4) return;
+            const geo = new THREE.CylinderGeometry(r, r, len, n);
+            _o.position.copy(_p).add(_q).multiplyScalar(0.5);
+            _o.quaternion.setFromUnitVectors(_up, _q.sub(_p).normalize()); _o.updateMatrix();
+            geo.applyMatrix4(_m.multiplyMatrices(_f, _o.matrix)); push(geo, mat);
+        };
+        const G = 1.75                    // halber Seilabstand (TRAM_GAUGE, weiter unten festgelegt);
+        for (let i = 1; i < nMast; i++) {
+            const t = i / nMast;
+            const top = curve.getPoint(t);
+            const groundY = (groundYs && groundYs.length) ? groundYs[Math.min(groundYs.length - 1, Math.round(t * (groundYs.length - 1)))] : a.clone().lerp(b, t).y;
+            const h = Math.max(3, top.y - groundY);
+            // Bezugsrahmen: Ursprung am Boden unter dem Mastkopf, x quer zur Trasse, z längs
+            _o.position.set(top.x, groundY, top.z); _o.quaternion.identity(); _o.rotation.set(0, yaw, 0); _o.updateMatrix(); _f.copy(_o.matrix);
+            const rT = JUMBO ? 0.8 : 0.62, rB = rT + Math.min(2.6, h * 0.14) + 0.35;       // halbe Breite oben / unten
+            const hT = h - 0.5;                                                              // Oberkante des Turms
+            const half = (y) => rB + (rT - rB) * Math.min(1, y / hT);
+            const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+            for (const [cx, cz] of C) {
+                put(new THREE.BoxGeometry(0.9, 3.4, 0.9), conc, cx * rB, -1.35, cz * rB);   // tief gegründet: am Hang steht kein Fuß in der Luft
+                bar(steel, cx * rB, 0.3, cz * rB, cx * rT, hT, cz * rT, JUMBO ? 0.17 : 0.14, 7);
+                put(new THREE.BoxGeometry(0.5, 0.06, 0.5), dark, cx * rB, 0.38, cz * rB);
+            }
+            // Felder: je Seite ein Riegel und ein Andreaskreuz, Feldhöhe wächst nach unten
+            const nF = Math.max(2, Math.round(h / 2.6));
+            for (let f = 0; f < nF; f++) {
+                const y0 = 0.4 + (hT - 0.4) * f / nF, y1 = 0.4 + (hT - 0.4) * (f + 1) / nF, r0 = half(y0), r1 = half(y1);
+                for (let c = 0; c < 4; c++) {
+                    const [ax, az] = C[c], [bx, bz] = C[(c + 1) % 4];
+                    bar(steel, ax * r1, y1, az * r1, bx * r1, y1, bz * r1, 0.06);
+                    bar(steel, ax * r0, y0, az * r0, bx * r1, y1, bz * r1, 0.045);
+                    bar(steel, bx * r0, y0, bz * r0, ax * r1, y1, az * r1, 0.045);
                 }
+                if (f % 2 === 1) { bar(steel, -r1, y1, -r1, r1, y1, r1, 0.04); bar(steel, r1, y1, -r1, -r1, y1, r1, 0.04); }   // Aussteifung im Grundriss
+            }
+            // Kopf: Bühne mit Gitterrost und Geländer, darüber das Joch mit den Seilschuhen
+            const W = G + 1.5, D = JUMBO ? 2.4 : 1.9;                                       // halbe Breite, halbe Länge der Bühne
+            put(new THREE.BoxGeometry(W * 2, 0.08, D * 2), deck, 0, hT, 0);
+            for (const sx of [-1, 1]) {
+                bar(steel, sx * W, hT + 1.0, -D, sx * W, hT + 1.0, D, 0.03); bar(steel, sx * W, hT + 0.55, -D, sx * W, hT + 0.55, D, 0.025);
+                for (let k = 0; k <= 4; k++) bar(steel, sx * W, hT, -D + k * D / 2, sx * W, hT + 1.0, -D + k * D / 2, 0.03);
+                bar(steel, sx * rT, hT, 0, sx * W, hT - 0.9 * 0, 0, 0.05);                  // Kragträger
+                bar(steel, sx * rT, hT - 1.4, 0, sx * W * 0.92, hT - 0.05, 0, 0.05);        // Strebe unter der Bühne
+            }
+            for (const sz of [-1, 1]) {
+                bar(steel, -W, hT + 1.0, sz * D, -G - 0.75, hT + 1.0, sz * D, 0.03); bar(steel, W, hT + 1.0, sz * D, G + 0.75, hT + 1.0, sz * D, 0.03);
+                bar(steel, -G + 0.75, hT + 1.0, sz * D, G - 0.75, hT + 1.0, sz * D, 0.03);
+            }
+            put(new THREE.BoxGeometry(W * 2 + 0.4, 0.34, 0.5), steel, 0, h + 0.42, 0);      // Joch über den Seilen
+            for (const sx of [-1, 1]) {
+                put(new THREE.BoxGeometry(0.3, h + 0.42 - hT, 0.3), steel, sx * (W - 0.2), (h + 0.42 + hT) / 2, 0);
+                // Seilschuh: langer, an den Enden abgesenkter Sattel unter dem Tragseil, mit Wangen
+                const sx0 = sx * G;
+                put(new THREE.BoxGeometry(0.34, 0.16, D * 1.5), dark, sx0, h - 0.1, 0);
+                for (const sz of [-1, 1]) {
+                    put(new THREE.BoxGeometry(0.34, 0.14, D * 0.5), dark, sx0, h - 0.19, sz * D * 0.95, sz * 0.16);
+                    for (const cx of [-1, 1]) put(new THREE.BoxGeometry(0.05, 0.3, D * 0.9), steel, sx0 + cx * 0.2, h + 0.02, sz * D * 0.45);
+                }
+                put(new THREE.BoxGeometry(0.2, 0.52, 0.34), steel, sx0, h + 0.2, 0);        // Aufhängung am Joch
+                // Zugseilrollen unter dem Schuh
+                for (const sz of [-0.6, 0, 0.6]) put(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 12), dark, sx0, h - 0.55, sz * D, 0, 0, Math.PI / 2);
+                bar(steel, sx0, h - 0.55, -0.7 * D, sx0, h - 0.55, 0.7 * D, 0.04);
+                for (const sz of [-0.6, 0.6]) bar(steel, sx0, h - 0.55, sz * D, sx0, h - 0.15, sz * D * 0.8, 0.03);
+            }
+            // Steigleiter an einem Eckstiel, mit Rückenschutz im oberen Drittel
+            const lx = (y) => -half(y) - 0.16, lz = (y) => -half(y) * 0.2;
+            for (const off of [-0.14, 0.14]) bar(steel, lx(0.8), 0.8, lz(0.8) + off, lx(hT), hT + 1.0, lz(hT) + off, 0.02, 4);
+            for (let y = 1.0; y < hT; y += 0.38) bar(steel, lx(y), y, lz(y) - 0.14, lx(y), y, lz(y) + 0.14, 0.014, 4);
+            for (let y = Math.max(3, hT * 0.6); y < hT; y += 0.8) {
+                bar(steel, lx(y) - 0.4, y, lz(y) - 0.2, lx(y) - 0.4, y, lz(y) + 0.2, 0.014, 4);
+                for (const off of [-0.2, 0.2]) bar(steel, lx(y), y, lz(y) + off, lx(y) - 0.4, y, lz(y) + off, 0.014, 4);
+            }
+            // Nummerntafel und rot-weiße Warnmarkierung an den Füßen
+            put(new THREE.BoxGeometry(0.7, 0.5, 0.04), plate, 0, 2.2, half(2.2) + 0.08);
+            for (const [cx, cz] of C) put(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 8), red, cx * half(1.0), 1.0, cz * half(1.0));
+            if (i % 2 === 0) {
+                const bc = makeBeacon(top.x, top.y + 0.9, top.z, (i * 0.41) % 1);
+                group.add(bc.mesh); tramBeacons.push(bc);
             }
         }
-        // Kopfrahmen: der oberste Abschnitt blieb bisher ohne Verband, weil
-        // die Etagenschleife dort abbricht.
-        for (const side of [0, 1]) {
-            const axis = side ? nd : perp;
-            for (const sgn of [1, -1]) {
-                const ctr = axis.clone().multiplyScalar(legR * sgn);
-                const bar = new THREE.Mesh(new THREE.BoxGeometry(legR * 2, 0.14, 0.14), M.metal);
-                bar.position.set(top.x + ctr.x, top.y - 0.25, top.z + ctr.z);
-                bar.rotation.y = side ? yaw + Math.PI / 2 : yaw; group.add(bar);
-                const dl = Math.hypot(legR * 2, 1.6);
-                for (const dsg of [1, -1]) {
-                    const dg = new THREE.Mesh(new THREE.BoxGeometry(dl, 0.11, 0.11), M.metal);
-                    dg.position.set(top.x + ctr.x, top.y - 1.05, top.z + ctr.z);
-                    dg.rotation.y = side ? yaw + Math.PI / 2 : yaw;
-                    dg.rotation.z = dsg * Math.atan2(1.6, legR * 2);
-                    group.add(dg);
-                }
-            }
+        for (const [mat, geos] of bins) {
+            const m = new THREE.Mesh(mergeGeometries(geos), mat);
+            m.castShadow = true; m.receiveShadow = true; group.add(m);
+            for (const g of geos) g.dispose();
         }
-        const mast = new THREE.Mesh(new THREE.BoxGeometry(legR * 2.6, 0.28, 0.36), M.metal);
-        mast.position.set(top.x, top.y + 0.3, top.z); mast.rotation.y = yaw; group.add(mast);
-        if (i % 2 === 0) {
-            const bc = makeBeacon(top.x, top.y + 0.7, top.z, (i * 0.41) % 1);
-            group.add(bc.mesh); tramBeacons.push(bc);
-        }
-        buildSaddle(top);
     }
 
     // Portal-Seilaufnahme an beiden Stationen (zwei Pfosten + Querträger + Sattel)
@@ -2877,8 +2911,79 @@ function makeSignHut(w, d, signColor, awning = false) {
             new THREE.MeshStandardMaterial({ color: 0xd94848, roughness: 0.8 }));
         aw.position.set(0, 1.12, d / 2 + 0.3); aw.rotation.x = 0.25; g.add(aw);
     }
+    // ===== AUSSTATTUNG: Eckpfosten, Fensterrahmen mit Läden und Schneesims, Tür, Seitenfenster, Laterne, Bank, Holzstoß =====
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) dbox(g, M.woodDark, 0.1, 1.02, 0.1, sx * w / 2, 0.8, sz * d / 2, 0, 0, 0, true);
+    dbox(g, M.woodDark, w + 0.06, 0.08, d + 0.06, 0, 1.3, 0);
+    dbox(g, M.woodDark, w * 0.5 + 0.1, 0.05, 0.07, 0, 1.08, d / 2 + 0.03); dbox(g, M.woodDark, w * 0.5 + 0.1, 0.05, 0.07, 0, 0.62, d / 2 + 0.03);
+    dbox(g, M.snow, w * 0.5 + 0.14, 0.05, 0.12, 0, 0.66, d / 2 + 0.06);
+    dbox(g, DET.larch, w * 0.52, 0.03, 0.2, 0, 0.6, d / 2 + 0.12);                          // Verkaufsbrett
+    for (const sx of [-1, 1]) {
+        dbox(g, DET.red, 0.12, 0.44, 0.03, sx * (w * 0.25 + 0.08), 0.85, d / 2 + 0.03);     // Fensterläden
+        dbox(g, M.woodDark, 0.05, 0.44, d * 0.34, sx * (w / 2 + 0.01), 0.88, -d * 0.1);
+        dbox(g, M.winGlow, 0.05, 0.34, d * 0.28, sx * (w / 2 + 0.02), 0.88, -d * 0.1);
+        dbox(g, M.snow, 0.1, 0.04, d * 0.36, sx * (w / 2 + 0.04), 0.68, -d * 0.1);
+    }
+    dbox(g, M.woodDark, 0.46, 0.86, 0.05, -w * 0.3, 0.73, -d / 2 - 0.01);                   // Tür hinten
+    dbox(g, M.metal, 0.03, 0.03, 0.2, w / 2 - 0.12, 1.2, d / 2 + 0.1); dbox(g, M.winGlow, 0.09, 0.12, 0.09, w / 2 - 0.12, 1.12, d / 2 + 0.2);   // Laterne
+    dbox(g, DET.larch, 0.7, 0.05, 0.22, w / 2 + 0.55, 0.3, d * 0.2); for (const sz of [-0.28, 0.28]) dbox(g, M.woodDark, 0.06, 0.28, 0.2, w / 2 + 0.55 + sz, 0.15, d * 0.2);
+    for (let i = 0; i < 3; i++) dbox(g, DET.larch, 0.5, 0.09, 0.28, -w / 2 - 0.3, 0.06 + i * 0.1, -d * 0.2, 0, 0.05 * i, 0);
+    dbox(g, M.snow, 0.54, 0.06, 0.32, -w / 2 - 0.3, 0.36, -d * 0.2);
+    dbox(g, M.snow, w + 0.3, 0.07, 0.35, 0, 0.04, -d / 2 - 0.25);                            // Schneewechte hinter dem Haus
     return g;
 }
+/**
+ * Alle direkten Netze einer Gruppe je Material zu einem verschmelzen (weniger Zeichenaufrufe). Was sich bewegt,
+ * leuchtet umschaltbar ist oder eine eigene Textur trägt, vorher mit `userData.keep = true` kennzeichnen.
+ */
+function bakeGroup(g) {
+    const by = new Map(), gone = [];
+    for (const o of g.children) {
+        if (!o.isMesh || o.userData.keep || Array.isArray(o.material) || o.material.map || o.material.transparent) continue;
+        const a = o.geometry.attributes;
+        if (!a.position || !a.normal || !a.uv || !o.geometry.index) continue;
+        o.updateMatrix();
+        const geo = o.geometry.clone(); geo.applyMatrix4(o.matrix);
+        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+        if (!by.has(o.material)) by.set(o.material, { geos: [], shadow: false });
+        const e = by.get(o.material); e.geos.push(geo); e.shadow = e.shadow || o.castShadow;
+        gone.push(o);
+    }
+    for (const o of gone) g.remove(o);
+    for (const [mat, e] of by) {
+        const m = new THREE.Mesh(mergeGeometries(e.geos), mat);
+        m.castShadow = e.shadow; m.receiveShadow = true; g.add(m);
+        for (const q of e.geos) q.dispose();
+    }
+    return g;
+}
+const DET = {
+    dk: new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.7, metalness: 0.3 }),
+    warn: new THREE.MeshStandardMaterial({ color: 0xf2b21c, roughness: 0.6 }),
+    conc: new THREE.MeshStandardMaterial({ color: 0xa9adb3, roughness: 0.95 }),
+    asphalt: new THREE.MeshStandardMaterial({ color: 0x5c626b, roughness: 0.95 }),
+    line: new THREE.MeshStandardMaterial({ color: 0xf1f3f5, roughness: 0.8 }),
+    larch: new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: 0.85 }),
+    glassDk: new THREE.MeshStandardMaterial({ color: 0x27384a, roughness: 0.2, metalness: 0.5 }),
+    rib: new THREE.MeshStandardMaterial({ color: 0x8b3a16, roughness: 0.8 }),
+    red: new THREE.MeshStandardMaterial({ color: 0xd4362c, roughness: 0.6 }),
+    blueP: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x12318c, emissiveIntensity: 0.5, roughness: 0.5 }),
+    cars: [0xc0392b, 0x2f6fb5, 0xe8eaed, 0x2b2f36, 0x8a9199, 0x3f7a4d].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.3 })),
+};
+const dbox = (g, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, shadow = false) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = shadow; g.add(m); return m;
+};
+/** Kleines geparktes Auto aus drei Kisten (für Parkhaus und Vorplätze). */
+const parkedCar = (g, x, y, z, ry, k) => {
+    const mat = DET.cars[k % DET.cars.length];
+    const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = ry;
+    dbox(c, mat, 0.62, 0.2, 1.3, 0, 0.2, 0); dbox(c, mat, 0.56, 0.18, 0.7, 0, 0.38, -0.05);
+    dbox(c, DET.glassDk, 0.57, 0.13, 0.5, 0, 0.385, -0.05); dbox(c, DET.dk, 0.64, 0.1, 1.0, 0, 0.1, 0);
+    if (k % 3 === 0) dbox(c, M.snow, 0.5, 0.05, 0.6, 0, 0.495, -0.05);
+    c.updateMatrix();
+    for (const o of [...c.children]) { o.updateMatrix(); o.geometry.applyMatrix4(c.matrix.clone().multiply(o.matrix)); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrix(); g.add(o); }
+};
+
 /** Skischule (2D: ski_school) — rotes Schild, Fähnchen. */
 export function makeSkiSchool() {
     const g = makeSignHut(2.2, 1.8, 0xdc2626);
@@ -2997,38 +3102,124 @@ export function makeSnowcatGarage(bays = 1, model = '300') {
     tank.rotation.x = Math.PI / 2; tank.position.set(-w / 2 - 0.5, 0.5, -D * 0.15); tank.castShadow = true; g.add(tank);
     for (const sz of [-0.35, 0.35]) { const ft = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.08), dk); ft.position.set(-w / 2 - 0.5, 0.1, -D * 0.15 + sz); g.add(ft); }
     const pump = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.6, 0.18), warn); pump.position.set(-w / 2 - 0.45, 0.3, D * 0.25); g.add(pump);
+    // ===== MEHR HALLE: Trapezblech-Rippen, Farbband, Tore mit Fensterzeile, Vorplatz, Dachaufbauten, Strahler, Lager =====
+    const nRib = Math.round(w / 0.32);
+    for (let i = 0; i <= nRib; i++) dbox(g, DET.rib, 0.05, H - 0.5, 0.03, -w / 2 + w * i / nRib, 0.22 + (H - 0.5) / 2, -D / 2 - 0.012);
+    const nRibS = Math.round(D / 0.32);
+    for (const sx of [-1, 1]) for (let i = 0; i <= nRibS; i++) dbox(g, DET.rib, 0.03, H * 0.34, 0.05, sx * (w / 2 + 0.012), 0.22 + H * 0.17, -D / 2 + D * i / nRibS);   // unter dem Fensterband
+    dbox(g, warn, w + 0.04, 0.09, D + 0.04, 0, H * 0.84, 0);                                   // umlaufendes Farbband
+    for (let b2 = 0; b2 < bays; b2++) {
+        const cx = -w / 2 + gap * (b2 + 0.5), dw = Math.min(doorW, gap - 0.3);
+        dbox(g, DET.glassDk, dw * 0.9, doorH * 0.14, 0.02, cx, doorH * 0.72, D / 2 + 0.045);   // Fensterzeile im Tor
+        for (let k = 1; k < 5; k++) dbox(g, DET.dk, 0.03, doorH * 0.14, 0.03, cx - dw * 0.45 + dw * 0.9 * k / 5, doorH * 0.72, D / 2 + 0.05);
+        dbox(g, warn, dw, 0.05, 0.02, cx, 0.05, D / 2 + 0.05); dbox(g, DET.dk, dw * 0.2, 0.05, 0.022, cx, 0.05, D / 2 + 0.052);
+        dbox(g, DET.conc, dw + 0.6, 0.06, 1.6, cx, 0.03, D / 2 + 0.85);                        // betonierter Vorplatz
+        for (const sd of [-1, 1]) dbox(g, warn, 0.06, 0.012, 1.5, cx + sd * (dw / 2 + 0.1), 0.066, D / 2 + 0.85);
+    }
+    // Dach: Lichtkuppeln, Lüfter, Schneefang, Strahler an der Attika
+    for (let i = 0; i < Math.max(2, Math.round(w / 1.6)); i++) {
+        const x = -w / 2 + w * (i + 0.5) / Math.max(2, Math.round(w / 1.6));
+        dbox(g, DET.glassDk, 0.6, 0.12, 0.9, x, H + 0.3, -D * 0.1); dbox(g, DET.dk, 0.68, 0.06, 0.98, x, H + 0.25, -D * 0.1);
+        dbox(g, M.snow, 0.5, 0.05, 0.6, x, H + 0.38, -D * 0.1);
+        const fl = dbox(g, M.winGlow, 0.22, 0.12, 0.08, x, H + 0.02, D / 2 + 0.2, 0.5); fl.userData.keep = false;
+        dbox(g, DET.dk, 0.04, 0.04, 0.2, x, H + 0.05, D / 2 + 0.1);
+    }
+    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 10), M.metal); fan.position.set(w * 0.32, H + 0.4, D * 0.28); g.add(fan);
+    dbox(g, M.metal, 0.16, 0.9, 0.16, -w * 0.36, H + 0.55, D * 0.3, 0, 0, 0, true); dbox(g, DET.dk, 0.22, 0.06, 0.22, -w * 0.36, H + 1.02, D * 0.3);   // Abgaskamin
+    // Lager an der rechten Seite: Ersatzschild, Kettenstege auf Paletten, Ölfässer, Schneehaufen
+    const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, big ? 2.2 : 1.6, 8, 1, true, 0, Math.PI * 0.7), new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }));
+    bl.rotation.set(Math.PI / 2, 0, -0.5); bl.position.set(w / 2 + 0.3, 0.45, -D * 0.1); bl.userData.keep = true; g.add(bl);
+    for (let i = 0; i < 2; i++) { dbox(g, DET.larch, 0.8, 0.08, 0.6, w / 2 + 0.6, 0.05, D * 0.3 - i * 0.02); dbox(g, DET.dk, 0.7, 0.16 + i * 0.1, 0.5, w / 2 + 0.6, 0.18 + i * 0.05, D * 0.3); }
+    for (let i = 0; i < 3; i++) { const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.36, 10), i === 1 ? DET.red : DET.blueP); dr.position.set(-w / 2 - 0.25 - (i % 2) * 0.28, 0.18, D * 0.42 - Math.floor(i / 2) * 0.3); g.add(dr); }
+    const heap = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), M.snow); heap.scale.set(1.3, 0.55, 1); heap.position.set(w / 2 + 0.9, 0, -D * 0.45); g.add(heap);
+    bakeGroup(g);
     return g;
 }
 
-/** Parkhaus: mehrstöckige Betondeck-Garage mit großer Kapazität. */
+/**
+ * Parkhaus: offene Betondecks mit geparkten Autos, Lärchen-Lamellen vor den Längsseiten, Treppenturm mit Aufzug
+ * und Glasfront, Auffahrtsrampe außen, Einfahrt mit Schranken und Kassenautomat, Parkdeck auf dem Dach mit
+ * Laternen. Alles Feste ist je Material verschmolzen.
+ */
 export function makeParkingGarage(floors = 3, w = 12, d = 9) {
     const g = new THREE.Group();
     const concrete = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.9 });
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.95 });
-    const fh = 2.2;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.95 }));
-    base.position.y = -0.7; base.receiveShadow = true; g.add(base);
-    for (let f = 0; f < floors; f++) {
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x8d939b, roughness: 0.95 });
+    const fh = 2.2, top = floors * fh;
+    dbox(g, new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.95 }), w + 0.3, 1.6, d + 0.3, 0, -0.75, 0);
+    let k = 0;
+    for (let f = 0; f <= floors; f++) {
         const y = f * fh;
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), deckMat);
-        deck.position.y = y + 0.12; deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
-        const railH = 0.5;
-        for (const sgn of [1, -1]) {
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(w, railH, 0.15), concrete);
-            rail.position.set(0, y + fh - railH / 2, sgn * d / 2); g.add(rail);
-            const railx = new THREE.Mesh(new THREE.BoxGeometry(0.15, railH, d), concrete);
-            railx.position.set(sgn * w / 2, y + fh - railH / 2, 0); g.add(railx);
+        dbox(g, deckMat, w, 0.25, d, 0, y + 0.12, 0, 0, 0, 0, true);
+        dbox(g, concrete, w + 0.16, 0.3, d + 0.16, 0, y + 0.1, 0);                         // Deckenstirn ringsum
+        // Brüstungen (vorn in der Einfahrt offen)
+        const rh = 0.55;
+        for (const sz of [-1, 1]) {
+            if (f === 0 && sz === 1) { dbox(g, concrete, w * 0.5, rh, 0.14, w * 0.25, y + 0.25 + rh / 2, d / 2); continue; }
+            dbox(g, concrete, w, rh, 0.14, 0, y + 0.25 + rh / 2, sz * d / 2);
         }
-        for (const cx of [-w / 2 + 0.4, 0, w / 2 - 0.4]) for (const cz of [-d / 2 + 0.4, d / 2 - 0.4]) {
-            const col = new THREE.Mesh(new THREE.BoxGeometry(0.4, fh, 0.4), concrete);
-            col.position.set(cx, y + fh / 2, cz); g.add(col);
+        for (const sx of [-1, 1]) dbox(g, concrete, 0.14, rh, d, sx * w / 2, y + 0.25 + rh / 2, 0);
+        dbox(g, M.snow, w + 0.2, 0.05, 0.22, 0, y + 0.25 + rh + 0.02, -d / 2);              // Schnee auf der Brüstung
+        // Stellplätze: zwei Reihen, Markierungen, Autos
+        const nS = Math.floor((w - 1.6) / 0.95);
+        for (const sz of [-1, 1]) for (let i = 0; i <= nS; i++) {
+            const x = -w / 2 + 0.8 + i * 0.95;
+            dbox(g, DET.line, 0.04, 0.012, 1.5, x, y + 0.252, sz * (d / 2 - 1.0));
+            if (i < nS && (i * 7 + f * 3 + (sz > 0 ? 1 : 0)) % 4 !== 0 && !(f === 0 && sz === 1 && x < 0.5)) parkedCar(g, x + 0.475, y + 0.25, sz * (d / 2 - 1.0), sz > 0 ? 0 : Math.PI, k++);
+        }
+        if (f < floors) {
+            // Stützen und Unterzüge
+            for (let cx = -w / 2 + 0.3; cx <= w / 2 - 0.25; cx += (w - 0.6) / 4) for (const cz of [-d / 2 + 0.3, 0, d / 2 - 0.3]) dbox(g, concrete, 0.34, fh - 0.25, 0.34, cx, y + 0.25 + (fh - 0.25) / 2, cz, 0, 0, 0, true);
+            for (const cz of [-d / 2 + 0.3, 0, d / 2 - 0.3]) dbox(g, concrete, w - 0.3, 0.22, 0.26, 0, y + fh - 0.11, cz);
+            // Lärchen-Lamellen vor den Längsseiten und der Rückwand
+            const nL = Math.round(w / 0.36);
+            for (let i = 0; i <= nL; i++) {
+                const x = -w / 2 + w * i / nL;
+                dbox(g, DET.larch, 0.07, fh - 0.9, 0.16, x, y + 0.85 + (fh - 0.9) / 2, -d / 2 - 0.12, 0, 0.5);
+                if (!(f === 0 && x < 0.2)) dbox(g, DET.larch, 0.07, fh - 0.9, 0.16, x, y + 0.85 + (fh - 0.9) / 2, d / 2 + 0.12, 0, -0.5);
+            }
+            // Deckenleuchten
+            for (let i = 0; i < 4; i++) { const lp = dbox(g, M.winGlow, 0.9, 0.04, 0.1, -w / 2 + w * (i + 0.5) / 4, y + fh - 0.25, 0); lp.userData.keep = true; }
         }
     }
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), deckMat);
-    roof.position.y = floors * fh + 0.1; roof.castShadow = true; g.add(roof);
-    // Blaues "P"-Schild an der Einfahrt
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.12), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 }));
-    sign.position.set(-w / 2 + 0.9, floors * fh * 0.5, d / 2 + 0.12); g.add(sign);
+    // Dachdeck: Laternen
+    for (const [lx, lz] of [[-w * 0.3, 0], [w * 0.3, 0]]) {
+        dbox(g, DET.dk, 0.07, 1.6, 0.07, lx, top + 1.05, lz, 0, 0, 0, true); dbox(g, DET.dk, 0.7, 0.05, 0.1, lx, top + 1.85, lz);
+        for (const sx of [-1, 1]) { const lp = dbox(g, M.winGlow, 0.2, 0.04, 0.12, lx + sx * 0.3, top + 1.81, lz); lp.userData.keep = true; }
+    }
+    // Treppenturm mit Aufzug: Betonkern, Glasfront, Dachscheibe, P-Würfel
+    const tx = w / 2 + 0.95, tz = d / 2 - 1.5, tH = top + 2.2;
+    dbox(g, concrete, 1.9, tH, 3.0, tx, tH / 2 - 0.2, tz, 0, 0, 0, true);
+    dbox(g, DET.glassDk, 0.06, tH - 0.8, 1.6, tx + 0.96, tH / 2, tz + 0.3);
+    for (let f = 0; f <= floors; f++) dbox(g, DET.dk, 0.08, 0.08, 1.7, tx + 0.97, f * fh + 0.3, tz + 0.3);
+    for (const sz of [-0.5, 0.3, 1.1]) dbox(g, DET.dk, 0.08, tH - 0.8, 0.05, tx + 0.97, tH / 2, tz + sz);
+    dbox(g, DET.dk, 2.3, 0.14, 3.4, tx, tH - 0.13, tz); dbox(g, M.snow, 2.1, 0.1, 3.2, tx, tH, tz);
+    dbox(g, DET.dk, 0.7, 1.2, 0.05, tx, 0.75, tz + 1.52);                                   // Tür unten
+    const cube = dbox(g, DET.blueP, 1.1, 1.1, 1.1, tx, tH + 0.75, tz); cube.userData.keep = true;
+    for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: makeLabelTexture('P', 0xffffff, 0x1d4ed8) }));
+        pm.position.set(tx + Math.sin(ry) * 0.56, tH + 0.75, tz + Math.cos(ry) * 0.56); pm.rotation.y = ry; g.add(pm);
+    }
+    // Außenrampe an der linken Seite: schräge Bahnen von Deck zu Deck mit Brüstung
+    for (let f = 0; f < floors; f++) {
+        const dir = f % 2 ? -1 : 1, L = d - 1.2, ang = Math.atan2(fh, L);
+        dbox(g, deckMat, 1.5, 0.2, Math.hypot(L, fh), -w / 2 - 0.85, f * fh + fh / 2 + 0.12, 0, -dir * ang, 0, 0, true);
+        dbox(g, concrete, 0.12, 0.5, Math.hypot(L, fh), -w / 2 - 1.6, f * fh + fh / 2 + 0.45, 0, -dir * ang);
+    }
+    for (const sz of [-1, 1]) dbox(g, concrete, 0.3, top, 0.3, -w / 2 - 1.5, top / 2, sz * (d / 2 - 0.5), 0, 0, 0, true);
+    // Einfahrt vorn links: Insel mit Kassenautomat, zwei Schranken, Höhenbalken, Pfeile
+    const ex = -w * 0.25, ez = d / 2 + 0.2;
+    dbox(g, DET.asphalt, w * 0.5 + 0.6, 0.05, 2.6, ex, 0.025, ez + 1.2);
+    dbox(g, DET.conc, 0.5, 0.16, 1.6, ex, 0.1, ez + 0.9); dbox(g, DET.warn, 0.3, 0.9, 0.3, ex, 0.6, ez + 0.9); dbox(g, DET.dk, 0.22, 0.2, 0.02, ex, 0.8, ez + 1.06);
+    for (const sx of [-1, 1]) {
+        dbox(g, DET.warn, 0.18, 0.7, 0.18, ex + sx * 0.4, 0.4, ez + 0.5);
+        const boom = dbox(g, DET.line, 1.9, 0.06, 0.06, ex + sx * 1.35, 0.72, ez + 0.5); boom.userData.keep = false;
+        for (let i = 0; i < 3; i++) dbox(g, DET.red, 0.25, 0.064, 0.064, ex + sx * (0.7 + i * 0.6), 0.72, ez + 0.5);
+        dbox(g, DET.line, 0.5, 0.012, 0.16, ex + sx * 1.4, 0.052, ez + 1.6); dbox(g, DET.line, 0.2, 0.012, 0.4, ex + sx * 1.4, 0.052, ez + 1.35, 0, 0.6 * sx);
+    }
+    dbox(g, DET.warn, w * 0.5, 0.14, 0.1, ex, fh - 0.3, d / 2 + 0.1); for (let i = 0; i < 6; i++) dbox(g, DET.dk, 0.2, 0.142, 0.102, ex - w * 0.22 + i * w * 0.09, fh - 0.3, d / 2 + 0.1);
+    const sign = dbox(g, DET.blueP, w * 0.5, 0.5, 0.1, ex, fh + 0.35, d / 2 + 0.14); sign.userData.keep = true;
+    bakeGroup(g);
     return g;
 }
 
@@ -3266,6 +3457,20 @@ export function makeHospital() {
         const bar = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), red);
         bar.position.set(-1.6, 2.6, 2.04); g.add(bar);
     }
+    // ===== AUSSTATTUNG: Eingang mit Glasfront und Vordach, Notaufnahme mit Rampe, Flügelbau, Dachtechnik, Landeplatz-Rand =====
+    dbox(g, DET.glassDk, 1.7, 1.3, 0.06, 1.2, 1.05, 2.03); for (const x of [0.4, 1.2, 2.0]) dbox(g, DET.dk, 0.05, 1.3, 0.08, x, 1.05, 2.04);
+    dbox(g, DET.dk, 2.3, 0.1, 1.3, 1.2, 1.8, 2.6, 0, 0, 0, true); dbox(g, M.snow, 2.2, 0.08, 1.2, 1.2, 1.89, 2.6);
+    for (const x of [0.2, 2.2]) dbox(g, M.metal, 0.08, 1.4, 0.08, x, 1.1, 3.15);
+    dbox(g, red, 2.3, 0.2, 0.05, 1.2, 1.72, 3.26); dbox(g, DET.conc, 2.6, 0.12, 1.6, 1.2, 0.34, 2.8); dbox(g, DET.conc, 2.6, 0.12, 0.9, 1.2, 0.2, 3.9, 0.3);
+    // Flügelbau links (Bettenhaus, ein Geschoss niedriger) mit Fensterbändern
+    dbox(g, white, 2.4, 2.3, 3.2, -4.0, 0.4 + 1.15, -0.2, 0, 0, 0, true); dbox(g, M.stone, 2.6, 0.4, 3.4, -4.0, 0.2, -0.2);
+    dbox(g, M.metal, 2.6, 0.16, 3.4, -4.0, 2.78, -0.2); dbox(g, M.snow, 2.4, 0.1, 3.2, -4.0, 2.9, -0.2);
+    for (const y of [1.2, 2.1]) { dbox(g, DET.glassDk, 2.0, 0.45, 0.05, -4.0, y, 1.42); dbox(g, DET.glassDk, 0.05, 0.45, 2.6, -5.22, y, -0.2); }
+    // Dach: Schneerand, Landeplatz-Beleuchtung, Windsack-Mast, Lüftung
+    for (const sz of [-1, 1]) dbox(g, M.snow, 5.7, 0.1, 0.5, 0, 4.05, sz * 1.85);
+    for (let i = 0; i < 8; i++) { const a2 = i / 8 * Math.PI * 2; const l = dbox(g, DET.warn, 0.1, 0.06, 0.1, Math.cos(a2) * 1.5, 4.1, Math.sin(a2) * 1.5); l.userData.keep = false; }
+    dbox(g, M.metal, 0.05, 1.3, 0.05, 2.5, 4.65, -1.7); dbox(g, DET.warn, 0.4, 0.14, 0.14, 2.7, 5.2, -1.7);
+    dbox(g, M.metal, 0.9, 0.5, 0.7, -2.2, 4.25, -1.5); dbox(g, DET.dk, 0.7, 0.06, 0.5, -2.2, 4.53, -1.5);
     return g;
 }
 /** Werkstatt (2D: workshop) — Halle mit Werkzeugbank und Rolltor. */
