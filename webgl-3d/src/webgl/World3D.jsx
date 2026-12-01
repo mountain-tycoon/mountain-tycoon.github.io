@@ -67,7 +67,7 @@ const UNLOCK = {
     liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, hotel_mega: 5, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
     // ab dem 6. Level
-    heliport: 5
+    heliport: 5, airport: 5, terra_flat: 2, terra_up: 2, terra_down: 2
 };
 /** Index des Levels, ab dem das Werkzeug frei ist – oder -1, wenn es hier schon gewählt werden darf. */
 const lockedUntil = (item, level) => {
@@ -149,6 +149,10 @@ const CATEGORIES = [
         key: 'infra', label: 'Infrastruktur', short: 'Infra', icon: '🎫',
         items: [
             { key: 'road',       tool: 'road',  icon: '🛣️', name: 'Straße',      cost: 'ab €400' },
+            { key: 'terra_flat', tool: 'terra', kind: 'flat', icon: '⛏️', name: 'Gelände einebnen', cost: 220000 },
+            { key: 'terra_up',   tool: 'terra', kind: 'up',   icon: '⛰️', name: 'Gelände anheben',  cost: 160000 },
+            { key: 'terra_down', tool: 'terra', kind: 'down', icon: '🕳️', name: 'Gelände absenken', cost: 160000 },
+            { key: 'airport',    tool: 'build', icon: '✈️', name: 'Flugplatz', cost: 4800000 },
             { key: 'ticket',     tool: 'build', icon: '🎫', name: 'Kleine Kasse', cost: 29200 },
             { key: 'ticket_l',   tool: 'build', icon: '🎫', name: 'Große Kasse',  cost: 86000 },
             { key: 'parking',    tool: 'build', icon: '🅿️', name: 'Parken', group: 'Parken', variant: 'Platz',    cost: 12000 },
@@ -607,11 +611,12 @@ const ConfirmBar = ({ p, fmt, onOk, onCancel, onRotate, onUndo }) => {
     // Zwischenschritt (erster Punkt gesetzt): nur Hinweis und Zurück, noch nichts zu bestätigen
     const step = p.kind === 'liftStart' || p.kind === 'roadStart';
     const title = { build: 'Hier bauen?', road: 'Straßenstück bauen?', lift: 'Lift so bauen?', piste: 'Piste bauen?',
-                    demolish: 'Abreißen?', liftStart: 'Talstation gesetzt', roadStart: 'Startpunkt gesetzt' }[p.kind] || 'Ausführen?';
+                    demolish: 'Abreißen?', terra: 'Gelände hier formen?', liftStart: 'Talstation gesetzt', roadStart: 'Startpunkt gesetzt' }[p.kind] || 'Ausführen?';
     let sub;
     if (p.kind === 'liftStart') sub = 'Jetzt die Bergstation antippen';
     else if (p.kind === 'roadStart') sub = 'Jetzt das Ende antippen';
     else if (p.kind === 'demolish') sub = (p.label ? p.label + ' · ' : '') + 'Erstattung ' + fmt(Math.abs(p.cost || 0));
+    else if (p.kind === 'terra') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
     else if (p.kind === 'piste') sub = p.count + (p.count === 1 ? ' Punkt' : ' Punkte') + (p.count >= 2 ? ' · ' + fmt(p.cost || 0) : '');
     else sub = fmt(p.cost || 0);
     const bad = !step && !p.ok;
@@ -1417,7 +1422,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         setBuildHint('');
         api.pickSki?.(false);
         // alles zurücksetzen
-        api.setBuild(null); api.setDemolish(false); api.setLift(false); api.setPiste(false); api.setRoad?.(false);
+        api.setBuild(null); api.setDemolish(false); api.setLift(false); api.setPiste(false); api.setRoad?.(false); api.setTerra?.(null);
         if (item.tool === 'build') api.setBuild(item.key);
         else if (item.tool === 'lift') {
             // Nicht sofort bauen: erst Name und Lackierung abfragen
@@ -1427,6 +1432,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         }
         else if (item.tool === 'piste') api.setPiste(true, item.lit, item.width);
         else if (item.tool === 'road') api.setRoad?.(true);
+        else if (item.tool === 'terra') api.setTerra?.(item.kind);
     };
     // Vor dem Liftbau erscheint der Einrichtungsdialog
     const [liftSetup, setLiftSetup] = useState(null);
@@ -1438,7 +1444,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         const api = apiRef.current;
         setActive(null); setBuildHint('');
         if (!api) return;
-        api.setBuild(null); api.setDemolish(false); api.setLift(false); api.setPiste(false); api.setRoad?.(false);
+        api.setBuild(null); api.setDemolish(false); api.setLift(false); api.setPiste(false); api.setRoad?.(false); api.setTerra?.(null);
     };
     const selectItem = (item) => {
         if (active === item.key) { clearTool(); return; }
@@ -1450,7 +1456,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         const on = active !== 'demolish';
         setActive(on ? 'demolish' : null);
         apiRef.current?.pickSki?.(false);
-        apiRef.current?.setBuild(null); apiRef.current?.setLift(false); apiRef.current?.setPiste(false); apiRef.current?.setRoad?.(false);
+        apiRef.current?.setBuild(null); apiRef.current?.setLift(false); apiRef.current?.setPiste(false); apiRef.current?.setRoad?.(false); apiRef.current?.setTerra?.(null);
         apiRef.current?.setDemolish(on);
         if (compact) setOpenCat(null);
     };
@@ -1482,6 +1488,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         if (activeItem.tool === 'piste') return touch
             ? 'Piste: Punkt für Punkt bergab antippen, dann mit ✓ bauen'
             : 'Piste zeichnen: pro Klick ein Kurvenpunkt · Doppelklick beendet · Schwierigkeit ergibt sich aus dem Gefälle';
+        if (activeItem.tool === 'terra') return 'Gelände formen: Stelle ' + (touch ? 'antippen' : 'anklicken') + ', der gelbe Ring zeigt den Bereich – dann mit ✓ bestätigen. Nicht unter Gebäuden, im Wasser oder dicht an einer Bahn.';
         if (activeItem.tool === 'road') return touch
             ? 'Straße: Start antippen, dann das Ende – mit ✓ bauen, danach geht es am Endpunkt weiter'
             : 'Straße ziehen: 1. Klick Start, 2. Klick Ende · danach geht es am Endpunkt weiter';

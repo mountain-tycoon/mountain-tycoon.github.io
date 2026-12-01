@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE } from './TerrainMesh.js';
-import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS } from './SnowSurface.js';
+import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS, makeIceLook } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
 import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
@@ -23,6 +23,7 @@ import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
 import { makeGliderLaunch, LAUNCH_R } from './Paraglider3D.js';
 import { createAirTraffic } from './AirTraffic3D.js';
+import { makeAirport } from './Airport3D.js';
 // ===== POSTPROCESSING =====
 // Hebt die Bildqualität deutlich: weiches Glühen an hellen Kanten (Schnee,
 // Sonne, Lichter), Kantenglättung und ein abschließendes Color-Grading.
@@ -1323,6 +1324,22 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         tramxl:  { base: 128000, per: 5200, cap: 20, gap: 14, speed: 3.0, max: 900 },  // Jumbo-Pendelbahn
         tram:    { base: 40000, per: 2600, cap: 30, gap: 22.0, speed: 2.6, max: 750 }  // Pendelbahn
     };
+    // Preise (Dez. 2026 angehoben): kleine Anlagen bleiben erschwinglich, große Bahnen sind eine echte Investition.
+    {
+        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8 };
+        for (const k in LIFT_PARAMS) { LIFT_PARAMS[k].base = Math.round(LIFT_PARAMS[k].base * UP[k] / 100) * 100; LIFT_PARAMS[k].per = Math.round(LIFT_PARAMS[k].per * UP[k] / 10) * 10; }
+    }
+    // Laufende Kosten je Bahn (€ je Sekunde: Strom, Personal, Wartung) – dazu ein Anteil je Kachel Länge
+    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140 };
+    const liftUpkeep = () => {
+        let sum = 0;
+        for (const r of guestRoutes) {
+            if (r.kind !== 'lift') continue;
+            const len = r.top && r.bottom ? Math.hypot(r.top.gx - r.bottom.gx, r.top.gy - r.bottom.gy) : 40;
+            sum += (LIFT_UPKEEP[r.liftKind] ?? 30) * (r.broken ? 0.4 : 1) * (0.6 + len / 150);
+        }
+        return sum;
+    };
     /**
      * Eine Liftanlage als Gäste-Route. Jede Anlage führt eine eigene
      * Warteschlange an der Talstation und fährt getaktet: alle `gap` Sekunden
@@ -1352,7 +1369,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, hotel_mega: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
-        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0 };
+        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
     // ===== BETTEN =====
     // Jede Unterkunft hat eine echte Kapazität statt der pauschalen 40 Betten
@@ -1845,6 +1862,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             sauna:      { icon: '🧖', name: 'Sauna-Anlage',    desc: 'Wellness nach dem Skitag.' },
             therme:     { icon: '♨️', name: 'Große Therme',    desc: 'Glaskuppel, Becken, Whirlpool — Top-Attraktion.' },
             eisbahn:    { icon: '⛸️', name: 'Eislaufbahn',     desc: 'Abwechslung abseits der Piste.' },
+            airport:    { icon: '✈️', name: 'Flugplatz', desc: 'Start- und Landebahn mit Terminal und Tower: bringt sehr viele zusätzliche Gäste ins Tal. Braucht eine große, fast ebene Fläche und kostet laufend Betrieb.' },
+            terra:      { icon: '⛏️', name: 'Gelände', desc: '' },
             heliport:   { icon: '🚁', name: 'Heliport (Rundflüge)', desc: 'Landeplatz mit eigenem Heli: fliegt Gäste in einer Schleife um den Gipfel. Jeder Rundflug bringt Geld und hebt die Attraktivität.' },
             paraglide:  { icon: '🪂', name: 'Gleitschirm-Startplatz', desc: 'Startrampe mit Windsack – beim Selbstfahren hebst du hier mit Ski und Schirm ab und gleitest ins Tal.' },
             biathlon:   { icon: '🎯', name: 'Biathlon-Schießstand', desc: 'Drei Stände, fünf Scheiben – beim Selbstfahren kannst du hier schießen. Hoher Puls lässt das Visier wackeln.' }
@@ -2047,7 +2066,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const attract = built.lift * 9 + funparkPts + built.ticket * 3
             + totalGastro() * 4 + totalHotels() * 5 + totalNight() * 6 + totalWell() * 7
             + built.skischool * 5 + built.skirental * 4 + built.shop * 3 + built.souvenir * 2
-            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8
+            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70
             + (built.cannon_s + built.snowcannon + built.cannon_l) * 3 * snowmakingRatio();
         // ===== ATTRAKTIVITÄT ALS KENNZAHL =====
         // 0..100, aus dem Angebot, dem Pistenzustand, der Laune und der
@@ -2074,7 +2093,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const reputF = 1 + 0.7 * (sim.reput || 0);
         // Kapazität: Liftleistung plus die tatsächlich gebauten Betten
         const beds = totalBeds();
-        const capacity = (built.lift * 22 + beds + 15) * (1 + 0.4 * (sim.reput || 0));
+        const capacity = (built.lift * 22 + beds + 15 + built.airport * 420) * (1 + 0.4 * (sim.reput || 0));
         // Skipass-Preis steuert den Zustrom (teuer = weniger Gäste, dafür mehr €/Ticket)
         // Werbung zieht zusätzliche Gäste an — die Kapazität bleibt aber die
         // harte Grenze: ohne Lifte und Betten nützt die beste Kampagne nichts.
@@ -2088,14 +2107,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Neu angekommene zahlen Skipass (einmalig)
         const arrived = Math.max(0, sim.active - prev);
         if (arrived > 0.01) {
-            const rev = arrived * skiPassPrice() * (1 + totalHotels() * 0.12);
+            const rev = arrived * skiPassPrice() * Math.min(2.0, 1 + totalHotels() * 0.12);
             sim.revenue += rev; sim.dayRevenue += rev; money += rev; sim.served += arrived;
             if (onMoney) onMoney(money);
         }
         // laufender Gastro-/Hotel-/Shop-Umsatz je aktivem Gast (2D: dailyRevenue-Konzept)
         if (sim.active > 0) {
-            const rev = sim.active * dt * (2 + totalGastro() * 1.2 + totalHotels() * 0.8 + totalNight() * 1.4 + totalWell() * 1.6 + built.souvenir * 0.5
-                + built.imbiss * 0.7 + built.shop * 0.6 + built.skirental * 0.9 + built.skischool * 0.8);
+            // Ausgaben je Gast: mehr Angebot bringt mehr – aber mit abnehmendem Zuwachs. Ein Gast kann nicht in jedem
+            // der dreißig Lokale gleichzeitig einkehren (früher wuchs das unbegrenzt mit: Gäste × Gebäude).
+            const offer = totalGastro() * 1.2 + totalHotels() * 0.8 + totalNight() * 1.4 + totalWell() * 1.6 + built.souvenir * 0.5
+                + built.imbiss * 0.7 + built.shop * 0.6 + built.skirental * 0.9 + built.skischool * 0.8;
+            const rev = sim.active * dt * (2 + 13 * (1 - Math.exp(-offer / 9)));
             sim.revenue += rev; sim.dayRevenue += rev; money += rev;
         }
         // ===== BELEGUNG DER UNTERKÜNFTE: ECHTE BUCHUNGEN =====
@@ -2145,12 +2167,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         // laufende Betriebskosten (Lifte/Gebäude, 2D: maintenanceCost)
-        const cost = dt * (built.lift * 3 + totalGastro() * 1.5 + totalHotels() * 2 + built.snowcannon * 0.8
+        // Bahnen kosten nach Art und Länge, Raupen Diesel und Fahrer, dazu Personal, das mit der Gästezahl wächst
+        // (je größer der Betrieb, desto mehr Leute je Gast: Verwaltung, Sicherheit, Reinigung).
+        const wages = sim.active * (0.5 + Math.min(4.5, sim.active * 0.012));
+        sim.upkeepLifts = liftUpkeep(); sim.wages = wages;
+        const cost = dt * (sim.upkeepLifts + wages + built.airport * 160 + totalGastro() * 2.5 + totalHotels() * 3.5 + built.snowcannon * 0.8
             + (built.funpark_s * 1 + built.funpark * 2 + built.funpark_l * 3.5)
             + built.skischool * 1 + built.skirental * 0.8 + built.shop * 0.8 + built.souvenir * 0.5 + built.busstop * 0.3
-            + (built.garage * 1.2 + built.garage2 * 2 + built.garage4 * 3.6)
-            + (built.garage5_1 * 2 + built.garage5_2 * 3.4 + built.garage5_4 * 6)
-            + (built.garage6_1 * 3.2 + built.garage6_2 * 5.6 + built.garage6_4 * 10)
+            + (built.garage * 4 + built.garage2 * 7.5 + built.garage4 * 14)
+            + (built.garage5_1 * 7 + built.garage5_2 * 13 + built.garage5_4 * 24)
+            + (built.garage6_1 * 11 + built.garage6_2 * 20 + built.garage6_4 * 38)
             + totalNight() * 1.8 + totalWell() * 2.5 + built.medical * 1.5 + built.hospital * 6
             + built.workshop * 1.2 + built.reservoir * 1 + built.reservoir_l * 4.5 + built.toilet * 0.3);
         money -= cost; sim.dayCost += cost;
@@ -2475,7 +2501,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const glacier = buildGlacier(glacierTiles, heightmap, gridSize, { hScale, tile });
     if (glacier) {
         // Das Eis bekommt denselben Schattenton und Dunst wie der Schnee ringsum
-        glacier.traverse(o => { if (o.isMesh && o.material) { o.material.roughness = 0.6; matchSnowLook(o.material, snowU, 'snow-look-ice'); } });
+        glacier.traverse(o => { if (o.isMesh && o.material) { o.material.roughness = 0.4; makeIceLook(o.material, snowU); } });
         scene.add(glacier);
     }
 
@@ -7369,6 +7395,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
+            terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen,
@@ -7566,7 +7593,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         eisbahn:      { cost: 975000, r: 7.5, make: () => makeIceRink() },
         biathlon:     { cost: 160000, r: BIATHLON_R, make: () => makeBiathlonRange() },
         paraglide:    { cost: 68000, r: LAUNCH_R, make: () => makeGliderLaunch() },
-        heliport:     { cost: 260000, r: 4.6, make: () => makeHeliport() }
+        heliport:     { cost: 260000, r: 4.6, make: () => makeHeliport() },
+        // Flugplatz: sehr groß und nur auf fast ebenem Grund (`flat`) – notfalls vorher mit den Gelände-Werkzeugen einebnen
+        airport:      { cost: 4800000, r: 17, flat: true, make: () => makeAirport() }
     };
     let currentBuild = null;
     let ghost = null;
@@ -9502,7 +9531,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const MAX_SLOPE = 1.6; // max. Gefälle der Grundfläche (Welt-Einheiten)
     // Große Gebäude überspannen mehr Gelände: ihre Grundfläche darf entsprechend mehr Höhenunterschied haben
     // (der Bauplatz wird ohnehin eingeebnet) – sonst fände das Riesenhotel am Berg nie einen Platz.
-    const slopeLimit = (def) => MAX_SLOPE * Math.max(1, (def.r || 2) / 4.2);
+    const slopeLimit = (def) => def.flat ? MAX_SLOPE * 1.25 : MAX_SLOPE * Math.max(1, (def.r || 2) / 4.2);
     const onMove = (e) => {
         if (roadMode) {
             if (!roadStart) return;
@@ -10393,10 +10422,93 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         finishPiste();
     };
     /** Bestätigung aus dem HUD (Finger): die vorgemerkte Aktion jetzt ausführen. */
+    // ===== GELÄNDE FORMEN =====
+    // Für viel Geld lässt sich das Gelände stellenweise einebnen, anheben oder absenken – immer nach Rückfrage.
+    // Nicht unter Gebäuden, im Wasser, auf fremdem Grund oder dicht an einer Bahn (deren Seil ist auf den alten Boden
+    // gerechnet). Spielstand-Aktion `t` (Art, Kachel).
+    const TERRA = {
+        flat: { cost: 220000, r: 6.5, name: 'Einebnen' },
+        up:   { cost: 160000, r: 6.5, dh: 1.3, name: 'Anheben' },
+        down: { cost: 160000, r: 6.5, dh: -1.3, name: 'Absenken' },
+    };
+    let terraMode = null, terraMark = null;
+    const terraWhy = (kind, cgx, cgy) => {
+        const T = TERRA[kind], outer = T.r * 1.9;
+        if (cgx < outer + 2 || cgy < outer + 2 || cgx > gridSize - outer - 3 || cgy > gridSize - outer - 3) return 'zu nah am Kartenrand';
+        if (!landOK(cgx, cgy)) return LAND_WHY;
+        for (const b of placedBuildings) if (Math.hypot((b.rec.x + half) / tile - cgx, (b.rec.z + half) / tile - cgy) < outer + b.rec.r) return 'zu nah an einem Gebäude';
+        for (const r of guestRoutes) {
+            if (r.kind !== 'lift' || !r.top || !r.bottom) continue;
+            const ex = r.top.gx - r.bottom.gx, ey = r.top.gy - r.bottom.gy, l2 = ex * ex + ey * ey || 1;
+            const u = Math.max(0, Math.min(1, ((cgx - r.bottom.gx) * ex + (cgy - r.bottom.gy) * ey) / l2));
+            if (Math.hypot(r.bottom.gx + ex * u - cgx, r.bottom.gy + ey * u - cgy) < outer + 2) return 'zu nah an einer Bahn';
+        }
+        for (let a = 0; a < 12; a++) for (const rr of [0, T.r * 0.6, T.r]) {
+            const gx = Math.round(cgx + Math.cos(a / 12 * Math.PI * 2) * rr), gy = Math.round(cgy + Math.sin(a / 12 * Math.PI * 2) * rr);
+            if (lcAt(gx, gy) === 2) return 'hier ist Wasser';
+            if (occAt(gx, gy) === OCC_BUILD) return 'hier ist bebaut';
+        }
+        return null;
+    };
+    const terraform = (kind, cgx, cgy) => {
+        const T = TERRA[kind], pos = terrain?.geometry?.attributes?.position;
+        if (!T || !pos) return false;
+        const inner = T.r, outer = T.r * 1.9;
+        const gx0 = Math.max(1, Math.floor(cgx - outer)), gx1 = Math.min(gridSize - 2, Math.ceil(cgx + outer));
+        const gy0 = Math.max(1, Math.floor(cgy - outer)), gy1 = Math.min(gridSize - 2, Math.ceil(cgy + outer));
+        let target = 0;
+        if (kind === 'flat') {                               // Zielhöhe: Mittel der Kernfläche
+            let sum = 0, n = 0;
+            for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) if (Math.hypot(gx - cgx, gy - cgy) <= inner) { sum += heightmap[gy * gridSize + gx]; n++; }
+            target = n ? sum / n : heightmap[Math.round(cgy) * gridSize + Math.round(cgx)];
+        }
+        for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+            const d = Math.hypot(gx - cgx, gy - cgy);
+            if (d > outer) continue;
+            const w = d <= inner * 0.55 ? 1 : 1 - (d - inner * 0.55) / (outer - inner * 0.55), k = w * w * (3 - 2 * w);
+            const vi = gy * gridSize + gx, h = heightmap[vi];
+            const nh = kind === 'flat' ? h + (target - h) * Math.min(1, k * 1.25) : h + (T.dh / hScale) * k;
+            heightmap[vi] = nh; pos.setY(vi, nh * hScale);
+        }
+        pos.needsUpdate = true;
+        syncOuter(gx0, gy0, gx1, gy1);
+        for (const bed of pisteBeds) if (bed.reseat) bed.reseat(cgx, cgy, outer + 1);
+        if (forest?.userData?.reseat) forest.userData.reseat(cgx, cgy, outer + 2);
+        if (glacier?.userData?.reseat) glacier.userData.reseat(cgx, cgy, outer + 2);
+        recomputeTerrainNormals();
+        reseatRoads(gx0, gy0, gx1, gy1);
+        logAction({ a: 't', k: kind, x: +cgx.toFixed(1), y: +cgy.toFixed(1) });
+        return true;
+    };
+    const setTerraMark = (pt, kind, ok) => {
+        if (terraMark) { scene.remove(terraMark); terraMark.geometry.dispose(); terraMark.material.dispose(); terraMark = null; }
+        if (!pt) return;
+        terraMark = new THREE.Mesh(new THREE.RingGeometry(TERRA[kind].r * 0.92, TERRA[kind].r, 40),
+            new THREE.MeshBasicMaterial({ color: ok ? 0xf2c21c : 0xef4444, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
+        terraMark.rotation.x = -Math.PI / 2; terraMark.position.set(pt.x, pt.y + 0.6, pt.z); terraMark.renderOrder = 999;
+        scene.add(terraMark);
+    };
+    const onTerra = (e) => {
+        if (!terraMode || skiPick || (skiRun && skiRun.active())) return;
+        if (!isTap(e)) return;
+        const pt = pickPoint(e);
+        if (!pt) return;
+        const g2 = worldToGrid(pt.x, pt.z), T = TERRA[terraMode];
+        const why = terraWhy(terraMode, g2.gx, g2.gy) || (money < T.cost ? 'nicht genug Geld' : null);
+        setTerraMark(pt, terraMode, !why);
+        if (why && onToast) onToast('Geht hier nicht: ' + why);
+        setPending({ kind: 'terra', terra: terraMode, pt: pt.clone(), gx: g2.gx, gy: g2.gy, cost: T.cost, ok: !why, label: T.name });
+    };
     const confirmPending = () => {
         const p = pending;
         if (!p || !p.ok) return;
         setPending(null);
+        if (p.kind === 'terra') {
+            setTerraMark(null);
+            const T = TERRA[p.terra];
+            if (money >= T.cost && !terraWhy(p.terra, p.gx, p.gy) && terraform(p.terra, p.gx, p.gy)) { money -= T.cost; sim.dayCost += T.cost; if (onMoney) onMoney(money); if (onToast) onToast(T.name + ' – erledigt'); }
+            return;
+        }
         if (p.kind === 'piste') { finishPiste(); return; }
         if (p.kind === 'demolish') { if (p.piste) { removePiste(p.piste); return; } const i = placedBuildings.indexOf(p.building); if (i >= 0) demolishIndex(i); return; }
         onUp({ __confirmed: true, __pt: p.pt, pointerType: 'touch', clientX: 0, clientY: 0 });
@@ -10447,6 +10559,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointerup', onDemolish);
+    canvas.addEventListener('pointerup', onTerra);
     canvas.addEventListener('pointerup', onPick);
     canvas.addEventListener('pointerup', onTouchEnd);
     canvas.addEventListener('pointercancel', onTouchEnd);
@@ -10789,6 +10902,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     ok = !!buildPistePath((a.pts || []).map(q => ({ gx: +q[0], gy: +q[1] })));
                 } else if (a.a === 'r') {
                     addRoad(+a.x0, +a.y0, +a.x1, +a.y1, 3.6); ok = true;
+                } else if (a.a === 't') {
+                    ok = TERRA[a.k] ? terraform(a.k, +a.x, +a.y) : false;
                 } else if (a.a === 'ld') {
                     const li = +a.i;
                     if (data.land === 2 && li >= 0 && li < landOwned.length && !landOwned[li]) { landOwned[li] = 1; landBought++; ok = true; }
@@ -10860,6 +10975,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         rotateBuild(){ rotateBuild(); },
         setBuild(type){ deselect(); currentBuild = type; demolishMode = false; endLift(); endPiste(); endRoad(); showParcelGrid(!!type); if (!type) { hideSnowRange(); hideDirArrow(); } if (type) makeGhost(type); else if (ghost) { scene.remove(ghost); ghost = null; } },
         deselect(){ deselect(); },
+        /** Gelände-Werkzeug wählen: 'flat' | 'up' | 'down' oder null. */
+        setTerra(kind){ terraMode = TERRA[kind] ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
         setDemolish(on){ deselect(); demolishMode = on; currentBuild = null; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } },
         setLift(on, kind, cfg){
             deselect(); endLift(); endPiste(); endRoad();

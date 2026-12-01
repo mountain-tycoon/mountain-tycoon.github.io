@@ -46,6 +46,8 @@ const CONTROLS = [
         ['Bremsen', 'beide Tasten zugleich – am Rechner S'],
         ['Kamera', 'Knopf „Kamera“ oben rechts – am Rechner C: nah, weit, tief oder Ich-Sicht, auch in Fahrzeugen'],
         ['Pistenraupe', 'Schild, Fräse und Licht schaltest du rechts am Rand – am Rechner Q, E und L'],
+        ['Gelände formen', 'Unter „Infrastruktur“: einebnen, anheben oder absenken – teuer, aber so entsteht Platz für Großes wie den Flugplatz'],
+        ['Laufende Kosten', 'Bahnen, Raupen und Personal kosten jede Sekunde Geld – große Anlagen deutlich mehr als kleine'],
         ['Schuss / gehen', 'Bild gedrückt halten – am Rechner W'],
         ['In der Luft', 'Lenken dreht, vorwärts und bremsen sind die Salti'],
         ['Loipe', 'gelenkt wird von selbst – du gibst nur die Kraft vor: viel Kraft treibt den Puls hoch, zu lange macht müde'],

@@ -1077,7 +1077,22 @@ export function buildGlacier(glacierTiles, heightmap, gridSize, opts = {}) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     // RGBA statt RGB: das vierte Kanal trägt die weiche Randabblendung.
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
-    geo.setIndex(indices); geo.computeVertexNormals();
+    geo.setIndex(indices);
+    // Normalen aus dem Gefälle der Oberfläche (weich über Kachelgrenzen hinweg) – je Viereck gerechnet wäre das
+    // glänzende Eis facettiert und sähe gekachelt aus
+    const smoothNormals = (only) => {
+        if (!geo.attributes.normal) geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3));
+        const na = geo.attributes.normal, E = 0.6;
+        for (let i = 0, gi = 0; i < na.count; i++, gi += 2) {
+            const fx = vgrid[gi], fy = vgrid[gi + 1];
+            if (only && !only(fx, fy)) continue;
+            const dx = (surfY(fx + E, fy) - surfY(fx - E, fy)) / (2 * E * tile), dz = (surfY(fx, fy + E) - surfY(fx, fy - E)) / (2 * E * tile);
+            const l = Math.hypot(dx, 1, dz);
+            na.setXYZ(i, -dx / l, 1 / l, -dz / l);
+        }
+        na.needsUpdate = true;
+    };
+    smoothNormals();
     // Eis ist glatt und leicht spiegelnd — deutlich glatter als Schnee.
     // `transparent` + kein Tiefenschreiben: das Eis liegt als weiche Schicht
     // auf dem Schnee und franst zum Rand hin aus, statt ihn hart zu
@@ -1104,7 +1119,7 @@ export function buildGlacier(glacierTiles, heightmap, gridSize, opts = {}) {
             pa.setY(i, surfY(fx, fy));
             touched = true;
         }
-        if (touched) { pa.needsUpdate = true; geo.computeVertexNormals(); }
+        if (touched) { pa.needsUpdate = true; smoothNormals((fx, fy) => Math.abs(fx - cgx) <= rad + 1 && Math.abs(fy - cgy) <= rad + 1); }
         return touched;
     };
     mesh.receiveShadow = true; mesh.castShadow = false;

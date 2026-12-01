@@ -227,6 +227,28 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Lift). `fastForward` stellt die Uhr jetzt mit vor. Kursteilnehmer holen nur noch mit begrenztem Tempo auf (`catchUp`) –
   ein Satz nach vorn ließ sie quer über den Hang fliegen.
 
+## Wirtschaft, Gelände formen, Flugplatz (Dez. 2026)
+- **Warum das Geld früher explodierte:** der laufende Umsatz war `Gäste × Summe aller Betriebe` – er wuchs also quadratisch.
+  Jetzt haben die Ausgaben je Gast einen abnehmenden Zuwachs (`2 + 13·(1 − e^(−Angebot/9))` in `simTick`), der
+  Skipass-Aufschlag durch Hotels ist bei ×2 gedeckelt.
+- **Laufende Kosten:** `liftUpkeep()` (je Bahn nach Art `LIFT_UPKEEP` und Länge, defekte Bahnen 40 %), Raupengaragen rund
+  dreimal so teuer wie früher, Personal `wages` wächst überproportional mit der Gästezahl, Gastro/Hotels teurer.
+  `sim.upkeepLifts` und `sim.wages` halten die letzten Werte. Baupreise der Bahnen: Aufschlag je Art direkt hinter
+  `LIFT_PARAMS` (×1,2 Förderband … ×2,8 Großbahnen). Wer an den Einnahmen dreht, rechnet einmal früh (30 Gäste, ein
+  Sessellift) und spät (300 Gäste, viel Angebot) nach – beides muss tragen, das späte darf nicht davonlaufen.
+- **Gelände formen** (`TERRA`, `terraform`, `terraWhy`, `onTerra`; HUD-Werkzeug `tool: 'terra'`, Schnittstelle `setTerra`):
+  Einebnen (220.000 €), Anheben und Absenken (je 160.000 €, ±1,3) in einem Kreis mit weichem Rand, immer mit Bestätigung.
+  Gesperrt unter Gebäuden, im Wasser, auf fremdem Grund und dicht an einer Bahn (deren Seil ist auf den alten Boden
+  gerechnet). Spielstand-Aktion `t`. Prüfen: `__mtCam.terraform(art, gx, gy)`.
+- **Flugplatz** (`Airport3D.js`, Gebäude `airport`, Menü „Infrastruktur", ab dem 6. Level, 4,8 Mio. €): Bahn, Vorfeld,
+  Terminal, Tower, Hangar; eine Maschine fliegt in `userData.update` Platzrunden. `flat: true` in der Bauliste verlangt
+  fast ebenen Grund (`slopeLimit`). Wirkung: +420 Gästekapazität, +70 Attraktivität, 160 €/s Betrieb.
+- **Gletscher** (`makeIceLook` in `SnowSurface.js`): Farbe, Spalten und Glätte je Bildpunkt aus Rauschen, die Eckfarbe gibt
+  nur Grundton und Rand; Normalen des Eisnetzes kommen aus dem Gefälle (`smoothNormals` in `buildGlacier`). Glanzlichter
+  sind gedeckelt – ungedeckelt brannten sie in der Bildaufbereitung zu bunten Flecken aus.
+- **Piste:** Cordrillen längs der Fahrtrichtung der Raupe (`sin(lat · 44.88)`), Nahtwulst zwischen den Bahnen. Kräftiger
+  (Periode 0,2, Hub 7 %) sah es aus wie Wellblech. Der Harsch abseits ist bewusst dezent (`hard` in `FRAG_COLOR`).
+
 ## Langlauf und Biathlon
 - **Loipe** (`Loipe3D.js`, `buildLoipePath` in `Scene3D.js`): gebaut mit dem Pistenwerkzeug in der Breite `'loipe'`
   (Menü „Pisten", Spielstand-Aktion `p` mit `w: 'loipe'`). Sie wird NICHT bergab ausgerichtet, darf bis 9° steigen

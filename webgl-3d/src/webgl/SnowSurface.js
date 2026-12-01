@@ -192,14 +192,15 @@ const FRAG_COLOR = /* glsl */`
             vec3 cr = snCrust(xz * 0.62 + vec2(n2, n1) * 1.5);
             float edge = 1.0 - smoothstep(0.0, 0.10, cr.z);
             float plate = dot(normalize(cr.xy + 1e-4), sunH) * smoothstep(0.0, 0.5, cr.z);
-            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.45 + 0.55 * smoothstep(0.3, 0.7, n2));
+            // (bewusst zurückhaltend: kräftiger wirkte die ganze Fläche schuppig)
+            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.12 + 0.36 * smoothstep(0.4, 0.8, n2));
             snow *= 1.0 + (edge * 0.055 - plate * 0.035) * hard;
             gCrust = vec3(cr.xy, edge) * hard;
             vec2 gc = floor(xz * 2.3), gf = fract(xz * 2.3) - 0.5;
             float gh = snHash(gc + 5.3);
             vec2 gd = gf - (vec2(snHash(gc + 1.1), snHash(gc + 8.4)) - 0.5) * 0.7;
             float grain = step(0.86, gh) * smoothstep(0.10, 0.02, length(gd * vec2(1.0, 2.6)));
-            snow += vec3(0.10) * grain * gSnowNear;
+            snow += vec3(0.055) * grain * gSnowNear;
         }
         // an steileren Hängen liegt die Decke dünn: ein grauer Hauch, der Fels und Schutt ahnen lässt
         snow = mix(snow, snow * vec3(0.80, 0.80, 0.83), smoothstep(0.075, 0.15, steep + rockN) * (0.25 + 0.45 * n1) * (1.0 - uPowder * 0.6));
@@ -234,7 +235,7 @@ const FRAG_NORMAL = /* glsl */`
             vec3 soft = vec3(p0 - px, 0.0, p0 - pz) / e2;
             // Harschplatten: jede Scholle ist leicht gekippt, an den Kanten ein kleiner Absatz
             vec3 plate = vec3(gCrust.x, 0.0, gCrust.y) * (0.10 + 0.5 * gCrust.z);
-            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.42 - 0.26 * uPowder) + soft * 2.6 * uPowder + plate, 0.0)).xyz * k);
+            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.32 - 0.18 * uPowder) + soft * 2.6 * uPowder + plate, 0.0)).xyz * k);
         }
     }
 `;
@@ -307,6 +308,73 @@ export function matchSnowLook(mat, uniforms, key = 'snow-look') {
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', '#include <common>\nuniform vec3 uShade;')
             .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uShade;')
+            .replace('#include <fog_fragment>', SOFT_FOG);
+    };
+    mat.customProgramCacheKey = () => key;
+    mat.needsUpdate = true;
+    return mat;
+}
+
+/**
+ * Gletschereis: glatt und glänzend statt gekachelt. Die Farbe kommt je Bildpunkt aus Rauschfeldern (weißer Firn,
+ * türkisblaues Blankeis, tiefblaue Spaltenlinien quer zur Fließrichtung), die Eckfarbe des Netzes liefert nur noch den
+ * Grundton und die Randabblendung. Dazu sanfte Wellen in der Normalen, wechselnde Glätte und ein kühler Randschein.
+ */
+export function makeIceLook(mat, uniforms, key = 'ice-look') {
+    mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uShade = uniforms.uShade;
+        shader.uniforms.uDetail = uniforms.uDetail;
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vIcePos;\nvarying vec3 vIceN;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIcePos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIceN = normalize(mat3(modelMatrix) * objectNormal);');
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+                uniform vec3 uShade; uniform float uDetail;
+                varying vec3 vIcePos; varying vec3 vIceN;
+                float gIceBare = 0.0, gIceCrack = 0.0;
+                ${NOISE_GLSL}`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                {
+                    vec2 q = vIcePos.xz;
+                    float nA = snNoise(q * 0.06) * 0.6 + snNoise(q * 0.19 + 7.0) * 0.4;
+                    float nB = snNoise(q * 0.55 + 3.0);
+                    // Blankeis schaut dort heraus, wo der Firn dünn ist – fleckig, an steileren Stellen mehr
+                    float bare = smoothstep(0.50, 0.82, nA + (1.0 - vIceN.y) * 1.6 + (nB - 0.5) * 0.25);
+                    // Spalten: schmale Linien quer zum Gefälle, in Schwärmen, leicht geschwungen
+                    vec2 fall = normalize(vIceN.xz + vec2(1e-4, 2e-4));
+                    float along = dot(q, fall) + snNoise(q * 0.11) * 5.0;
+                    float swarm = smoothstep(0.52, 0.8, snNoise(q * 0.035 + 20.0));
+                    float c = abs(fract(along * 0.42 + nB * 0.25) - 0.5);
+                    float crack = (1.0 - smoothstep(0.0, 0.07, c)) * swarm * smoothstep(0.3, 0.6, snNoise(vec2(dot(q, vec2(-fall.y, fall.x)) * 0.12, along * 0.4)));
+                    vec3 firn = vec3(0.93, 0.96, 0.99);
+                    vec3 ice = mix(vec3(0.52, 0.78, 0.90), vec3(0.34, 0.66, 0.86), nB);
+                    vec3 col = mix(firn, ice, bare * 0.85);
+                    col = mix(col, vec3(0.10, 0.34, 0.58), crack * 0.85);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, col, 0.86);
+                    gIceBare = bare; gIceCrack = crack;
+                }`)
+            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+                roughnessFactor = mix(0.60, 0.26, gIceBare) + gIceCrack * 0.2;`)
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+                {
+                    float camD = length(cameraPosition - vIcePos);
+                    float k = (1.0 - smoothstep(80.0, 300.0, camD)) * uDetail;
+                    if (k > 0.02) {
+                        vec2 q = vIcePos.xz * 0.8; float e = 0.4;
+                        float h0 = snNoise(q), hx = snNoise(q + vec2(e, 0.0)), hz = snNoise(q + vec2(0.0, e));
+                        normal = normalize(normal + (viewMatrix * vec4((h0 - hx) / e, 0.0, (h0 - hz) / e, 0.0)).xyz * 0.12 * k * (0.4 + 0.6 * gIceBare));
+                    }
+                }`)
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+                reflectedLight.indirectDiffuse *= uShade;
+                {
+                    // Randschein: flach angeschautes Eis spiegelt den Himmel
+                    vec3 Vw = normalize(cameraPosition - vIcePos);
+                    float fr = pow(1.0 - max(dot(normalize(vIceN), Vw), 0.0), 4.0);
+                    reflectedLight.indirectSpecular += vec3(0.55, 0.75, 0.95) * fr * (0.10 + 0.30 * gIceBare);
+                    // Glanzlichter deckeln: sonst brennen sie in der Bildaufbereitung zu bunten Flecken aus
+                    reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.55));
+                }`)
             .replace('#include <fog_fragment>', SOFT_FOG);
     };
     mat.customProgramCacheKey = () => key;
@@ -397,10 +465,17 @@ const PISTE_FRAG_COLOR = /* glsl */`
         float laneTone = mod(lane, 2.0) < 0.5 ? 1.0 : -1.0;
         float seam = smoothstep(0.40, 0.5, abs(lf - lane));
         vec3 snow = uSnowCol * 1.03;
-        snow *= 1.0 + laneTone * 0.020 * fresh * (1.0 - jn);
-        snow *= 1.0 - seam * 0.045 * fresh * (1.0 - jn);
-        // die Rillen selbst – nur aus der Nähe als Streifen, weiter weg wären sie Flimmern
-        snow *= 1.0 + sin(lat * 43.98) * 0.030 * fresh * near * (1.0 - jn);
+        snow *= 1.0 + laneTone * 0.028 * fresh * (1.0 - jn);
+        // Naht zwischen zwei Raupenbahnen: ein schmaler aufgeworfener Wulst – hell obenauf, daneben ein Schattenstrich
+        float ridge = smoothstep(0.455, 0.5, abs(lf - lane));
+        snow *= 1.0 - seam * 0.05 * fresh * (1.0 - jn);
+        snow *= 1.0 + ridge * 0.09 * fresh * (1.0 - jn);
+        // die Cordrillen selbst (rund 7 je Kachel): helle Stege, dunkle Rillen – aus der Nähe deutlich, in mittlerer
+        // Entfernung noch als feine Schraffur, weiter weg ausgeblendet (sonst flimmert es)
+        float cord = sin(lat * 44.88);
+        float mid = (1.0 - smoothstep(110.0, 300.0, camDist)) * uDetail;
+        snow *= 1.0 + (cord * 0.042 * near + cord * 0.018 * mid * (1.0 - near)) * fresh * (1.0 - jn);
+        snow = mix(snow, snow * vec3(0.975, 0.99, 1.02), fresh * 0.5);       // frisch gewalzt: eine Spur kühler und sauberer
 
         // verspurt: längs gezogene Fahrspuren und abgerutschte Stellen, stumpf und leicht grau
         float tracks = snNoise(vec2(lat * 2.6 + n1 * 2.0, vBand.z * 0.30));
@@ -426,7 +501,7 @@ const PISTE_FRAG_NORMAL = /* glsl */`
         float k = gPisteFresh * gPisteNear;
         if (k > 0.02) {
             // Rillen quer zur Piste gekippt: je nach Sonnenstand heben sie sich als Streifen ab
-            vec3 tiltW = vec3(vAxis.x, 0.0, vAxis.y) * cos(vBand.x * 43.98) * 0.20 * k;
+            vec3 tiltW = vec3(vAxis.x, 0.0, vAxis.y) * cos(vBand.x * 44.88) * 0.27 * k;
             normal = normalize(normal + (viewMatrix * vec4(tiltW, 0.0)).xyz);
         }
         // zerfahren: unruhige, bucklige Oberfläche statt der glatten Walzspur
