@@ -1505,7 +1505,26 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return { text, color, color2: c2 & 0xffffff };
     };
     const levelAd = LEVEL_ADS[levelNo] || LEVEL_ADS[1];
-    const liftOpts = { adText: levelAd.text, adBg: levelAd.bg, adColor: 0xffffff };
+    const liftOpts = { adText: levelAd.text, adBg: levelAd.bg, adColor: 0xffffff,
+        groundFn: (wx, wz) => yAtSmooth((wx + half) / tile, (wz + half) / tile) };      // Schleppbügel und ihre Fahrer richten sich nach dem Boden
+    /**
+     * Bodenhöhen entlang einer Lifttrasse: dicht abgetastet (rund jede Kachel), dazu in `hi` der Höchstwert quer
+     * über die Breite der Fahrspur. An `hi` richtet sich die Seilhöhe aus – so taucht nichts in eine Kuppe ein.
+     */
+    const liftSamples = (g0x, g0y, g1x, g1y) => {
+        const L = Math.hypot(g1x - g0x, g1y - g0y) || 1, n = Math.max(8, Math.round(L * 1.25));
+        const px = -(g1y - g0y) / L, py = (g1x - g0x) / L;
+        const ys = [], hi = [];
+        for (let i = 0; i <= n; i++) {
+            const t = i / n, gx = g0x + (g1x - g0x) * t, gy = g0y + (g1y - g0y) * t;
+            const c = yAtSmooth(gx, gy);
+            let m = c;
+            for (const o of [-1.5, -0.75, 0.75, 1.5]) m = Math.max(m, yAtSmooth(gx + px * o / tile, gy + py * o / tile));
+            ys.push(c); hi.push(m);
+        }
+        ys.hi = hi;
+        return ys;
+    };
     const fleet = LEVEL_FLEET[levelNo] || LEVEL_FLEET[1];
     const SNOWCAT_COLOR = fleet.cat;
     MATS.cabinR.color.setHex(fleet.a);
@@ -2908,9 +2927,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
 
         if (!START_EMPTY) {
         // Terrain-Profil entlang der Liftlinie (Seil folgt dem Berg)
-        const samples=[];
-        const S=Math.max(8,Math.floor(valley.distanceTo(summit)/4));
-        for (let i=0;i<=S;i++){ const t=i/S; samples.push(yAt(vx+(sx-vx)*t, vy+(sy-vy)*t)); }
+        const samples = liftSamples(vx, vy, sx, sy);
 
         const lift = makeLift(valley, summit, samples, { maxMast: 14, ...liftOpts });
         // Startlift: Felsen entlang seiner Trasse ebenfalls räumen
@@ -5946,8 +5963,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     if (g.sad) g.sad.visible = false;
                 }
                 // in zwei kurzen Reihen neben und hinter dem Lehrer aufstellen
+                // … Schritt für Schritt, nie mit einem Satz (sonst zieht der Schrittbegrenzer sie quer durchs Bild)
+                const creep = dt * 1.6 / routeTiles(r);
                 followers.forEach((g, k) => {
-                    g.prog = Math.max(0.004, CLASS_TOP - gap * 0.45 * (1 + (k >> 1)));
+                    const want = Math.max(0.004, CLASS_TOP - gap * 0.45 * (1 + (k >> 1)));
+                    g.prog += Math.max(-creep, Math.min(creep, want - g.prog));
                     g.classLane = ((k % 2) ? 1 : -1) * (0.9 + (k >> 1) * 0.25);
                 });
                 const need = cls.formed ? Math.min(cls.members.length, 2) : CLASS_MIN;
@@ -5968,7 +5988,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             cls.prog += dt * CLASS_SPEED / routeTiles(r);
             if (cls.prog >= 1) {
                 // Unten: die Schlange löst sich auf, jeder stellt sich selbst am Lift an
-                for (const g of followers) { g.classFollow = false; g.prog = Math.min(0.999, Math.max(g.prog, 0.97)); }
+                for (const g of followers) g.classFollow = false;      // wer noch zurückliegt, fährt den Rest allein
                 cls.mode = 'lift'; cls.wait = 0; im.visible = false; im.rotation.z = 0;
                 continue;
             }
@@ -5977,12 +5997,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             im.rotation.z = Math.sin(cls.prog * routeTiles(r) * 0.16 + 1.2) * 0.2;      // ruhige Vorfahrschwünge
             if (im.userData.torso) im.userData.torso.rotation.x = 0.18;
             // Nachzügler der eigenen Gruppe, die erst jetzt oben losfahren, hängen sich hinten an
-            if (cls.prog < 0.5) for (const g of cls.members) {
+            // (nur solange der Lehrer selbst noch oben ist – wer später kommt, fährt allein; früher wurden solche
+            //  Nachzügler mit einem Satz an die Schlange gesetzt und flogen dabei quer über den Hang)
+            if (cls.prog < 0.12) for (const g of cls.members) {
                 if (!g.classFollow && g.state === 'piste' && g.route === r && g.prog < 0.06 && followers.length < CLASS_SIZE) { g.classFollow = true; followers.push(g); }
             }
+            const catchUp = dt * CLASS_SPEED * 1.7 / routeTiles(r);      // aufholen ja, springen nie
             followers.forEach((g, k) => {
                 // jeder fährt erst an, wenn der Vordermann weit genug weg ist – so entsteht die Schlange von selbst
-                g.prog = Math.max(g.prog, Math.min(0.999, cls.prog - (k + 1) * gap));
+                const want = Math.min(0.999, cls.prog - (k + 1) * gap);
+                if (want > g.prog) g.prog = Math.min(want, g.prog + catchUp);
                 g.classLane = ((k % 2) ? 1 : -1) * 0.3;
             });
         }
@@ -6042,9 +6066,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return r.cum[i0] + (r.cum[i0 + 1] - r.cum[i0]) * f;
     };
     const _stepV = new THREE.Vector3();
+    let jumpLog = null;            // nur beim Entwickeln: `__mtCam.jumps()` zählt, wen der Schrittbegrenzer einfängt
+    let _jumpD = 0;
     const clampStep = (mesh, prev, maxDist) => {
         _stepV.subVectors(mesh.position, prev);
         const d = _stepV.length();
+        _jumpD = d;
         if (d <= maxDist || d < 1e-6) return false;
         _stepV.multiplyScalar(maxDist / d);
         mesh.position.copy(prev).add(_stepV);
@@ -6517,7 +6544,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // exakt dessen Position — nicht mehr einer eigenen Interpolation.
             if (g.state === 'lift' && g.carrier && r.model?.seatPos) {
                 const car = g.carrier;
-                g.prog = Math.max(0, Math.min(1, car.along));
+                // Nach einem langen Bild (Hänger, Tab war im Hintergrund) kann das Fahrzeug die Bergstation schon
+                // durchlaufen haben und wieder unten einsetzen – dann ist der Gast oben, nicht noch einmal unterwegs.
+                if (g._lc !== car) { g._lc = car; g._la = car.along; }
+                const wrapped = car.along < g._la - 0.3;
+                g._la = car.along;
+                g.prog = wrapped ? 1 : Math.max(0, Math.min(1, car.along));
+                if (wrapped) g._lc = null;
                 if (g.prog < 0.985) {
                     r.model.seatPos(car, g.seatSlot || 0, _seatV);
                     g.mesh.position.copy(_seatV);
@@ -6943,11 +6976,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (let i = 0; i < guestPool.length; i++) {
             const g = guestPool[i];
             if (!g.mesh.visible || !g._prevVisible) continue;      // Spawn / aus dem Hotel
-            if (g.state === 'lift' || g.carrier) continue;         // fährt mit
+            if (g.state === 'lift' || g.carrier) {                 // fährt mit
+                if (jumpLog && g._prevState === 'lift' && g.state === 'lift') { const d = g.mesh.position.distanceTo(g._prevPos); if (d > 5) { jumpLog.n++; if (jumpLog.list.length < 80) jumpLog.list.push({ st: 'lift', kind: g.route && g.route.liftKind, d: +d.toFixed(1), prog: +(g.prog || 0).toFixed(3), car: !!g.carrier }); } }
+                if (jumpLog) g._prevState = g.state;
+                continue;
+            }
             if (g._spawn) { g._spawn = false; continue; }
             if (g._run && g._run.air > 0.02) continue;              // in der Luft (Pipe/Kicker): hoher Sprung darf nicht gebremst werden
             const vmax = g.state === 'piste' ? MAX_SPEED.piste : MAX_SPEED.walk;
-            clampStep(g.mesh, g._prevPos, vmax * dt);
+            if (clampStep(g.mesh, g._prevPos, vmax * dt) && jumpLog && _jumpD > 3 + vmax * dt * 3) {
+                jumpLog.n++;
+                if (jumpLog.list.length < 80) jumpLog.list.push({ st: g.state, was: g._prevState, cls: !!g.classFollow, d: +_jumpD.toFixed(1), prog: +(g.prog || 0).toFixed(3) });
+            }
+            if (jumpLog) g._prevState = g.state;
         }
     };
 
@@ -7311,10 +7352,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
+            jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen,
             // Gäste und Anlagen vorspulen (Prüfungen): n Schritte zu je dt Sekunden; `each` wird nach jedem Schritt gerufen
-            fastForward: (n, dt, each) => { let tt = clock.getElapsedTime(); for (let i = 0; i < n; i++) { tt += dt; for (const u of updaters) u(tt); updateGuests(tt, dt); loipen.update(dt, true); if (each) each(i); } },
+            fastForward: (n, dt, each) => { let tt = clock.getElapsedTime(); for (let i = 0; i < n; i++) { tt += dt; for (const u of updaters) u(tt); updateGuests(tt, dt); loipen.update(dt, true); if (each) each(i); } clock.elapsedTime = tt; },   // die Uhr läuft mit: Fahrzeuge springen danach nicht zurück
             // Gebäude oder Anlage ohne Bauzeit hinstellen (Prüfungen)
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
@@ -7598,12 +7640,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (key === liftPreviewKey && liftPreview) return;
         liftPreviewKey = key;
         if (liftPreview) { scene.remove(liftPreview); liftPreview = null; }
-        const N = Math.max(8, Math.round(start.pt.distanceTo(end.pt) / 4));
-        const samples = [];
-        for (let i = 0; i <= N; i++) {
-            const t = i / N;
-            samples.push(yAtSmooth(start.gx + (end.gx - start.gx) * t, start.gy + (end.gy - start.gy) * t));
-        }
+        const samples = liftSamples(start.gx, start.gy, end.gx, end.gy);
         const a = new THREE.Vector3(start.pt.x, start.pt.y, start.pt.z);
         const b = new THREE.Vector3(end.pt.x, end.pt.y, end.pt.z);
         const mk = liftKind === 'chair' ? makeChairlift(a, b, samples, liftOpts)
@@ -9558,12 +9595,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      */
     const constructLift = (start, pt, cost) => {
         const grE = worldToGrid(pt.x, pt.z);
-        const N = Math.max(8, Math.round(start.pt.distanceTo(pt) / 4));
-        const samples = [];
-        for (let i = 0; i <= N; i++) {
-            const t = i / N;
-            samples.push(yAtSmooth(start.gx + (grE.gx - start.gx) * t, start.gy + (grE.gy - start.gy) * t));
-        }
+        const samples = liftSamples(start.gx, start.gy, grE.gx, grE.gy);
         const a = new THREE.Vector3(start.pt.x, start.pt.y, start.pt.z);
         const b = new THREE.Vector3(pt.x, pt.y, pt.z);
         // Lackierung aus dem Baudialog — nur Gondel-/Kabinenbahnen

@@ -13,6 +13,7 @@ import { selectionKey, composeOutfit } from './SkiOutfits.js';
 import { createSkiSound } from './SkiSound.js';
 import { makeCanopy } from './Paraglider3D.js';
 import { canopyColors } from './SkiOutfits.js';
+import { makeCockpit } from './Cockpit3D.js';
 
 const G = 8.4;              // Hangabtrieb
 const FALL = 15;            // Fallbeschleunigung im Sprung
@@ -117,8 +118,55 @@ export function createSkiRun(deps) {
     const linerMat = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, emissive: 0x6a665e, roughness: 0.9, side: THREE.DoubleSide });   // leuchtet leicht: von unten fällt kaum Licht darauf
     const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe2a8, emissiveIntensity: 0.9, roughness: 0.6 });
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.6, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x33373d, emissive: 0x14161a, roughness: 0.95, side: THREE.DoubleSide });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd2, emissive: 0x4c4f54, roughness: 0.85, side: THREE.DoubleSide });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, emissive: 0x3a2c08, roughness: 0.45, metalness: 0.3 });
+    // Große Kabinen (Pendelbahn, 3S-Bahn): ganzer Innenraum – Boden, Decke mit Lichtbändern, Brüstung unter und Blende
+    // über dem Fensterband, Säulen zwischen den Scheiben, Haltestangen. Von außen sind die Kabinen geschlossene Körper;
+    // ohne das sähe man von innen durch sie hindurch und stünde scheinbar im Freien.
+    const fitBigCabin = (car, bx) => {
+        const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); cabinIn.add(m); return m; };
+        const y0 = bx.y - bx.h / 2 + 0.02, y1 = bx.y + bx.h / 2 - 0.03;            // Boden, Decke
+        const wLo = bx.winY - bx.winH / 2, wHi = bx.winY + bx.winH / 2;
+        if (bx.round) {
+            const r = bx.r * 0.97;
+            add(new THREE.CylinderGeometry(r, r, 0.02, 24), floorMat, 0, y0, 0);
+            add(new THREE.CylinderGeometry(r, r, 0.02, 24), linerMat, 0, y1, 0);
+            add(new THREE.CylinderGeometry(r, r, wLo - y0, 24, 1, true), wallMat, 0, (wLo + y0) / 2, 0);
+            add(new THREE.CylinderGeometry(r, r, y1 - wHi, 24, 1, true), wallMat, 0, (y1 + wHi) / 2, 0);
+            add(new THREE.TorusGeometry(r * 0.55, 0.012, 6, 28), lampMat, 0, y1 - 0.02, 0).rotation.x = Math.PI / 2;
+            for (let k = 0; k < bx.panes; k++) {
+                const a = k / bx.panes * Math.PI * 2;
+                const m = add(new THREE.BoxGeometry(r * 0.22, wHi - wLo, 0.03), wallMat, Math.sin(a) * r * 0.985, bx.winY, Math.cos(a) * r * 0.985); m.rotation.y = a;
+            }
+            add(new THREE.CylinderGeometry(0.022, 0.022, y1 - y0, 8), poleMat, 0, (y0 + y1) / 2, 0);                 // Mittelstange
+            add(new THREE.TorusGeometry(r * 0.9, 0.016, 6, 28), poleMat, 0, wLo + 0.02, 0).rotation.x = Math.PI / 2;  // Handlauf ringsum
+        } else {
+            const w = bx.w * 0.94, d = bx.d * 0.985;
+            add(new THREE.BoxGeometry(w, 0.02, d), floorMat, 0, y0, 0);
+            add(new THREE.BoxGeometry(w, 0.02, d), linerMat, 0, y1, 0);
+            for (const sx of [-1, 1]) {
+                add(new THREE.BoxGeometry(w * 0.05, 0.008, d * 0.8), lampMat, sx * w * 0.22, y1 - 0.016, 0);
+                // Seitenwände: Brüstung unten, Blende oben, Säulen zwischen den Scheiben
+                add(new THREE.BoxGeometry(0.02, wLo - y0, d), wallMat, sx * w / 2, (wLo + y0) / 2, 0);
+                add(new THREE.BoxGeometry(0.02, y1 - wHi, d), wallMat, sx * w / 2, (y1 + wHi) / 2, 0);
+                for (let k = 0; k <= bx.panes; k++) add(new THREE.BoxGeometry(0.03, wHi - wLo, 0.06), frameMat, sx * w / 2, bx.winY, -d / 2 + d * k / bx.panes);
+                add(new THREE.BoxGeometry(0.025, 0.025, d * 0.92), poleMat, sx * (w / 2 - 0.07), wLo + 0.03, 0);       // Handlauf an der Brüstung
+                add(new THREE.BoxGeometry(0.022, 0.022, d * 0.8), poleMat, sx * w * 0.2, y1 - 0.14, 0);                 // Haltestange unter der Decke
+                for (const sz of [-0.3, 0, 0.3]) add(new THREE.BoxGeometry(0.014, 0.12, 0.014), poleMat, sx * w * 0.2, y1 - 0.08, sz * d);
+                // Stirnwände
+                add(new THREE.BoxGeometry(w, wLo - y0, 0.02), wallMat, 0, (wLo + y0) / 2, sx * d / 2);
+                add(new THREE.BoxGeometry(w, y1 - wHi, 0.02), wallMat, 0, (y1 + wHi) / 2, sx * d / 2);
+                for (const ex of [-1, 1]) add(new THREE.BoxGeometry(w * 0.1, wHi - wLo, 0.03), frameMat, ex * w * 0.45, bx.winY, sx * d / 2);
+            }
+            // zwei Haltestangen vom Boden zur Decke
+            for (const sz of [-0.22, 0.22]) add(new THREE.CylinderGeometry(0.02, 0.02, y1 - y0, 8), poleMat, 0, (y0 + y1) / 2, sz * d);
+        }
+        car.mesh.add(cabinIn);
+    };
     const fitCabin = (car) => {
         cabinIn.clear();
+        if (car.mesh.userData.cabinBox) { fitBigCabin(car, car.mesh.userData.cabinBox); return; }
         const body = car.mesh.children.find(o => o.isMesh && o.geometry);
         if (!body) return;
         if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
@@ -581,9 +629,15 @@ export function createSkiRun(deps) {
                 for (const k of ride.model.carriers) sum += k.along || 0;
                 if (ride.sum !== undefined && sum !== ride.sum) ride.moving = true;
                 ride.sum = sum;
-                if (!ride.moving) { if (ride.wait > 2.5) ride.model = null; return; }
-                const c = boardable(ride.model, ride.wait > 12);
-                if (!c) { if (ride.wait > 20) { ride.model = null; } return; }
+                // Pendelbahn: die Kabine steht planmäßig in der Station und ist die halbe Zeit oben – warten, bis sie unten hält
+                // (früher galt die stehende Kabine als „im Bau", und es gab nur die Ersatzfahrt am Hang entlang)
+                const pend = ride.model.carriers.some(k => 'atStation' in k);
+                if (pend) {
+                    if (!ride.route.ready && !ride.route.legacy && ride.wait > 2.5) { ride.model = null; return; }   // noch im Bau
+                    if (!ride.told && ride.wait > 1.5) { ride.told = true; say('Die Kabine kommt gleich – einen Moment'); }
+                } else if (!ride.moving) { if (ride.wait > 2.5) ride.model = null; return; }
+                const c = pend ? ride.model.carriers.find(k => k.up && k.atStation && k.along < 0.02) : boardable(ride.model, ride.wait > 12);
+                if (!c) { if (ride.wait > (pend ? 80 : 20)) { ride.model = null; } return; }
                 ride.car = c; ride.last = c.along; ride.still = 0;
                 ride.seat = Math.max(0, (c.info?.seats || 1) - 1);
                 // Kabine: Blick vom eigenen Platz. Sessel und Bügel: Kamera dicht an der Figur.
@@ -594,14 +648,16 @@ export function createSkiRun(deps) {
                     // stehen Ecksäulen und der Skiköcher im Bild
                     const inf = c.info || {}, rows = inf.rows || 1, perRow = Math.ceil((inf.seats || 1) / rows);
                     ride.seat = Math.min((inf.seats || 1) - 1, perRow * (rows - 1) + Math.floor((perRow - 1) / 2));
-                    mesh.visible = false; lookYaw = 0.3; lookPitch = -0.1;
+                    // große Kabine: eine Reihe weiter hinten, dann sieht man auch etwas vom Innenraum
+                    if (c.mesh.userData.cabinBox && rows > 2) ride.seat = Math.max(0, ride.seat - perRow);
+                    mesh.visible = false; lookYaw = 0.3; lookPitch = c.mesh.userData.cabinBox ? -0.03 : -0.1;
                     camera.near = 0.05; camera.updateProjectionMatrix();
                 } else { lookYaw = ride.chair ? 0.55 : 0.35; lookPitch = ride.chair ? -0.16 : -0.05; }   // schräg von hinten oben
                 emitT = 0;
             }
             const c = ride.car;
             ride.still = c.along === ride.last ? ride.still + dt : 0; ride.last = c.along;
-            if (ride.still > 3) {                       // Anlage steht (noch im Bau): Ersatzfahrt am Hang entlang
+            if (ride.still > 3 && !c.atStation) {       // Anlage steht (noch im Bau): Ersatzfahrt am Hang entlang
                 endRideView();
                 ride.model = null; ride.car = null; ride.inside = false; ride.t = 0;
                 return;
@@ -1347,15 +1403,32 @@ export function createSkiRun(deps) {
     let camMode = (() => { try { const k = localStorage.getItem('mt.skiCam'); return CAMS.includes(k) ? k : 'nah'; } catch { return 'nah'; } })();
     const CAM_F = { nah: [1, 1], weit: [1.9, 1.9], tief: [0.62, 0.5], ich: [1, 1] };      // Faktor für Abstand und Höhe
     let camT = 0;
+    // ===== COCKPIT (Ich-Sicht im Fahrzeug) =====
+    // Das Fahrzeugmodell wird dafür ausgeblendet, an seine Stelle tritt das Cockpit vor der Kamera.
+    const cockpit = makeCockpit();
+    const COCK_PAINT = { heli: 0xc8372d, tour: 0x2f6fb5, sled: 0xc8372d, car: 0x3d4652, cat: 0xc8372d };
+    let cockSteer = 0;
+    let cockOf = null;                                    // das Fahrzeug, dessen Modell gerade ausgeblendet ist
+    const setCockpit = (d) => {
+        if (d === cockOf) return;
+        if (cockOf && cockOf.mesh) cockOf.mesh.visible = true;
+        cockOf = d;
+        if (!d) { cockpit.set(null); return; }
+        d.mesh.visible = false;
+        cockpit.set(isHeli(d.kind) ? 'heli' : d.kind);
+        cockpit.tint(COCK_PAINT[d.kind] || 0xc8372d);
+        if (!cockpit.group.parent) scene.add(cockpit.group);
+    };
     const stepCamera = (dt) => {
         camT += dt;
         const [fB, fU] = CAM_F[camMode], first = camMode === 'ich';
+        setCockpit(drive && first ? drive : null);
         if (!drive && !(ride && ride.car && ride.inside)) mesh.visible = !(first && !ride && !rest && !shoot && !glide) && !drive;
         if (ride && ride.car) {
             if (ride.inside) {
                 // Platz in der Kabine: Augenhöhe der (verkleinerten) Figur, Blick frei drehbar
                 const sc = ride.car.info?.scale || 1;
-                camera.position.set(pos.x, pos.y + 0.86 * sc, pos.z);
+                camera.position.set(pos.x, pos.y + (ride.car.info?.eye || 0.86 * sc), pos.z);
                 _e.set(lookPitch, th + Math.PI + lookYaw, 0);
                 camera.quaternion.setFromEuler(_e);
             } else {
@@ -1376,7 +1449,7 @@ export function createSkiRun(deps) {
             const kind = drive.kind, cx = Math.sin(camTh), cz = Math.cos(camTh), k = ease(5, dt);
             if (first) {
                 // Fahrersitz: Augenhöhe im Fahrzeug, der Blick folgt der Fahrtrichtung und nickt mit dem Gelände
-                const eye = isHeli(kind) ? 1.5 : kind === 'sled' ? 1.45 : kind === 'car' ? 1.15 : 1.9 + drive.width * 0.25, fwd = isHeli(kind) ? 1.4 : kind === 'sled' ? 0.1 : kind === 'car' ? 0.25 : 0.9 + drive.width * 0.3;
+                const eye = isHeli(kind) ? 1.5 : kind === 'sled' ? 1.55 : kind === 'car' ? 1.25 : 2.1 + drive.width * 0.25, fwd = isHeli(kind) ? 1.4 : kind === 'sled' ? 0.1 : kind === 'car' ? 0.25 : 0.9 + drive.width * 0.3;
                 const sx = Math.sin(th), sz = Math.cos(th);
                 camPos.set(pos.x + sx * fwd, pos.y + eye, pos.z + sz * fwd);
                 const ahead2 = 12, gy2 = isHeli(kind) ? pos.y + eye - 2.5 : Math.max(surfaceAt(pos.x + sx * ahead2, pos.z + sz * ahead2) + eye * 0.8, pos.y + eye - 4);
@@ -1385,6 +1458,12 @@ export function createSkiRun(deps) {
                 camRoll += (-steerS * Math.min(0.08, Math.abs(v) * 0.01) - camRoll) * ease(4, dt); camera.rotateZ(camRoll);
                 const fov1 = fov0 + 10;
                 if (Math.abs(fov1 - camera.fov) > 0.05) { camera.fov += (fov1 - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
+                {
+                    const inp = readInput(), sp = Math.abs(v) / (drive.vmax || 10);
+                    cockSteer += (((inp.left ? 1 : 0) - (inp.right ? 1 : 0)) - cockSteer) * ease(6, dt);
+                    cockpit.update(camera, dt, { steer: cockSteer, speed: sp, power: isHeli(kind) ? (drive.alt > 0.2 ? 1 : 0.35) : inp.tuck ? 1 : sp * 0.6,
+                        roll: -cockSteer * 0.3 * Math.min(1, sp * 2), pitch: sp });
+                }
                 return;
             }
             const back = (isHeli(kind) ? 13 : kind === 'sled' ? 6 : kind === 'car' ? 7 : 8.5 + drive.width) * fB, up = (isHeli(kind) ? 4.5 : kind === 'sled' ? 2.6 : kind === 'car' ? 2.9 : 4.4) * fU;
@@ -1592,7 +1671,7 @@ export function createSkiRun(deps) {
                 if (isResc(drive.kind)) deps.rescue.active(false);
                 if (drive.kind === 'tour') deps.tour.active(false);
                 if (isHeli(drive.kind) && drive.alt > 0.6) scene.remove(drive.mesh); else parkVehicle(drive);
-                drive = null; if (beacon) beacon.visible = false;
+                setCockpit(null); drive = null; if (beacon) beacon.visible = false;
             }
             scene.remove(catTrail); ctPts.length = 0; ctPos.fill(-1e5); ctLast = null; ctGap = true;
             if (canopy) scene.remove(canopy);
@@ -1658,7 +1737,7 @@ export function createSkiRun(deps) {
                 if (d.carry) { deps.rescue.drop(d.carry); }
                 if (isResc(d.kind)) deps.rescue.active(false);
                 if (d.kind === 'tour') deps.tour.active(false);
-                parkVehicle(d); drive = null; if (beacon) beacon.visible = false;
+                setCockpit(null); parkVehicle(d); drive = null; if (beacon) beacon.visible = false;
                 mesh.visible = true;
                 if (spot) { pos.x = spot.x; pos.z = spot.z; }
                 pos.y = surfaceAt(pos.x, pos.z); lastGround = pos.y; v = 0; steerS = 0; camTh = th;
@@ -1765,6 +1844,6 @@ export function createSkiRun(deps) {
         __state: () => ({ deep: deepS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
-        dispose() { for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }
+        dispose() { setCockpit(null); cockpit.dispose(); for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }
     };
 }

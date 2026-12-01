@@ -85,6 +85,31 @@ function attachNightLights(group, opts) {
     group.userData.setNight(0, 0);
 }
 
+// Stützen aller Bahnen teilen sich diese Materialien
+const MAST_MATS = {
+    steel: new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.55, metalness: 0.2 }),    // feuerverzinkt
+    dark: new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.65, metalness: 0.3 }),      // Rollen, Flansche
+    conc: new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 0.95 }),
+    red: new THREE.MeshStandardMaterial({ color: 0xd4362c, roughness: 0.6 }),
+    plate: new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.6 }),
+    deck: new THREE.MeshStandardMaterial({ color: 0x565d66, roughness: 0.8, metalness: 0.3 }),      // Gitterrost
+};
+
+/**
+ * Höchster Boden im Abschnitt t0…t1 einer Trasse. `ys` sind die Höhen entlang der Linie; trägt das Feld `hi`
+ * (Höchstwert quer über die Breite der Fahrspur, dicht abgetastet), zählt dieses. Daran richtet sich jede
+ * Seilhöhe aus – ein einzelner Messpunkt alle paar Meter übersah Kuppen, und die Kabinen tauchten ein.
+ */
+function trackGroundMax(ys, t0, t1, fallback) {
+    const arr = ys && ys.length ? (ys.hi || ys) : null;
+    if (!arr) return fallback;
+    const n = arr.length - 1;
+    const i0 = Math.max(0, Math.floor(Math.min(t0, t1) * n)), i1 = Math.min(n, Math.ceil(Math.max(t0, t1) * n));
+    let m = -Infinity;
+    for (let i = i0; i <= i1; i++) if (arr[i] > m) m = arr[i];
+    return m;
+}
+
 /** Kleines rotes Hindernisfeuer auf einem Mastkopf. */
 function makeBeacon(x, y, z, off) {
     const mat = new THREE.MeshStandardMaterial({
@@ -1523,7 +1548,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     for (let i = 0; i <= N; i++) {
         const t = i / N;
         const base = a.clone().lerp(b, t);
-        const groundY = groundAt(t);
+        // höchster Boden rund um diesen Punkt (auch quer zur Trasse) – nicht nur der eine Messwert
+        const groundY = trackGroundMax(groundYs, t - 0.5 / N, t + 0.5 / N, groundAt(t));
         gnd.push(groundY);
         // Höhe über Grund: an den Stationen niedrig, auf der Strecke hoch
         const sm = stationBlend(t);
@@ -1555,6 +1581,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     // Stützenabstand je Bauart: Schleppen brauchen viele kurze Felder,
     // Kabinenbahnen deutlich weniger.
     const surfaceKind = opts.kind === 'tbar' || opts.kind === 'platter';
+    const chair0 = !!opts.chair;
+    const groundFn = typeof opts.groundFn === 'function' ? opts.groundFn : null;   // Bodenhöhe an einem Weltpunkt (Szene)
     const spanLen = surfaceKind ? 7 : 14;
     const nP = Math.max(2, Math.floor(len / spanLen));
     const anchors = [];                       // {t, y} je Aufhängepunkt
@@ -1572,17 +1600,47 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     const SAG = surfaceKind
         ? Math.min(0.10, len / nP * 0.006)
         : Math.min(1.4, len / nP * 0.055);
-    for (let i = 0; i <= N; i++) {
-        const t = i / N;
+    const hang = () => {
+        for (let i = 0; i <= N; i++) {
+            const t = i / N;
+            let k = 0;
+            while (k < anchors.length - 2 && anchors[k + 1].t < t) k++;
+            const A = anchors[k], Bp = anchors[k + 1];
+            const f = (t - A.t) / ((Bp.t - A.t) || 1);
+            const yLine = A.y + (Bp.y - A.y) * f;
+            // an den Stationen kein Durchhang (dort läuft das Seil aufs Rad)
+            const edge = Math.min(1, Math.min(t, 1 - t) / 0.06);
+            pts[i].y = yLine - Math.sin(Math.PI * Math.max(0, Math.min(1, f))) * SAG * edge;
+        }
+    };
+    // ===== NIE IN DEN BODEN =====
+    // Zwischen zwei Stützen läuft das Seil gerade und hängt durch – über einer Kuppe läge es damit zu tief, und
+    // Kabinen, Sessel und Bügel tauchten in den Schnee. Deshalb wird das fertige Seil gegen den Boden geprüft:
+    // wo der Mindestabstand fehlt, kommt genau dort eine weitere Stütze hin (auf der Kuppe, wie in echt) oder die
+    // nächste wird höher. Das wiederholt sich, bis das ganze Seil frei hängt.
+    const needAt = (i) => gnd[i] + STATION_Y + (clearance - STATION_Y) * stationBlend(i / N);
+    for (const an of anchors) if (an.t > 0 && an.t < 1) an.y += SAG;       // Luft für den Durchhang
+    const minGap = Math.max(1 / N, (surfaceKind ? 3 : 5) / Math.max(1, len));
+    for (let pass = 0; pass < 60; pass++) {
+        hang();
+        let wi = -1, wd = 0.04;
+        for (let i = 1; i < N; i++) { const d = needAt(i) - pts[i].y; if (d > wd) { wd = d; wi = i; } }
+        if (wi < 0) break;
+        const t = wi / N;
         let k = 0;
         while (k < anchors.length - 2 && anchors[k + 1].t < t) k++;
         const A = anchors[k], Bp = anchors[k + 1];
-        const f = (t - A.t) / ((Bp.t - A.t) || 1);
-        const yLine = A.y + (Bp.y - A.y) * f;
-        // an den Stationen kein Durchhang (dort läuft das Seil aufs Rad)
-        const edge = Math.min(1, Math.min(t, 1 - t) / 0.06);
-        pts[i].y = yLine - Math.sin(Math.PI * Math.max(0, Math.min(1, f))) * SAG * edge;
+        const nearA = t - A.t < minGap && k > 0, nearB = Bp.t - t < minGap && k + 1 < anchors.length - 1;
+        if (nearA || nearB) (nearA && (!nearB || t - A.t <= Bp.t - t) ? A : Bp).y += wd + 0.12;
+        else if (t - A.t < minGap || Bp.t - t < minGap) {
+            // direkt hinter einer Station: die erste Stütze im Feld anheben (oder eine setzen, wenn es keine gibt)
+            const other = t - A.t < minGap ? Bp : A;
+            if (other.t > 0 && other.t < 1) other.y += wd * 2 + 0.2;
+            else anchors.splice(k + 1, 0, { t, y: needAt(wi) + 0.12 });
+        } else anchors.splice(k + 1, 0, { t, y: needAt(wi) + SAG * 0.3 + 0.12 });
     }
+    hang();
+    for (let i = 1; i < N; i++) pts[i].y = Math.max(pts[i].y, needAt(i));     // letzte Sicherung
     const curve = new THREE.CatmullRomCurve3(pts);
     // Masthöhen aus denselben Aufhängepunkten — dadurch endet jede Stütze
     // GENAU dort, wo das Seil sie berührt.
@@ -1669,67 +1727,117 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     buildHall(pts[0], a, false);
     buildHall(pts[pts.length - 1], b, true);
 
-    // Stützen an einigen Sample-Stellen
+    // ===== STÜTZEN =====
+    // Rundrohrmast auf Betonfundament, T-Kopf mit Querjoch, je Seil eine Rollenbatterie (mehrere Rollen an einer
+    // Wippe), Laufstege mit Geländer, Montagegalgen, Steigleiter mit Rückenschutz. Alle Stützen einer Bahn werden
+    // je Material zu EINEM Netz verschmolzen – vorher war jede Sprosse ein eigener Zeichenaufruf.
     const beacons = [];
-    for (let i = 1; i < nP; i++) {
-        const t = i / nP;
-        // Kopf der Stütze = Aufhängepunkt des Seils
-        const mt = mastTops[i - 1];
-        const top = { x: mt.x, y: mt.y, z: mt.z };
-        const gi = Math.min(pts.length - 1, Math.round(t * (pts.length - 1)));
-        const groundY = (groundYs && groundYs.length)
-            ? groundYs[Math.min(groundYs.length - 1, Math.round(t * (groundYs.length - 1)))]
-            : a.clone().lerp(b, t).y;
-        const pyH = Math.max(1, top.y - groundY);
-        const pyl = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, pyH, 6), M.metal);
-        pyl.position.set(top.x, groundY + pyH / 2, top.z); pyl.castShadow = true; group.add(pyl);
-        // Hindernisfeuer auf JEDEM ZWEITEN Masten
-        if (i % 2 === 0) {
-            const bc = makeBeacon(top.x, top.y + 0.42, top.z, (i * 0.37) % 1);
-            group.add(bc.mesh); beacons.push(bc);
-        }
-        // Mastkopf: Querjoch quer zur Trasse, je Seil eine Rollenwippe mit zwei Seilrollen, Wartungssteg, Montagebock
-        {
-            const head = new THREE.Group();
-            const yoke = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 0.2), M.metal); head.add(yoke);
-            const walk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.03, 0.42), M.woodDark); walk.position.set(0, 0.1, -0.3); head.add(walk);
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.03, 0.03), M.metal); rail.position.set(0, 0.42, -0.5); head.add(rail);
-            for (const sx of [-1, 1]) {
-                const rock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 1.05), M.metal); rock.position.set(sx * 0.7, 0.06, 0); head.add(rock);
-                for (const sz of [-0.36, 0.36]) {
-                    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.09, 10), M.woodDark);
-                    roll.rotation.z = Math.PI / 2; roll.position.set(sx * 0.7, -0.03, sz); head.add(roll);
+    {
+        const steel = MAST_MATS.steel, dark = MAST_MATS.dark, conc = MAST_MATS.conc, red = MAST_MATS.red, plate = MAST_MATS.plate, deck = MAST_MATS.deck;
+        const bins = new Map();
+        const _o = new THREE.Object3D(), _m = new THREE.Matrix4(), _f = new THREE.Matrix4();
+        let frame = _f;
+        const put = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+            _o.position.set(x, y, z); _o.rotation.set(rx, ry, rz); _o.updateMatrix();
+            geo.applyMatrix4(_m.multiplyMatrices(frame, _o.matrix));
+            if (!bins.has(mat)) bins.set(mat, []);
+            bins.get(mat).push(geo);
+        };
+        const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+        const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n);
+        const SIDE = 0.7;                                   // Seilabstand von der Mitte
+        mastTops.forEach((mt, mi) => {
+            const groundY = groundAt(mt.t);
+            const H = Math.max(1, mt.y - groundY);
+            // Bezugsrahmen der Stütze: Ursprung am Seil über der Mastmitte, x quer zur Trasse, z längs
+            _o.position.set(mt.x, mt.y, mt.z); _o.rotation.set(0, yaw, 0); _o.updateMatrix(); frame = _f.copy(_o.matrix);
+            if (surfaceKind) {
+                // Schlepp-/Tellerlift: schlanker Mast, kurzer Ausleger, je Seite eine Doppelrolle
+                put(box(0.6, 0.5, 0.6), conc, 0, -H - 0.1, 0);
+                put(cyl(0.07, 0.12, H + 0.3, 8), steel, 0, -H / 2 + 0.15, 0);
+                put(box(1.75, 0.1, 0.12), steel, 0, 0.28, 0);
+                for (const sx of [-1, 1]) {
+                    put(box(0.05, 0.3, 0.05), steel, sx * SIDE, 0.14, 0);
+                    put(box(0.05, 0.06, 0.62), steel, sx * SIDE, 0, 0);
+                    for (const sz of [-0.22, 0.22]) put(cyl(0.085, 0.085, 0.07, 10), dark, sx * SIDE, -0.07, sz, 0, 0, Math.PI / 2);
+                    put(box(0.04, 0.42, 0.04), steel, sx * 0.3, 0.1, 0, 0, 0, sx * 0.75);       // Strebe
                 }
-                const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 0.03), M.metal); post.position.set(sx * 0.93, 0.26, -0.5); head.add(post);
-                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), M.metal); leg.position.set(sx * 0.16, 0.3, 0); leg.rotation.z = sx * 0.6; head.add(leg);
+                put(cyl(0.135, 0.135, 0.22, 8), red, 0, -H + 0.5, 0);
+            } else {
+                const big = !chair0 || (opts.seats || 4) >= 6;          // Kabinenbahn und 6er-Sessel: kräftiger
+                const rT = big ? 0.2 : 0.16, rB = big ? 0.36 : 0.28;
+                const armY = 0.62, armW = big ? 2.5 : 2.2;
+                // Fundament (reicht in den Boden: am Querhang steht nichts in der Luft) und Fußflansch
+                put(box(big ? 1.3 : 1.05, 0.9, big ? 1.3 : 1.05), conc, 0, -H - 0.25, 0);
+                put(cyl(rB + 0.1, rB + 0.1, 0.07, 12), dark, 0, -H + 0.24, 0);
+                // Rundrohrmast, nach oben verjüngt, mit Stoßflansch auf halber Höhe
+                put(cyl(rT, rB, H + armY - 0.2, 14), steel, 0, (armY - H - 0.2) / 2 + 0.2, 0);
+                if (H > 5) put(cyl(rT + (rB - rT) * 0.5 + 0.05, rT + (rB - rT) * 0.5 + 0.05, 0.06, 12), dark, 0, -H * 0.5, 0);
+                // Querjoch: Kastenträger, zur Mitte hin höher
+                put(box(armW, 0.2, 0.26), steel, 0, armY, 0);
+                put(box(armW * 0.42, 0.14, 0.24), steel, 0, armY + 0.15, 0);
+                put(box(0.5, 0.34, 0.34), steel, 0, armY - 0.06, 0);
+                for (const sx of [-1, 1]) {
+                    // Rollenbatterie: Wippe längs zur Fahrt, Rollen darunter – das Seil läuft oben auf
+                    const nR = big ? 6 : 4, L = big ? 2.3 : 1.6;
+                    put(box(0.07, 0.12, L), steel, sx * (SIDE + 0.09), 0.0, 0);
+                    put(box(0.07, 0.12, L), steel, sx * (SIDE - 0.09), 0.0, 0);
+                    for (let r = 0; r < nR; r++) {
+                        const z = (r / (nR - 1) - 0.5) * (L - 0.22);
+                        put(cyl(0.125, 0.125, 0.08, 12), dark, sx * SIDE, -0.125, z, 0, 0, Math.PI / 2);
+                        put(cyl(0.05, 0.05, 0.2, 6), steel, sx * SIDE, -0.125, z, 0, 0, Math.PI / 2);
+                    }
+                    // Aufhängung der Wippe am Joch
+                    put(box(0.2, armY - 0.02, 0.1), steel, sx * SIDE, armY / 2, 0);
+                    put(box(0.05, 0.05, L * 0.9), steel, sx * SIDE, 0.2, 0);
+                    // Seilfänger außen
+                    for (const sz of [-1, 1]) put(box(0.04, 0.2, 0.04), dark, sx * (SIDE + 0.2), -0.02, sz * (L / 2 - 0.05));
+                    // Laufsteg außen neben der Batterie, mit Geländer
+                    const wx = sx * (SIDE + 0.5);
+                    put(box(0.36, 0.035, L + 0.5), deck, wx, 0.12, 0);
+                    put(box(0.05, 0.05, 0.12), steel, sx * (SIDE + 0.25), 0.12, 0);
+                    for (const sz of [-1, 0, 1]) put(box(0.03, 0.62, 0.03), steel, sx * (SIDE + 0.68), 0.43, sz * (L / 2 + 0.2));
+                    put(box(0.03, 0.03, L + 0.5), steel, sx * (SIDE + 0.68), 0.74, 0);
+                    put(box(0.03, 0.03, L + 0.5), steel, sx * (SIDE + 0.68), 0.44, 0);
+                    // Träger des Stegs zum Joch
+                    put(box(0.05, 0.05, 0.5), steel, sx * (SIDE + 0.42), 0.36, 0, 0.9 * 0, 0, 0);
+                    put(box(0.5, 0.05, 0.06), steel, sx * (armW / 2 + 0.06), armY - 0.2, 0, 0, 0, -sx * 0.9);
+                }
+                // Montagegalgen über dem Joch
+                for (const sx of [-1, 1]) put(box(0.05, 0.62, 0.05), steel, sx * 0.22, armY + 0.48, 0, 0, 0, sx * 0.34);
+                put(box(1.5, 0.06, 0.06), steel, 0, armY + 0.78, 0);
+                // Podest quer über dem Joch (hinter dem Mast)
+                put(box(armW * 0.6, 0.035, 0.34), deck, 0, armY + 0.12, -0.32);
+                put(box(armW * 0.6, 0.03, 0.03), steel, 0, armY + 0.62, -0.48);
+                for (const sx of [-1, 1]) put(box(0.03, 0.5, 0.03), steel, sx * armW * 0.3, armY + 0.37, -0.48);
+                // Steigleiter (Holme + Sprossen) mit Rückenschutz-Bügeln im oberen Teil
+                const lz = -(rB + 0.06), top = armY - 0.1, bot = -H + 1.4, LH = Math.max(0.5, top - bot);
+                const lean = Math.atan2(rB - rT, H);               // die Leiter folgt der Mastflanke
+                for (const sx of [-1, 1]) put(box(0.03, LH, 0.03), steel, sx * 0.13, (top + bot) / 2, lz + (rB - rT) * 0.5, -lean, 0, 0);
+                for (let yy = bot + 0.15; yy < top; yy += 0.34) {
+                    const f = (yy - bot) / LH;
+                    put(box(0.26, 0.025, 0.025), steel, 0, yy, lz + (rB - rT) * f);
+                }
+                for (let yy = Math.max(bot + 1.2, top - 3.4); yy < top; yy += 0.7) {
+                    const f = (yy - bot) / LH, z = lz + (rB - rT) * f;
+                    put(box(0.36, 0.025, 0.025), steel, 0, yy, z - 0.34);
+                    for (const sx of [-1, 1]) put(box(0.025, 0.025, 0.34), steel, sx * 0.18, yy, z - 0.17);
+                }
+                // Nummerntafel und rot-weißer Anfahrschutz am Fuß
+                put(box(0.4, 0.3, 0.03), plate, 0, -H + 2.3, rB + 0.02);
+                put(cyl(rB + 0.04, rB + 0.05, 0.5, 12), red, 0, -H + 0.75, 0);
+                put(cyl(rB + 0.045, rB + 0.05, 0.16, 12), plate, 0, -H + 0.75, 0);
             }
-            head.position.copy(top); head.rotation.y = yaw; group.add(head);
-        }
-        // Details an der Stütze: Nummernschild, Warnring, Leiter, ab und zu Werbung
-        const numPlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.05),
-            new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xcbd5e1, emissiveIntensity: 0.25 }));
-        numPlate.position.set(top.x, groundY + pyH * 0.62, top.z);
-        numPlate.position.add(perp.clone().multiplyScalar(0.22)); group.add(numPlate);
-        const warn = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.3, 8),
-            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 }));
-        warn.position.set(top.x, groundY + 0.55, top.z); group.add(warn);
-        // Steigleiter am Mast
-        for (let s = 0; s < Math.max(2, Math.floor(pyH / 0.55)); s++) {
-            const rung = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.3), M.metal);
-            rung.position.set(top.x, groundY + 0.7 + s * 0.5, top.z);
-            rung.position.add(perp.clone().multiplyScalar(-0.19)); group.add(rung);
-        }
-        // Jede dritte Stütze bekommt eine Werbetafel
-        if (i % 3 === 1) {
-            const ad = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 0.07),
-                new THREE.MeshStandardMaterial({ color: [0x1d4ed8, 0xdc2626, 0x059669][i % 3], roughness: 0.5 }));
-            ad.position.set(top.x, groundY + pyH * 0.42, top.z);
-            ad.position.add(perp.clone().multiplyScalar(0.5));
-            ad.lookAt(ad.position.clone().add(perp)); group.add(ad);
-            const adLine = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.02),
-                new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.5 }));
-            adLine.position.copy(ad.position).add(perp.clone().multiplyScalar(0.05));
-            adLine.quaternion.copy(ad.quaternion); group.add(adLine);
+            // Hindernisfeuer auf jeder zweiten Stütze
+            if (mi % 2 === 1) {
+                const bc = makeBeacon(mt.x, mt.y + (surfaceKind ? 0.45 : 1.5), mt.z, (mi * 0.37) % 1);
+                group.add(bc.mesh); beacons.push(bc);
+            }
+        });
+        for (const [mat, geos] of bins) {
+            const m = new THREE.Mesh(mergeGeometries(geos), mat);
+            m.castShadow = mat !== plate; m.receiveShadow = true; group.add(m);
+            for (const g of geos) g.dispose();
         }
     }
 
@@ -1767,15 +1875,18 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         }
         if (surface) {
             // Schleppbügel (T-Bar): langes Seil zum Boden, Querbügel, stehender Skifahrer
-            const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.3), M.metal);
-            rope.position.y = -1.15; gg.add(rope);
-            if (platter) {   // Tellerlift: runder Teller statt Querbügel
-                const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 12), M.woodDark);
-                disc.position.y = -2.28; gg.add(disc);
-            } else {
-                const tbar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), M.woodDark);
-                tbar.position.y = -2.28; gg.add(tbar);
-            }
+            // Gehänge: Einzugsgehäuse an der Klemme, Seil und Bügel. Die Länge stellt `update` je Bild ein – besetzt
+            // reicht der Bügel bis zur Hüfte des Fahrers AM BODEN, leer ist er eingezogen.
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.2), M.woodDark);
+            box.position.y = -0.14; gg.add(box);
+            const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1).translate(0, -0.5, 0), M.metal);
+            gg.add(rope);
+            const bar = platter   // Tellerlift: runder Teller statt Querbügel
+                ? new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 12), M.woodDark)
+                : new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), M.woodDark);
+            gg.add(bar);
+            rope.scale.y = 2.28; bar.position.y = -2.28;
+            gg.userData.tow = { rope, bar, len: 1.1 };
             // stehender Skifahrer am Bügel — nur sichtbar bei Auslastung
             const riders = new THREE.Group();
             for (let r = 0; r < (platter ? 1 : 2); r++) {
@@ -1870,6 +1981,16 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             }
             g.along = along;                     // für die Sitzplatzvergabe
             if (g.riders) g.riders.visible = false;
+            // Schleppbügel: Länge nach dem Boden unter dem Bügel richten
+            const tow = g.mesh.userData.tow;
+            if (tow) {
+                const gy = groundFn ? groundFn(pt.x, pt.z) : pt.y - 2.75;
+                const full = Math.max(0.9, pt.y - gy - 0.5);                  // bis auf Hüfthöhe über dem Schnee
+                const want = (g.slots.length || g.held) && g.up ? full : Math.min(full, 1.1);
+                tow.len += (want - tow.len) * (want > tow.len ? 0.12 : 0.3);  // zieht langsam aus, schnappt zügig zurück
+                if (tow.len > full) tow.len = full;                            // nie durch den Boden
+                tow.rope.scale.y = tow.len; tow.bar.position.y = -tow.len;
+            }
         }
     };
     attachNightLights(group, { beacons });
@@ -1891,6 +2012,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             const lz = rows > 1 ? (row - (rows - 1) / 2) * (inf.rowGap || 0.3) : 0;
             out.set(lx, inf.y, lz);
             carrier.mesh.localToWorld(out);
+            // Am Schlepp- und Tellerlift steht man im Schnee – die Höhe kommt vom Boden, nicht vom Seil
+            if (surface && groundFn) out.y = groundFn(out.x, out.z) + 0.1;
             return out;
         }
     };
@@ -2260,16 +2383,19 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
         const t = i / N;
         const base = a.clone().lerp(b, t);
         const lineY = cableA + (cableB - cableA) * t + ST_DROP * riseS(t);
-        let groundY = base.y;
-        if (groundYs && groundYs.length) groundY = groundYs[Math.min(groundYs.length - 1, Math.round(t * (groundYs.length - 1)))];
+        // höchster Boden rund um diesen Punkt, auch quer über die Breite der Kabine
+        const groundY = trackGroundMax(groundYs, t - 0.5 / N, t + 0.5 / N, base.y);
         // Feldposition: 0 an einer Stütze, 1 an der nächsten
         const f = (t * nSpan) % 1;
         const sag = Math.sin(Math.PI * f) * tramSag;
         // an den Stationen läuft der Durchhang aus
         const edge = Math.min(1, Math.min(t, 1 - t) / 0.05);
-        pts.push(new THREE.Vector3(base.x,
-            Math.max(lineY - sag * edge, groundY + stationClear * 0.55), base.z));
+        // Der Kabinenboden hängt (−cabY + CH/2) unter dem Seil: so viel plus Luft muss über JEDEM Buckel bleiben
+        const need = groundY + (-cabY + CH / 2) + 1.0 + 2.2 * riseS(t);
+        pts.push(new THREE.Vector3(base.x, Math.max(lineY - sag * edge, need), base.z));
     }
+    // wo der Boden das Seil angehoben hat, den Knick ausrunden (nur nach oben – tiefer darf es nirgends werden)
+    for (let k = 0; k < 4; k++) for (let i = 1; i < N; i++) pts[i].y = Math.max(pts[i].y, pts[i].y * 0.5 + (pts[i - 1].y + pts[i + 1].y) * 0.25);
     const curve = new THREE.CatmullRomCurve3(pts);
 
     // Seilsattel (Aufnahme): Wange links/rechts mit Rille dazwischen, quer zur Fahrt
@@ -2585,8 +2711,11 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
             spread: CW * 0.2,
             rows: JUMBO ? 5 : 3,
             rowGap: CD * (JUMBO ? 0.17 : 0.22),
-            scale: Math.min(1, (CH * 0.9) / 1.55)
+            scale: Math.min(1, (CH * 0.9) / 1.55),
+            eye: CH * 0.62                              // Augenhöhe über dem Boden: mitten im Fensterband
         };
+        // Innenmaße für die Mitfahrt des Spielers (SkiRun baut daraus den Innenraum)
+        cg.userData.cabinBox = { w: CW, h: CH * 0.94, d: CD, y: cabY, winY, winH, panes: nPane };
         group.add(cg);
         cabins.push({ mesh: cg, side: i === 0 ? -TRAM_GAUGE : TRAM_GAUGE, dir: i,
             along: 0, up: i === 0, info: cg.userData.seatInfo, slots: [], riders: null,
@@ -4116,7 +4245,7 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
     for (let i = 0; i <= N; i++) {
         const f = i / N;
         const base = a.clone().lerp(b, f);
-        const gy = groundYs ? groundYs[Math.min(groundYs.length - 1, Math.round(f * (groundYs.length - 1)))] : base.y;
+        const gy = trackGroundMax(groundYs, f - 0.5 / N, f + 0.5 / N, base.y);     // höchster Boden im Abschnitt, auch quer
         // Abstand zur nächstgelegenen Station IN METERN
         const dStat = Math.min(f, 1 - f) * lenTotal;
         const u = Math.max(0, Math.min(1, (dStat - CLEAR_START) / CLEAR_RAMP));
@@ -4446,8 +4575,10 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
             // Kreis. Der Radius bleibt sicher innerhalb der Tonnenwand.
             seats: 10, ring: RR * 0.58,
             y: cabY - CH / 2 + 0.03, spread: CW * 0.18,
-            rows: 2, rowGap: CD * 0.22, scale: Math.min(1, (CH * 0.82) / 1.55)
+            rows: 2, rowGap: CD * 0.22, scale: Math.min(1, (CH * 0.82) / 1.55),
+            eye: CH * 0.56
         };
+        cg.userData.cabinBox = { round: true, r: RW, h: CH, y: cabY, winY: cabY + CH * 0.06, winH: RR * 0.6, panes: 8 };
         group.add(cg);
         carriers.push({ mesh: cg, phase: i / nCab, up: i % 2 === 0,
             seed: (i * 0.6180339887) % 1, riders: null, along: 0,

@@ -187,6 +187,24 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   ax, az, bx, bz)` stellt ohne Dialog und Bauzeit einen Lift hin, `__mtCam.place(art, gx, gy)` ein Gebäude oder
   eine Anlage (Anlagen brauchen eine extrabreite Piste: `route.width = 'xwide'`). Die Fahrzeuge bewegen sich nur in echten Bildern.
 
+## Seile, Stützen, Mitfahrt (Dez. 2026)
+- **Nie in den Boden:** `liftSamples` (Szene) tastet die Trasse dicht ab und gibt in `samples.hi` den höchsten Boden quer
+  über die Fahrspur mit; `trackGroundMax` (`Buildings3D.js`) liest daraus Abschnitte. In `makeLift` wird das FERTIGE Seil
+  (gerade Felder + Durchhang) gegen den Mindestabstand geprüft; wo er fehlt, kommt dort eine Stütze hin oder die nächste
+  wird höher (Schleife nach `hang()`), zuletzt eine harte Untergrenze. Pendelbahn und 3S-Bahn nutzen denselben Höchstwert.
+  Wer eine neue Bahn-Art baut, nimmt `trackGroundMax` statt eines einzelnen Messwerts.
+- **Stützen:** Rundrohrmast mit Fundament, Querjoch, Rollenbatterien, Laufstegen, Leiter; alle Stützen einer Bahn sind je
+  Material EIN Netz (`MAST_MATS`, `put` im Block „STÜTZEN"). Stützen stehen an `mastTops` (nicht mehr gleichmäßig verteilt).
+- **Schlepp-/Tellerlift:** die Szene gibt `groundFn` mit (`liftOpts`). `seatPos` setzt die Fahrer auf den Boden, der Bügel
+  (`userData.tow`) zieht sich je Bild auf die passende Länge aus und ist leer eingezogen.
+- **Pendelbahn selbst fahren:** die Kabine steht planmäßig in der Station (`atStation`) – `stepRide` wartet darauf, statt
+  die Anlage für „im Bau" zu halten. Große Kabinen melden `userData.cabinBox`; `fitBigCabin` baut daraus den Innenraum.
+- **Cockpits** (`Cockpit3D.js`): in der Ich-Sicht wird das Fahrzeugmodell ausgeblendet (`setCockpit`) und ein Cockpit vor
+  die Kamera gehängt (Heli, Skidoo, Auto, Raupe). Alles liegt jenseits der Nahebene 0,5 – nicht näher bauen.
+- **Sprünge von Gästen finden:** `__mtCam.jumps()` schaltet ein Protokoll ein (wen der Schrittbegrenzer einfängt, Sprünge im
+  Lift). `fastForward` stellt die Uhr jetzt mit vor. Kursteilnehmer holen nur noch mit begrenztem Tempo auf (`catchUp`) –
+  ein Satz nach vorn ließ sie quer über den Hang fliegen.
+
 ## Langlauf und Biathlon
 - **Loipe** (`Loipe3D.js`, `buildLoipePath` in `Scene3D.js`): gebaut mit dem Pistenwerkzeug in der Breite `'loipe'`
   (Menü „Pisten", Spielstand-Aktion `p` mit `w: 'loipe'`). Sie wird NICHT bergab ausgerichtet, darf bis 9° steigen
