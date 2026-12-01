@@ -11,3 +11,11 @@ radio_schweiz_rescue
 radio_schweiz_piste
 radio_schweiz_tech
 radio_frankreich_boss
+radio_frankreich_rescue
+radio_frankreich_piste
+radio_frankreich_tech
+radio_alpen_boss
+radio_alpen_rescue
+radio_alpen_piste
+radio_alpen_tech
+radio_italien_boss
