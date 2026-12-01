@@ -98,7 +98,7 @@ export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) 
 
     // ---------- Gäste am Gleitschirm ----------
     const gliders = [];
-    let gliderWait = 30 + Math.random() * 40, flights = 0;
+    let gliderWait = 8 + Math.random() * 10, flights = 0;
     const JACKETS = [0xd0342c, 0x1f6fd0, 0xf2b01e, 0x2fa64a, 0x7a3fc4, 0xe86a1c];
     const spawnGlider = (st) => {
         const from = st.launches[Math.floor(Math.random() * st.launches.length)];
@@ -113,9 +113,10 @@ export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) 
         gliders.push({ mesh: g, canopy, y: y0, th: Math.atan2(tx - from.x, tz - from.z) + (Math.random() - 0.5) * 0.8, tx, tz, t: 0, ph: Math.random() * 6, land: 0 });
     };
     const stepGliders = (t, dt, st) => {
-        if (st.launches.length && st.day && st.guests > 12 && !st.storm) {
+        if (st.launches.length && st.day && st.guests > 4 && !st.storm) {
             gliderWait -= dt;
-            if (gliderWait <= 0) { gliderWait = 45 + Math.random() * 75; if (gliders.length < 3) spawnGlider(st); }
+            // öfter und mehr zugleich: vorher (alle ein bis zwei Minuten, höchstens drei) bekam man sie kaum je zu sehen
+            if (gliderWait <= 0) { gliderWait = 14 + Math.random() * 22; if (gliders.length < 6) spawnGlider(st); }
         }
         for (let i = gliders.length - 1; i >= 0; i--) {
             const q = gliders[i], m = q.mesh;

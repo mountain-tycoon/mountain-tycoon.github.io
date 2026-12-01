@@ -196,6 +196,8 @@ const FRAG_LIGHT = /* glsl */`
     {
         // Schatten auf Schnee sind blau: dort kommt nur Himmelslicht an
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShade, gSnowCover);
+        // in der Sonne ist Schnee nicht kalkweiß, sondern eine Spur warm – cremig gegen das Blau der Schatten
+        reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.07, 1.01, 0.92), gSnowCover);
         // Samtglanz: flach angeschaute Schneeflächen leuchten auf (Streulicht in der lockeren Decke)
         vec3 Vw = normalize(cameraPosition - vSnowPos);
         float rimS = pow(1.0 - max(dot(normalize(vSnowN), Vw), 0.0), 3.0);

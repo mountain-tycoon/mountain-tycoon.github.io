@@ -502,7 +502,7 @@ export function makeHotelClass(cls = 'mid') {
 
 /** Bettenzahl je Hotelklasse — von der kleinen Pension bis zum Grandhotel. */
 export const HOTEL_BEDS = {
-    pension: 25, budget: 60, standard: 90, mid: 130, resort: 180, luxury: 250
+    pension: 25, budget: 60, standard: 90, mid: 130, resort: 180, luxury: 250, mega: 600
 };
 
 export function makeChaletClass(cls = 'small') {
@@ -3286,6 +3286,105 @@ export function makeApresSkiBar() {
     return g;
 }
 /** Partyzelt (2D: partyzelt) — gestreiftes Zelt mit Girlanden. */
+/**
+ * RIESENHOTEL („Grand Resort"): das größte Haus am Platz. Hoher Mittelbau mit zwei abgewinkelten, abgetreppten
+ * Flügeln auf einem gläsernen Sockel mit Vorfahrt, davor ein dampfender Außenpool; auf dem Dach Leuchtschrift,
+ * Helideck und Fahnen. Die Fensterbänder sind je Geschoss EIN leuchtender Streifen (kein Fenster einzeln),
+ * am Ende wird alles Feste je Material verschmolzen. Vorderseite = +z.
+ */
+export function makeMegaHotel() {
+    const g = new THREE.Group();
+    const wall = new THREE.MeshStandardMaterial({ color: 0xf0e9dc, roughness: 0.85 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a30, roughness: 0.85 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f37, roughness: 0.6, metalness: 0.3 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x2f4d68, roughness: 0.12, metalness: 0.65, emissive: 0x3a2a10, emissiveIntensity: 0.45 });
+    const band = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb347, emissiveIntensity: 0.95 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.32, metalness: 0.65 });
+    const pool = new THREE.MeshStandardMaterial({ color: 0x38c6f0, roughness: 0.12, metalness: 0.3, emissive: 0x0e7490, emissiveIntensity: 0.7 });
+    const parts = [];
+    const box = (mat, bw, bh, bd, x, y, z, ry = 0, shadow = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = shadow; g.add(m); parts.push(m); return m; };
+    /** Ein Baukörper mit Geschossen: Putz, Holzbalkone als durchlaufende Bänder, Fensterband je Geschoss, Walmdach mit Schnee. */
+    const block = (cx, cz, ry, bw, bd, floors, y0) => {
+        const fh = 0.95, H = floors * fh, c = Math.cos(ry), s2 = Math.sin(ry);
+        const at = (lx, lz) => [cx + lx * c + lz * s2, cz - lx * s2 + lz * c];
+        box(wall, bw, H, bd, cx, y0 + H / 2, cz, ry, true);
+        for (let f = 0; f < floors; f++) {
+            const y = y0 + f * fh;
+            for (const sz of [1, -1]) {
+                const [wx, wz] = at(0, sz * (bd / 2 + 0.02)); box(band, bw * 0.92, 0.42, 0.04, wx, y + 0.55, wz, ry);
+                const [bx, bz] = at(0, sz * (bd / 2 + 0.2)); box(wood, bw + 0.2, 0.07, 0.42, bx, y + 0.22, bz, ry);
+                const [rx, rz] = at(0, sz * (bd / 2 + 0.39)); box(wood, bw + 0.2, 0.22, 0.04, rx, y + 0.36, rz, ry);
+            }
+            for (const sx of [1, -1]) { const [wx, wz] = at(sx * (bw / 2 + 0.02), 0); box(band, 0.04, 0.42, bd * 0.7, wx, y + 0.55, wz, ry); }
+        }
+        // senkrechte Lisenen gliedern die Front
+        const nL = Math.max(2, Math.round(bw / 1.6));
+        for (let k = 0; k <= nL; k++) for (const sz of [1, -1]) { const [lx, lz] = at(-bw / 2 + bw * k / nL, sz * (bd / 2 + 0.03)); box(wall, 0.14, H, 0.08, lx, y0 + H / 2, lz, ry); }
+        // Dach: dunkler Sockel, Schneedecke, Aufbau
+        box(dark, bw + 0.5, 0.22, bd + 0.9, cx, y0 + H + 0.11, cz, ry, true);
+        box(wood, bw + 0.1, 0.5, bd * 0.6, cx, y0 + H + 0.45, cz, ry);
+        box(M.snow, bw + 0.5, 0.14, bd + 0.9, cx, y0 + H + 0.29, cz, ry);
+        box(M.snow, bw + 0.2, 0.12, bd * 0.6 + 0.1, cx, y0 + H + 0.76, cz, ry);
+        return y0 + H;
+    };
+    // Sockel mit gläserner Lobby über die ganze Breite
+    box(M.stone, 17.5, 0.5, 8.2, 0, 0.25, -0.3);
+    box(glass, 15.5, 1.5, 6.2, 0, 1.25, -0.4, 0, true);
+    box(dark, 16.2, 0.22, 7.0, 0, 2.1, -0.4);
+    for (let k = -7; k <= 7; k++) box(dark, 0.09, 1.5, 0.09, k * 1.05, 1.25, 2.72);
+    // Mittelbau und zwei abgewinkelte, niedrigere Flügel
+    const topC = block(0, -1.0, 0, 6.0, 4.2, 10, 2.2);
+    const topL = block(-6.4, 0.2, 0.42, 7.2, 3.6, 7, 2.2);
+    block(6.4, 0.2, -0.42, 7.2, 3.6, 7, 2.2);
+    // Dachgeschoss des Mittelbaus: verglaste Panoramabar, Leuchtschrift, Helideck, Fahnen
+    box(glass, 4.4, 1.1, 3.0, 0, topC + 1.3, -1.0);
+    box(dark, 5.0, 0.16, 3.6, 0, topC + 1.93, -1.0);
+    box(M.snow, 5.0, 0.12, 3.6, 0, topC + 2.07, -1.0);
+    const sign = makeNeonBanner('GRAND RESORT', { width: 5.2, height: 0.75, color: 0xffd27a, color2: 0xff7a3a });
+    sign.position.set(0, topC + 2.75, 0.75); g.add(sign);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.12, 20), dark); pad.position.set(-6.4, topL + 0.42, 0.2); g.add(pad); parts.push(pad);
+    const padH = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.05, 5, 24), gold); padH.rotation.x = Math.PI / 2; padH.position.set(-6.4, topL + 0.5, 0.2); g.add(padH); parts.push(padH);
+    for (const fx of [-2.2, 2.2]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 6), M.metal); pole.position.set(fx, topC + 3.1, -2.2); g.add(pole); parts.push(pole);
+        const flag = makeFlagCloth(0.9, 0.5, { color: fx < 0 ? 0xc8322c : 0x2b4f9a, seg: 8 }); flag.position.set(fx, topC + 4.0, -2.2); g.add(flag);
+    }
+    // Vorfahrt: weit auskragendes Vordach auf goldenen Säulen, roter Teppich, Laternen
+    box(dark, 6.4, 0.2, 3.2, 0, 2.45, 4.2, 0, true);
+    box(band, 6.0, 0.05, 2.8, 0, 2.33, 4.2);
+    box(M.snow, 6.4, 0.12, 3.2, 0, 2.61, 4.2);
+    for (const sx of [-2.9, 2.9]) for (const sz of [3.0, 5.4]) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 2.0, 10), gold); col.position.set(sx, 1.45, sz); g.add(col); parts.push(col); }
+    box(new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.85 }), 2.0, 0.04, 3.6, 0, 0.53, 4.4);
+    box(M.stone, 6.6, 0.3, 4.4, 0, 0.35, 4.4);
+    // Außenpool mit Liegen und Dampf (der Dampf bewegt sich, bleibt also ein eigenes Objekt)
+    box(M.stone, 6.0, 0.3, 3.4, 6.6, 0.35, 5.2);
+    const water = box(pool, 5.2, 0.08, 2.6, 6.6, 0.52, 5.2);
+    for (let k = 0; k < 4; k++) { box(wall, 0.5, 0.1, 1.1, 4.6 + k * 1.3, 0.55, 7.2); box(wood, 0.5, 0.3, 0.1, 4.6 + k * 1.3, 0.7, 7.7); }
+    const NS = 46, sp = new Float32Array(NS * 3), sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    const steam = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5, transparent: true, opacity: 0.22, depthWrite: false })); steam.frustumCulled = false; g.add(steam);
+    // Verschmelzen: alles Feste je Material ein Netz
+    {
+        const by = new Map();
+        for (const o of parts) {
+            if (o === water) continue;
+            o.updateMatrix();
+            const q = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+            for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') q.deleteAttribute(k);
+            let e = by.get(o.material); if (!e) by.set(o.material, e = { geos: [], shadow: false });
+            e.geos.push(q); e.shadow = e.shadow || o.castShadow; g.remove(o);
+        }
+        for (const [mat, e] of by) { const m = new THREE.Mesh(mergeGeometries(e.geos), mat); m.castShadow = e.shadow; m.receiveShadow = true; g.add(m); }
+    }
+    g.userData.update = (t) => {
+        for (let i = 0; i < NS; i++) {
+            const ph = ((i / NS) + t * 0.12) % 1, a = i * 2.4;
+            sp[i * 3] = 6.6 + Math.cos(a) * 2.2 * (0.4 + (i % 5) * 0.14) + Math.sin(t * 0.6 + i) * 0.3; sp[i * 3 + 1] = 0.6 + ph * 2.6; sp[i * 3 + 2] = 5.2 + Math.sin(a) * 1.1;
+        }
+        sg.attributes.position.needsUpdate = true;
+    };
+    g.userData.footprintY = topC + 3;
+    return g;
+}
+
 /**
  * SKYBAR: moderner Glasbau mit auskragender Dachterrasse. Unten Lounge hinter getönter Verglasung, außen ein
  * Treppenturm, oben Bar unter einem Segel, Loungemöbel, Feuerschalen, Lichterkette – und Gäste, die auf der

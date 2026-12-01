@@ -64,7 +64,7 @@ const UNLOCK = {
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
     // ab dem 4. Level
-    liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, chalet_lux: 3,
+    liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, hotel_mega: 5, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
     // ab dem 6. Level
     heliport: 5
@@ -131,6 +131,7 @@ const CATEGORIES = [
             { key: 'hotel_mid',    tool: 'build', icon: '🏨', name: 'Hotel', group: 'Hotel', variant: '4 Sterne · 130 B', cost: 227500 },
             { key: 'hotel_resort', tool: 'build', icon: '🏨', name: 'Hotel', group: 'Hotel', variant: 'Resort · 180 B',  cost: 380000 },
             { key: 'hotel_lux',    tool: 'build', icon: '🏩', name: 'Hotel', group: 'Hotel', variant: 'Grand · 250 B',   cost: 520000 },
+            { key: 'hotel_mega',   tool: 'build', icon: '🏙️', name: 'Hotel', group: 'Hotel', variant: 'Riesenhotel · 600 B', cost: 1900000 },
             { key: 'chalet_s',     tool: 'build', icon: '🏡', name: 'Chalet', group: 'Chalet', variant: 'klein', cost: 130000 },
             { key: 'chalet_l',     tool: 'build', icon: '🏡', name: 'Chalet', group: 'Chalet', variant: 'groß',  cost: 325000 },
             { key: 'chalet_lux',   tool: 'build', icon: '🏰', name: 'Chalet', group: 'Chalet', variant: 'Luxus', cost: 975000 }
@@ -1010,7 +1011,7 @@ const HutGames = ({ onScore, compact }) => {
 };
 
 /** Anzeige und Steuerung beim Selbstfahren. */
-const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, onShoot, onFire, onGlide, onCat, onScore }) => {
+const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onInput, onShoot, onFire, onGlide, onCat, onScore }) => {
     // Zwei Lenktasten: eine = lenken, beide zugleich = bremsen
     const held = useRef({ l: false, r: false });
     const hold = (k, v) => {
@@ -1033,6 +1034,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onInput, 
                 </button>
             </div>
             <div style={{ position: 'fixed', zIndex: 21, top: `calc(${compact ? 8 : 14}px + ${SAFE_T})`, right: `calc(${compact ? 8 : 14}px + ${SAFE_R})` }}>
+                {ski.cam && !ski.shooting && (
+                    <button onClick={onCam} style={{ ...btn, marginRight: 6 }} title="Kameraperspektive wechseln (Taste C)">
+                        Kamera · {ski.cam}
+                    </button>
+                )}
                 <button onClick={() => onSound(!ski.sound)} style={{ ...btn, opacity: ski.sound ? 1 : 0.6 }} title="Ton ein- oder ausschalten">
                     Ton {ski.sound ? 'an' : 'aus'}
                 </button>
@@ -1482,7 +1488,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
             {skiing ? (
                 <SkiHud ski={ski} touch={touch} compact={compact} onStop={stopSki}
                         onLift={() => apiRef.current?.skiTakeLift?.()} onHut={() => apiRef.current?.skiToggleHut?.()} onScore={(n) => apiRef.current?.skiAddScore?.(n)}
-                        onSound={(v) => apiRef.current?.skiSound?.(v)}
+                        onSound={(v) => apiRef.current?.skiSound?.(v)} onCam={() => apiRef.current?.skiCam?.()}
                         onGlide={() => apiRef.current?.skiGlide?.()} onCat={() => apiRef.current?.skiCat?.()}
                         onShoot={() => apiRef.current?.skiToggleShoot?.()} onFire={() => apiRef.current?.skiFire?.()} onInput={(part) => apiRef.current?.skiInput?.(part)} />
             ) : compact ? (

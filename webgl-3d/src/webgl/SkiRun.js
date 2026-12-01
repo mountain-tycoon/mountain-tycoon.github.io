@@ -500,7 +500,7 @@ export function createSkiRun(deps) {
                 gold: race.par ? race.par * MEDALS[0][1] : null, silver: race.par ? race.par * MEDALS[1][1] : null, bronze: race.par ? race.par * MEDALS[2][1] : null,
                 side: race.next < race.gates.length ? Math.sign(race.gates[race.next].across - (curRun ? curRun.across : 0)) : 0 } : null,
             score,
-            sound: sound.wanted(),
+            sound: sound.wanted(), cam: CAM_NAMES[camMode],
             hint: hintT > 0 ? hint : ''
         } : null);
     };
@@ -1325,18 +1325,32 @@ export function createSkiRun(deps) {
         // tief im Schwung, hoch beim Kantenwechsel, abfedern nach der Landung
         const bend = 0.34 + tuckS * 0.55 + Math.min(0.14, v * 0.01) + (air ? 0.35 : 0) + Math.abs(lean) * 0.5 - hop * 0.22 + squat * 0.5;
         const edge = lean * 0.75;
+        // Kleine Unsicherheiten: niemand fährt wie auf Schienen. Der Körper gleicht ständig aus – mit dem Tempo, im
+        // Tiefschnee und in der Kurve mehr; die Arme rudern leicht mit, die Knie schlucken Schläge.
+        const un = air ? 0 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3, 0, 1.6) * (1 - tuckS * 0.5);
+        const w1 = Math.sin(t * 6.1) * 0.6 + Math.sin(t * 9.7 + 1.3) * 0.4, w2 = Math.sin(t * 4.3 + 2.1) * 0.6 + Math.sin(t * 11.9) * 0.4, w3 = Math.sin(t * 7.7 + 0.6);
         ud.setPose({
-            bendL: bend - edge, bendR: bend + edge, plough: brakeS,
-            lean: 0.3 + tuckS * 0.75 + Math.min(0.12, v * 0.008),
-            armX: -0.5 - tuckS * 0.75 + (air ? 0.35 : 0), elbow: -0.75 - tuckS * 0.5,
-            armOut: 0.2 + brakeS * 0.25 + (air ? 0.35 : 0) - tuckS * 0.12, armOutL: -lean * 0.5, armOutR: lean * 0.5,
+            bendL: bend - edge + w2 * 0.035 * un, bendR: bend + edge - w2 * 0.03 * un + w3 * 0.02 * un, plough: brakeS,
+            lean: 0.3 + tuckS * 0.75 + Math.min(0.12, v * 0.008) + w3 * 0.025 * un,
+            armX: -0.5 - tuckS * 0.75 + (air ? 0.35 : 0) + w1 * 0.07 * un, armXR: -0.5 - tuckS * 0.75 + (air ? 0.35 : 0) - w1 * 0.06 * un + w2 * 0.04 * un, elbow: -0.75 - tuckS * 0.5,
+            armOut: 0.2 + brakeS * 0.25 + (air ? 0.35 : 0) - tuckS * 0.12 + Math.abs(w1) * 0.06 * un, armOutL: -lean * 0.5 + Math.max(0, w1) * 0.12 * un, armOutR: lean * 0.5 + Math.max(0, -w1) * 0.12 * un,
             pole: 0.75 + tuckS * 0.75 - hop * 0.35,
             // Hüftknick: die Beine liegen in der Kurve, der Oberkörper bleibt aufrechter und schaut ins Tal
-            roll: -lean * 0.55, twist: lean * 0.35
+            roll: -lean * 0.55 + w1 * 0.035 * un, twist: lean * 0.35 + w2 * 0.03 * un
         });
     };
 
+    // ===== KAMERAPERSPEKTIVEN =====
+    // Für alles, was man selbst fährt oder fliegt: nah (hinter der Figur), weit (Überblick), tief (dicht am Boden,
+    // mehr Tempogefühl) und ich (aus den Augen des Fahrers bzw. vom Fahrersitz). Die Wahl bleibt je Gerät gespeichert.
+    const CAMS = ['nah', 'weit', 'tief', 'ich'], CAM_NAMES = { nah: 'Nah', weit: 'Weit', tief: 'Tief', ich: 'Ich-Sicht' };
+    let camMode = (() => { try { const k = localStorage.getItem('mt.skiCam'); return CAMS.includes(k) ? k : 'nah'; } catch { return 'nah'; } })();
+    const CAM_F = { nah: [1, 1], weit: [1.9, 1.9], tief: [0.62, 0.5], ich: [1, 1] };      // Faktor für Abstand und Höhe
+    let camT = 0;
     const stepCamera = (dt) => {
+        camT += dt;
+        const [fB, fU] = CAM_F[camMode], first = camMode === 'ich';
+        if (!drive && !(ride && ride.car && ride.inside)) mesh.visible = !(first && !ride && !rest && !shoot && !glide) && !drive;
         if (ride && ride.car) {
             if (ride.inside) {
                 // Platz in der Kabine: Augenhöhe der (verkleinerten) Figur, Blick frei drehbar
@@ -1360,7 +1374,20 @@ export function createSkiRun(deps) {
             let d = th - camTh; d = Math.atan2(Math.sin(d), Math.cos(d));
             camTh += d * ease(2, dt);
             const kind = drive.kind, cx = Math.sin(camTh), cz = Math.cos(camTh), k = ease(5, dt);
-            const back = isHeli(kind) ? 13 : kind === 'sled' ? 6 : kind === 'car' ? 7 : 8.5 + drive.width, up = isHeli(kind) ? 4.5 : kind === 'sled' ? 2.6 : kind === 'car' ? 2.9 : 4.4;
+            if (first) {
+                // Fahrersitz: Augenhöhe im Fahrzeug, der Blick folgt der Fahrtrichtung und nickt mit dem Gelände
+                const eye = isHeli(kind) ? 1.5 : kind === 'sled' ? 1.45 : kind === 'car' ? 1.15 : 1.9 + drive.width * 0.25, fwd = isHeli(kind) ? 1.4 : kind === 'sled' ? 0.1 : kind === 'car' ? 0.25 : 0.9 + drive.width * 0.3;
+                const sx = Math.sin(th), sz = Math.cos(th);
+                camPos.set(pos.x + sx * fwd, pos.y + eye, pos.z + sz * fwd);
+                const ahead2 = 12, gy2 = isHeli(kind) ? pos.y + eye - 2.5 : Math.max(surfaceAt(pos.x + sx * ahead2, pos.z + sz * ahead2) + eye * 0.8, pos.y + eye - 4);
+                camLook.lerp(_a.set(pos.x + sx * ahead2, gy2, pos.z + sz * ahead2), ease(6, dt));
+                camera.position.copy(camPos); camera.lookAt(camLook); camTh = th;
+                camRoll += (-steerS * Math.min(0.08, Math.abs(v) * 0.01) - camRoll) * ease(4, dt); camera.rotateZ(camRoll);
+                const fov1 = fov0 + 10;
+                if (Math.abs(fov1 - camera.fov) > 0.05) { camera.fov += (fov1 - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
+                return;
+            }
+            const back = (isHeli(kind) ? 13 : kind === 'sled' ? 6 : kind === 'car' ? 7 : 8.5 + drive.width) * fB, up = (isHeli(kind) ? 4.5 : kind === 'sled' ? 2.6 : kind === 'car' ? 2.9 : 4.4) * fU;
             const wx = pos.x - cx * back, wz = pos.z - cz * back;
             camPos.x += (wx - camPos.x) * k; camPos.z += (wz - camPos.z) * k;
             camPos.y += (Math.max(pos.y + up, solidAt(wx, wz) + 1.6) - camPos.y) * k;
@@ -1374,9 +1401,18 @@ export function createSkiRun(deps) {
             let d = th - camTh; d = Math.atan2(Math.sin(d), Math.cos(d));
             camTh += d * ease(1.8, dt);
             const cx = Math.sin(camTh), cz = Math.cos(camTh), k = ease(4, dt);
-            const wx = pos.x - cx * 9, wz = pos.z - cz * 9;
+            if (first) {
+                camPos.set(pos.x, pos.y + 0.55, pos.z);
+                camLook.lerp(_a.set(pos.x + Math.sin(th) * 14, pos.y - 2.2, pos.z + Math.cos(th) * 14), ease(5, dt));
+                camera.position.copy(camPos); camera.lookAt(camLook); camTh = th;
+                camRoll += (-steerS * 0.22 - camRoll) * ease(3, dt); camera.rotateZ(camRoll);
+                const fovG = fov0 + 12;
+                if (Math.abs(fovG - camera.fov) > 0.05) { camera.fov += (fovG - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
+                return;
+            }
+            const wx = pos.x - cx * 9 * fB, wz = pos.z - cz * 9 * fB;
             camPos.x += (wx - camPos.x) * k; camPos.z += (wz - camPos.z) * k;
-            camPos.y += (Math.max(pos.y + 3.4, solidAt(wx, wz) + 1.5) - camPos.y) * k;
+            camPos.y += (Math.max(pos.y + 3.4 * fU, solidAt(wx, wz) + 1.5) - camPos.y) * k;
             camLook.lerp(_a.set(pos.x + cx * 4, pos.y + 1.2, pos.z + cz * 4), k);
             camera.position.copy(camPos); camera.lookAt(camLook);
             camRoll += (-steerS * 0.1 - camRoll) * ease(3, dt); camera.rotateZ(camRoll);
@@ -1418,9 +1454,24 @@ export function createSkiRun(deps) {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         camTh += d * ease(ride ? 2 : 2.5, dt);
         const cx = Math.sin(camTh), cz = Math.cos(camTh);
-        const back = 4.0 + v * 0.07 + (ride ? 3 : 0), up = 1.85 - Math.min(0.5, v * 0.03) + (ride ? 1.5 : 0);
+        if (first && !ride) {
+            // Ich-Sicht: Augenhöhe, der Kopf nickt mit dem Hang, legt sich mit in die Kurve und federt bei jedem Schwung
+            const sx = Math.sin(th), sz = Math.cos(th), eye = 1.5 - Math.min(0.35, tuckS * 0.4 + squat * 0.25);
+            camPos.set(pos.x + sx * 0.12, pos.y + eye, pos.z + sz * 0.12);
+            const ah = 9 + v * 0.4;
+            camLook.lerp(_a.set(pos.x + sx * ah, air ? pos.y + eye - 2.5 : Math.max(surfaceAt(pos.x + sx * ah, pos.z + sz * ah) + 1.0, pos.y + eye - ah * 0.7), pos.z + sz * ah), ease(7, dt));
+            camera.position.copy(camPos);
+            const rough = clamp(v / 14, 0, 1) * (0.5 + deepS);
+            camera.position.y += Math.sin(camT * 13) * 0.012 * rough + Math.sin(camT * 5.1) * 0.01;
+            camera.lookAt(camLook); camTh = th;
+            camRoll += (-steerS * Math.min(0.3, 0.06 + v * 0.02) - camRoll) * ease(5, dt); camera.rotateZ(camRoll);
+            const fovI = fov0 + 8 + clamp(v / 20, 0, 1) * 18;
+            if (Math.abs(fovI - camera.fov) > 0.05) { camera.fov += (fovI - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
+            return;
+        }
+        const back = (4.0 + v * 0.07) * fB + (ride ? 3 : 0), up = (1.85 - Math.min(0.5, v * 0.03)) * fU + (ride ? 1.5 : 0);
         let wx = pos.x - cx * back, wz = pos.z - cz * back;
-        let wy = Math.max(pos.y + up, solidAt(wx, wz) + 1.3);
+        let wy = Math.max(pos.y + up, solidAt(wx, wz) + (camMode === 'tief' ? 0.6 : 1.3));
         // Halfpipe: die Kamera steht über der Rinne und schaut sie hinunter – so sieht man beide Wände
         // und die Sprünge, und nichts schneidet durch Wand oder Deck
         const pipe = !ride && curRun && curRun.type === 'halfpipe' && Math.abs(curRun.along) < curRun.hl * 0.95 ? curRun : null;
@@ -1436,7 +1487,7 @@ export function createSkiRun(deps) {
         const k = ease(7, dt);
         camPos.x += (wx - camPos.x) * k; camPos.z += (wz - camPos.z) * k;
         camPos.y += (wy - camPos.y) * ease(4, dt);
-        const floor = solidAt(camPos.x, camPos.z) + 0.9;
+        const floor = solidAt(camPos.x, camPos.z) + (camMode === 'tief' ? 0.5 : 0.9);
         if (camPos.y < floor) camPos.y = floor;
         const ahead = 5 + v * 0.3;
         let lx = pos.x + cx * ahead, lz = pos.z + cz * ahead;
@@ -1448,11 +1499,22 @@ export function createSkiRun(deps) {
         // Tempo spüren: bei hoher Fahrt leichtes Rütteln, weiterer Bildwinkel, die Kamera legt sich mit in die Kurve
         const fast = clamp((v - 9) / 12, 0, 1);
         if (fast > 0 && !air) { camera.position.x += (Math.random() - 0.5) * 0.035 * fast; camera.position.y += (Math.random() - 0.5) * 0.035 * fast; }
+        // die Kamera „schwebt" leicht wie von Hand geführt – ganz ruhig steht sie nie
+        camera.position.x += Math.sin(camT * 0.9) * 0.03 + Math.sin(camT * 2.3 + 1) * 0.012; camera.position.y += Math.sin(camT * 1.3 + 2) * 0.02;
         camera.lookAt(camLook);
-        camRoll += (-steerS * Math.min(0.16, v * 0.012) - camRoll) * ease(4, dt);
+        camRoll += (-steerS * Math.min(camMode === 'tief' ? 0.26 : 0.16, v * (camMode === 'tief' ? 0.02 : 0.012)) - camRoll) * ease(4, dt);
         camera.rotateZ(camRoll);
-        const fov = fov0 + clamp(v / 20, 0, 1) * 15 + tuckS * 3;
+        const fov = fov0 + clamp(v / 20, 0, 1) * (camMode === 'tief' ? 24 : 15) + tuckS * 3 + (camMode === 'tief' ? 6 : 0);
         if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
+    };
+
+    /** Nächste Kameraperspektive (Taste C bzw. Knopf im HUD). */
+    const cycleCam = () => {
+        camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length];
+        try { localStorage.setItem('mt.skiCam', camMode); } catch { /* privater Modus */ }
+        if (on && !drive) mesh.visible = true;
+        say('Kamera: ' + CAM_NAMES[camMode], 1.6); emitT = 0;
+        return camMode;
     };
 
     return {
@@ -1488,6 +1550,7 @@ export function createSkiRun(deps) {
                 if (typing(e)) return;
                 const k = e.key.toLowerCase();
                 if (shoot && (k === ' ' || k === 'enter')) { if (!e.repeat) fire(); e.preventDefault(); return; }
+                if (k === 'c' && !e.repeat && !shoot) { cycleCam(); e.preventDefault(); return; }
                 if (['a', 'd', 'w', 's', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k) || (drive && isHeli(drive.kind) && ['r', 'f', 'pageup', 'pagedown'].includes(k))) { keys.add(k); e.preventDefault(); }
             }, sig);
             window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()), sig);
@@ -1558,6 +1621,7 @@ export function createSkiRun(deps) {
             return true;
         },
         setSound(v2) { sound.setWanted(v2); emitT = 0; },
+        nextCam: () => cycleCam(),
         /** Am Schießstand in Reichweite anlegen bzw. das Schießen beenden. */
         toggleShoot() {
             if (!on || ride || rest) return false;

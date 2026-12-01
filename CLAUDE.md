@@ -135,6 +135,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   „Anleitung" (am Handy „?"). Ändert sich Ablauf oder Bedienung, die Texte dort nachziehen.
 - Stoff im Fahrtwind: `userData.setWind(tempo 0…1, t)` lässt weite Teile flattern (Maßstab von Jacke und
   Hosenbeinen, dazu ein Jackenschoß), normale leicht, enge (`fit: 'tight'`, Einteiler) gar nicht.
+- Kameraperspektiven (`CAMS` in `SkiRun.js`, Taste C bzw. Knopf „Kamera" im HUD, gemerkt in
+  `localStorage['mt.skiCam']`): nah, weit, tief (dicht am Boden, mehr Bildwinkel und Schräglage) und Ich-Sicht. Sie
+  gelten für alles, was man selbst fährt oder fliegt (Ski, Auto, Skidoo, Raupe, Heli, Gleitschirm); `CAM_F` skaliert
+  Abstand und Höhe, die Ich-Sicht hat je Zweig einen eigenen Abschnitt in `stepCamera` (beim Skifahren wird die Figur
+  dafür ausgeblendet). Die Verfolgerkamera schwebt leicht wie von Hand geführt.
+- Fahrhaltung mit kleinen Unsicherheiten (`un`, `w1…w3` in `poseSkier`): Arme rudern leicht, Knie und Oberkörper
+  gleichen aus – mit Tempo, Kurve und Tiefschnee mehr, in der Hocke weniger. Reine Darstellung, die Physik bleibt.
 - Wer steht, bleibt stehen (auch am Hang) – los geht es erst mit „vorwärts".
 - Fahrgefühl: Schräglage und Kniebeuge wachsen mit dem Tempo, beim Kantenwechsel entlastet die Figur kurz
   (`hop`), nach Sprüngen federt sie ab und wirft eine Schneewolke (`burstDust`). Die Kamera weitet mit dem Tempo
@@ -349,7 +356,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Prüfen: `__mtCam.avalanche()`, `avaStep(t, dt)`, `avaState()`, `debris()`, `groomAt(gx, gy, r)`.
 - **Luftverkehr** (`AirTraffic3D.js`, `updateAir`): solange eine Werbekampagne läuft (`eco.ad.daysLeft > 0`), fliegt alle
   ein bis zwei Minuten ein Flugzeug mit Banner („SKI <Ort> – JETZT!") quer übers Gebiet. Steht ein Gleitschirm-Startplatz,
-  starten tagsüber ab und zu Gäste (höchstens drei zugleich), gleiten zum Hauptort und bringen bei der Landung eine kleine
+  starten tagsüber alle 15 bis 35 Sekunden Gäste (höchstens sechs zugleich; seltener sah man sie praktisch nie), gleiten zum Hauptort und bringen bei der Landung eine kleine
   Gebühr. Prüfen: `__mtCam.air().force('plane' | 'glider')`, `airStep(t, dt)`, `air().state()`.
 - **Rundflüge** (Gebäude `heliport`, Menü „Extras", ab dem 6. Level; `makeHeliport`, `makeTourHeli` in `Scene3D.js`,
   Ablauf `stepTours` in `AirTraffic3D.js`): je Heliport ein blau-weißer Heli, der tagsüber bei genug Betrieb abhebt,
@@ -375,6 +382,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Prüfen: `__mtCam.breakLift()` löst eine Panne aus, `breakStep(t, dt)` spult sie vor, `breakState()` zeigt die Phase.
 
 ## Tiefschnee
+- Grundton (Vorbild: GeoPeaks): Sonnenschnee eine Spur warm/cremig (`directDiffuse` im Schnee-Material), Schatten
+  am Tag kräftig blau (`snowU.uShade` in `applyDaylight`) – der Kontrast macht das Relief.
 - Aussehen: `snowU.uPowder` (aus `weather.powder`) schaltet im Schnee-Material (`SnowSurface.js`) den Neuschnee-Look zu:
   heller und reiner, weiche Kissen statt Windrippen (zweite, weite Normalenstörung, Blau in den Mulden), Samtglanz
   bei flachem Blick, dichteres Glitzern. Das Glitzern besteht aus kleinen RUNDEN Punkten je Zelle in zwei Größen,
@@ -528,6 +537,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Hütten, Hotels und Gasthäuser: `dressHouse` in `Buildings3D.js` gestaltet Seiten und Rückwand (verputztes
   Erdgeschoss, Eckbalken, Fenster mit Rahmen, Läden und Schneesims); aufgerufen in `makeChalet`, `makeHotel`,
   `makeRestaurant` und `makeApresSkiBar` – die Klassen-Varianten bauen darauf auf.
+- Riesenhotel (`makeMegaHotel`, Gebäude `hotel_mega`, Menü „Übernachten", ab dem 6. Level, 600 Betten, 1,9 Mio. €):
+  Mittelbau mit zwei abgewinkelten Flügeln auf gläsernem Sockel, Vorfahrt, Außenpool mit Dampf, Helideck,
+  Leuchtschrift; Fensterbänder je Geschoss ein Streifen, alles Feste je Material verschmolzen. Große Gebäude dürfen
+  mehr Gefälle unter sich haben (`slopeLimit` wächst mit `def.r`), sonst fänden sie am Berg keinen Platz.
 - Skybar (`makeSkyBar`, Gebäude `skybar`, Menü „Gastro", ab dem 3. Level): Glasbau mit auskragender Dachterrasse,
   Bar, Lounge, Feuerschalen, Lichterkette; acht Figuren schlendern in `userData.update` über die Terrasse. Zählt als
   Nachtleben (`totalNight`), Besuchsziel und Einkehr (`HUT_NAMES`). Menü-Icons lassen sich aus dem Modell rendern

@@ -11,7 +11,7 @@ import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
 import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
-    makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeSauna, makeThermalBath,
+    makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
     setLevelCountry, setWindGust } from './Buildings3D.js';
 import { PEAK_NAMES } from './PeakNames.js';
 import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
@@ -1349,7 +1349,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let onStats = null;
     // Zähler gebauter Objekte (für Missions-HUD)
     const built = { lift: 0, chalet: 0, hotel: 0, restaurant: 0, ticket: 0, snowcannon: 0, funpark: 0, funpark_s: 0, funpark_l: 0, parking: 0, parkgarage: 0, skischool: 0, skirental: 0, shop: 0, imbiss: 0, busstop: 0, garage: 0, garage2: 0, garage4: 0, garage5_1: 0, garage5_2: 0, garage5_4: 0, garage6_1: 0, garage6_2: 0, garage6_4: 0, toilet: 0,
-        hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
+        hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, hotel_mega: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
         sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0 };
@@ -1361,7 +1361,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const BED_COUNT = {
         hotel_pension: HOTEL_BEDS.pension, hotel_budget: HOTEL_BEDS.budget,
         hotel:         HOTEL_BEDS.standard, hotel_mid:   HOTEL_BEDS.mid,
-        hotel_resort:  HOTEL_BEDS.resort,  hotel_lux:    HOTEL_BEDS.luxury,
+        hotel_resort:  HOTEL_BEDS.resort,  hotel_lux:    HOTEL_BEDS.luxury, hotel_mega: HOTEL_BEDS.mega,
         chalet: 6, chalet_s: 8, chalet_l: 20, chalet_lux: 30
     };
     const bedsOf = (type) => BED_COUNT[type] || 0;
@@ -1603,7 +1603,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const GUEST_SURNAMES = ['Müller','Schmidt','Schneider','Fischer','Weber','Meyer','Wagner','Becker','Hoffmann','Koch','Bauer','Richter','Klein','Wolf','Braun','Lange'];
     // Ziele, die Gäste nach der Abfahrt ansteuern können
     const VISIT_TYPES = ['restaurant', 'imbiss', 'huette', 'bergrest', 'panorama', 'sterne',
-        'hotel', 'hotel_pension', 'hotel_budget', 'hotel_mid', 'hotel_resort', 'hotel_lux', 'chalet', 'chalet_s', 'chalet_l', 'chalet_lux',
+        'hotel', 'hotel_pension', 'hotel_budget', 'hotel_mid', 'hotel_resort', 'hotel_lux', 'hotel_mega', 'chalet', 'chalet_s', 'chalet_l', 'chalet_lux',
         // (Funpark, Kicker, Halfpipe, Rennstrecke sind KEINE Besuchsziele mehr:
         //  sie liegen auf der Piste und werden nur in Fahrtrichtung durchfahren —
         //  niemand läuft dafür extra hin oder hoch.)
@@ -1643,7 +1643,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const KID_AVATARS = ['kind', 'junge', 'maedchen', 'teen_m', 'teen_f', 'teen_board'];
     const KID_NAMES_M = ['Tim', 'Nico', 'Jannik', 'Luis', 'Emil'];
     const KID_NAMES_F = ['Lina', 'Mila', 'Frieda', 'Ida', 'Nele'];
-    const SLEEP_TYPES = ['hotel', 'hotel_pension', 'hotel_budget', 'hotel_mid', 'hotel_resort', 'hotel_lux', 'chalet', 'chalet_s', 'chalet_l', 'chalet_lux', 'sauna', 'therme'];
+    const SLEEP_TYPES = ['hotel', 'hotel_pension', 'hotel_budget', 'hotel_mid', 'hotel_resort', 'hotel_lux', 'hotel_mega', 'chalet', 'chalet_s', 'chalet_l', 'chalet_lux', 'sauna', 'therme'];
     // Alle sichtbaren Personen sind anklickbar (Skifahrer, Flanierer, Auto-Gäste)
     const clickableGuests = [];
     const JACKET_HEX = ['#ef4444','#3b82f6','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#eab308'];
@@ -1799,6 +1799,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             hotel_pension:{ icon: '🏠', name: 'Pension',         desc: '25 Betten. Umgebautes Wohnhaus mit Gaststube.' },
             hotel_resort: { icon: '🏨', name: 'Resort',          desc: '180 Betten. Zwei Baukörper, Brücke, Außenpool.' },
             hotel_lux:  { icon: '🏩', name: 'Grandhotel',     desc: '250 Betten. Portal, Turm, Dachterrasse und Spa.' },
+            hotel_mega: { icon: '🏙️', name: 'Grand Resort',   desc: '600 Betten. Riesenhotel mit drei Flügeln, Vorfahrt, Außenpool und Helideck.' },
             chalet_s:   { icon: '🏡', name: 'Kleines Chalet',  desc: 'Gemütliche Unterkunft für wenige Gäste.' },
             chalet_l:   { icon: '🏡', name: 'Großes Chalet',   desc: 'Geräumiges Chalet für Gruppen.' },
             chalet_lux: { icon: '🏰', name: 'Luxus-Chalet',    desc: 'Panoramabalkon und beheizter Pool.' },
@@ -1978,7 +1979,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             lines.push({ k: 'Belegt', v: used + ' / ' + cap2 + '  (' + pct + '%)' });
             lines.push({ k: 'Auslastung', v: (pct > 92 ? '🔴 ausgebucht' : pct > 65 ? '🟡 gut gebucht' : pct > 25 ? '🟢 Zimmer frei' : '⚪ viel leer') });
             const nightly = ({ hotel_pension: 55, hotel_budget: 70, hotel: 95,
-                               hotel_mid: 135, hotel_resort: 165, hotel_lux: 240 })[t] || 60;
+                               hotel_mid: 135, hotel_resort: 165, hotel_lux: 240, hotel_mega: 290 })[t] || 60;
             lines.push({ k: 'Übernachtung', v: '€' + nightly });
             lines.push({ k: 'Tagesumsatz', v: '€' + Math.round(used * nightly).toLocaleString('de-DE') });
             occupancy = { used, cap: cap2, pct };
@@ -6317,7 +6318,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         const sleeping = SLEEP_TYPES.includes(g.visitType);
                         g.visitT = sleeping ? 9 + Math.random() * 6 : 3 + Math.random() * 4;   // Übernachten dauert länger
                         // Umsatz je Ort (Luxus & Nightlife bringen mehr)
-                        const spend = ({ hotel_lux: 40, sterne: 35, therme: 30, chalet_lux: 28, skybar: 26, disco: 22,
+                        const spend = ({ hotel_mega: 46, hotel_lux: 40, sterne: 35, therme: 30, chalet_lux: 28, skybar: 26, disco: 22,
                             panorama: 20, hotel_mid: 18, sauna: 16, bergrest: 14, apres: 14, eisbahn: 12,
                             hotel_budget: 10, chalet_l: 10, hotel: 12, huette: 8, partyzelt: 7, chalet_s: 6 })[g.visitType] || 5;
                         money += spend; sim.revenue += spend; sim.dayRevenue += spend;
@@ -7181,7 +7182,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Schattenton (tags kräftig blau, nachts kaum – das Mondlicht ist ohnehin kühl)
         snowU.uSunDirW.value.copy(sun.position).normalize();
         snowU.uSunCol.value.copy(sun.color).multiplyScalar(0.35 + 0.65 * day);
-        snowU.uShade.value.setRGB(1 - 0.22 * day, 1 - 0.11 * day, 1 + 0.10 * day);
+        // Schatten auf Schnee: am Tag kräftig blau (Himmelslicht) – der Kontrast zum warmen Sonnenschnee macht das Relief
+        snowU.uShade.value.setRGB(1 - 0.36 * day, 1 - 0.15 * day, 1 + 0.16 * day);
         // ===== MOND =====
         // Gegenüber der Sonne, also gespiegelt an der Weltmitte, und etwas
         // höher, damit er nicht im Gelände klebt. `cyc` zählt die Spieltage:
@@ -7476,6 +7478,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_mid:    { cost: 227500, r: 3.4, make: () => makeHotelClass('mid') },
         hotel_resort: { cost: 380000, r: 4.0, make: () => makeHotelClass('resort') },
         hotel_lux:    { cost: 520000, r: 4.2, make: () => makeHotelClass('luxury') },
+        hotel_mega:   { cost: 1900000, r: 9.6, make: () => makeMegaHotel() },
         chalet_s:     { cost: 130000, r: 2.2, make: () => makeChaletClass('small') },
         chalet_l:     { cost: 325000, r: 2.9, make: () => makeChaletClass('large') },
         chalet_lux:   { cost: 975000, r: 3.6, make: () => makeChaletClass('luxury') },
@@ -9405,6 +9408,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const pickPoint = (e) => (e && e.__pt) ? e.__pt.clone() : raycastTerrain(e.clientX, e.clientY);
 
     const MAX_SLOPE = 1.6; // max. Gefälle der Grundfläche (Welt-Einheiten)
+    // Große Gebäude überspannen mehr Gelände: ihre Grundfläche darf entsprechend mehr Höhenunterschied haben
+    // (der Bauplatz wird ohnehin eingeebnet) – sonst fände das Riesenhotel am Berg nie einen Platz.
+    const slopeLimit = (def) => MAX_SLOPE * Math.max(1, (def.r || 2) / 4.2);
     const onMove = (e) => {
         if (roadMode) {
             if (!roadStart) return;
@@ -9502,7 +9508,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!tileBuildable(xx, yy)) { tilesOK = false; break; }
         const onLandOK = landOK(gr.gx, gr.gy);
         ghost.userData.offLand = !onLandOK;
-        const ok = par.free && tilesOK && onLandOK && money >= def.cost && st.slope <= MAX_SLOPE;
+        const ok = par.free && tilesOK && onLandOK && money >= def.cost && st.slope <= slopeLimit(def);
         showParcel(par, ok);
         const tint = ok ? 0x66ff88 : 0xff5555;
         ghost.traverse(o => { if (o.material && o.material.emissive) { o.material.emissive.setHex(tint); o.material.emissiveIntensity = 0.5; } });
@@ -9832,7 +9838,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (let yy = par.oy; yy < par.oy + par.n && tilesOK2; yy++)
             for (let xx = par.ox; xx < par.ox + par.n; xx++)
                 if (!tileBuildable(xx, yy)) { tilesOK2 = false; break; }
-        if (!DIRECTED[type] && (!par.free || !tilesOK2 || money < def.cost || st.slope > MAX_SLOPE)) return false;
+        if (!DIRECTED[type] && (!par.free || !tilesOK2 || money < def.cost || st.slope > slopeLimit(def))) return false;
         const g = def.make();
         // ===== STANDFLÄCHE =====
         // Eine flache, leicht überstehende Platte unter dem Gebäude. Sie fängt
@@ -10749,6 +10755,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiTakeLift(){ return skiRun.takeLift(); },
         skiToggleHut(){ return skiRun.toggleHut(); },
         skiSound(on){ skiRun.setSound(on); },
+        skiCam(){ return skiRun.nextCam(); },
         skiToggleShoot(){ return skiRun.toggleShoot(); },
         skiFire(){ return skiRun.fire(); },
         skiGlide(){ return skiRun.launchGlider(); },
