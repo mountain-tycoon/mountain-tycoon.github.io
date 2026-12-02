@@ -19,3 +19,9 @@ radio_alpen_rescue
 radio_alpen_piste
 radio_alpen_tech
 radio_italien_boss
+radio_italien_rescue
+radio_italien_piste
+radio_italien_tech
+radio_norwegen_boss
+radio_norwegen_rescue
+radio_norwegen_piste
