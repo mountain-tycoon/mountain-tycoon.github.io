@@ -193,7 +193,7 @@ const FRAG_COLOR = /* glsl */`
             float edge = 1.0 - smoothstep(0.0, 0.10, cr.z);
             float plate = dot(normalize(cr.xy + 1e-4), sunH) * smoothstep(0.0, 0.5, cr.z);
             // (bewusst zurückhaltend: kräftiger wirkte die ganze Fläche schuppig)
-            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.12 + 0.36 * smoothstep(0.4, 0.8, n2));
+            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.06 + 0.18 * smoothstep(0.45, 0.85, n2));
             snow *= 1.0 + (edge * 0.055 - plate * 0.035) * hard;
             gCrust = vec3(cr.xy, edge) * hard;
             vec2 gc = floor(xz * 2.3), gf = fract(xz * 2.3) - 0.5;
@@ -203,7 +203,7 @@ const FRAG_COLOR = /* glsl */`
             snow += vec3(0.055) * grain * gSnowNear;
         }
         // an steileren Hängen liegt die Decke dünn: ein grauer Hauch, der Fels und Schutt ahnen lässt
-        snow = mix(snow, snow * vec3(0.80, 0.80, 0.83), smoothstep(0.075, 0.15, steep + rockN) * (0.25 + 0.45 * n1) * (1.0 - uPowder * 0.6));
+        snow = mix(snow, snow * vec3(0.88, 0.89, 0.92), smoothstep(0.10, 0.19, steep + rockN) * (0.06 + 0.14 * n1) * (1.0 - uPowder * 0.6));
         // dünner Schnee am Rand der Decke ist grauer, der Grund scheint durch
         snow = mix(snow * vec3(0.90, 0.92, 0.95), snow, smoothstep(0.25, 0.85, cover));
         // Anlagen: Pipe und Schanzen eisig, Deckkante blau (auch ohne Schnee sichtbar)
@@ -339,7 +339,7 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     float nA = snNoise(q * 0.06) * 0.6 + snNoise(q * 0.19 + 7.0) * 0.4;
                     float nB = snNoise(q * 0.55 + 3.0);
                     // Blankeis schaut dort heraus, wo der Firn dünn ist – fleckig, an steileren Stellen mehr
-                    float bare = smoothstep(0.50, 0.82, nA + (1.0 - vIceN.y) * 1.6 + (nB - 0.5) * 0.25);
+                    float bare = smoothstep(0.58, 0.92, nA + (1.0 - vIceN.y) * 1.6 + (nB - 0.5) * 0.25);
                     // Spalten: schmale Linien quer zum Gefälle, in Schwärmen, leicht geschwungen
                     vec2 fall = normalize(vIceN.xz + vec2(1e-4, 2e-4));
                     float along = dot(q, fall) + snNoise(q * 0.11) * 5.0;
@@ -347,9 +347,9 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     float c = abs(fract(along * 0.42 + nB * 0.25) - 0.5);
                     float crack = (1.0 - smoothstep(0.0, 0.07, c)) * swarm * smoothstep(0.3, 0.6, snNoise(vec2(dot(q, vec2(-fall.y, fall.x)) * 0.12, along * 0.4)));
                     vec3 firn = vec3(0.93, 0.96, 0.99);
-                    vec3 ice = mix(vec3(0.52, 0.78, 0.90), vec3(0.34, 0.66, 0.86), nB);
-                    vec3 col = mix(firn, ice, bare * 0.85);
-                    col = mix(col, vec3(0.10, 0.34, 0.58), crack * 0.85);
+                    vec3 ice = mix(vec3(0.74, 0.88, 0.95), vec3(0.60, 0.80, 0.92), nB);
+                    vec3 col = mix(firn, ice, bare * 0.7);
+                    col = mix(col, vec3(0.30, 0.52, 0.72), crack * 0.6);
                     diffuseColor.rgb = mix(diffuseColor.rgb, col, 0.86);
                     gIceBare = bare; gIceCrack = crack;
                 }`)
