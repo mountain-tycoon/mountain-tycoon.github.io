@@ -25,3 +25,11 @@ radio_italien_tech
 radio_norwegen_boss
 radio_norwegen_rescue
 radio_norwegen_piste
+radio_norwegen_tech
+radio_rockies_boss
+radio_rockies_rescue
+radio_rockies_piste
+radio_rockies_tech
+radio_kanada_boss
+radio_kanada_rescue
+radio_kanada_piste
