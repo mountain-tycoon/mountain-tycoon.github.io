@@ -1226,9 +1226,32 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
  */
 const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
     const [sel, setSel] = useState(-1);
+    const cvRef = useRef(null);
+    // Karte der Grundstücke: jedes Stück eine Fläche (grün = eigenes, gelb = kaufbar, grau = noch nicht erreichbar),
+    // das gewählte heller, dunkle Linien an den Grenzen
+    useEffect(() => {
+        const cv = cvRef.current;
+        if (!cv || !land || !land.map) return;
+        const N = land.mapN, ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
+        for (let i = 0; i < N * N; i++) {
+            const id = land.map[i], x = i % N, y = (i / N) | 0;
+            const edge = (x + 1 < N && land.map[i + 1] !== id) || (y + 1 < N && land.map[i + N] !== id);
+            let c = land.owned[id] ? [58, 160, 92] : land.buyable[id] ? [214, 172, 40] : [86, 94, 106];
+            if (id === sel) c = c.map(v => Math.min(255, v + 60));
+            if (edge) c = c.map(v => v * 0.45);
+            img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = 235;
+        }
+        ctx.putImageData(img, 0, 0);
+    }, [land, sel]);
     if (!land) return null;
-    const pick = (i) => { setSel(i); onPick(i); };
-    const canBuy = sel >= 0 && land.buyable[sel] && money >= land.price;
+    const pick = (e) => {
+        const r = e.currentTarget.getBoundingClientRect(), N = land.mapN;
+        const x = Math.max(0, Math.min(N - 1, Math.floor((e.clientX - r.left) / r.width * N))), y = Math.max(0, Math.min(N - 1, Math.floor((e.clientY - r.top) / r.height * N)));
+        const id = land.map[y * N + x];
+        setSel(id); onPick(id);
+    };
+    const price = sel >= 0 ? land.prices[sel] : 0;
+    const canBuy = sel >= 0 && land.buyable[sel] && money >= price;
     return (
         <div style={{ position: 'fixed', top: `calc(${compact ? 56 : 64}px + ${SAFE_T})`, left: `calc(${compact ? 8 : 100}px + ${SAFE_L})`, zIndex: 30,
             width: compact ? 'min(300px, calc(100vw - 16px))' : 300, padding: 14, borderRadius: 16, color: '#e8eef6', ...glass }}>
@@ -1236,31 +1259,20 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
                 <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase' }}>Land</span>
                 <button onClick={onClose} title="Schließen" style={{ background: 'none', border: 'none', color: '#e8eef6', fontSize: 18, cursor: 'pointer', padding: '0 4px' }}>×</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2.2fr 2.2fr 1fr', gridTemplateRows: '34px 76px 76px 34px', gap: 4 }}>
-                {land.owned.map((own, i) => {
-                    const buy = land.buyable[i], on = sel === i;
-                    return (
-                        <button key={i} onClick={() => pick(i)} title={own ? 'Dein Grund' : buy ? 'Kann gekauft werden' : 'Grenzt nicht an dein Gebiet'} style={{
-                            borderRadius: 6, cursor: 'pointer', padding: 0, fontSize: 15, color: '#e8eef6',
-                            border: on ? '2px solid #fff' : '1px solid rgba(255,255,255,0.18)',
-                            background: own ? 'rgba(52,168,83,0.55)' : buy ? 'rgba(247,200,30,0.30)' : 'rgba(255,255,255,0.06)' }}>
-                            {own ? '' : buy ? '€' : ''}
-                        </button>
-                    );
-                })}
-            </div>
+            <canvas ref={cvRef} width={land.mapN} height={land.mapN} onClick={pick}
+                    style={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 10, cursor: 'pointer', display: 'block', border: '1px solid rgba(255,255,255,0.18)' }} />
             <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.45, opacity: .92 }}>
                 {land.all ? 'Das ganze Gebiet gehört dir.'
-                    : sel < 0 ? 'Grün ist dein Gebiet – gelbe Pfähle im Gelände zeigen die Grenze. Rundherum liegt Land, das du dazukaufen kannst: tippe ein gelbes Stück an, um es dir anzusehen.'
+                    : sel < 0 ? 'Grün ist dein Gebiet – gelbe Pfähle im Gelände zeigen die Grenze. Die Stücke rundherum folgen dem Gelände und sind verschieden groß: tippe ein gelbes an, um es dir anzusehen.'
                     : land.owned[sel] ? 'Dieses Stück gehört dir bereits.'
-                    : land.buyable[sel] ? <>Preis: <b>{fmt(land.price)}</b>{money < land.price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
+                    : land.buyable[sel] ? <>Größe: <b>{land.sizes[sel]} %</b> eines mittleren Stücks · Preis: <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
                     : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
             </div>
             {sel >= 0 && land.buyable[sel] && (
                 <button disabled={!canBuy} onClick={() => { if (onBuy(sel)) setSel(-1); }} style={{
                     marginTop: 10, width: '100%', padding: '10px 12px', borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: canBuy ? 'pointer' : 'default',
                     border: '1px solid rgba(255,255,255,0.25)', color: '#10141b', background: canBuy ? '#f7c81e' : 'rgba(255,255,255,0.25)', opacity: canBuy ? 1 : .6 }}>
-                    Kaufen · {fmt(land.price)}
+                    Kaufen · {fmt(price)}
                 </button>
             )}
         </div>

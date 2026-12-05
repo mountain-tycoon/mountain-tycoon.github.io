@@ -574,26 +574,31 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`constructLift`). Gerodet werden die Bäume selbst (`clearForestAlongPath`), die Bodenart bleibt.
 
 ## Grundstücke (Land kaufen)
-- Das Spielfeld ist größer als das Startgebiet: `buildLevelWorld` schneidet je Seite `LAND_RING` (64) Rasterpunkte
-  mehr aus dem erzeugten Gebiet (`world.inner = { off, size }`). Die Szene kennt die Kanten des Startgebiets als
-  `IN0`…`IN1`; ALLES, was die Anlage eines Levels bestimmt (Gipfel, Talausgang, Ort, Nebenorte, Parkplatz-Ausrichtung,
+- Das Spielfeld ist größer als das Startgebiet: `buildLevelWorld` schneidet je Seite `LAND_RING` (96, bis Dez. 2026: 64)
+  Rasterpunkte mehr aus dem erzeugten Gebiet (`world.inner = { off, size }`). Die Szene kennt die Kanten des Startgebiets
+  als `IN0`…`IN1`; ALLES, was die Anlage eines Levels bestimmt (Gipfel, Talausgang, Ort, Nebenorte, Parkplatz-Ausrichtung,
   Zufahrt samt Tunnel, Saat der Dörfer), rechnet mit `IN0`/`IN1`/`INS` und NICHT mit `gridSize` – sonst wandert der Ort
-  an die neue Außenkante. `planVillageAccess` bekommt dafür `lo`/`hi`. Die Landschaft selbst ist dieselbe geblieben
-  (Weltkoordinaten unverändert), nur die Rasterzählung beginnt 64 weiter außen.
-- Besitz (`landOwned`, Block „GRUNDSTÜCKE" vor `getSave`): als 4 × 4-Raster mit den Kanten `LAND_B` ist die Mitte
-  (2 × 2) das Startgebiet und gehört von Anfang an dazu; die zwölf Randstücke (vier Ecken, je Seite zwei Hälften) sind
-  kaufbar, immer angrenzend an eigenen Grund (`landBuyable`). Preis `landPrice()`: 45 % des Startgelds des Levels, je
-  gekauftem Stück 20 Prozentpunkte mehr. Gebaut wird nur auf eigenem Grund (`landOK` in `placeBuildingAt`, Lift-Start
-  und -Ende, Pistenpunkte, Straßen; Hinweis `LAND_WHY`); beim Nachbauen eines Stands (`replaying`) gilt das nicht.
-  Die Sandbox besitzt alles. Wer ein neues Bauwerkzeug ergänzt, prüft `landOK`.
-- Spielstand: Aktion `ld` (Index), der Stand trägt `land: 2`. Ältere Stände (ohne Ring) zählen ihre Kacheln ab der
-  alten Kante – `loadSave` verschiebt sie um `IN0` (`shifted`; Gebäude, Pisten, Straßen, Parkplatzpreise).
-- Grenze: gelbe Pfähle als Instanzen entlang der Außengrenze des eigenen Landes (`rebuildLandStakes`, alle drei
-  Kacheln, nicht im Wasser), neu gesetzt nach jedem Kauf. HUD: Knopf „Land" oben links neben „Menü" öffnet `LandPanel`
-  in `World3D.jsx` (Raster, Preis, Kaufen; Antippen zeigt das Stück im Gelände über `showLand`). Schnittstelle:
+  an die neue Außenkante. `planVillageAccess` bekommt dafür `lo`/`hi`. Weltkoordinaten sind unverändert geblieben, nur
+  die Rasterzählung beginnt weiter außen.
+- Stücke (Block „GRUNDSTÜCKE" vor `getSave`): `landMap` nennt je Kachel das Stück – 0 = Startgebiet (gehört von Anfang an
+  dazu), 1…`LAND_K` (8) = kaufbar. Die Stücke wachsen von Keimpunkten im Ring aus über die Kacheln, jeder Schritt bergauf
+  oder bergab kostet extra: Grenzen bleiben an Graten, Stufen und Rinnen hängen, die Größen fallen verschieden aus.
+  Gerechnet wird beim Aufbau der Szene aus der Höhenkarte und dem Seed des Levels – also bei jedem Start gleich. Wer die
+  Regel ändert, ändert die Stücke bestehender Spielstände.
+- Kauf: immer angrenzend an eigenen Grund (`landAdj`, `landBuyable`). Preis `landPrice(i)`: 50 % des Startgelds, je
+  gekauftem Stück 22 Prozentpunkte mehr, mal Größe (55…190 % eines mittleren Stücks). Gebaut wird nur auf eigenem Grund
+  (`landOK` in `placeBuildingAt`, Lift-Start und -Ende, Pistenpunkte, Straßen, Gelände formen; Hinweis `LAND_WHY`); beim
+  Nachbauen eines Stands (`replaying`) gilt das nicht. Die Sandbox besitzt alles. Wer ein neues Bauwerkzeug ergänzt,
+  prüft `landOK`.
+- Spielstand: Aktion `ld` (Nummer des Stücks), der Stand trägt `land: 3`. Ältere Stände: `land: 2` (Ring 64, 4 × 4-Raster)
+  werden um `IN0 − 64` verschoben und ihre gekauften Felder auf das heutige Stück an derselben Stelle umgelegt; Stände
+  ohne Angabe um `IN0` (`shifted` in `loadSave`: Gebäude, Pisten, Straßen, Gelände-Aktionen, Parkplatzpreise).
+- Grenze: gelbe Pfähle als Instanzen entlang der Außengrenze des eigenen Landes (`rebuildLandStakes`, rund jede dritte
+  Randkachel, nicht im Wasser). HUD: Knopf „Land" öffnet `LandPanel` in `World3D.jsx` – eine kleine Karte
+  (`landState().map`, `mapN`), Antippen wählt ein Stück und zeigt seinen Umriss im Gelände (`showLand`). Schnittstelle:
   `getLand`, `setOnLand`, `buyLand`, `showLand`. Prüfen: `__mtCam.land()`, `buyLand(i)`, `ownAllLand()`.
-- Kosten: das Geländenetz hat dadurch je Level rund die Hälfte mehr Eckpunkte (Schwarzwald 639² statt 511²) – bei
-  Klagen über Ruckeln hier zuerst nachsehen (`LAND_RING` kleiner).
+- Kosten: das Geländenetz wächst mit dem Ring (Schwarzwald 703² statt 511² Eckpunkte) – bei Klagen über Ruckeln hier
+  zuerst nachsehen (`LAND_RING` kleiner; dann aber `loadSave` um den neuen Versatz ergänzen).
 
 ## Ortschaften und Gebäude (Aussehen)
 - Hütten, Hotels und Gasthäuser: `dressHouse` in `Buildings3D.js` gestaltet Seiten und Rückwand (verputztes

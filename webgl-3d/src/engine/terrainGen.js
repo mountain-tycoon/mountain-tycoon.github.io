@@ -29,7 +29,7 @@ export const AREA_F = 1.75;
 export const OUTER_MARGIN = 128;
 // Kaufbares Land: so viele Rasterpunkte (nach dem Hochrechnen) ragt das Spielfeld je Seite über das Startgebiet
 // hinaus. Dieser Ring gehört anfangs nicht dem Betrieb; die Szene verkauft ihn stückweise (Grundstücke).
-export const LAND_RING = 64;
+export const LAND_RING = 96;
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
