@@ -67,7 +67,7 @@ const UNLOCK = {
     liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, hotel_mega: 5, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
     // ab dem 6. Level
-    heliport: 5, airport: 5, terra_flat: 2, terra_up: 2, terra_down: 2
+    heliport: 5, airport: 5, liftrack: 2, train: 1, terra_flat: 2, terra_up: 2, terra_down: 2
 };
 /** Index des Levels, ab dem das Werkzeug frei ist – oder -1, wenn es hier schon gewählt werden darf. */
 const lockedUntil = (item, level) => {
@@ -92,7 +92,9 @@ const CATEGORIES = [
             { key: 'liftmega', tool: 'lift', kind: 'mega', icon: '🚡', name: 'Einseilumlaufbahn', group: 'Kabinenbahn', variant: '10er XL', cost: 'ab €96k' },
             // Pendelbahnen zuletzt, ebenfalls klein -> groß
             { key: 'tram',  tool: 'lift', kind: 'tram',    icon: '🚠', name: 'Pendelbahn', group: 'Pendelbahn', variant: '12er', cost: 'ab €40k' },
-            { key: 'lifttramxl', tool: 'lift', kind: 'tramxl', icon: '🚟', name: 'Pendelbahn', group: 'Pendelbahn', variant: '20er Jumbo', cost: 'ab €128k' }
+            { key: 'lifttramxl', tool: 'lift', kind: 'tramxl', icon: '🚟', name: 'Pendelbahn', group: 'Pendelbahn', variant: '20er Jumbo', cost: 'ab €128k' },
+            // Zahnradbahn: fährt auf Schienen den Berg hinauf, mit Tunneln und Viadukten – teuer, aber sie kommt überall durch
+            { key: 'liftrack', tool: 'lift', kind: 'rack', icon: '🚞', name: 'Zahnradbahn', cost: 'ab €420k' }
         ]
     },
     {
@@ -153,6 +155,7 @@ const CATEGORIES = [
             { key: 'terra_up',   tool: 'terra', kind: 'up',   icon: '⛰️', name: 'Gelände anheben',  cost: 160000 },
             { key: 'terra_down', tool: 'terra', kind: 'down', icon: '🕳️', name: 'Gelände absenken', cost: 160000 },
             { key: 'airport',    tool: 'build', icon: '✈️', name: 'Flugplatz', cost: 4800000 },
+            { key: 'train',      tool: 'lift', kind: 'train', icon: '🚆', name: 'Talbahn (verbindet Orte)', cost: 'ab €300k' },
             { key: 'ticket',     tool: 'build', icon: '🎫', name: 'Kleine Kasse', cost: 29200 },
             { key: 'ticket_l',   tool: 'build', icon: '🎫', name: 'Große Kasse',  cost: 86000 },
             { key: 'parking',    tool: 'build', icon: '🅿️', name: 'Parken', group: 'Parken', variant: 'Platz',    cost: 12000 },
@@ -446,7 +449,7 @@ const CABIN_COLORS = [
     { name: 'Anthrazit',hex: 0x3f4652 }, { name: 'Weiß',    hex: 0xeef2f7 }
 ];
 /** Bahnen, bei denen es überhaupt Kabinen zum Lackieren gibt. */
-const COLORABLE = ['gondola', 'gondola4', 'gondola8', 'mega', 'tram', 'tramxl'];
+const COLORABLE = ['gondola', 'gondola4', 'gondola8', 'mega', 'tram', 'tramxl', 'rack', 'train'];
 
 /**
  * Kleines Baumenü, das VOR dem Ziehen der Trasse erscheint: hier legt der
@@ -459,7 +462,7 @@ const LiftSetup = ({ kind, suggestion, onConfirm, onCancel, touch }) => {
     const colorable = COLORABLE.includes(kind);
     const label = { gondola: 'Gondelbahn', gondola4: '4er-Gondelbahn', gondola8: '8er-Kabinenbahn', mega: 'Einseilumlaufbahn', tram: 'Pendelbahn', tramxl: 'Jumbo-Pendelbahn',
         chair: '4er-Sesselbahn', chair2: '2er-Sesselbahn', chair6: '6er-Sesselbahn',
-        tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband' }[kind] || 'Lift';
+        tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband', rack: 'Zahnradbahn', train: 'Talbahn' }[kind] || 'Lift';
     return (
         <div style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex',
                       alignItems: 'center', justifyContent: 'center',

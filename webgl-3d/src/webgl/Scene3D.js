@@ -24,6 +24,7 @@ import { makeIceRink } from './IceRink3D.js';
 import { makeGliderLaunch, LAUNCH_R } from './Paraglider3D.js';
 import { createAirTraffic } from './AirTraffic3D.js';
 import { makeAirport } from './Airport3D.js';
+import { makeRailway } from './Rail3D.js';
 // ===== POSTPROCESSING =====
 // Hebt die Bildqualität deutlich: weiches Glühen an hellen Kanten (Schnee,
 // Sonne, Lichter), Kantenglättung und ein abschließendes Color-Grading.
@@ -1322,15 +1323,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Prestige-Anlage: sehr teuer, dafür hohe Förderleistung
         mega:    { base: 96000, per: 4200, cap: 10, gap: 3.2, speed: 2.6, max: 540 },  // große Einseilumlaufbahn
         tramxl:  { base: 128000, per: 5200, cap: 20, gap: 14, speed: 3.0, max: 900 },  // Jumbo-Pendelbahn
-        tram:    { base: 40000, per: 2600, cap: 30, gap: 22.0, speed: 2.6, max: 750 }  // Pendelbahn
+        tram:    { base: 40000, per: 2600, cap: 30, gap: 22.0, speed: 2.6, max: 750 },  // Pendelbahn
+        // Schienenbahnen (Rail3D.js): die Zahnradbahn ist ein Lift, die Talbahn verbindet Orte und befördert keine Skifahrer
+        rack:    { base: 420000, per: 5200, cap: 32, gap: 26.0, speed: 1.6, max: 1500 }, // Zahnradbahn
+        train:   { base: 300000, per: 3400, cap: 40, gap: 30.0, speed: 2.4, max: 2400 }  // Talbahn
     };
     // Preise (Dez. 2026 angehoben): kleine Anlagen bleiben erschwinglich, große Bahnen sind eine echte Investition.
     {
-        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8 };
+        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8, rack: 1, train: 1 };
         for (const k in LIFT_PARAMS) { LIFT_PARAMS[k].base = Math.round(LIFT_PARAMS[k].base * UP[k] / 100) * 100; LIFT_PARAMS[k].per = Math.round(LIFT_PARAMS[k].per * UP[k] / 10) * 10; }
     }
     // Laufende Kosten je Bahn (€ je Sekunde: Strom, Personal, Wartung) – dazu ein Anteil je Kachel Länge
-    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140 };
+    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140, rack: 85 };
     const liftUpkeep = () => {
         let sum = 0;
         for (const r of guestRoutes) {
@@ -1369,7 +1373,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, hotel_mega: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
-        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0 };
+        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
     // ===== BETTEN =====
     // Jede Unterkunft hat eine echte Kapazität statt der pauschalen 40 Betten
@@ -1864,6 +1868,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             eisbahn:    { icon: '⛸️', name: 'Eislaufbahn',     desc: 'Abwechslung abseits der Piste.' },
             airport:    { icon: '✈️', name: 'Flugplatz', desc: 'Start- und Landebahn mit Terminal und Tower: bringt sehr viele zusätzliche Gäste ins Tal. Braucht eine große, fast ebene Fläche und kostet laufend Betrieb.' },
             terra:      { icon: '⛏️', name: 'Gelände', desc: '' },
+            train:      { icon: '🚆', name: 'Talbahn', desc: 'Verbindet zwei Orte im Tal – mit Tunneln und Brücken, wo das Gelände es verlangt. Bringt zusätzliche Tagesgäste und hebt die Attraktivität; Skifahrer befördert sie nicht.' },
             heliport:   { icon: '🚁', name: 'Heliport (Rundflüge)', desc: 'Landeplatz mit eigenem Heli: fliegt Gäste in einer Schleife um den Gipfel. Jeder Rundflug bringt Geld und hebt die Attraktivität.' },
             paraglide:  { icon: '🪂', name: 'Gleitschirm-Startplatz', desc: 'Startrampe mit Windsack – beim Selbstfahren hebst du hier mit Ski und Schirm ab und gleitest ins Tal.' },
             biathlon:   { icon: '🎯', name: 'Biathlon-Schießstand', desc: 'Drei Stände, fünf Scheiben – beim Selbstfahren kannst du hier schießen. Hoher Puls lässt das Visier wackeln.' }
@@ -2066,7 +2071,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const attract = built.lift * 9 + funparkPts + built.ticket * 3
             + totalGastro() * 4 + totalHotels() * 5 + totalNight() * 6 + totalWell() * 7
             + built.skischool * 5 + built.skirental * 4 + built.shop * 3 + built.souvenir * 2
-            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70
+            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70 + built.train * 22
             + (built.cannon_s + built.snowcannon + built.cannon_l) * 3 * snowmakingRatio();
         // ===== ATTRAKTIVITÄT ALS KENNZAHL =====
         // 0..100, aus dem Angebot, dem Pistenzustand, der Laune und der
@@ -2093,7 +2098,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const reputF = 1 + 0.7 * (sim.reput || 0);
         // Kapazität: Liftleistung plus die tatsächlich gebauten Betten
         const beds = totalBeds();
-        const capacity = (built.lift * 22 + beds + 15 + built.airport * 420) * (1 + 0.4 * (sim.reput || 0));
+        const capacity = (built.lift * 22 + beds + 15 + built.airport * 420 + built.train * 110) * (1 + 0.4 * (sim.reput || 0));
         // Skipass-Preis steuert den Zustrom (teuer = weniger Gäste, dafür mehr €/Ticket)
         // Werbung zieht zusätzliche Gäste an — die Kapazität bleibt aber die
         // harte Grenze: ohne Lifte und Betten nützt die beste Kampagne nichts.
@@ -2171,7 +2176,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // (je größer der Betrieb, desto mehr Leute je Gast: Verwaltung, Sicherheit, Reinigung).
         const wages = sim.active * (0.5 + Math.min(4.5, sim.active * 0.012));
         sim.upkeepLifts = liftUpkeep(); sim.wages = wages;
-        const cost = dt * (sim.upkeepLifts + wages + built.airport * 160 + totalGastro() * 2.5 + totalHotels() * 3.5 + built.snowcannon * 0.8
+        const cost = dt * (sim.upkeepLifts + wages + built.airport * 160 + built.train * 45 + totalGastro() * 2.5 + totalHotels() * 3.5 + built.snowcannon * 0.8
             + (built.funpark_s * 1 + built.funpark * 2 + built.funpark_l * 3.5)
             + built.skischool * 1 + built.skirental * 0.8 + built.shop * 0.8 + built.souvenir * 0.5 + built.busstop * 0.3
             + (built.garage * 4 + built.garage2 * 7.5 + built.garage4 * 14)
@@ -7690,7 +7695,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const samples = liftSamples(start.gx, start.gy, end.gx, end.gy);
         const a = new THREE.Vector3(start.pt.x, start.pt.y, start.pt.z);
         const b = new THREE.Vector3(end.pt.x, end.pt.y, end.pt.z);
-        const mk = liftKind === 'chair' ? makeChairlift(a, b, samples, liftOpts)
+        const mk = (liftKind === 'rack' || liftKind === 'train') ? railModel(start, end, liftKind, false)
+            : liftKind === 'chair' ? makeChairlift(a, b, samples, liftOpts)
             : liftKind === 'chair2' ? makeChairlift2(a, b, samples, liftOpts)
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, liftOpts)
             : liftKind === 'platter' ? makePlatterLift(a, b, samples, liftOpts)
@@ -7721,8 +7727,81 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const liftBaseName = (kind) => ({
         gondola: 'Gondelbahn', gondola4: '4er-Gondelbahn', gondola8: 'Kabinenbahn', mega: 'Einseilumlaufbahn', tram: 'Pendelbahn', tramxl: 'Jumbo-Pendelbahn',
         chair: 'Sesselbahn', chair2: 'Sesselbahn', chair6: 'Sesselbahn',
-        tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband'
+        tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband', rack: 'Zahnradbahn', train: 'Talbahn'
     }[kind] || 'Lift');
+    /**
+     * Trasse einer Schienenbahn zwischen zwei Rasterpunkten: Höhenprofil des Gleises und Art jedes Abschnitts.
+     * Das Gleis folgt dem Gelände nur geglättet – über Senken wird es zur Brücke ('b'), durch Buckel zum Tunnel ('t'),
+     * dazwischen liegt es auf dem Boden ('s'). Mit `apply` wird der Boden unter den 's'-Abschnitten auf Gleishöhe
+     * gebracht (Einschnitt bzw. Damm), sonst nur gerechnet (Vorschau).
+     */
+    const railProfile = (g0x, g0y, g1x, g1y, kind, apply) => {
+        const L = Math.hypot(g1x - g0x, g1y - g0y) || 1, n = Math.max(8, Math.round(L));
+        const ux = (g1x - g0x) / L, uy = (g1y - g0y) / L;
+        const gs = [], wet = [];
+        for (let i = 0; i <= n; i++) { const gx = g0x + ux * L * i / n, gy = g0y + uy * L * i / n; gs.push(yAtSmooth(gx, gy)); wet.push(lcAt(gx, gy) === 2); }
+        // geglättete Gradiente: mehrere gleitende Mittel, die Enden bleiben am Boden der Bahnhöfe
+        const W = kind === 'train' ? 16 : 9;
+        let ys = gs.slice();
+        for (let pass = 0; pass < 3; pass++) {
+            const nx = ys.slice();
+            for (let i = 1; i < n; i++) { let a = 0, c = 0; for (let k = -W; k <= W; k++) { const j = Math.max(0, Math.min(n, i + k)); a += ys[j]; c++; } nx[i] = a / c; }
+            ys = nx;
+        }
+        const PIN = Math.min(10, n * 0.2);
+        for (let i = 0; i <= n; i++) {
+            const e = Math.min(1, Math.min(i, n - i) / PIN), k = e * e * (3 - 2 * e);
+            const endY = i < n / 2 ? gs[0] : gs[n];
+            ys[i] = endY + (ys[i] - endY) * k + 0.12;
+        }
+        const types = ys.map((y, i) => (wet[i] ? 'b' : y - gs[i] < -1.7 ? 't' : y - gs[i] > 1.2 ? 'b' : 's'));
+        // sehr kurze Tunnel und Brücken lohnen nicht: dort wird eingeschnitten bzw. aufgeschüttet
+        for (let i = 0; i <= n;) {
+            let j = i; while (j <= n && types[j] === types[i]) j++;
+            if (types[i] !== 's' && j - i < 4 && !wet.slice(i, j).some(Boolean)) for (let k = i; k < j; k++) types[k] = 's';
+            i = j;
+        }
+        for (let i = 0; i < Math.min(7, n); i++) { types[i] = 's'; types[n - i] = 's'; }              // Bahnhöfe liegen immer offen
+        if (apply) {
+            const pos = terrain?.geometry?.attributes?.position, IN = 1.7, OUT = 4.4;
+            const bx0 = Math.max(1, Math.floor(Math.min(g0x, g1x) - OUT)), bx1 = Math.min(gridSize - 2, Math.ceil(Math.max(g0x, g1x) + OUT));
+            const by0 = Math.max(1, Math.floor(Math.min(g0y, g1y) - OUT)), by1 = Math.min(gridSize - 2, Math.ceil(Math.max(g0y, g1y) + OUT));
+            if (pos) for (let gy = by0; gy <= by1; gy++) for (let gx = bx0; gx <= bx1; gx++) {
+                const al = (gx - g0x) * ux + (gy - g0y) * uy, d = Math.abs(-(gx - g0x) * uy + (gy - g0y) * ux);
+                if (al < -2 || al > L + 2 || d > OUT) continue;
+                const fi = Math.max(0, Math.min(n, al / L * n)), i0 = Math.min(n - 1, Math.floor(fi)), fr = fi - i0;
+                if (types[i0] !== 's' && types[i0 + 1] !== 's') continue;
+                if (lcAt(gx, gy) === 2 || occAt(gx, gy) === OCC_BUILD) continue;
+                const open = (types[i0] === 's' ? 1 - fr : 0) + (types[i0 + 1] === 's' ? fr : 0);         // am Portal weich auslaufen
+                const y = ys[i0] + (ys[i0 + 1] - ys[i0]) * fr - 0.3;
+                const w = d <= IN ? 1 : 1 - (d - IN) / (OUT - IN), k = w * w * (3 - 2 * w) * Math.min(1, open * 1.5);
+                const vi = gy * gridSize + gx, h = heightmap[vi], nh = h + (y / hScale - h) * k;
+                heightmap[vi] = nh; pos.setY(vi, nh * hScale);
+            }
+            if (pos) {
+                pos.needsUpdate = true;
+                syncOuter(bx0, by0, bx1, by1);
+                const cx = (g0x + g1x) / 2, cy = (g0y + g1y) / 2, rr = L / 2 + OUT + 2;
+                for (const bed of pisteBeds) if (bed.reseat) bed.reseat(cx, cy, rr);
+                if (forest?.userData?.reseat) forest.userData.reseat(cx, cy, rr);
+                if (glacier?.userData?.reseat) glacier.userData.reseat(cx, cy, rr);
+                recomputeTerrainNormals();
+                reseatRoads(bx0, by0, bx1, by1);
+            }
+            // Boden nach dem Formen neu lesen: Brückenpfeiler und Portale stehen auf dem, was jetzt da ist
+            for (let i = 0; i <= n; i++) gs[i] = yAtSmooth(g0x + ux * L * i / n, g0y + uy * L * i / n);
+        }
+        return { ys, gs, types, tunnels: types.filter(t => t === 't').length, bridges: types.filter(t => t === 'b').length, n };
+    };
+    /** Modell einer Schienenbahn – die tiefere Seite ist immer der Anfang (Talstation). */
+    const railModel = (sg, eg, kind, apply, color) => {
+        const lowFirst = yAtSmooth(sg.gx, sg.gy) <= yAtSmooth(eg.gx, eg.gy), g0 = lowFirst ? sg : eg, g1 = lowFirst ? eg : sg;
+        const prof = railProfile(g0.gx, g0.gy, g1.gx, g1.gy, kind, apply);
+        const A = new THREE.Vector3(g0.gx * tile - half, prof.ys[0], g0.gy * tile - half), B = new THREE.Vector3(g1.gx * tile - half, prof.ys[prof.n], g1.gy * tile - half);
+        const m = makeRailway(A, B, prof, { rack: kind === 'rack', color: color ?? undefined });
+        m.prof = prof;
+        return m;
+    };
     const nextLiftName = (kind) => liftBaseName(kind) + ' ' + (built.lift + 1);
     // Lifttypen wie im 2D (LIFT_TYPES): Preise skaliert auf die 3D-Ökonomie
     /** Länge in Metern, wie sie dem Spieler gezeigt wird (30 Kacheln ≙ 100 m). */
@@ -7953,24 +8032,36 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     // kein Wasser (2), kein Fels-Landcover (3) und keine felsig-steile Fläche
     const isBuildableGround = (gx, gy) => { const lc = lcAt(gx, gy); return lc !== 2 && lc !== 3 && slopeAtRaw(gx, gy) < ROCK_SLOPE; };
-    // Segment gültig? kein Wasser/Fels, nicht bergauf > 5°
-    const segmentValid = (a, b) => {
+    // Abschnitt einer Piste prüfen – liefert den Grund, warum es nicht geht, oder null.
+    //  - Ein schmaler Bach oder ein kurzes Felsband hält die Piste nicht auf (Schneebrücke bzw. Sprengung): gesperrt ist
+    //    erst ein längeres Stück Wasser oder Fels. Früher sperrte jede einzelne Kachel – in felsigen Gebieten ließ sich
+    //    dann stellenweise gar nichts zeichnen, ohne dass man sah, warum.
+    //  - Die Zeichenrichtung ist frei: der erste Abschnitt legt fest, ob von oben nach unten oder von unten nach oben
+    //    gezeichnet wird (`pisteUp`); gebaut wird ohnehin talwärts ausgerichtet.
+    let pisteUp = null;                                   // null = noch offen, false = bergab gezeichnet, true = bergauf
+    const segmentWhy = (a, b) => {
         const dist = Math.hypot(a.gx - b.gx, a.gy - b.gy);
-        if (dist < 0.5) return true;
+        if (dist < 0.5) return null;
         const steps = Math.max(1, Math.round(dist));
+        let wet = 0, rock = 0, wetMax = 0, rockMax = 0;
         for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            if (!isBuildableGround(a.gx + (b.gx - a.gx) * t, a.gy + (b.gy - a.gy) * t)) return false;
+            const t = i / steps, gx = a.gx + (b.gx - a.gx) * t, gy = a.gy + (b.gy - a.gy) * t, lc = lcAt(gx, gy);
+            wet = lc === 2 ? wet + 1 : 0; wetMax = Math.max(wetMax, wet);
+            rock = lc !== 2 && (lc === 3 || slopeAtRaw(gx, gy) >= ROCK_SLOPE) ? rock + 1 : 0; rockMax = Math.max(rockMax, rock);
         }
-        // Höhen (roh) an beiden Enden; a soll höher/gleich sein (bergab)
+        if (wetMax > 4) return 'hier liegt ein See oder breiter Bach im Weg';
+        if (rockMax > 7) return 'hier ist zu viel Fels bzw. eine Steilwand im Weg';
+        if (!isBuildableGround(b.gx, b.gy)) return lcAt(b.gx, b.gy) === 2 ? 'der Punkt liegt im Wasser' : 'der Punkt liegt auf Fels';
         const ya = yAtSmooth(a.gx, a.gy) / hScale, yb = yAtSmooth(b.gx, b.gy) / hScale;
         const rise = yb - ya;                 // > 0 = bergauf von a nach b
         const distM = dist * 20;              // 1 Kachel = 20 m
-        const angleUp = Math.atan2(Math.max(0, rise), distM) * 180 / Math.PI;
-        if (pisteWidth === 'loipe') return Math.abs(Math.atan2(rise, distM) * 180 / Math.PI) <= 9;   // Loipe: auf und ab, aber nicht steil
-        if (angleUp > 5) return false;        // nicht bergauf > 5°
-        return true;
+        const ang = Math.atan2(rise, distM) * 180 / Math.PI;
+        if (pisteWidth === 'loipe') return Math.abs(ang) <= 9 ? null : 'für eine Loipe zu steil (höchstens 9°)';
+        const up = pistePts.length <= 1 ? ang > 5 : pisteUp;       // der erste Abschnitt entscheidet die Zeichenrichtung
+        if (up ? ang < -5 : ang > 5) return up ? 'du zeichnest bergauf – dieser Abschnitt führt wieder hinunter' : 'dieser Abschnitt führt bergauf – eine Piste läuft talwärts';
+        return null;
     };
+    const segmentValid = (a, b) => !segmentWhy(a, b);
     // Wald entlang der Pisten-Wegpunkte roden (Baum-Instanzen verstecken)
     const clearForestAlongPath = (pts) => {
         if (!forest || !forest.userData.spots) return;
@@ -9363,7 +9454,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return true;
     };
     const clearPisteDraft = () => {
-        pistePts = [];
+        pistePts = []; pisteUp = null;
         if (pistePreview) { scene.remove(pistePreview); pistePreview = null; }
         for (const d of pisteDots) scene.remove(d);
         pisteDots.length = 0;
@@ -9685,7 +9776,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Lackierung aus dem Baudialog — nur Gondel-/Kabinenbahnen
         const lo = (pendingLift && pendingLift.color != null)
             ? { ...liftOpts, cabinColor: pendingLift.color } : liftOpts;
-        const lift = liftKind === 'chair' ? makeChairlift(a, b, samples, lo)
+        const isRail = liftKind === 'rack' || liftKind === 'train';
+        if (liftKind === 'train' && !replaying) {
+            // Die Talbahn ist keine Bergbahn: mehr als rund 7 % mittlere Steigung schafft sie nicht
+            const rise = Math.abs(yAtSmooth(start.gx, start.gy) - yAtSmooth(grE.gx, grE.gy)), run = Math.hypot(grE.gx - start.gx, grE.gy - start.gy) * tile;
+            if (rise / Math.max(1, run) > 0.07) { if (onToast) onToast('Talbahn: zu steil – für den Berg gibt es die Zahnradbahn'); return false; }
+        }
+        if (isRail) clearForestAlongPath([{ gx: start.gx, gy: start.gy }, { gx: grE.gx, gy: grE.gy }]);
+        const lift = isRail ? railModel(start, { gx: grE.gx, gy: grE.gy }, liftKind, true, pendingLift && pendingLift.color != null ? pendingLift.color : null)
+            : liftKind === 'chair' ? makeChairlift(a, b, samples, lo)
             : liftKind === 'chair2' ? makeChairlift2(a, b, samples, lo)
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, lo)
             : liftKind === 'platter' ? makePlatterLift(a, b, samples, lo)
@@ -9731,6 +9830,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const n9 = footprintSize(2), o9 = parcelOrigin(g9.gx, g9.gy, n9);
             parcelClaim(o9.gx, o9.gy, n9, OCC_BUILD, 'lift');
         }
+        if (liftKind === 'train') {
+            // Talbahn: verbindet Orte, bringt Tagesgäste und hebt die Attraktivität – Skifahrer befördert sie nicht
+            for (const st2 of [start.pt, pt]) addSelectable({ type: 'train', cost, x: st2.x, z: st2.z, r: 3.0 });
+            const tname = (pendingLift && pendingLift.name) || ('Talbahn ' + (built.train + 1));
+            logAction({ a: 'l', k: liftKind, n: tname, c: (pendingLift && pendingLift.color != null) ? pendingLift.color : null,
+                ax: +start.pt.x.toFixed(2), az: +start.pt.z.toFixed(2), bx: +pt.x.toFixed(2), bz: +pt.z.toFixed(2) });
+            pendingLift = null;
+            money -= cost; built.train++;
+            if (onMoney) onMoney(money); emitStats();
+            if (onToast && !replaying) onToast(`${tname} gebaut` + (lift.prof.tunnels ? ' · mit Tunnel' : '') + (lift.prof.bridges ? ' · mit Brücke' : ''));
+            return true;
+        }
+        if (liftKind === 'rack' && onToast && !replaying && (lift.prof.tunnels || lift.prof.bridges)) onToast('Zahnradbahn' + (lift.prof.tunnels ? ' · mit Tunnel' : '') + (lift.prof.bridges ? ' · mit Viadukt' : ''));
         // Gäste-Route: höherer Endpunkt = oben
         const s0 = { gx: start.gx, gy: start.gy }, s1 = { gx: grE.gx, gy: grE.gy };
         const topSt = yAtSmooth(s0.gx, s0.gy) >= yAtSmooth(s1.gx, s1.gy) ? s0 : s1;
@@ -9908,11 +10020,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const np = { gx: gr.gx, gy: gr.gy };
             // Regeln: kein Wasser/Fels, nicht bergauf > 5°
             if (!landOK(np.gx, np.gy)) { if (onBuildHint) onBuildHint(LAND_WHY); if (isTouchEvent(e)) pistePending(LAND_WHY); return; }
-            const pointOK = pistePts.length === 0 ? isBuildableGround(np.gx, np.gy) : segmentValid(pistePts[pistePts.length - 1], np);
-            if (!pointOK) {
-                // Mit der Maus zeigt die rote Vorschaulinie, dass es hier nicht geht – am Handy sagt es die Leiste.
-                if (isTouchEvent(e)) pistePending(pisteWidth === 'loipe' ? 'hier nicht möglich (zu steil, Wasser oder Fels)' : 'hier nicht möglich (bergauf, Wasser oder Fels)');
+            const why = pistePts.length === 0
+                ? (isBuildableGround(np.gx, np.gy) ? null : lcAt(np.gx, np.gy) === 2 ? 'der Punkt liegt im Wasser' : 'der Punkt liegt auf Fels')
+                : segmentWhy(pistePts[pistePts.length - 1], np);
+            if (why) {
+                // immer sagen, WARUM es nicht geht – die rote Vorschaulinie allein ließ einen raten
+                if (isTouchEvent(e)) pistePending(why); else if (onToast) onToast('Piste: ' + why);
+                if (onBuildHint) onBuildHint(why);
                 return; // ungültiges Segment -> ignorieren
+            }
+            if (pistePts.length === 1 && pisteWidth !== 'loipe') {
+                const p0 = pistePts[0];
+                pisteUp = yAtSmooth(np.gx, np.gy) > yAtSmooth(p0.gx, p0.gy) + Math.hypot(np.gx - p0.gx, np.gy - p0.gy) * 20 * hScale * Math.tan(5 * Math.PI / 180);
             }
             pistePts.push(np);
             const dot = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfcd34d, emissive: 0xf59e0b, emissiveIntensity: 0.5 }));
@@ -10404,8 +10523,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const finishPiste = () => {
         if (!pisteMode) return;
         const cost = pisteCostForPts(pistePts);
+        if (pistePts.length < 2) { if (onToast) onToast('Piste: mindestens zwei Punkte setzen'); }
+        else if (money < cost) { if (onToast) onToast(`Piste: dafür fehlt Geld (${cost.toLocaleString('de-DE')} € nötig)`); }
         if (pistePts.length >= 2 && money >= cost) {
             const ok = buildPistePath(pistePts);
+            if (!ok && onToast) onToast('Piste: die Punkte liegen zu dicht beieinander');
             if (ok) {
                 money -= cost; if (onMoney) onMoney(money); emitStats();
                 logAction({ a: 'p', w: pisteWidth, lit: pisteLit, pts: pistePts.map(q => [+q.gx.toFixed(2), +q.gy.toFixed(2)]) });

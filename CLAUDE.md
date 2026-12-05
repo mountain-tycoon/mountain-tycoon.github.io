@@ -249,6 +249,25 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Piste:** Cordrillen längs der Fahrtrichtung der Raupe (`sin(lat · 44.88)`), Nahtwulst zwischen den Bahnen. Kräftiger
   (Periode 0,2, Hub 7 %) sah es aus wie Wellblech. Der Harsch abseits ist bewusst dezent (`hard` in `FRAG_COLOR`).
 
+## Schienenbahnen und Pistenbau (Dez. 2026)
+- **Zahnradbahn** (`liftKind 'rack'`, Menü „Lifte", ab dem 3. Level) und **Talbahn** (`'train'`, Menü „Infrastruktur", ab dem
+  2. Level) kommen aus `Rail3D.js` (`makeRailway`). Gebaut werden beide mit dem Lift-Werkzeug (zwei Klicks), gespeichert
+  als Aktion `l` mit ihrer Art.
+- Trasse: `railProfile` in der Szene glättet das Gelände entlang der Geraden zur Gleishöhe und teilt in Abschnitte:
+  `'s'` auf dem Boden (dort wird eingeschnitten bzw. aufgeschüttet – das Gelände ändert sich), `'b'` Brücke (über Senken
+  und Wasser), `'t'` Tunnel (durch Buckel; die Züge verschwinden einfach im Berg, an den Übergängen stehen Portale).
+  Sehr kurze Tunnel und Brücken werden zu Einschnitt bzw. Damm. `railModel` ordnet die Enden: die tiefere Seite ist der
+  Anfang. Die Vorschau rechnet ohne Geländeänderung (`apply = false`).
+- Modell: Schotter, Schwellen, Schienen (mit Zahnstange), Fahrleitung, gemauerte Viadukte, Portale, zwei Bahnhöfe, zwei
+  Züge, die sich in einer Ausweiche in der Mitte begegnen (`loopAt`). Schnittstelle wie die Pendelbahn (`carriers` mit
+  `atStation`, `seatPos`, `cabinBox`) – die Gäste- und Mitfahrlogik brauchte keine Sonderfälle.
+- Die Zahnradbahn ist eine normale Lift-Route (Preis/Leistung in `LIFT_PARAMS.rack`, Betrieb `LIFT_UPKEEP.rack`). Die Talbahn
+  ist KEINE Route: `constructLift` steigt für sie vorher aus, zählt `built.train` und wirkt nur über die Kennzahlen
+  (+110 Kapazität, +22 Attraktivität, 45 €/s). Sie verweigert mehr als 7 % mittlere Steigung.
+- **Pisten zeichnen** (`segmentWhy`): ein schmaler Bach (bis vier Kacheln) oder ein kurzes Felsband (bis sieben) sperrt
+  nicht mehr; die Zeichenrichtung ist frei (der erste Abschnitt legt sie fest, `pisteUp`). Jede Ablehnung nennt ihren
+  Grund als Hinweis, auch mit der Maus – früher sah man nur eine rote Linie, und zu wenig Geld beendete das Zeichnen stumm.
+
 ## Langlauf und Biathlon
 - **Loipe** (`Loipe3D.js`, `buildLoipePath` in `Scene3D.js`): gebaut mit dem Pistenwerkzeug in der Breite `'loipe'`
   (Menü „Pisten", Spielstand-Aktion `p` mit `w: 'loipe'`). Sie wird NICHT bergab ausgerichtet, darf bis 9° steigen
