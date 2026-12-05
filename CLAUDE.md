@@ -250,20 +250,28 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (Periode 0,2, Hub 7 %) sah es aus wie Wellblech. Der Harsch abseits ist bewusst dezent (`hard` in `FRAG_COLOR`).
 
 ## Schienenbahnen und Pistenbau (Dez. 2026)
-- **Zahnradbahn** (`liftKind 'rack'`, Menü „Lifte", ab dem 3. Level) und **Talbahn** (`'train'`, Menü „Infrastruktur", ab dem
-  2. Level) kommen aus `Rail3D.js` (`makeRailway`). Gebaut werden beide mit dem Lift-Werkzeug (zwei Klicks), gespeichert
-  als Aktion `l` mit ihrer Art.
-- Trasse: `railProfile` in der Szene glättet das Gelände entlang der Geraden zur Gleishöhe und teilt in Abschnitte:
+- **Zahnradbahn** (`liftKind 'rack'`, Menü „Lifte", ab dem 3. Level) und **Talbahn** (Menü „Infrastruktur", ab dem
+  2. Level) kommen aus `Rail3D.js` (`makeRailway(punkte, profil, { rack, single })`). Die Zahnradbahn ist GERADE und wird
+  mit dem Lift-Werkzeug gebaut (zwei Klicks, Aktion `l`); zwei Züge begegnen sich in der Ausweiche (`loopAt`). Die Talbahn
+  darf KURVEN fahren und wird wie eine Piste Punkt für Punkt gezeichnet (Pistenwerkzeug in der „Breite" `'rail'`, Aktion
+  `p` mit `w: 'rail'` → `buildTrainPath`); auf ihr pendelt EIN Zug hin und her (`single`, keine Ausweiche). Alte Stände
+  mit Aktion `l`/`train` laden weiter als gerade Talbahn.
+- Trasse: `railPath` macht aus den Punkten einen Weg (rund ein Punkt je Kachel, bei mehreren Punkten eine weiche Kurve),
+  `railProfile(weg, art, apply)` glättet das Gelände entlang des Wegs zur Gleishöhe und teilt in Abschnitte:
   `'s'` auf dem Boden (dort wird eingeschnitten bzw. aufgeschüttet – das Gelände ändert sich), `'b'` Brücke (über Senken
-  und Wasser), `'t'` Tunnel (durch Buckel; die Züge verschwinden einfach im Berg, an den Übergängen stehen Portale).
-  Sehr kurze Tunnel und Brücken werden zu Einschnitt bzw. Damm. `railModel` ordnet die Enden: die tiefere Seite ist der
-  Anfang. Die Vorschau rechnet ohne Geländeänderung (`apply = false`).
-- Modell: Schotter, Schwellen, Schienen (mit Zahnstange), Fahrleitung, gemauerte Viadukte, Portale, zwei Bahnhöfe, zwei
-  Züge, die sich in einer Ausweiche in der Mitte begegnen (`loopAt`). Schnittstelle wie die Pendelbahn (`carriers` mit
-  `atStation`, `seatPos`, `cabinBox`) – die Gäste- und Mitfahrlogik brauchte keine Sonderfälle.
+  und Wasser), `'t'` Tunnel – erst wo mindestens 3,3 Einheiten Berg über dem Gleis liegen, sonst stünde das Portal frei
+  vor dem Hang. Kurze Tunnel (unter 7 Punkten) und Brücken werden zu Einschnitt bzw. Damm. Die Vorschau rechnet ohne
+  Geländeänderung (`apply = false`).
+- Tunnelportal: Stirnmauer mit gemauertem Bogen, Flügelmauern, Laterne, dahinter eine kurze ausgemauerte Röhre, die in
+  Schwarz endet. Das Portal steht `OUTW` VOR dem Übergang im Einschnitt und ist als Vorbau überdeckt – das Gelände
+  bildet am Übergang eine steile Stufe, und die muss hinter dem schwarzen Röhrenende liegen (sonst sieht man im Bogen
+  Schnee). Die Züge verschwinden im Berg.
+- Modell: alles richtet sich nach der Tangente der Gleiskurve (`frameAt`), nicht nach einer festen Richtung. Schotter,
+  Schwellen, Schienen (mit Zahnstange), Fahrleitung, gemauerte Viadukte, zwei Bahnhöfe. Schnittstelle wie die Pendelbahn
+  (`carriers` mit `atStation`, `seatPos`, `cabinBox`) – die Gäste- und Mitfahrlogik brauchte keine Sonderfälle.
 - Die Zahnradbahn ist eine normale Lift-Route (Preis/Leistung in `LIFT_PARAMS.rack`, Betrieb `LIFT_UPKEEP.rack`). Die Talbahn
-  ist KEINE Route: `constructLift` steigt für sie vorher aus, zählt `built.train` und wirkt nur über die Kennzahlen
-  (+110 Kapazität, +22 Attraktivität, 45 €/s). Sie verweigert mehr als 7 % mittlere Steigung.
+  ist KEINE Route: sie zählt `built.train` und wirkt nur über die Kennzahlen (+110 Kapazität, +22 Attraktivität, 45 €/s).
+  Je Abschnitt höchstens 8 % Steigung, keine zu engen Knicke (`segmentWhy`, Zweig `'rail'`); Preis `RAIL_COST`.
 - **Pisten zeichnen** (`segmentWhy`): ein schmaler Bach (bis vier Kacheln) oder ein kurzes Felsband (bis sieben) sperrt
   nicht mehr; die Zeichenrichtung ist frei (der erste Abschnitt legt sie fest, `pisteUp`). Jede Ablehnung nennt ihren
   Grund als Hinweis, auch mit der Maus – früher sah man nur eine rote Linie, und zu wenig Geld beendete das Zeichnen stumm.

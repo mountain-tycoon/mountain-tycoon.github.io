@@ -155,7 +155,7 @@ const CATEGORIES = [
             { key: 'terra_up',   tool: 'terra', kind: 'up',   icon: '⛰️', name: 'Gelände anheben',  cost: 160000 },
             { key: 'terra_down', tool: 'terra', kind: 'down', icon: '🕳️', name: 'Gelände absenken', cost: 160000 },
             { key: 'airport',    tool: 'build', icon: '✈️', name: 'Flugplatz', cost: 4800000 },
-            { key: 'train',      tool: 'lift', kind: 'train', icon: '🚆', name: 'Talbahn (verbindet Orte)', cost: 'ab €300k' },
+            { key: 'train',      tool: 'piste', lit: false, width: 'rail', icon: '🚆', name: 'Talbahn (verbindet Orte)', cost: 'ab €300k' },
             { key: 'ticket',     tool: 'build', icon: '🎫', name: 'Kleine Kasse', cost: 29200 },
             { key: 'ticket_l',   tool: 'build', icon: '🎫', name: 'Große Kasse',  cost: 86000 },
             { key: 'parking',    tool: 'build', icon: '🅿️', name: 'Parken', group: 'Parken', variant: 'Platz',    cost: 12000 },
@@ -1500,6 +1500,9 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         if (activeItem.tool === 'piste' && activeItem.width === 'loipe') return touch
             ? 'Loipe: Punkt für Punkt antippen (auf und ab, auch als Runde), dann mit ✓ bauen'
             : 'Loipe zeichnen: pro Klick ein Punkt · Doppelklick beendet · sanft auf und ab, gern als Runde';
+        if (activeItem.tool === 'piste' && activeItem.width === 'rail') return touch
+            ? 'Talbahn: Bahnhof antippen, dann Punkt für Punkt die Strecke – Kurven sind erlaubt. Mit ✓ bauen.'
+            : 'Talbahn zeichnen: erster Klick = Bahnhof, weitere Klicks = Streckenpunkte (Kurven erlaubt) · Doppelklick baut · Tunnel und Brücken entstehen von selbst';
         if (activeItem.tool === 'piste') return touch
             ? 'Piste: Punkt für Punkt bergab antippen, dann mit ✓ bauen'
             : 'Piste zeichnen: pro Klick ein Kurvenpunkt · Doppelklick beendet · Schwierigkeit ergibt sich aus dem Gefälle';
