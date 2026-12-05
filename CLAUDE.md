@@ -231,6 +231,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Warum das Geld früher explodierte:** der laufende Umsatz war `Gäste × Summe aller Betriebe` – er wuchs also quadratisch.
   Jetzt haben die Ausgaben je Gast einen abnehmenden Zuwachs (`2 + 13·(1 − e^(−Angebot/9))` in `simTick`), der
   Skipass-Aufschlag durch Hotels ist bei ×2 gedeckelt.
+- **Skipass: Angebot und Nachfrage** (Block „ANGEBOT UND NACHFRAGE" in `Scene3D.js`): `fairPass()` ist der angemessene
+  Preis – er wächst mit Angebot und Pistenzustand (`sim.passValue`, 72…136 % von `eco.baseSkiPass`). Die Nachfrage ist eine
+  steile S-Kurve über Preis / angemessenem Preis (`passDemand`: bei 145 % die Hälfte, ab dem Doppelten fast null). Ein Teil
+  reist trotzdem an (`passArrive`) und entscheidet erst an der Kasse: jeder Gast hat eine eigene Grenze (`passLimit`:
+  Kategorie und Zufall, 1,05…2,3 × angemessen). Wer ablehnt, zahlt nicht (`passBuyShare` für die pauschalen Einnahmen) und
+  zieht mit einem Schild um die Kasse (`g.protest`, Zustand `'protest'`, Schilder aus `protestSign`). Sinkt der Preis
+  unter seine Grenze, kauft er; nach `PROTEST.stay` Sekunden fährt er heim (`sim.active − 1`). Ab `PROTEST.min`
+  Protestierenden ist es eine Demonstration: Funk `demo`, der Ruf fällt schnell. Am Tageswechsel verlängert ein Drittel
+  derer, denen der Preis inzwischen zu hoch ist, den Pass nicht. Der Regler an der Kasse reicht bis zum Vierfachen.
+  Prüfen: `__mtCam.setPass(preis)`, `__mtCam.fair()`.
 - **Laufende Kosten:** `liftUpkeep()` (je Bahn nach Art `LIFT_UPKEEP` und Länge, defekte Bahnen 40 %), Raupengaragen rund
   dreimal so teuer wie früher, Personal `wages` wächst überproportional mit der Gästezahl, Gastro/Hotels teurer.
   `sim.upkeepLifts` und `sim.wages` halten die letzten Werte. Baupreise der Bahnen: Aufschlag je Art direkt hinter

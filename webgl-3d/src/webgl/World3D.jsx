@@ -1876,7 +1876,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
                                 onChange={(e) => apiRef.current?.setSelectedPrice?.(parseInt(e.target.value))}
                                 style={{ width: '100%', cursor: 'pointer', accentColor: '#fbbf24' }} />
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: '#64748b' }}>
-                                <span>€{selInfo.price.min}</span><span>€{selInfo.price.base} Normal</span><span>€{selInfo.price.max}</span>
+                                <span>€{selInfo.price.min}</span><span>€{selInfo.price.base} {selInfo.price.baseLabel || 'Normal'}</span><span>€{selInfo.price.max}</span>
                             </div>
                         </div>
                     )}

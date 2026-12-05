@@ -1623,11 +1623,40 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const fade = Math.min(1, eco.ad.daysLeft / 8);
         return 1 + pk.boost * (0.55 + 0.45 * fade);
     };
-    // Attraktivität 10..100% je nach Preis (2D-Formel: Toleranz 1.1, Sensitivität 40)
-    const skiPassAttract = () => {
-        const r = skiPassPrice() / eco.baseSkiPass;
-        return Math.min(100, Math.max(10, Math.round(100 - (r - 1.1 + 0.2) * 40)));
+    // ===== ANGEBOT UND NACHFRAGE =====
+    // Was ein Skipass wert ist, hängt am Gebiet: `fairPass()` wächst mit Angebot und Pistenzustand (72…136 % des
+    // Grundpreises). Die Nachfrage folgt dem Verhältnis Preis / angemessener Preis als steile S-Kurve: bis etwa zum
+    // angemessenen Preis kommen fast alle, bei 145 % noch die Hälfte, ab dem Doppelten praktisch niemand mehr.
+    // Billiger als angemessen bringt nur noch wenig zusätzliche Gäste.
+    const fairPass = () => Math.round(eco.baseSkiPass * (0.85 + 0.75 * (sim.passValue ?? 0.3)));
+    const passRatio = () => skiPassPrice() / fairPass();
+    const passDemand = (r) => Math.min(1.12, (1 / (1 + Math.exp((r - 1.45) * 5))) / 0.905 * (1 + 0.2 * Math.max(0, 1 - r)));
+    const skiPassAttract = () => Math.max(1, Math.round(passDemand(passRatio()) * 100));
+    // Anreisen tun mehr, als am Ende kaufen: der Preis schreckt nur zum Teil schon vorher ab (`passArrive`), der Rest
+    // entscheidet an der Kasse. `passBuyShare` ist der Anteil, dem der Preis recht ist (Grenzen der Gäste: 1,05…2,3 × angemessen).
+    const passArrive = () => 0.3 + 0.7 * Math.min(1.12, passDemand(passRatio()));
+    const passBuyShare = () => Math.max(0, Math.min(1, (2.25 - passRatio()) / 1.1));
+    /** Höchstpreis, den dieser Gast für den Skipass zahlt (Sparfüchse weniger, Luxusgäste mehr, jeder etwas anders). */
+    const passLimit = (g) => { if (!g.tol) g.tol = 1.3 + Math.random() * 0.5; return fairPass() * Math.pow(g.cat ? g.cat.mult : 1, 0.6) * g.tol; };
+    // Protest: wer den Preis ablehnt, zieht mit einem Schild um die Kasse. Schilder sind wenige geteilte Bausteine.
+    const PROTEST = { min: 5, stay: 75 };
+    let protestKit = null;
+    const protestSign = (k) => {
+        if (!protestKit) {
+            const tex = ['ZU TEUER!', 'FAIRE PREISE!', 'SKI FÜR ALLE!', 'ABZOCKE!'].map(txt => {
+                const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d');
+                c.fillStyle = '#f6f1e4'; c.fillRect(0, 0, 256, 128); c.strokeStyle = '#b3261e'; c.lineWidth = 10; c.strokeRect(5, 5, 246, 118);
+                c.fillStyle = '#b3261e'; c.font = 'bold ' + (txt.length > 10 ? 34 : 44) + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 128, 66);
+                const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
+            });
+            protestKit = { tex, board: new THREE.PlaneGeometry(0.95, 0.48), stick: new THREE.BoxGeometry(0.05, 1.3, 0.05), wood: new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.9 }) };
+        }
+        const grp = new THREE.Group();
+        const st = new THREE.Mesh(protestKit.stick, protestKit.wood); st.position.set(0.22, 1.25, 0.1); grp.add(st);
+        const bd = new THREE.Mesh(protestKit.board, protestKit.tex[k % protestKit.tex.length]); bd.position.set(0.22, 1.95, 0.1); grp.add(bd);
+        return grp;
     };
+    const endProtest = (g) => { if (g.sign) g.sign.visible = false; g.protest = null; };
     // Gäste-Kategorien wie im 2D (priceMultiplier = Preistoleranz)
     const GUEST_CATS = [
         { icon: '💰', name: 'Sparfüchse',   mult: 0.7, color: '#22c55e' },
@@ -1951,9 +1980,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         lines.push({ k: 'Baukosten', v: '€' + (sel.cost || 0).toLocaleString('de-DE') });
         if (isTicket(t)) {
             // Skipass-Preis global einstellbar wie im 2D (50%..200% der Basis)
-            price = { label: 'Skipass Tagespreis', value: skiPassPrice(), base: eco.baseSkiPass, min: Math.round(eco.baseSkiPass * 0.5), max: Math.round(eco.baseSkiPass * 2) };
-            appeal = catAppeal(skiPassPrice() / eco.baseSkiPass);
-            lines.push({ k: 'Attraktivität', v: skiPassAttract() + '%' });
+            price = { label: 'Skipass Tagespreis', value: skiPassPrice(), base: fairPass(), baseLabel: 'angemessen', min: Math.round(eco.baseSkiPass * 0.4), max: Math.round(eco.baseSkiPass * 4) };
+            appeal = catAppeal(passRatio());
+            lines.push({ k: 'Angemessen wären', v: '€' + fairPass() });
+            lines.push({ k: 'Nachfrage', v: Math.min(100, skiPassAttract()) + '%' });
+            if ((sim.passRefused || 0) > 0) lines.push({ k: 'Kauf verweigert', v: Math.round(sim.passRefused) + ' Gäste' });
+            if ((sim.protesters || 0) > 0) lines.push({ k: (sim.protesters >= PROTEST.min ? '📢 Demonstration' : 'Protestierende'), v: sim.protesters + ' vor der Kasse' });
             lines.push({ k: 'Gäste heute', v: Math.round(sim.carGuestsToday) });
             const akt = eco.ad.daysLeft > 0 ? AD_PACKAGES.find(a => a.id === eco.ad.id) : null;
             lines.push({ k: 'Werbung', v: akt ? akt.icon + ' ' + akt.name : '— keine' });
@@ -2027,7 +2059,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             lines.push({ k: 'Übernachtung', v: '€' + nightly });
             lines.push({ k: 'Tagesumsatz', v: '€' + Math.round(used * nightly).toLocaleString('de-DE') });
             occupancy = { used, cap: cap2, pct };
-            appeal = catAppeal(skiPassPrice() / eco.baseSkiPass);
+            appeal = catAppeal(passRatio());
         }
         else if (t === 'restaurant') { lines.push({ k: 'Gastro-Umsatz', v: '+1,2 / Gast' }); }
         else if (t === 'funpark') { lines.push({ k: 'Attraktivität', v: '+12' }); }
@@ -2081,7 +2113,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const angebot = Math.min(100, attract * 1.15);
             const zustand = sim.groom;                          // 0..100
             const laune = sim.mood != null ? sim.mood : 70;
-            const preis = skiPassAttract();
+            sim.passValue = Math.max(0, Math.min(1, (angebot * 0.75 + zustand * 0.25) / 100));      // Wert des Gebiets -> angemessener Preis
+            const preis = Math.min(100, skiPassAttract());
             let score = angebot * 0.45 + zustand * 0.20 + laune * 0.20 + preis * 0.15;
             score *= 0.6 + 0.4 * Math.min(1.5, adBoost());       // Werbung hebt an
             sim.attract = Math.max(0, Math.min(100, Math.round(score)));
@@ -2092,7 +2125,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // langsam wieder. Er hebt Zustrom und Kapazität spürbar an.
         {
             const a = sim.attract || 0;
-            const d = a >= 60 ? dt / 180 * ((a - 50) / 50) : -dt / 150;
+            let d = a >= 60 ? dt / 180 * ((a - 50) / 50) : -dt / 150;
+            if ((sim.protesters || 0) >= PROTEST.min) d = -dt / 45;             // eine Demonstration spricht sich schnell herum
             sim.reput = Math.max(0, Math.min(1, (sim.reput || 0) + d));
         }
         const reputF = 1 + 0.7 * (sim.reput || 0);
@@ -2104,7 +2138,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // harte Grenze: ohne Lifte und Betten nützt die beste Kampagne nichts.
         // (Ferienansturm: ein laufendes Ereignis hebt Zustrom und Obergrenze)
         const targetActive = hasCore
-            ? Math.min(capacity * eventBoost, attract * 3 * (skiPassAttract() / 100) * adBoost() * reputF * eventBoost) : 0;
+            ? Math.min(capacity * eventBoost, attract * 3 * passArrive() * adBoost() * reputF * eventBoost) : 0;
         // Gäste kommen/gehen (glatt annähern)
         const prev = sim.active;
         sim.active += (targetActive - sim.active) * Math.min(1, dt * 0.25);
@@ -2112,7 +2146,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Neu angekommene zahlen Skipass (einmalig)
         const arrived = Math.max(0, sim.active - prev);
         if (arrived > 0.01) {
-            const rev = arrived * skiPassPrice() * Math.min(2.0, 1 + totalHotels() * 0.12);
+            const rev = arrived * skiPassPrice() * passBuyShare() * Math.min(2.0, 1 + totalHotels() * 0.12);
             sim.revenue += rev; sim.dayRevenue += rev; money += rev; sim.served += arrived;
             if (onMoney) onMoney(money);
         }
@@ -2267,6 +2301,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (sim.dayAcc >= 30) {
             const profit = sim.dayRevenue - sim.dayCost;
             if (profit > sim.bestDayProfit) sim.bestDayProfit = profit;
+            // neuer Tag: wem der Skipass inzwischen zu teuer ist, der verlängert nicht – er steht bald wieder an der Kasse
+            for (const g of guestPool) if (g.hasTicket && !g.protest && Math.random() < 0.34 && skiPassPrice() > passLimit(g)) g.hasTicket = false;
             sim.dayAcc = 0; sim.dayRevenue = 0; sim.dayCost = 0; sim.carGuestsToday = 0;
             // Kampagne läuft tageweise ab
             if (eco.ad.daysLeft > 0) {
@@ -3333,7 +3369,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         c.mesh.position.set(wp.x, wp.y + 0.05, wp.z); c.mesh.visible = true;
                         if (!c._dropped) {
                             c._dropped = true;
-                            const rev = c.nppl * skiPassPrice() * (1 + totalHotels() * 0.12);
+                            const rev = c.nppl * skiPassPrice() * passBuyShare() * (1 + totalHotels() * 0.12);
                             sim.revenue += rev; sim.dayRevenue += rev; money += rev;
                             sim.served += c.nppl; sim.carActive += c.nppl; sim.carGuestsToday += c.nppl;
                             if (onMoney) onMoney(money);
@@ -3443,7 +3479,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                             // Mengenrabatt ab dem zweiten Tag.
                             const tage = c.days || 1;
                             const passFaktor = 1 + (tage - 1) * 0.82;
-                            const rev = c.nppl * skiPassPrice() * passFaktor * (1 + totalHotels() * 0.12);
+                            const rev = c.nppl * skiPassPrice() * passBuyShare() * passFaktor * (1 + totalHotels() * 0.12);
                             sim.revenue += rev; sim.dayRevenue += rev; money += rev;
                             sim.served += c.nppl; sim.carGuestsToday += c.nppl;
                         }
@@ -5545,6 +5581,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (id === 'parking') { let full = null, fr = -1; for (const l of parkingLots) { if (!l.spots?.length) continue; const r = (l.taken ? l.taken.size : 0) / l.spots.length; if (r > fr) { fr = r; full = l; } } return full ? G(full.gx, full.gy) : null; }
         if (id === 'piste') return lifts[0] ? G(lifts[0].top.gx, lifts[0].top.gy) : null;
         if (id === 'lift') return bld(['ticket']) || town();
+        if (id === 'demo' || id === 'price' || id === 'cheap') return bld(['ticket', 'ticket_l']) || town();
         if (id === 'ticket' || id === 'toilet' || id === 'beds') return town();
         if (id === 'medic') return bld(['medical', 'hospital']);
         if (id === 'gastro2') return bld(['huette', 'restaurant', 'bergrest', 'imbiss', 'apres', 'panorama', 'sterne']);
@@ -5568,6 +5605,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             ['ticket',  built.ticket === 0, 'warn', 'Chef, ohne Kasse kauft niemand einen Skipass. Stell eine an den Ortsrand.'],
             ['lift',    built.ticket > 0 && lifts.length === 0, 'warn', 'Die Kasse steht – jetzt fehlt eine Bahn den Hang hinauf.'],
             ['piste',   lifts.length > 0 && pistes.length === 0, 'warn', 'Die Leute kommen hoch, aber nicht runter: wir brauchen eine Piste von der Bergstation ins Tal.'],
+            ['demo',    (sim.protesters || 0) >= PROTEST.min, 'warn', `Chef, vor der Kasse wird demonstriert! ${sim.protesters} Leute mit Schildern gegen den Skipass für ${skiPassPrice()} €. Angemessen wären rund ${fairPass()} € – runter mit dem Preis, sonst leidet unser Ruf.`],
+            ['price',   (sim.passRefuseT || -99) > (sim._tNow || 0) - 40 && (sim.protesters || 0) < PROTEST.min, 'warn', `Die Leute drehen an der Kasse um: ${skiPassPrice()} € für den Skipass sind ihnen zu viel. Für unser Angebot wären rund ${fairPass()} € angemessen.`],
+            ['cheap',   passRatio() < 0.7 && guests > 30, 'tip', `Wir verschenken Geld: der Skipass kostet ${skiPassPrice()} €, die Gäste würden für unser Angebot gut ${fairPass()} € zahlen.`],
             ['money',   money < 0, 'warn', 'Die Kasse ist im Minus. Erst Einnahmen abwarten, bevor wir weiterbauen.'],
             ['hurtWait', longWait, 'warn', medic ? 'Ein Verletzter wartet schon viel zu lange! Schnapp dir Skidoo oder Heli und hol ihn.' : 'Ein Verletzter liegt auf der Piste und niemand kommt – wir brauchen dringend eine Sanitätsstation.'],
             ['hurtMany', hurt >= 3, 'warn', medic ? `${hurt} Verletzte warten auf Hilfe. Eine zweite Station oder die Klinik mit Heli würde helfen.` : `${hurt} Verletzte und keine Bergrettung. Bau eine Sanitätsstation!`],
@@ -6194,10 +6234,34 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             g._prevVisible = g.mesh.visible;
             g._prevPos.copy(g.mesh.position);
         }
+        let nProtest = 0;
+        sim.protesters = sim._nProt || 0; sim._nProt = 0;
         for (let i = 0; i < guestPool.length; i++) {
             const g = guestPool[i];
             g.mesh.visible = i < want && !g.carried;
-            if (i >= want) continue;
+            if (i >= want) { if (g.protest) endProtest(g); continue; }
+            if (g.protest) {
+                // Protest: mit Schild um die Kasse ziehen. Sinkt der Preis unter die eigene Grenze, wird gekauft;
+                // wer lange genug gestanden hat, fährt wieder heim (und ist als Gast erst einmal weg).
+                const pr = g.protest; pr.t += dt; nProtest++;
+                const here = placedBuildings.includes(pr.desk);
+                if (!here || skiPassPrice() <= passLimit(g)) {
+                    endProtest(g);
+                    if (here) { g.hasTicket = true; const pay = skiPassPrice(); money += pay; sim.revenue += pay; sim.dayRevenue += pay; g.spent += pay; if (onMoney) onMoney(money); g.mood = Math.min(100, g.mood + 15); }
+                    ridePose(g.mesh, g.isBoarder); g.state = null; g.prog = 0; continue;
+                }
+                if (pr.t > PROTEST.stay + (g.seed % 40)) {
+                    endProtest(g); g.atPos = null; g.state = null; g.prog = 0; g.mesh.visible = false; g.tol = 0;
+                    sim.active = Math.max(0, sim.active - 1); sim.passLeft = (sim.passLeft || 0) + 1; continue;
+                }
+                const an = (g.seed % 628) / 100 + t * 0.22 * (pr.r > 3.4 ? 1 : -1), px = pr.gx + Math.cos(an) * pr.r, py = pr.gy + Math.sin(an) * pr.r;
+                const bobP = walkPose(g.mesh, t, g.off, 0.8), posP = worldPosSmooth(px, py); posP.y += 0.09 + bobP + Math.max(0, Math.sin(t * 5 + g.off)) * 0.05;
+                g.mesh.visible = true; g.mesh.position.lerp(posP, 0.3);
+                faceDir(g.mesh, -Math.sin(an) * (pr.r > 3.4 ? 1 : -1), Math.cos(an) * (pr.r > 3.4 ? 1 : -1));
+                g.mood = Math.max(5, g.mood - dt * 0.6);
+                sim._nProt = nProtest;
+                continue;
+            }
             if (g.mark && g.state !== 'idle' && g.state !== 'down' && g.mark.visible) {
                 g.mark.visible = false; g.stranded = 0;
             }
@@ -6373,6 +6437,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         if (g.visitType === 'ticket') {
                             // alle Schalter besetzt: vor der Kasse warten
                             if (g.ticketDesk && placedBuildings.includes(g.ticketDesk) && !ticketDeskFree(g.ticketDesk, t)) { g.prog = 1; continue; }
+                            // zu teuer für diesen Gast: kein Kauf – er protestiert vor der Kasse
+                            if (skiPassPrice() > passLimit(g)) {
+                                const desk = g.ticketDesk && placedBuildings.includes(g.ticketDesk) ? g.ticketDesk : placedBuildings.find(q => isTicket(q.type));
+                                g.ticketDesk = null; g.mood = Math.max(5, g.mood - 25);
+                                sim.passRefused = (sim.passRefused || 0) + 1; sim.passRefuseT = t;
+                                if (desk) {
+                                    g.protest = { desk, gx: g.walkTo.gx, gy: g.walkTo.gy, r: 2.8 + (g.seed % 5) * 0.4, t: 0 };
+                                    if (!g.sign) { g.sign = protestSign(g.seed); g.mesh.add(g.sign); }
+                                    g.sign.visible = true; g.state = 'protest'; g.prog = 0;
+                                } else { g.state = null; g.prog = 0; }
+                                continue;
+                            }
                             g.ticketDesk = null;
                             g.hasTicket = true;
                             const pay = skiPassPrice();
@@ -7398,6 +7474,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
+            setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
