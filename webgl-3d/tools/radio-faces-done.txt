@@ -33,3 +33,11 @@ radio_rockies_tech
 radio_kanada_boss
 radio_kanada_rescue
 radio_kanada_piste
+radio_kanada_tech
+radio_anden_boss
+radio_anden_rescue
+radio_anden_piste
+radio_anden_tech
+radio_japan_boss
+radio_japan_rescue
+radio_japan_piste
