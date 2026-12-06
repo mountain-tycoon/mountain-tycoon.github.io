@@ -64,6 +64,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   die Sitzung gesperrt – jeder Wechsel ruckelt selbst. Neue teure Effekte an eine Stufe hängen.
   Gemessen (Nov. 2026): die Spiellogik braucht unter 2 ms je Bild; Ruckeln kommt von der Grafikseite.
   Messen: `__mtCam.noRender(true)` lässt das Zeichnen aus, dann zeigt ein CPU-Profil die reine Rechenzeit.
+- **Stufe von Hand** (Knopf „Grafik <Stufe>" neben „Menü", `GfxPanel` in `World3D.jsx`): Automatisch oder fest Sparsam (1),
+  Mittel (3), Hoch (5), Maximal (6). Fest gewählt steht in `localStorage['mt.qualityFix']`, die Messung ruht dann
+  (`qFix`, Schnittstelle `setOnQuality`, `setQualityFix`). Der Knopf zeigt immer die laufende Stufe – wer meldet, neue
+  Effekte seien „nicht angekommen", steht meist auf Stufe 0–2 (dort sind Muster, Schneefahnen und AO aus).
 - **Umgebungsverdeckung** (`aoPass`, three `GTAOPass`, nur Stufen mit `ao: true` = 5 und 6): dunkelt Ecken, Dachüberstände und
   den Fuß von Gebäuden, Bäumen und Figuren ab. Sie rechnet NUR aus der Tiefe des Szenenbilds (die Zwischenbilder des
   Composers tragen eine Tiefentextur) – kein zweiter Szenendurchgang; durchsichtige Dinge ohne Tiefe (Wolken, Wasser)

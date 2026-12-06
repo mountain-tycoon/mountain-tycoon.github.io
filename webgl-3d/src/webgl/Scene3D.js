@@ -4274,8 +4274,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             gradePass.uniforms.uSharp.value = q.sharp;
         }
     };
+    // Feste Stufe auf Wunsch des Spielers ('mt.qualityFix'); ohne Eintrag regelt sich die Qualität selbst.
+    let qFix = -1, onQuality = null;
+    try {
+        const f = parseInt(localStorage.getItem('mt.qualityFix'), 10);
+        if (f >= 0 && f <= Q_MAX) { qFix = f; qTier = f; }
+    } catch { /* privater Modus */ }
     const applyQuality = () => {
         const q = QUALITY[qTier];
+        if (onQuality) onQuality({ tier: qTier, fix: qFix, max: Q_MAX });
         if (bloomPass) bloomPass.enabled = q.bloom;
         if (smaaPass) smaaPass.enabled = q.smaa;
         if (aoPass) aoPass.enabled = !!q.ao;
@@ -4289,7 +4296,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }   // wird in neuer Größe neu angelegt
         }
         applySize();
-        try { localStorage.setItem('mt.quality3', String(qTier)); } catch { /* privater Modus */ }
+        if (qFix < 0) try { localStorage.setItem('mt.quality3', String(qTier)); } catch { /* privater Modus */ }
     };
     applyQuality();
     // Messung: mittlere Bildrate je Zwei-Sekunden-Fenster. Pausen (Tab im Hintergrund)
@@ -4303,6 +4310,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let qFrames = 0, qTime = 0, qGood = 0, qNeed = 4, qWarm = 0, qProbe = 0, qLong = 0, qCap = Q_MAX;
     const qFails = new Array(Q_MAX + 1).fill(0);
     const qualityFrame = (rawDt) => {
+        if (qFix >= 0) return;                               // vom Spieler fest gewählt
         if (document.visibilityState !== 'visible' || rawDt > 0.4) { qFrames = 0; qTime = 0; qLong = 0; return; }
         if (qWarm < 4) { qWarm += rawDt; return; }
         qFrames++; qTime += rawDt;
@@ -11439,6 +11447,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setOnToast(cb){ onToast = cb; },
         setOnRadio(cb){ onRadio = cb; },
         setOnEvent(cb){ onEvent = cb; },
+        // Bildqualität: fix = -1 regelt sich selbst, sonst feste Stufe 0…Q_MAX.
+        setOnQuality(cb){ onQuality = cb; if (cb) cb({ tier: qTier, fix: qFix, max: Q_MAX }); },
+        setQualityFix(n){
+            qFix = (n >= 0 && n <= Q_MAX) ? (n | 0) : -1;
+            try { if (qFix < 0) localStorage.removeItem('mt.qualityFix'); else localStorage.setItem('mt.qualityFix', String(qFix)); } catch { /* privater Modus */ }
+            if (qFix >= 0) qTier = qFix;
+            else { qGood = 0; qNeed = 4; qCap = Q_MAX; qFails.fill(0); }
+            qWarm = 3; applyQuality();
+        },
         setOnSelect(cb){ onSelect = cb; },
         /**
          * Kamera zum Problem führen. `kind` ist 'stranded' oder 'injured'.
