@@ -157,6 +157,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Rumpf mit Taille (Profil `prof`), schmale Fäuste statt Kugelhänden, schmalere Schuhe, flache Kniepartie, Schultern in
   Jackenfarbe. Der Jackenschoß ist ein gewölbter Bogen (`arc`), kein flaches Brett. Wer wieder dicker baut, macht sie
   wieder zum Spielzeug. Freigestellt ansehen: Modul in der Dev-Seite laden und in eigener Szene zeichnen.
+- Glieder aus einem Stück (Dez. 2026, `skinTube` in `SkiFigure.js`): jedes Bein und jeder Arm ist EIN `SkinnedMesh` mit
+  zwei Knochen (Profile `LEG_PROF`, `ARM_PROF`: Abstand unter dem Gelenk, Radius, Versatz), die Gewichte gehen um Knie und
+  Ellbogen weich über – kein Knick zweier Röhren mehr. Die Knochen sind Kinder der Gelenkgruppen (`hip`/`knee`,
+  `sh`/`elbow`), `setPose` blieb unverändert. Gebunden wird am Ende von `makePlayerSkier` in der Ruhehaltung (`skins`),
+  also VOR der ersten Haltung. Das Flattern der Hose dehnt die Knochen (`cloth` mit festem `r`), nicht die Gruppen –
+  sonst würden Schuhe und Ski mitgedehnt. Rumpf, Kopf, Schuhe und Hände sind weiter eigene Teile.
 - Gäste (`makeSkier` in `Vehicles3D.js`): Oberschenkel, Rumpf, Arme und Schuhe sind geteilte Kapseln (`GUEST_GEO`)
   statt Kisten – gleiche Zahl an Netzen, nur runder.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/

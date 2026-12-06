@@ -17,18 +17,48 @@ export const PLAYER_SCALE = 1.06;
 const mat = (color, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
 /**
- * Glied von oben (Gelenk) nach unten: oben kräftig, nach unten schlanker (`taper`), beide Enden gerundet –
- * so haben Oberschenkel, Waden und Arme eine Form statt überall gleich dicker Röhren.
+ * Durchgehendes Glied aus EINEM Netz, das sich am Gelenk mitbiegt (SkinnedMesh mit zwei Knochen): Ringe von oben nach
+ * unten, `prof` = [Abstand unter dem oberen Gelenk, Radius, Versatz nach vorn]. Um `joint` herum (± `soft`) gehen die
+ * Gewichte weich vom oberen auf den unteren Knochen über – Knie und Ellbogen knicken nicht mehr als zwei Röhren.
+ * Die Punkte liegen im Raum des Elternteils (Ruhehaltung); gebunden wird nach dem Aufbau der Figur (`skins`).
  */
-const limb = (r, len, material, taper = 0.82) => {
-    const rb = r * taper, pts = [];
-    for (let k = 0; k <= 4; k++) { const a = k / 4 * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * r, -r + Math.cos(a) * r)); }
-    pts.push(new THREE.Vector2((r + rb) / 2 * 1.03, -len * 0.42));                    // leichter Bauch (Muskel)
-    for (let k = 0; k <= 4; k++) { const a = k / 4 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * rb, -len + rb - Math.sin(a) * rb)); }
-    const m = new THREE.Mesh(new THREE.LatheGeometry(pts.reverse(), 12), material);
-    m.castShadow = true;
+const skinTube = (prof, cx, cy, material, { joint, soft = 0.05, flat = 1, seg = 14 }) => {
+    const n = prof.length, pos = [], nor = [], uv = [], si = [], sw = [], idx = [];
+    const y0 = prof[0][0], y1 = prof[n - 1][0];
+    for (let i = 0; i < n; i++) {
+        const [dy, r, dz = 0] = prof[i];
+        const a = prof[Math.max(0, i - 1)], b = prof[Math.min(n - 1, i + 1)];
+        const slope = (b[1] - a[1]) / Math.max(1e-4, a[0] - b[0]);            // Radius wächst nach unten -> Normale kippt nach oben
+        let w = (joint + soft - dy) / (2 * soft); w = Math.max(0, Math.min(1, w)); w = w * w * (3 - 2 * w);
+        for (let j = 0; j <= seg; j++) {
+            const t = j / seg * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+            pos.push(cx + c * r, cy + dy, dz + sn * r * flat);
+            const nx = c, ny = slope, nz = sn / flat, l = Math.hypot(nx, ny, nz) || 1;
+            nor.push(nx / l, ny / l, nz / l);
+            uv.push(j / seg, (dy - y0) / (y1 - y0) * 2);
+            si.push(0, 1, 0, 0); sw.push(1 - w, w, 0, 0);
+        }
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) {
+        const p = i * (seg + 1) + j, q = p + seg + 1;
+        idx.push(p, p + 1, q, p + 1, q + 1, q);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    geo.setIndex(idx);
+    const m = new THREE.SkinnedMesh(geo, material);
+    m.castShadow = true; m.frustumCulled = false;
     return m;
 };
+// Bein ab Hüftgelenk (Knie bei −THIGH) und Arm ab Schulter (Ellbogen bei −0,18): Radius je Höhe, Wade und Unterarm leicht bauchig
+const LEG_PROF = [[0, 0.001], [-0.008, 0.03], [-0.025, 0.05], [-0.05, 0.062, 0.002], [-0.085, 0.065, 0.004], [-0.13, 0.06, 0.004], [-0.17, 0.055, 0.003],
+    [-0.2, 0.052, 0.002], [-0.225, 0.0505], [-0.25, 0.05], [-0.275, 0.0505, -0.002], [-0.3, 0.052, -0.004], [-0.34, 0.052, -0.005], [-0.39, 0.049, -0.003], [-0.44, 0.046], [-0.485, 0.045]];
+const ARM_PROF = [[0, 0.001], [-0.006, 0.022], [-0.02, 0.037], [-0.04, 0.045], [-0.085, 0.0455], [-0.125, 0.042], [-0.155, 0.0395], [-0.18, 0.0385],
+    [-0.205, 0.039], [-0.235, 0.04], [-0.28, 0.0365], [-0.325, 0.0325], [-0.35, 0.031]];
 
 /** Stoffstruktur als Normalenkarte: feines Gewebe und ein paar schräge Falten – einmal erzeugt, von allen Figuren geteilt. */
 let fabricTex = null;
@@ -144,19 +174,24 @@ export function makePlayerSkier(o = composeOutfit()) {
     const flapPants = FLAP[o.pantsFit] ?? 0.4;
     const flapTop = o.torso === 'suit' ? 0 : o.torso === 'sweater' ? Math.min(0.3, FLAP[o.topFit] ?? 0.4) : (FLAP[o.topFit] ?? 0.4);
     const cloth = [];           // Stoffteile, die flattern: { mesh, sx, sz, amp, phase }
+    const skins = [];           // durchgehende Glieder (skinTube): { mesh, bones } – gebunden am Ende
     const swing = [];           // was lose hängt und nachschwingt (Jackenschoß, Zopf, Kapuze): { g, rx, rz, back, side, flut, k, d }
 
     // ----- Beine: Hüfte -> Knie -> Knöchel (Schuh + Ski) -----
     const mkLeg = (x) => {
         const hip = new THREE.Group(); hip.position.set(x, HIP_Y, 0);
-        const thigh = limb(0.064 * fat, THIGH + 0.03, M.pants, 0.74); thigh.scale.set(1, 1, 1.12); hip.add(thigh);
-        cloth.push({ mesh: thigh, sx: 1, sz: 1.12, amp: flapPants * 0.16, phase: x * 40 });
+        // Hosenbein aus einem Stück: Oberschenkel-Knochen an der Hüfte, Unterschenkel-Knochen am Knie. Der Stoff
+        // flattert, indem die KNOCHEN gedehnt werden – Schuh und Ski hängen an den Gruppen und bleiben unberührt.
+        const thigh = new THREE.Bone(); hip.add(thigh);
+        cloth.push({ mesh: thigh, sx: 1, sz: 1, amp: flapPants * 0.16, phase: x * 40, r: 0.07 * fat });
         const knee = new THREE.Group(); knee.position.y = -THIGH; hip.add(knee);
-        const shin = limb(0.052 * fat, SHIN, M.pants, 0.86); shin.scale.set(1, 1, 1.1); knee.add(shin);
+        const shin = new THREE.Bone(); knee.add(shin);
+        const legM = skinTube(LEG_PROF.map(([dy, r, dz]) => [dy, r * fat, (dz || 0) * fat]), x, HIP_Y, M.pants, { joint: -THIGH, soft: 0.055, flat: 1.12 });
+        body.add(legM); skins.push({ mesh: legM, bones: [thigh, shin] });
         // Hosensaum, der über dem Schuh aufliegt
         const cuffP = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * fat, 0.06 * fat, 0.05, 12), M.pants);
         cuffP.position.y = -SHIN + 0.115; knee.add(cuffP);
-        cloth.push({ mesh: shin, sx: 1, sz: 1.1, amp: flapPants * 0.22, phase: x * 40 + 1.7 });
+        cloth.push({ mesh: shin, sx: 1, sz: 1, amp: flapPants * 0.22, phase: x * 40 + 1.7, r: 0.057 * fat });
         const pad = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), M.knee);                   // Kniepartie: flach aufgesetzt, kein Ball
         pad.scale.set(0.95 * fat, 1.15, 0.34); pad.position.set(0, -0.012, 0.036 * fat); knee.add(pad);
         const ankle = new THREE.Group(); ankle.position.y = -SHIN + 0.075; knee.add(ankle);
@@ -394,9 +429,10 @@ export function makePlayerSkier(o = composeOutfit()) {
 
     const mkArm = (x) => {
         const sh = new THREE.Group(); sh.position.set(x, 0.285, 0);
-        sh.add(limb(0.045 * limbW, 0.2, M.jacket, 0.82));
         const elbow = new THREE.Group(); elbow.position.y = -0.18; sh.add(elbow);
-        elbow.add(limb(0.039 * limbW, 0.165, M.jacket, 0.8));
+        const bU = new THREE.Bone(), bF = new THREE.Bone(); sh.add(bU); elbow.add(bF);               // Ärmel aus einem Stück, biegt am Ellbogen
+        const armM = skinTube(ARM_PROF.map(([dy, r]) => [dy, r * limbW]), x, 0.285, M.jacket, { joint: -0.18, soft: 0.045, seg: 12 });
+        torso.add(armM); skins.push({ mesh: armM, bones: [bU, bF] });
         const cuffA = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.04, 0.05, 10), M.glove);
         cuffA.position.y = -0.145; elbow.add(cuffA);
         const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.03, 4, 10), M.glove);         // Handschuh: schmale Faust um den Stockgriff
@@ -548,7 +584,10 @@ export function makePlayerSkier(o = composeOutfit()) {
             const puff = c.amp * k * (0.7 + 0.5 * gust + 0.45 * w * gust);                                // steht als Blase, zittert nur obenauf
             c.mesh.scale.x = c.sx * (1 - c.amp * k * 0.18 + c.amp * k * w * 0.22 * gust);
             c.mesh.scale.z = c.sz * (1 + puff);
-            if (c.z0 === undefined) { c.z0 = c.mesh.position.z; c.mesh.geometry.computeBoundingBox(); const bb = c.mesh.geometry.boundingBox; c.r = (bb.max.z - bb.min.z) / 2; }
+            if (c.z0 === undefined) {
+                c.z0 = c.mesh.position.z;
+                if (c.r === undefined) { c.mesh.geometry.computeBoundingBox(); const bb = c.mesh.geometry.boundingBox; c.r = (bb.max.z - bb.min.z) / 2; }
+            }
             c.mesh.position.z = c.z0 - c.r * c.sz * puff;                                                // vorn bleibt der Stoff am Körper
         }
         const sd = dyn ? dyn.side || 0 : 0, fw = dyn ? dyn.fwd || 0 : 0, up = dyn ? dyn.up || 0 : 0;
@@ -564,6 +603,9 @@ export function makePlayerSkier(o = composeOutfit()) {
             q.g.rotation.x = q.rx + q.ax; q.g.rotation.z = q.rz + q.az;
         }
     };
+    // Glieder an ihre Knochen binden – in der Ruhehaltung (alle Gelenke gerade), also VOR der ersten Haltung
+    g.updateMatrixWorld(true);
+    for (const k of skins) k.mesh.bind(new THREE.Skeleton(k.bones));
     ud.setPose({});
     g.scale.setScalar(PLAYER_SCALE * (o.height ?? 1));
     return g;
