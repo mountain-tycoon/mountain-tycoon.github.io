@@ -143,6 +143,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     const flapPants = FLAP[o.pantsFit] ?? 0.4;
     const flapTop = o.torso === 'suit' ? 0 : o.torso === 'sweater' ? Math.min(0.3, FLAP[o.topFit] ?? 0.4) : (FLAP[o.topFit] ?? 0.4);
     const cloth = [];           // Stoffteile, die flattern: { mesh, sx, sz, amp, phase }
+    const swing = [];           // was lose hängt und nachschwingt (Jackenschoß, Zopf, Kapuze): { g, rx, rz, back, side, flut, k, d }
 
     // ----- Beine: Hüfte -> Knie -> Knöchel (Schuh + Ski) -----
     const mkLeg = (x) => {
@@ -207,10 +208,16 @@ export function makePlayerSkier(o = composeOutfit()) {
     // Jackenschoß hinten: hängt lose und schlägt im Fahrtwind (nur bei Jacken, die nicht eng anliegen)
     let tail = null;
     if (flapTop > 0.2 && o.torso === 'jacket') {
+        // zwei Glieder: der Saum hängt am Schoß und schlägt nach – so wirkt der Stoff weich statt wie ein Brett
         tail = new THREE.Group(); tail.position.set(0, 0.07, -0.074 * topFat);
-        const flap = new THREE.Mesh(new THREE.BoxGeometry(0.2 * topFat, 0.075, 0.012), M.jacket);
-        flap.position.y = -0.03; tail.add(flap);
+        const flap = new THREE.Mesh(new THREE.BoxGeometry(0.21 * topFat, 0.06, 0.012), M.jacket);
+        flap.position.y = -0.024; tail.add(flap);
+        const tip = new THREE.Group(); tip.position.y = -0.052; tail.add(tip);
+        const flap2 = new THREE.Mesh(new THREE.BoxGeometry(0.2 * topFat, 0.05 + 0.03 * flapTop, 0.011), M.jacket);
+        flap2.position.y = -(0.05 + 0.03 * flapTop) / 2 + 0.004; tip.add(flap2);
         trunk.add(tail);
+        swing.push({ g: tail, rx: 0, rz: 0, back: 0.75 * flapTop, side: 0.5 * flapTop, flut: 0.3 * flapTop, k: 90, d: 8 });
+        swing.push({ g: tip, rx: 0, rz: 0, back: 0.6 * flapTop, side: 0.35 * flapTop, flut: 0.55 * flapTop, k: 70, d: 5, ph: 1.3 });
     }
     const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.094, 0.05, 18), M.panel);       // dunkler Saum
     hem.position.y = 0.055; hem.scale.set(1.31, 1, 0.85); trunk.add(hem);
@@ -248,6 +255,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     if (o.torso === 'jacket' && !o.gear) {
         const hood = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), M.jacket);
         hood.scale.set(1.1, 0.55, 0.8); hood.rotation.x = -1.9; hood.position.set(0, 0.315, -0.075); trunk.add(hood);
+        if (flapTop > 0) swing.push({ g: hood, rx: -1.9, rz: 0, back: 0.22 * flapTop, side: 0.25 * flapTop, flut: 0.1 * flapTop, k: 120, d: 9 });
         for (const sx of [-1, 1]) {                                                              // Brusttaschen
             const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), M.panel);
             pocket.position.set(sx * 0.07, 0.215, 0.09 * topFat); pocket.rotation.y = sx * 0.5; trunk.add(pocket);
@@ -319,11 +327,15 @@ export function makePlayerSkier(o = composeOutfit()) {
                 for (const sx of [-1, 1]) hm(new THREE.CapsuleGeometry(0.02, len * 0.8, 3, 8), sx * 0.066, -0.03 - len * 0.4, -0.012, 0.7, 1, 1.3);
             } else if (style === 'pony') {
                 hm(new THREE.SphereGeometry(0.022, 8, 6), 0, helm ? -0.05 : 0.0, helm ? -0.075 : -0.082);
-                const tailH = hm(new THREE.CapsuleGeometry(0.02, 0.13, 3, 8), 0, helm ? -0.12 : -0.075, -0.1, 1, 1, 0.8); tailH.rotation.x = 0.28;
+                const pv = new THREE.Group(); pv.position.set(0, helm ? -0.05 : 0.0, helm ? -0.075 : -0.082); head.add(pv);
+                const tailH = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.13, 3, 8), M.hair); tailH.position.set(0, -0.075, -0.018); tailH.scale.set(1, 1, 0.8); tailH.castShadow = true; pv.add(tailH);
+                pv.rotation.x = 0.28; swing.push({ g: pv, rx: 0.28, rz: 0, back: 1.0, side: 0.7, flut: 0.1, k: 60, d: 7 });
             } else if (style === 'braids') {
                 for (const sx of [-1, 1]) {
-                    const br = hm(new THREE.CapsuleGeometry(0.016, 0.15, 3, 8), sx * 0.058, -0.1, 0.012); br.rotation.z = sx * 0.1;
-                    hm(new THREE.SphereGeometry(0.012, 6, 5), sx * 0.066, -0.185, 0.014).material = M.helmetTrim;              // Haargummi
+                    const pv = new THREE.Group(); pv.position.set(sx * 0.052, -0.025, 0.012); head.add(pv);
+                    const br = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.15, 3, 8), M.hair); br.position.y = -0.075; br.castShadow = true; pv.add(br);
+                    const tie = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), M.helmetTrim); tie.position.y = -0.16; pv.add(tie);       // Haargummi
+                    pv.rotation.z = sx * 0.1; swing.push({ g: pv, rx: 0, rz: sx * 0.1, back: 0.75, side: 0.6, flut: 0.08, k: 55, d: 6, ph: sx });
                 }
             } else if (style === 'curly') {
                 const n = 11;
@@ -470,6 +482,7 @@ export function makePlayerSkier(o = composeOutfit()) {
      *   pole         Stockwinkel              sit            sitzend (Sessel): Oberschenkel waagerecht
      *   roll, twist  Oberkörper seitlich aufrichten bzw. drehen (Hüftknick in der Kurve)
      *   splay        Skating: Skispitzen auseinander (0…1)      outL/outR  Bein seitlich abgestoßen
+     *   armXR, elbowR, poleR  rechter Arm eigens (sonst wie links)   look, nod  Kopf drehen bzw. neigen
      */
     ud.setPose = (p) => {
         if (p.sit) {
@@ -489,9 +502,10 @@ export function makePlayerSkier(o = composeOutfit()) {
         const lean = p.lean ?? 0;
         // roll: Oberkörper gegen die Schräglage der Beine aufrichten (Hüftknick), twist: zum Tal gedreht
         torso.rotation.set(lean, p.twist ?? 0, p.roll ?? 0);
-        head.rotation.set(-lean * 0.75, -(p.twist ?? 0) * 0.5, -(p.roll ?? 0) * 0.6);   // der Blick bleibt nach vorn gerichtet, der Kopf waagerecht
+        // der Blick bleibt nach vorn gerichtet, der Kopf waagerecht; `look` dreht ihn in die Kurve, `nod` hebt/senkt ihn
+        head.rotation.set(-lean * 0.75 + (p.nod ?? 0), -(p.twist ?? 0) * 0.5 + (p.look ?? 0), -(p.roll ?? 0) * 0.6);
         setArm(AL, p.armX ?? 0, p.elbow ?? 0, (p.armOut ?? 0.12) + (p.armOutL ?? 0), -1, p.pole ?? 0.5, lean);
-        setArm(AR, p.armXR ?? p.armX ?? 0, p.elbow ?? 0, (p.armOut ?? 0.12) + (p.armOutR ?? 0), 1, p.pole ?? 0.5, lean);
+        setArm(AR, p.armXR ?? p.armX ?? 0, p.elbowR ?? p.elbow ?? 0, (p.armOut ?? 0.12) + (p.armOutR ?? 0), 1, p.poleR ?? p.pole ?? 0.5, lean);
     };
     // Eisbahn: Schlittschuhe statt Ski, ein Hockeyschläger statt der Stöcke
     {
@@ -514,18 +528,39 @@ export function makePlayerSkier(o = composeOutfit()) {
     /** Höhe der Hüfte über den Füßen (für das Sitzen im Sessel). */
     ud.hipY = HIP_Y;
     /**
-     * Fahrtwind: `speed` 0…1, `t` Zeit in Sekunden. Weite Kleidung flattert kräftig, normale leicht, ein
-     * Rennanzug gar nicht. Bewegt werden nur Maßstäbe weniger Teile – das kostet nichts.
+     * Fahrtwind und Trägheit: `speed` 0…1, `t` Zeit in Sekunden, `dyn` (wahlweise) = { side, fwd, up } – was den
+     * Körper gerade seitlich, längs und senkrecht beschleunigt (rund −1…1). Weite Kleidung bläht sich NACH HINTEN
+     * (die Vorderseite drückt der Wind an) und flattert in Böen, normale leicht, ein Rennanzug gar nicht. Was lose
+     * hängt (Jackenschoß, Kapuze, Zopf), ist ein gedämpftes Pendel: der Wind legt es nach hinten, in der Kurve
+     * schwingt es nach außen und pendelt nach. Bewegt werden nur Maßstäbe und Winkel weniger Teile.
      */
-    ud.setWind = (speed, t) => {
+    let windT = null, flutPh = 0;
+    ud.setWind = (speed, t, dyn) => {
         const k = Math.max(0, Math.min(1, speed));
+        const dt = windT === null ? 0 : Math.max(0, Math.min(0.05, t - windT)); windT = t;
+        flutPh += dt * (9 + 30 * k);                                                                   // schneller = hastigeres Flattern
+        const gust = 0.62 + 0.38 * Math.sin(t * 1.9) * Math.sin(t * 0.73 + 1.1) + 0.2 * Math.sin(t * 4.3);   // Böen: das Flattern kommt in Schüben
         for (const c of cloth) {
             if (!c.amp) continue;
-            const w = Math.sin(t * 31 + c.phase) * 0.6 + Math.sin(t * 47 + c.phase * 2.3) * 0.4;      // unruhig, nicht gleichmäßig
-            c.mesh.scale.x = c.sx * (1 + c.amp * k * w * 0.6);
-            c.mesh.scale.z = c.sz * (1 + c.amp * k * (0.5 + 0.5 * w));                                // der Stoff bläht sich nach hinten
+            const w = Math.sin(flutPh + c.phase) * 0.6 + Math.sin(flutPh * 1.63 + c.phase * 2.3) * 0.4;      // unruhig, nicht gleichmäßig
+            const puff = c.amp * k * (0.7 + 0.5 * gust + 0.45 * w * gust);                                // steht als Blase, zittert nur obenauf
+            c.mesh.scale.x = c.sx * (1 - c.amp * k * 0.18 + c.amp * k * w * 0.22 * gust);
+            c.mesh.scale.z = c.sz * (1 + puff);
+            if (c.z0 === undefined) { c.z0 = c.mesh.position.z; c.mesh.geometry.computeBoundingBox(); const bb = c.mesh.geometry.boundingBox; c.r = (bb.max.z - bb.min.z) / 2; }
+            c.mesh.position.z = c.z0 - c.r * c.sz * puff;                                                // vorn bleibt der Stoff am Körper
         }
-        if (tail) tail.rotation.x = -k * flapTop * (0.55 + 0.45 * Math.sin(t * 27) + 0.25 * Math.sin(t * 43 + 1));
+        const sd = dyn ? dyn.side || 0 : 0, fw = dyn ? dyn.fwd || 0 : 0, up = dyn ? dyn.up || 0 : 0;
+        for (const q of swing) {
+            if (q.ax === undefined) { q.ax = 0; q.az = 0; q.vx = 0; q.vz = 0; }
+            const fl = q.flut * k * gust, ph = flutPh * 0.83 + (q.ph || 0);
+            const tx = -q.back * (k * 0.85 + fw * 0.35 - up * 0.3) + fl * (Math.sin(ph) + 0.5 * Math.sin(ph * 1.71 + 1)), tz = q.side * sd + fl * 0.4 * Math.sin(ph * 1.27 + 2);
+            if (dt > 0) {
+                q.vx += ((tx - q.ax) * q.k - q.vx * q.d) * dt; q.ax += q.vx * dt;
+                q.vz += ((tz - q.az) * q.k - q.vz * q.d) * dt; q.az += q.vz * dt;
+            } else { q.ax = tx; q.az = tz; }
+            q.ax = Math.max(-1.5, Math.min(0.5, q.ax)); q.az = Math.max(-0.9, Math.min(0.9, q.az));
+            q.g.rotation.x = q.rx + q.ax; q.g.rotation.z = q.rz + q.az;
+        }
     };
     ud.setPose({});
     g.scale.setScalar(PLAYER_SCALE * (o.height ?? 1));

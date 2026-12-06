@@ -1256,7 +1256,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     }, []);
     const evKind = gameEvent?.kind || gameEvent?.id || '';
     useEffect(() => {
-        const tense = /storm|avalanche|accident/.test(evKind) || moodRef.current.fall > 0.75;
+        const tense = /storm|avalanche|accident/.test(evKind);       // Schneefall allein zählt nicht mehr – sonst liefen die Stücke kaum
         if (!skiing) { music.set({ mode: 'build', level: level?.id || 'menu', intensity: 0, air: 0, crash: false, tense }); return; }
         const kmh = ski.kmh || 0, fly = !!ski.flying, veh = !!ski.driving;
         const I = ski.resting ? 0 : ski.riding ? 0.14 : ski.shooting ? 0.05 : fly ? 0.36 : Math.min(1, 0.16 + kmh / (veh ? 55 : 68));

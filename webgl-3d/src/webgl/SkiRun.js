@@ -255,11 +255,11 @@ export function createSkiRun(deps) {
             dustAcc -= 1;
             const i = dustNext; dustNext = (dustNext + 1) % DUST_N;
             const r = Math.random, sp = (r() - 0.5) * (0.5 + deepS * 0.9);
-            dustPos[i * 3] = pos.x - dx * 0.3 - dz * sp; dustPos[i * 3 + 1] = pos.y + 0.08; dustPos[i * 3 + 2] = pos.z - dz * 0.3 + dx * sp;
-            // ein Teil der Fahrt bleibt im Staub, dazu seitlich weg (Kurvenaußenseite) und nach oben
-            const out = side * (1.2 + r() * 1.6) + (r() - 0.5) * 0.9, fw = v * (0.25 + r() * 0.2);
-            // im Tiefschnee steigt eine hohe, lang stehende Fahne auf – in der Kurve bis über den Kopf
-            dustVel[i * 3] = dx * fw + dz * out * (1 + deepS * 0.6); dustVel[i * 3 + 1] = 0.7 + r() * 1.3 + Math.abs(side) * (0.8 + deepS * 2.6) + deepS * (0.8 + r() * 1.6); dustVel[i * 3 + 2] = dz * fw - dx * out * (1 + deepS * 0.6);
+            dustPos[i * 3] = pos.x - dx * 0.3 - dz * sp; dustPos[i * 3 + 1] = pos.y + 0.04; dustPos[i * 3 + 2] = pos.z - dz * 0.3 + dx * sp;
+            // ein Teil der Fahrt bleibt im Staub, dazu seitlich weg (Kurvenaußenseite) – flach über dem Schnee, kaum nach oben
+            const out = side * (1.6 + r() * 2.4) + (r() - 0.5) * 0.9, fw = v * (0.25 + r() * 0.2);
+            // im Tiefschnee steht die Fahne länger und etwas höher (höchstens hüfthoch – höher wirkte wie eine Fontäne)
+            dustVel[i * 3] = dx * fw + dz * out * (1 + deepS * 0.6); dustVel[i * 3 + 1] = 0.15 + r() * 0.45 + Math.abs(side) * (0.25 + deepS * 1.0) + deepS * (0.25 + r() * 0.6); dustVel[i * 3 + 2] = dz * fw - dx * out * (1 + deepS * 0.6);
             dustLife[i] = (0.5 + r() * 0.6) * (1 + deepS * 1.3);
         }
         for (let i = 0; i < DUST_N; i++) {
@@ -267,10 +267,10 @@ export function createSkiRun(deps) {
             dustLife[i] -= dt;
             if (dustLife[i] <= 0) { dustPos[i * 3 + 1] = -1e5; continue; }
             const k = Math.exp(-2.2 * dt);
-            dustVel[i * 3] *= k; dustVel[i * 3 + 2] *= k; dustVel[i * 3 + 1] -= (3.2 - deepS * 1.5) * dt;      // Pulverschnee schwebt länger
+            dustVel[i * 3] *= k; dustVel[i * 3 + 2] *= k; dustVel[i * 3 + 1] -= (3.4 - deepS * 1.2) * dt;      // Pulverschnee schwebt länger
             dustPos[i * 3] += dustVel[i * 3] * dt; dustPos[i * 3 + 1] += dustVel[i * 3 + 1] * dt; dustPos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
         }
-        dust.material.size = 0.42 + deepS * 0.26; dust.material.opacity = 0.7 + deepS * 0.2;
+        dust.material.size = 0.3 + deepS * 0.16; dust.material.opacity = 0.7 + deepS * 0.2;
         dustGeo.attributes.position.needsUpdate = true;
     };
     /** Schneewolke auf einen Schlag (Landung nach einem Sprung). */
@@ -279,7 +279,7 @@ export function createSkiRun(deps) {
             const i = dustNext; dustNext = (dustNext + 1) % DUST_N;
             const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2.6;
             dustPos[i * 3] = pos.x; dustPos[i * 3 + 1] = pos.y + 0.08; dustPos[i * 3 + 2] = pos.z;
-            dustVel[i * 3] = Math.cos(a) * sp + Math.sin(th) * v * 0.3; dustVel[i * 3 + 1] = 0.8 + Math.random() * 1.8; dustVel[i * 3 + 2] = Math.sin(a) * sp + Math.cos(th) * v * 0.3;
+            dustVel[i * 3] = Math.cos(a) * sp + Math.sin(th) * v * 0.3; dustVel[i * 3 + 1] = 0.3 + Math.random() * 0.9; dustVel[i * 3 + 2] = Math.sin(a) * sp + Math.cos(th) * v * 0.3;
             dustLife[i] = 0.5 + Math.random() * 0.6;
         }
     };
@@ -1432,6 +1432,8 @@ export function createSkiRun(deps) {
         return true;
     };
 
+    // Zustand der Fahrhaltung: Federn für Bodenwellen, Oberkörper und Arme, Stockeinsatz
+    const dyn = { gy: 0, gv: 0, bump: 0, bumpV: 0, v: 0, acc: 0, steer: 0, dSteer: 0, plant: 0, plantL: false, roll: 0, rollV: 0, arm: 0, armV: 0 };
     const poseSkier = (t, s, dt = 0) => {
         const ud = mesh.userData;
         mesh.rotation.order = 'YXZ';
@@ -1517,23 +1519,69 @@ export function createSkiRun(deps) {
                 lean: 0.2, armX: -0.3 + sw * 0.4, armXR: -0.3 - sw * 0.4, elbow: -0.5, pole: 0.55 });
             return;
         }
-        // Fahren: Knie gebeugt, in der Kurve das Innenbein stärker; Schuss = tiefe Hocke, Stöcke unter den Armen
-        // tief im Schwung, hoch beim Kantenwechsel, abfedern nach der Landung
-        const bend = 0.34 + tuckS * 0.55 + Math.min(0.14, v * 0.01) + (air ? 0.35 : 0) + Math.abs(lean) * 0.5 - hop * 0.22 + squat * 0.5;
-        const edge = lean * 0.75;
-        // Kleine Unsicherheiten: niemand fährt wie auf Schienen. Der Körper gleicht ständig aus – mit dem Tempo, im
-        // Tiefschnee und in der Kurve mehr; die Arme rudern leicht mit, die Knie schlucken Schläge.
-        const un = air ? 0 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3, 0, 1.6) * (1 - tuckS * 0.5);
+        // ===== FAHREN =====
+        // Die Haltung entsteht aus dem, was der Körper gerade erlebt – nicht aus festen Stellungen:
+        //   Fliehkraft (Tempo × Kurve) drückt in die Knie, das Innenbein wird kurz, das Außenbein lang,
+        //   der Innenski läuft etwas vor, die Hüfte knickt, die Schultern bleiben talwärts;
+        //   Bodenwellen schlucken die Beine (Feder `bump`), Bremsen und Beschleunigen kippen den Oberkörper,
+        //   beim Kantenwechsel streckt sich die Figur und setzt den Stock, Arme und Rumpf schwingen nach (Federn).
+        const D = dyn, e = Math.max(dt, 1e-3);
+        const spd = clamp(v / 14, 0, 1), go = clamp(v / 2.5, 0, 1);            // go: 0 = steht locker da, 1 = Fahrstellung
+        const gF = clamp(Math.abs(steerS) * v * 0.075, 0, 1);                   // Druck im Schwung
+        const inL = lean > 0;                     // Schräglage nach −x: das Bein bei −x (L) ist innen
+        if (dt > 0) {
+            // Boden: wie schnell hebt/senkt er sich unter den Füßen → Beine als Feder
+            const gy = pos.y, gv = air ? D.gv : clamp((gy - D.gy) / e, -12, 12), ga = air ? 0 : clamp((gv - D.gv) / e, -60, 60);
+            D.gy = gy; D.gv = gv;
+            D.bumpV += (ga * 0.012 - D.bump * 70 - D.bumpV * 9) * dt; D.bump = clamp(D.bump + D.bumpV * dt, -0.2, 0.42);
+            // Längsbeschleunigung (geglättet): Bremsen wirft nach vorn, Antritt lässt zurückhängen
+            const acc = clamp((v - D.v) / e, -14, 14); D.v = v; D.acc += (acc - D.acc) * ease(7, dt);
+            D.dSteer += ((steerS - D.steer) / e - D.dSteer) * ease(9, dt); D.steer = steerS;
+            // Stockeinsatz: beim Umkanten setzt die Hand der neuen Kurveninnenseite den Stock
+            if (hop > 0.95 && D.plant <= 0 && !tuckS) { D.plant = 1; D.plantL = edgeSide > 0; }
+            D.plant = Math.max(0, D.plant - dt * 2.6);
+            // nachschwingender Oberkörper und Arme
+            const rollT = -lean * (0.5 + 0.25 * gF);
+            D.rollV += ((rollT - D.roll) * 95 - D.rollV * 11) * dt; D.roll += D.rollV * dt;
+            const armT = -D.acc * 0.03 + D.bumpV * 0.25;
+            D.armV += ((armT - D.arm) * 60 - D.armV * 7) * dt; D.arm = clamp(D.arm + D.armV * dt, -0.5, 0.5);
+        }
+        const pl = D.plant > 0 ? Math.sin(Math.min(1, (1 - D.plant) * 1.6) * Math.PI) : 0;       // Stock vor … setzen … zurück
+        // Kniebeuge: Grundstellung + Hocke + Schwungdruck + Bodenwelle − Entlasten beim Umkanten
+        const airB = air ? (vy > 0 ? 0.42 : clamp(0.42 + vy * 0.035, 0.12, 0.42)) : 0;            // im Steigen angezogen, im Fallen streckt sie sich dem Boden entgegen
+        const bend = (0.1 + 0.26 * go) + tuckS * 0.55 + spd * 0.1 + airB + gF * 0.3 + Math.abs(lean) * 0.22 - hop * 0.24 * go + squat * 0.5 + D.bump + brakeS * 0.12;
+        const edge = Math.abs(lean) * (0.62 + 0.3 * gF);                        // langes Außenbein, kurzes Innenbein
+        const lead = Math.abs(lean) * 0.2 * go;                                 // Innenski läuft vor
+        const un = air ? 0.35 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3, 0, 1.6) * (1 - tuckS * 0.5) * go;
         const w1 = Math.sin(t * 6.1) * 0.6 + Math.sin(t * 9.7 + 1.3) * 0.4, w2 = Math.sin(t * 4.3 + 2.1) * 0.6 + Math.sin(t * 11.9) * 0.4, w3 = Math.sin(t * 7.7 + 0.6);
+        const breath = Math.sin(t * 1.6) * (1 - go);                            // im Stand: ruhig atmen, Gewicht verlagern
+        const bIn = Math.max(0.02, bend + edge * 0.6 + w2 * 0.035 * un), bOut = Math.max(0.02, bend - edge * 0.4 - w2 * 0.03 * un + w3 * 0.02 * un);
+        // Arme: vorn und breit, die Außenhand führt vor, die Innenhand tief am Schnee; in der Luft rudern sie
+        const armBase = -0.22 - 0.3 * go - tuckS * 0.75 + (air ? 0.3 : 0) - brakeS * 0.2 + D.arm;
+        const reach = Math.abs(lean) * 0.35 * (1 - tuckS);
+        const aIn = armBase + reach * 0.5 + w1 * 0.07 * un, aOut = armBase - reach - w1 * 0.06 * un + w2 * 0.04 * un;
+        const airW = air ? Math.sin(t * 9) * 0.22 : 0;
+        let armL = (inL ? aIn : aOut) + airW, armR = (inL ? aOut : aIn) - airW;
+        let elbL = -0.3 - 0.45 * go - tuckS * 0.5, elbR = elbL, poleL = 0.45 + 0.3 * go + tuckS * 0.75 - hop * 0.3, poleR = poleL;
+        if (pl > 0) {                                                           // Stockeinsatz: Arm vor, Stock steil in den Schnee
+            if (D.plantL) { armL -= pl * 0.55; elbL += pl * 0.3; poleL = poleL * (1 - pl) + 0.05 * pl; }
+            else { armR -= pl * 0.55; elbR += pl * 0.3; poleR = poleR * (1 - pl) + 0.05 * pl; }
+        }
+        const outIn = Math.abs(lean) * 0.55 * (1 - tuckS), outOut = Math.abs(lean) * 0.2;
+        const leanT = (0.06 + 0.24 * go) + tuckS * 0.75 + spd * 0.12 + gF * 0.1 - D.acc * 0.012 + D.bump * 0.5 + w3 * 0.025 * un + breath * 0.012 + (air ? -0.08 : 0);
         ud.setPose({
-            bendL: bend - edge + w2 * 0.035 * un, bendR: bend + edge - w2 * 0.03 * un + w3 * 0.02 * un, plough: brakeS,
-            lean: 0.3 + tuckS * 0.75 + Math.min(0.12, v * 0.008) + w3 * 0.025 * un,
-            armX: -0.5 - tuckS * 0.75 + (air ? 0.35 : 0) + w1 * 0.07 * un, armXR: -0.5 - tuckS * 0.75 + (air ? 0.35 : 0) - w1 * 0.06 * un + w2 * 0.04 * un, elbow: -0.75 - tuckS * 0.5,
-            armOut: 0.2 + brakeS * 0.25 + (air ? 0.35 : 0) - tuckS * 0.12 + Math.abs(w1) * 0.06 * un, armOutL: -lean * 0.5 + Math.max(0, w1) * 0.12 * un, armOutR: lean * 0.5 + Math.max(0, -w1) * 0.12 * un,
-            pole: 0.75 + tuckS * 0.75 - hop * 0.35,
+            bendL: inL ? bIn : bOut, bendR: inL ? bOut : bIn, plough: brakeS,
+            swingL: (inL ? -lead : lead * 0.6), swingR: (inL ? lead * 0.6 : -lead),
+            lean: leanT,
+            armX: armL, armXR: armR, elbow: elbL, elbowR: elbR, pole: poleL, poleR,
+            armOut: 0.14 + 0.08 * go + brakeS * 0.25 + (air ? 0.4 : 0) - tuckS * 0.12 + Math.abs(w1) * 0.06 * un + Math.abs(D.bumpV) * 0.05,
+            armOutL: (inL ? outIn : outOut) + Math.max(0, w1) * 0.12 * un, armOutR: (inL ? outOut : outIn) + Math.max(0, -w1) * 0.12 * un,
             // Hüftknick: die Beine liegen in der Kurve, der Oberkörper bleibt aufrechter und schaut ins Tal
-            roll: -lean * 0.55 + w1 * 0.035 * un, twist: lean * 0.35 + w2 * 0.03 * un
+            roll: D.roll + w1 * 0.035 * un + breath * 0.01, twist: lean * 0.45 + w2 * 0.03 * un - D.dSteer * 0.03,
+            look: -steerS * 0.3 * go * (1 - tuckS * 0.6), nod: tuckS * 0.25 - spd * 0.05
         });
+        // die Ski drehen dem Körper voraus in die neue Richtung (leichter Driftwinkel), die Figur federt in der Höhe mit
+        if (!air) mesh.rotation.y = th - steerS * 0.1 * go - D.dSteer * 0.012;
     };
 
     // ===== KAMERAPERSPEKTIVEN =====
@@ -1996,7 +2044,7 @@ export function createSkiRun(deps) {
             if (wantSport === sport) sportT = 0;
             else if ((sportT += dt) > (wantSport === 'alpin' ? 2.5 : 0.25)) { sport = wantSport; sportT = 0; dress(sport); }
             poseSkier(t, s, dt);
-            mesh.userData.setWind(ride || rest || shoot ? 0 : v / 16, t);       // Kleidung flattert im Fahrtwind
+            mesh.userData.setWind(ride || rest || shoot ? 0 : v / 16, t, { side: steerS * Math.min(1, v * 0.075), fwd: dyn.acc * 0.08, up: dyn.bumpV * 0.4 });       // Kleidung flattert im Fahrtwind und schwingt nach
             stepCamera(dt); kickCamera(dt);
             hintT -= dt; emitT -= dt;
             if (emitT <= 0) { emitT = 0.15; emit(); }

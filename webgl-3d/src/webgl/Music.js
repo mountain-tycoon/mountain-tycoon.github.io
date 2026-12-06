@@ -719,7 +719,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             }
 
             // ----- Melodie -----
-            const melOn = feat.ld && !tense && (ski ? I > (cur.song ? 0.3 : 0.58) : trap ? Ix > (cur.song ? 0.3 : 0.58) : hutM || stube ? true : day > 0.3);
+            const melOn = feat.ld && !tense && (ski ? I > (cur.song ? 0.3 : 0.58) : trap ? Ix > (cur.song ? 0.3 : 0.58) : hutM || stube || cur.song ? true : day > 0.3);      // komponierte Stücke behalten ihre Melodie auch nachts
             if (melOn) for (const n of sec.mel[bar]) if (n.s === s) {
                 const dur = n.len * spb * 0.92, tt = t + hum();
                 if (feat.soft) { pluck(tt, n.m, 0.62, 0.1, cur.reg.pluck); continue; }
@@ -749,7 +749,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         if (st.crash && !crashWas) crashT = 1.7;
         crashWas = !!st.crash; if (crashT > 0) crashT -= dt;
         const d = st.mode === 'build' ? clamp(st.day, 0, 1) : 1, dark = st.tense ? 0.45 : 1, cr = crashT > 0 ? 1 : 0;
-        lp.frequency.setTargetAtTime(cr ? 320 : (1900 + 14000 * Math.pow(d, 1.5)) * dark, t, cr ? 0.05 : 0.5);
+        lp.frequency.setTargetAtTime(cr ? 320 : ((cur && cur.song ? 3400 : 1900) + 14000 * Math.pow(d, 1.5)) * dark, t, cr ? 0.05 : 0.5);
         hp.frequency.setTargetAtTime(28 + 620 * airS * (ski ? 1 : 0.4), t, 0.07);
         const trim = cur && cur.style === 'trap' ? 0.68 : cur && cur.style === 'hop' ? 0.8 : 1;       // gleiche Lautheit über die Stilrichtungen
         bus.gain.setTargetAtTime((cr ? 0.4 : 0.72) * trim, t, cr ? 0.05 : 0.6);
@@ -759,7 +759,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         setLayer(L.pad, ski ? 0.5 + 0.25 * I : st.mode === 'hut' ? 0 : 0.8 + 0.25 * (1 - d), t);
         setLayer(L.pluck, ski ? 0.7 : st.mode === 'hut' ? 0.75 : 0.5 + 0.5 * d, t);
         setLayer(L.arp, ski ? 0.35 + 0.55 * I : 0.5, t);
-        setLayer(L.lead, ski ? 0.85 : st.mode === 'hut' ? 0.9 : 0.75 * sstep(0.2, 0.5, d), t);
+        setLayer(L.lead, ski ? 0.85 : st.mode === 'hut' ? 0.9 : 0.75 * Math.max(cur && cur.song ? 0.6 : 0, sstep(0.2, 0.5, d)), t);
     };
 
     return {
