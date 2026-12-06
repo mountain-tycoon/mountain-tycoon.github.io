@@ -521,6 +521,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   zwischen Chill und Hip-Hop-Beat (`hop`: Boom-Bap mit E-Piano `keys` und 808-Bass `sub`), Fahren zwischen Synthwave und
   Trap (`trap`: Halftime, Hi-Hat-Wirbel, immer Moll). Sechs Stilrichtungen × Klangfarbe je Gebiet; gerappt wird nicht –
   Gesang lässt sich ohne Tondateien nicht glaubwürdig erzeugen. Am Ende der Summe sitzt ein Begrenzer (`lim`).
+- Stimm-Einwürfe (`vox`, nur jeder zweite Hip-Hop-/Trap-Titel: `cur.vox`): „hey", „uh", „yeah", „ha", „oh" aus einem
+  Sägezahn plus Hauch durch drei gleitende Formantfilter (`VOWEL`, `SAY`), mehrere versetzte Stimmen als Chor. Ein
+  Versuch – ob es nach Stimme klingt, kann nur der Nutzer hören.
 - Die Einblendung ist eine „Insel" (schwarze Pille): klein mit Cover und tanzenden Balken, klappt beim Titelwechsel auf,
   angetippt mit Bedienung (Pause, Weiter, Lautstärke). Im Menü oben in der Mitte, im Spiel rechts unter der Kopfleiste
   (`inGame` – die Mitte gehört dem Funk). Der frühere Knopf unten rechts im Menü ist entfallen.

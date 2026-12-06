@@ -381,6 +381,34 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         });
     };
 
+    // ---------- Stimm-Einwürfe ----------
+    // Keine Aufnahme: ein Sägezahn als Stimmband, dazu Hauch aus Rauschen, durch drei Formantfilter (Vokale);
+    // die Formanten gleiten von Vokal zu Vokal („hey" = e→i, „yeah" = i→e→a). Mehrere leicht versetzte Stimmen = Chor.
+    const VOWEL = { a: [800, 1250, 2600], e: [480, 1900, 2600], i: [300, 2300, 3000], o: [460, 820, 2500], u: [340, 720, 2400], uh: [620, 1100, 2500] };
+    const SAY = {      // Vokalfolge, Dauer (s), Hauch am Anfang, Tonfall (Halbtöne über die Dauer)
+        hey:  { v: ['e', 'i'], d: 0.26, h: 0.5, fall: -2 },
+        uh:   { v: ['uh', 'uh'], d: 0.16, h: 0.15, fall: -3 },
+        yeah: { v: ['i', 'e', 'a'], d: 0.42, h: 0.1, fall: -4 },
+        ha:   { v: ['a', 'a'], d: 0.14, h: 0.7, fall: -1 },
+        oh:   { v: ['o', 'u'], d: 0.5, h: 0.05, fall: -2 },
+    };
+    const vox = (t, word, f0, vel, crowd = 1) => {
+        const W = SAY[word];
+        for (let k = 0; k < crowd; k++) {
+            const tt = t + (k ? Math.random() * 0.022 : 0), f = f0 * Math.pow(2, (k ? (Math.random() - 0.5) * 0.9 : 0) / 12) * (k === 2 ? 2 : 1), d = W.d * (0.95 + Math.random() * 0.1);
+            const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.06, tt); o.frequency.exponentialRampToValueAtTime(f * Math.pow(2, W.fall / 12), tt + d);
+            const src = ctx.createGain(); src.gain.value = 1; o.connect(src); o.start(tt); o.stop(tt + d + 0.15);
+            const n = noiseSrc(tt, d + 0.1), ng = ctx.createGain(); ng.gain.setValueAtTime(W.h * 1.2, tt); ng.gain.setTargetAtTime(0.06, tt + 0.03, 0.02); n.connect(ng); ng.connect(src);
+            const g = env(tt, 0.012, vel * 0.5 / Math.sqrt(crowd), d * 0.5, 0.7, d * 0.8, 0.07), p = panner(crowd > 1 ? (k / (crowd - 1) - 0.5) * 1.2 : 0.15);
+            for (let j = 0; j < 3; j++) {
+                const fl = biq('bandpass', VOWEL[W.v[0]][j], j === 0 ? 5 : 8), fg = ctx.createGain(); fg.gain.value = [1, 0.6, 0.3][j];
+                W.v.forEach((v, i) => { if (i) fl.frequency.linearRampToValueAtTime(VOWEL[v][j], tt + d * i / (W.v.length - 1) * 0.85); else fl.frequency.setValueAtTime(VOWEL[v][j], tt); });
+                src.connect(fl); fl.connect(fg); fg.connect(g);
+            }
+            g.connect(p); p.connect(L.fx.in);
+        }
+    };
+
     // ---------- Harmonie und Melodie ----------
     const scaleOf = (reg, tense, shift) => {
         const mode = MODES[tense && !isMinor(reg.mode) ? 'minor' : reg.mode], root = reg.root + shift;
@@ -430,7 +458,8 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         const list = STYLES[st.mode] || STYLES.build, style = list[trackN % list.length];
         const reg = REGIONS[st.level] || REGIONS.menu, bpm = TEMPO[style] + (style === 'ski' ? (reg.bpm || 0) * 0.5 : style === 'trap' || style === 'hop' ? 0 : (reg.bpm || 0));
         skip = false;
-        cur = { mode: st.mode, style, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: SWING[style], seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
+        const vx = (style === 'hop' || style === 'trap') && trackN % 4 < 2 ? 1 + ((trackN >> 2) % 2) : 0;     // manche Titel mit Stimm-Einwürfen, in zwei Arten
+        cur = { vox: vx, mode: st.mode, style, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: SWING[style], seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
         secN = 0; bar = 0; beat = 0; sec = null; lastLeadF = 0;
         const d = cur.spb * 3; dL.delayTime.setTargetAtTime(d, t, 0.05); dR.delayTime.setTargetAtTime(d, t, 0.05);
         cutPads(t); lastLoop = -1;
@@ -518,6 +547,21 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
                 if (s % 2 === 0) shaker(t + hum() * 0.5, s % 4 === 2 ? 0.8 : 0.5);
                 else if (bar % 2 === 1 && s > 10) shaker(t, 0.35);
                 if (s === 14 && bar % 4 === 3) hat(t, 0.5, true);
+            }
+
+            // ----- Stimm-Einwürfe (nur manche Titel) -----
+            if (cur.vox && secN > 0 && !tense && (trap ? Ix > 0.4 : feat.dr && day > 0.35)) {
+                const vf = mtof(S.deg(c)) / (S.deg(c) > 64 ? 4 : 2), b4 = bar % 4;
+                if (trap) {
+                    if (cur.vox === 1 ? (b4 >= 2 && (s === 4 || s === 12)) : (s === 12 && b4 % 2 === 1)) vox(t, 'hey', vf * 2, 0.8, 3);
+                    if (b4 === 3 && s === 14 && feat.hi) vox(t, 'ha', vf * 2, 0.6, 2);
+                    if (bar === 7 && s === 8) vox(t, 'yeah', vf * 1.5, 0.7);
+                } else {
+                    if (s === 6 && b4 === 1) vox(t, 'uh', vf, 0.8);
+                    if (s === 14 && b4 === 3) vox(t, cur.vox === 1 ? 'yeah' : 'hey', vf * 1.5, 0.75, cur.vox === 1 ? 1 : 3);
+                    if (cur.vox === 2 && s === 0 && bar === 4) vox(t, 'oh', vf * 2, 0.5, 3);
+                    if (s === 11 && bar === 6) vox(t, 'ha', vf * 1.5, 0.6);
+                }
             }
 
             // ----- Bass -----
