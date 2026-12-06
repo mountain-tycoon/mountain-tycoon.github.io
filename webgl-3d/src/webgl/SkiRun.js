@@ -854,10 +854,24 @@ export function createSkiRun(deps) {
         const why = board ? null : v > 0 ? blockedAt(nx, nz) : null;
         if (board) { /* bleibt stehen bzw. prallt ab */ }
         else if (why && !blockedAt(pos.x, pos.z)) {
-            if (v > 2) say(why === 'water' ? 'Wasser – hier geht es nicht weiter'
-                : why === 'edge' ? 'Ende des Skigebiets'
-                : why === 'rock' ? 'Fels im Weg' : 'Gebäude im Weg');
-            v = 0;
+            // An Wand, Fels oder Ufer entlanggleiten: geht es in EINER Achse weiter, nimmt die Figur diese Richtung und
+            // verliert nur das Tempo auf das Hindernis zu. Frontal mit viel Tempo gegen Haus oder Fels = Sturz.
+            const freeX = !blockedAt(nx, pos.z), freeZ = !blockedAt(pos.x, nz);
+            const sx = freeX ? dx : 0, sz = !freeX && freeZ ? dz : 0, keep = Math.abs(sx) + Math.abs(sz);
+            const into = v * Math.sqrt(Math.max(0, 1 - keep * keep));
+            if (keep > 0.25 && why !== 'edge') {
+                if (sx) pos.x = nx; else pos.z = nz;
+                th = Math.atan2(sx, sz); v = Math.max(0, v * keep - into * 0.3);
+                if (into > 3 && bumpT <= 0) { bumpT = 1.2; sound.thump(Math.min(0.7, into / 9)); camKick = 0.4; }
+            } else {
+                if (into > CRASH_V + 1.5 && crashT <= 0 && (why === 'building' || why === 'rock')) {
+                    crashT = 1.7; burstDust(50); sound.thump(1); camKick = 1;
+                    say(why === 'rock' ? 'Fels – gestürzt' : 'Hauswand – gestürzt', 2.6);
+                } else if (v > 2) say(why === 'water' ? 'Wasser – hier geht es nicht weiter'
+                    : why === 'edge' ? 'Ende des Skigebiets'
+                    : why === 'rock' ? 'Fels im Weg' : 'Gebäude im Weg');
+                v = 0;
+            }
         } else { pos.x = nx; pos.z = nz; }
         // Höhe: am Boden kleben – außer das Gelände fällt schneller weg, als man fällt (Kuppe, Schanze)
         const ground = surfaceAt(pos.x, pos.z);

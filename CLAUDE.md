@@ -397,7 +397,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Gäste am Boden (wer im Lift sitzt, zählt nicht) und die Pistenraupen im Dienst (`catList`) sind ebenfalls Hindernisse:
   Zusammenstoß mit Tempo = Sturz, im Schritttempo schiebt man sich an Leuten vorbei (`noPeople`, sonst käme man durch
   keine Liftschlange); die eigene Raupe ignoriert Leute wie Bäume. Der Gast selbst bleibt unberührt.
-- Gebäude, Wasser, Fels und Kartenrand laufen weiter über das Flächenraster (`blockedAt`). Gondeln, Autos und Skidoos
+- Gebäude, Wasser, Fels und Kartenrand laufen weiter über das Flächenraster (`blockedAt`), aber die Skifigur bleibt
+  nicht mehr stehen: geht es in einer Achse weiter, gleitet sie an der Wand bzw. am Ufer entlang und verliert nur das
+  Tempo auf das Hindernis zu; frontal und schnell gegen Haus oder Fels = Sturz. Gondeln, Autos und Skidoos
   sind (noch) keine Hindernisse. Neue Hindernisse in `solidHit` einreihen (`take`).
 
 ## Pistenraupe selbst fahren
