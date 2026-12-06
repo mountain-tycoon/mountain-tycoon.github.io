@@ -11,6 +11,7 @@ import { canSave, loadBestSave, discardSave } from './savegames';
 import { checkForNewBuild } from './buildInfo';
 import { CAMPAIGN_LEVELS } from './constants/campaign';
 import { music } from './webgl/Music.js';
+import NowPlaying from './components/NowPlaying.jsx';
 
 // ============================================================
 // APP ROOT — Anmeldung → Hauptmenü ↔ Spiel
@@ -110,6 +111,7 @@ const App = () => {
     return (
       <>
         <MainMenu key={menuKey} onStartLevel={handleStartLevel} />
+        <NowPlaying />
         <button onClick={() => music.setOn(!musicOn)} title="Musik ein- oder ausschalten"
                 style={{ position: 'fixed', right: 'calc(12px + env(safe-area-inset-right))', bottom: 'calc(10px + env(safe-area-inset-bottom))', zIndex: 40,
                          background: 'rgba(10,14,20,0.55)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 8, color: '#e8eef6', cursor: 'pointer',
@@ -131,6 +133,7 @@ const App = () => {
         onReady={finishLoading}
       />
       {pendingLevel && <LoadingScreen level={pendingLevel.level} />}
+      <NowPlaying />
     </>
   );
 };

@@ -107,7 +107,22 @@ const FORMS = {
 const TEMPO = { menu: 74, build: 84, ski: 122, hut: 118 };
 const SWING = { menu: 0.1, build: 0.14, ski: 0, hut: 0.04 };
 
-export function createMusicEngine(ctx, dest) {
+// Titel und Interpreten (alles erfunden) – nur für die Einblendung „läuft gerade"
+const ARTISTS = {
+    menu: 'Mountain Tycoon Orchester', mittelgebirge: 'Kuckucksruf Ensemble', vorland: 'Voralpen Saitenmusi', schweiz: 'Hackbrett & Horn',
+    frankreich: 'Les Trois Chalets', alpen: 'Tiroler Stubenklang', italien: 'Trio Tre Cime', norwegen: 'Fjellklang', rockies: 'Powder Creek Pickers',
+    kanada: 'Maple Ridge Band', anden: 'Viento Alto', japan: 'Yuki no Oto',
+};
+const TITLES = {
+    menu:  [['Erstes', 'Stilles', 'Weites', 'Blaues', 'Klares'], ['Licht', 'Tal', 'Morgenrot', 'Gipfelglück', 'Panorama']],
+    build: [['Sonnen', 'Firn', 'Pulver', 'Alm', 'Gipfel', 'Tal', 'Wolken', 'Lärchen', 'Schnee'], ['terrasse', 'blick', 'traum', 'weg', 'stunde', 'ruhe', 'leuchten', 'wiese', 'zauber']],
+    night: [['Nacht über', 'Sterne über', 'Mond über', 'Stille über', 'Lichter über'], ['dem Tal', 'dem Grat', 'der Hütte', 'den Pisten', 'dem Dorf']],
+    ski:   [['Kanten', 'Schuss', 'Carving', 'Pulver', 'Steilhang', 'Neon', 'Flutlicht', 'Tempo'], ['rausch', 'fieber', 'express', 'welle', 'jagd', 'linie', 'sturm', 'nacht']],
+    hut:   [['Hütten', 'Jagertee', 'Kaiserschmarrn', 'Stammtisch', 'Schuhplattler', 'Germknödel'], ['-Polka', '-Galopp', '-Schottisch', '-Marsch', '-Boarischer']],
+    tense: [['Wetter', 'Sturm', 'Lawinen', 'Föhn', 'Nebel'], ['warnung', 'front', 'wacht', 'nacht', 'grenze']],
+};
+
+export function createMusicEngine(ctx, dest, onTrack = null) {
     const sr = ctx.sampleRate;
 
     // ---------- Summenweg ----------
@@ -392,12 +407,20 @@ export function createMusicEngine(ctx, dest) {
         cur = { mode: st.mode, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: SWING[st.mode], seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
         secN = 0; bar = 0; beat = 0; sec = null; lastLeadF = 0;
         const d = cur.spb * 3; dL.delayTime.setTargetAtTime(d, t, 0.05); dR.delayTime.setTargetAtTime(d, t, 0.05);
-        cutPads(t);
+        cutPads(t); lastLoop = -1;
+    };
+    let lastLoop = -1;
+    const announce = (loop) => {
+        if (!onTrack) return;
+        const kind = cur.tense ? 'tense' : cur.mode === 'build' && st.day < 0.3 ? 'night' : cur.mode, T = TITLES[kind] || TITLES.build, r = rngOf(cur.seed + loop * 31 + kind.length);
+        const title = pick(r, T[0]) + (kind === 'night' || kind === 'menu' ? ' ' : '') + pick(r, T[1]);
+        onTrack({ title, artist: ARTISTS[cur.level] || ARTISTS.menu, kind, level: cur.level, seed: (cur.seed + loop * 977) >>> 0 });
     };
     const planSection = () => {
         const form = FORMS[cur.mode], n = form.length, feat = form[secN < n ? secN : (n > 2 ? 1 + ((secN - 1) % (n - 1)) : secN % n)];
         const rngH = rngOf(cur.seed + Math.floor(secN / 2) * 7919), rng = rngOf(cur.seed + secN * 104729 + 13);
         const loop = Math.floor(secN / Math.max(2, n - 1)), shift = cur.mode === 'hut' ? 0 : [0, 0, 5, -2, 0, 3][loop % 6] - (loop % 6 === 2 ? 12 * (cur.reg.root > 62 ? 1 : 0) : 0);
+        if (loop !== lastLoop) { lastLoop = loop; announce(loop); }
         const S = scaleOf(cur.reg, cur.tense, shift);
         let prog;
         if (cur.mode === 'hut') prog = secN % 2 ? [3, 3, 0, 0, 4, 4, 0, 0] : [0, 0, 4, 4, 4, 4, 0, 0];
@@ -554,7 +577,8 @@ export function createMusicEngine(ctx, dest) {
 // Die Musik des Spiels: eine Instanz, startet nach der ersten Eingabe (Browser-Regel).
 // ============================================================
 function createMusic() {
-    let ctx = null, eng = null, timer = 0, last = 0, hooked = false;
+    let ctx = null, eng = null, timer = 0, last = 0, hooked = false, track = null;
+    const trackL = new Set();
     const rd = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
     let on = rd(KEY_ON, '1') !== '0', vol = clamp(parseFloat(rd(KEY_VOL, '0.6')) || 0, 0, 1);
     const pending = { mode: 'menu', level: 'menu' };
@@ -570,16 +594,18 @@ function createMusic() {
         if (!ctx) {
             const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
             try { ctx = new AC({ latencyHint: 'playback' }); } catch { ctx = new AC(); }
-            eng = createMusicEngine(ctx, ctx.destination); eng.set(pending); eng.setVolume(0, 0); eng.setVolume(vol);
+            try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* nur neuere iPhones/iPads: spielt dann auch bei Stummschalter */ }
+            eng = createMusicEngine(ctx, ctx.destination, (tr) => { track = tr; if (ctx.state === 'running') for (const f of trackL) f(tr); }); eng.set(pending); eng.setVolume(0, 0); eng.setVolume(vol);
         }
-        if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
+        if (ctx.state !== 'running' && !document.hidden) ctx.resume().then(() => { if (track) for (const f of trackL) f(track); }).catch(() => {});
         if (!timer) { last = performance.now(); timer = setInterval(tick, 60); }
     };
     const stop = () => { if (timer) { clearInterval(timer); timer = 0; } if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); };
     const hook = () => {
         if (hooked || typeof window === 'undefined') return; hooked = true;
         const go = () => start();
-        window.addEventListener('pointerdown', go, { passive: true }); window.addEventListener('keydown', go);
+        // am Finger gilt erst das LOSLASSEN als Eingabe (iPhone/iPad) – nur auf pointerdown zu hören, blieb dort stumm
+        for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, go, { passive: true, capture: true });
         document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (ctx) start(); });
     };
     return {
@@ -587,9 +613,12 @@ function createMusic() {
         set(o) { hook(); Object.assign(pending, o); if (eng) eng.set(o); },
         stinger(kind) { if (eng && on && ctx.state === 'running') eng.stinger(kind); },
         on: () => on, vol: () => vol,
-        setOn(v) { on = !!v; try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch { /* egal */ } if (on) { hook(); start(); } else stop(); tell(); },
+        setOn(v) { on = !!v; try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch { /* egal */ } if (on) { hook(); start(); if (track) for (const f of trackL) f(track); } else stop(); tell(); },
         setVol(v) { vol = clamp(v, 0, 1); try { localStorage.setItem(KEY_VOL, String(vol)); } catch { /* egal */ } if (eng) eng.setVolume(vol); tell(); },
         subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
+        /** Meldet jeden neuen Titel: { title, artist, kind, level, seed }. */
+        onTrack(f) { trackL.add(f); return () => trackL.delete(f); },
+        track: () => track, running: () => !!ctx && ctx.state === 'running',
         __engine: () => eng,
     };
 }

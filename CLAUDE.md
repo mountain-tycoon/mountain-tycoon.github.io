@@ -510,6 +510,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Ski-HUD-Objekt trägt dafür `air` und `crash`), `App.jsx` das Menü. Schalter: Knopf „Musik" neben „Grafik" (mit
   Lautstärke), „Musik an/aus" im Fahr-HUD und unten rechts im Hauptmenü; gespeichert in `localStorage['mt.music']` und
   `['mt.musicVol']` – unabhängig vom Ton (`mt.skiSound`). Start erst nach der ersten Eingabe; bei verdecktem Tab ruht sie.
+- Freischalten: der AudioContext startet erst aus einer Eingabe. Am Finger zählt dafür das LOSLASSEN – nur auf
+  `pointerdown` zu hören, blieb auf iPhone/iPad stumm (Dez. 2026). Deshalb `pointerdown`, `pointerup`, `touchend`, `click`,
+  `keydown`; dazu `navigator.audioSession.type = 'playback'`, damit der Stummschalter die Musik nicht schluckt.
+- „Läuft gerade" (`components/NowPlaying.jsx`, in `App.jsx` über Menü und Spiel): bei jedem neuen Titel (`music.onTrack`;
+  Wechsel der Stimmung oder neuer Durchlauf der Form) erscheint oben rechts kurz ein gezeichnetes Cover mit erfundenem
+  Titel und Interpreten (`TITLES`, `ARTISTS` in `Music.js`; Cover als SVG aus dem Startwert, keine Bilddateien).
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
