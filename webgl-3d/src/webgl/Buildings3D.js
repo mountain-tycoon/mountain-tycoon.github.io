@@ -2022,6 +2022,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     group.userData.update = update;
     return {
         group, update,
+        masts: mastTops,                         // Stützenstandorte (Kollisionsmodell beim Selbstfahren)
         setOccupancy: () => {},                  // Quote wird nicht mehr benutzt
         carriers: gondolas,
         // Weltposition eines Sitzplatzes: Fahrzeugmitte + seitlicher Versatz.

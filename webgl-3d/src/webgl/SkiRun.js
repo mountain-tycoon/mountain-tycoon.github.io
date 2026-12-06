@@ -289,6 +289,8 @@ export function createSkiRun(deps) {
     let jump = null;            // laufender Sprung: Drehung und Salto (vom Spieler gesteuert), Halfpipe-Hilfe
     let curRun = null;          // Anlage, auf der man gerade ist
     let crashT = 0;             // gestürzt: so lange liegt die Figur im Schnee
+    const CRASH_V = 5.5;        // ab diesem Tempo auf einen Baum oder eine Stütze zu gibt es einen Sturz
+    let camKick = 0;            // Ruck in der Kamera nach einem Aufprall (klingt ab)
     let score = 0, trickTips = 0;
     const SPIN_RATE = 8.6, FLIP_RATE = 7.6;      // Bogenmaß je Sekunde: eine Drehung in gut 0,7 s, ein Salto in gut 0,8 s
     // Langlauf: auf der Loipe wird aus „vorwärts" der Skatingschritt. Der Puls folgt der Anstrengung
@@ -792,7 +794,7 @@ export function createSkiRun(deps) {
                 striding = false;
                 let a = -G * s / Math.sqrt(1 + s * s);
                 // Reibung: Piste gleitet, Tiefschnee bremst, im Wald erst recht
-                const mu = forest ? 0.32 : onP ? 0.035 : 0.07 + deepS * 0.1;      // abseits: je tiefer der Neuschnee, desto mehr bremst er
+                const mu = forest ? 0.12 + deepS * 0.1 : onP ? 0.035 : 0.07 + deepS * 0.1;      // Wald: die Stämme sind jetzt echte Hindernisse, der Schnee dazwischen bremst nur noch etwas mehr      // abseits: je tiefer der Neuschnee, desto mehr bremst er
                 const drag = (0.0135 - 0.007 * tuckS) * v * v + Math.abs(steerS) * v * 0.09 + brakeS * (6 + v * 0.5);
                 if (v > 0.01) a -= mu * G + drag;
                 else if (!inp.tuck || a < mu * G) a = 0;         // wer steht, bleibt stehen (Kanten quer) – los geht es erst mit „vorwärts"
@@ -831,6 +833,22 @@ export function createSkiRun(deps) {
                     v *= inA ? 0.45 : 0;
                     if (boardT <= 0) { boardT = 6; say(inA ? 'Bande – hinaus geht es durch den Eingang bei den Bänken' : 'Bande – der Eingang ist vorn in der Mitte bei den Bänken', 2.6); if (inA) sound.thump(0.3); }
                 }
+            }
+        }
+        // Baum oder Liftstütze: mit wenig Tempo gleitet man daran ab, mit viel gibt es einen Sturz
+        const hit = !board && deps.solidHit ? deps.solidHit(nx, nz, 0.24) : null;
+        if (hit) {
+            const into = -(dx * hit.nx + dz * hit.nz) * v;                // Tempo auf das Hindernis zu
+            nx += hit.nx * hit.depth; nz += hit.nz * hit.depth;           // herausschieben
+            if (into > CRASH_V && crashT <= 0) {
+                crashT = 1.7; v *= 0.12; burstDust(60); sound.thump(1); camKick = 1;
+                say(hit.kind === 'tree' ? 'Baum erwischt – gestürzt' : 'Liftstütze – gestürzt', 2.6);
+            } else if (into > 0) {
+                // an der Tangente entlang weiter: Richtung dorthin drehen, das Tempo auf das Hindernis zu geht verloren
+                const tx = dx + hit.nx * (dx * -hit.nx + dz * -hit.nz), tz = dz + hit.nz * (dx * -hit.nx + dz * -hit.nz);
+                if (Math.hypot(tx, tz) > 0.2) th = Math.atan2(tx, tz);
+                v = Math.max(0, v - into * 0.7);
+                if (into > 2.5 && bumpT <= 0) { bumpT = 1.2; sound.thump(Math.min(0.7, into / 9)); camKick = 0.4; if (hit.kind === 'tree') burstDust(18); }
             }
         }
         const why = board ? null : v > 0 ? blockedAt(nx, nz) : null;
@@ -979,6 +997,20 @@ export function createSkiRun(deps) {
      */
     // Auto selbst fahren: auf der Straße zügig, abseits davon mühsam (im Schnee und im Wald fast gar nicht).
     // Lenken wie ein Auto – nur in Fahrt, rückwärts gegensinnig; auf Schnee rutscht das Heck etwas nach.
+    /**
+     * Fahrzeug gegen Baum oder Stütze: prallt zurück (ein Teil des Tempos, umgekehrt), es kracht und die Kamera ruckt.
+     * Liefert true, wenn in diesem Bild nicht weitergefahren wird.
+     */
+    const vehicleHit = (x, z, r, dx, dz, noTrees) => {
+        const hit = deps.solidHit ? deps.solidHit(x, z, r, noTrees) : null;
+        if (!hit) return false;
+        const into = -(dx * hit.nx + dz * hit.nz) * v;
+        if (into <= 0.05) return false;                                   // fährt schon davon weg
+        const hard = Math.abs(v) > 3;
+        if (bumpT <= 0) { bumpT = 1.5; sound.thump(Math.min(1, Math.abs(v) / 9)); camKick = Math.min(1, Math.abs(v) / 10); if (hard) say(hit.kind === 'tree' ? 'Baum gerammt' : 'Liftstütze gerammt', 2.2); if (hit.kind === 'tree') burstDust(hard ? 50 : 16); }
+        v = -v * (hard ? 0.28 : 0.1);
+        return true;
+    };
     const stepCar = (dt, inp) => {
         const d = drive, C = deps.car;
         const road = C.onRoad(pos.x, pos.z), snowHere = hasSnowAt(toG(pos.x), toG(pos.z)), forest = isForest(pos.x, pos.z);
@@ -992,8 +1024,10 @@ export function createSkiRun(deps) {
         th -= steerS * Math.max(-1, Math.min(1, v / 2.2)) * 1.25 / (1 + Math.abs(v) * 0.05) * dt;
         const dx = Math.sin(th), dz = Math.cos(th);
         const nx = pos.x + dx * v * dt, nz = pos.z + dz * v * dt;
-        const why = blockedAt(nx + dx * Math.sign(v || 1) * 1.1, nz + dz * Math.sign(v || 1) * 1.1);
-        if (why && Math.abs(v) > 0.05) {
+        const bumped = vehicleHit(nx + dx * Math.sign(v || 1) * 0.9, nz + dz * Math.sign(v || 1) * 0.9, 0.75, dx, dz, false);
+        const why = bumped ? null : blockedAt(nx + dx * Math.sign(v || 1) * 1.1, nz + dz * Math.sign(v || 1) * 1.1);
+        if (bumped) { /* prallt ab, bleibt wo es ist */ }
+        else if (why && Math.abs(v) > 0.05) {
             if (Math.abs(v) > 1 && bumpT <= 0) { bumpT = 4; say(why === 'water' ? 'Wasser – hier geht es nicht weiter' : why === 'edge' ? 'Ende des Skigebiets' : why === 'rock' ? 'Fels im Weg' : 'Gebäude im Weg'); if (Math.abs(v) > 4) sound.thump(0.6); }
             v = 0;
         } else { pos.x = nx; pos.z = nz; }
@@ -1025,8 +1059,11 @@ export function createSkiRun(deps) {
         th -= steerS * (sled ? 1.7 * Math.min(1, Math.abs(v) / 1.5 + 0.25) / (1 + Math.abs(v) * 0.035) : 0.85) * (v < -0.1 ? -1 : 1) * dt;
         const dx = Math.sin(th), dz = Math.cos(th);
         const nx = pos.x + dx * v * dt, nz = pos.z + dz * v * dt;
-        const why = blockedAt(nx + dx * Math.sign(v || 1) * (sled ? 0.8 : 1.6), nz + dz * Math.sign(v || 1) * (sled ? 0.8 : 1.6));
-        if (why && Math.abs(v) > 0.05) {
+        // Skidoo: Bäume und Stützen sind hart. Die Raupe schiebt sich durch den Wald (Schritttempo), nur Stützen halten sie auf.
+        const bumped = !d.air && vehicleHit(nx + dx * Math.sign(v || 1) * (sled ? 0.6 : 1.4), nz + dz * Math.sign(v || 1) * (sled ? 0.6 : 1.4), sled ? 0.5 : 1.1, dx, dz, !sled);
+        const why = bumped ? null : blockedAt(nx + dx * Math.sign(v || 1) * (sled ? 0.8 : 1.6), nz + dz * Math.sign(v || 1) * (sled ? 0.8 : 1.6));
+        if (bumped) { /* prallt ab, bleibt wo es ist */ }
+        else if (why && Math.abs(v) > 0.05) {
             if (Math.abs(v) > 1 && bumpT <= 0) { bumpT = 4; say(why === 'water' ? 'Wasser – hier geht es nicht weiter' : why === 'edge' ? 'Ende des Skigebiets' : why === 'rock' ? 'Fels im Weg' : 'Gebäude im Weg'); }
             v = 0;
         } else { pos.x = nx; pos.z = nz; }
@@ -1432,6 +1469,13 @@ export function createSkiRun(deps) {
         cockpit.set(isHeli(d.kind) ? 'heli' : d.kind);
         cockpit.tint(COCK_PAINT[d.kind] || 0xc8372d);
         if (!cockpit.group.parent) scene.add(cockpit.group);
+    };
+    /** Ruck nach einem Aufprall: kurzes, schnell abklingendes Wackeln. */
+    const kickCamera = (dt) => {
+        if (camKick < 0.01) { camKick = 0; return; }
+        camera.position.x += (Math.random() - 0.5) * 0.45 * camKick; camera.position.y += (Math.random() - 0.5) * 0.3 * camKick;
+        camera.rotateZ((Math.random() - 0.5) * 0.07 * camKick);
+        camKick *= Math.exp(-5 * dt);
     };
     const stepCamera = (dt) => {
         camT += dt;
@@ -1851,7 +1895,7 @@ export function createSkiRun(deps) {
             else if ((sportT += dt) > (wantSport === 'alpin' ? 2.5 : 0.25)) { sport = wantSport; sportT = 0; dress(sport); }
             poseSkier(t, s, dt);
             mesh.userData.setWind(ride || rest || shoot ? 0 : v / 16, t);       // Kleidung flattert im Fahrtwind
-            stepCamera(dt);
+            stepCamera(dt); kickCamera(dt);
             hintT -= dt; emitT -= dt;
             if (emitT <= 0) { emitT = 0.15; emit(); }
         },

@@ -367,6 +367,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   je Umdrehung. **Wingover** – im Takt links/rechts umlenken (`wing`, `swing`), Punkte je Wechsel. **Looping** – mit
   viel Fahrt („vorwärts") kräftig anbremsen, nur mit genug Höhe; Figur und Kappe drehen einmal über Kopf.
 
+## Kollisionsmodell beim Selbstfahren (Dez. 2026)
+- `solidHit(x, z, r, ohneBäume)` in `Scene3D.js` (an `createSkiRun` als `deps.solidHit`): feste Hindernisse als Kreise –
+  jeder Baumstamm (`forest.userData.spots` + `posOf`, gerodete zählen nicht; Zugriff über eine Karte je Kachel) und jede
+  Liftstütze (`model.masts` aus `makeLift`). Liefert Richtung vom Hindernis weg, Eindringtiefe und Art.
+- Ski (`step` in `SkiRun.js`): wird herausgeschoben; mit wenig Tempo auf das Hindernis zu gleitet die Figur an der
+  Tangente ab und verliert Tempo, ab `CRASH_V` stürzt sie (`crashT`). Der Wald bremst deshalb nur noch wenig
+  (`mu` 0,12 statt 0,32) – die Stämme sind das Hindernis. Auto und Skidoo prallen zurück (`vehicleHit`), die Raupe
+  schiebt sich weiter durch den Wald und stößt nur an Stützen. `camKick` ruckt die Kamera nach einem Aufprall.
+- Gebäude, Wasser, Fels und Kartenrand laufen weiter über das Flächenraster (`blockedAt`). Gäste, Gondeln und andere
+  Fahrzeuge sind (noch) keine Hindernisse. Neue feste Hindernisse in `solidHit` einreihen (`take`).
+
 ## Pistenraupe selbst fahren
 - Nahe einer Garage bietet das HUD „Pistenraupe fahren" an (`toggleCat` in `SkiRun.js`, Taste P): die Spielfigur
   steigt in die größte Klasse, für die eine Garage steht (`deps.cat` in der Szene: `make`, `settle`, `groom`,

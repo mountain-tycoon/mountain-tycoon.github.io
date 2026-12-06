@@ -550,6 +550,7 @@ export function buildForest(world, gridSize, opts = {}) {
         });
     };
     inst.userData.spots = spotList;
+    inst.userData.posOf = (gx, gy) => treePos(gx, gy);          // Standort eines Baums (Welt), für das Kollisionsmodell
     inst.userData.meshes = meshes;
     inst.userData.trunks = instTrunk;
     inst.userData.snowInsts = snowInsts; // Schneehauben je Baumtyp — beim Roden mit entfernen

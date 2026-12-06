@@ -10942,7 +10942,40 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return yShell + (base - yShell) * k;
     };
     const HUT_NAMES = { restaurant: 'Restaurant', imbiss: 'Imbiss', huette: 'Hütte', bergrest: 'Bergrestaurant', panorama: 'Panoramarestaurant', sterne: 'Sternerestaurant', apres: 'Après-Ski-Bar', skybar: 'Skybar' };
+    // ===== KOLLISIONSMODELL (Selbstfahren) =====
+    // Feste Hindernisse als Kreise: jeder Baumstamm (Standort aus dem Wald, gerodete zählen nicht) und jede
+    // Liftstütze. `solidHit` liefert für einen Kreis (x, z, r) das am tiefsten eingedrungene Hindernis:
+    // Richtung vom Hindernis weg (nx, nz), Eindringtiefe und Art. Gebäude, Wasser und Fels bleiben beim
+    // Flächenraster (`blockedAt` in SkiRun.js).
+    let treeMap = null;
+    const TRUNK_R = [0.15, 0.15, 0.2];              // Fichte, Tanne, Laubbaum
+    const solidHit = (x, z, r, noTrees) => {
+        let best = null;
+        const take = (ox, oz, or, kind) => {
+            const ddx = x - ox, ddz = z - oz, d = Math.hypot(ddx, ddz), depth = r + or - d;
+            if (depth <= 0 || (best && best.depth >= depth)) return;
+            best = { nx: d > 1e-4 ? ddx / d : 1, nz: d > 1e-4 ? ddz / d : 0, depth, kind };
+        };
+        const spots = forest?.userData?.spots, posOf = forest?.userData?.posOf;
+        if (!noTrees && spots && posOf) {
+            if (!treeMap) { treeMap = new Map(); for (const sp of spots) treeMap.set(sp.gy * gridSize + sp.gx, sp); }
+            const cx = Math.round((x + half) / tile), cy = Math.round((z + half) / tile), rr = Math.ceil(r + 0.7);
+            for (let yy = cy - rr; yy <= cy + rr; yy++) for (let xx = cx - rr; xx <= cx + rr; xx++) {
+                const sp = treeMap.get(yy * gridSize + xx);
+                if (!sp || sp.cut) continue;
+                const p = posOf(sp.gx, sp.gy);
+                take(p[0], p[2], TRUNK_R[sp.meshIdx] || 0.15, 'tree');
+            }
+        }
+        for (const rt of guestRoutes) {
+            const ms = rt.kind === 'lift' && rt.model && rt.model.masts;
+            if (!ms) continue;
+            for (const m of ms) if (Math.abs(m.x - x) < r + 1 && Math.abs(m.z - z) < r + 1) take(m.x, m.z, 0.42, 'mast');
+        }
+        return best;
+    };
     skiRun = createSkiRun({
+        solidHit,
         scene, camera, dom: canvas, surfaceAt: skiSurfaceAt, solidAt: (wx, wz) => Math.max(solidAt(wx, wz), skiSurfaceAt(wx, wz)), half, tile, lcAt, hasSnowAt,
         runAt: skiRunAt,
         huts: () => placedBuildings.filter(b => HUT_NAMES[b.type] && b.rec).map(b => ({ x: b.rec.x, z: b.rec.z, name: HUT_NAMES[b.type] })),
