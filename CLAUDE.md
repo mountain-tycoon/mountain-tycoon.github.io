@@ -272,6 +272,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   und Wasser), `'t'` Tunnel – erst wo mindestens 3,3 Einheiten Berg über dem Gleis liegen, sonst stünde das Portal frei
   vor dem Hang. Kurze Tunnel (unter 7 Punkten) und Brücken werden zu Einschnitt bzw. Damm. Die Vorschau rechnet ohne
   Geländeänderung (`apply = false`).
+- Zahnradbahn und Tunnel (`RAIL_TUNE`): nur dem geglätteten Hang zu folgen ergab im echten Gelände NIE einen Tunnel
+  (gemessen: 0 von 40 Trassen). Deshalb wird ihre Gleishöhe nach UNTEN gezogen – zur geraden Rampe zwischen den
+  Bahnhöfen (`mix`) und unter eine sehr weit geglättete Hanglinie (`wide`, `lift`); so geht sie durch Rücken hindurch.
+  Nach oben wird nicht gezogen, sonst wird ein durchhängender Hang zu einem einzigen Viadukt. Messen ohne Bauen:
+  `__mtCam.railTry(a, b, 'rack')` (Tunnel-/Brückenpunkte, Längen der Tunnel), Stellwerte `__mtCam.railTune()`.
+- Gäste ohne Route: wer `g.protest` verliert, muss auch den Zustand `'protest'` verlieren (`endProtest`) – sonst läuft
+  die Figur ohne Route in den Fahrzweig von `updateGuests` (Absturz „null … path", Dez. 2026).
 - Tunnelportal: Stirnmauer mit gemauertem Bogen, Flügelmauern, Laterne, dahinter eine kurze ausgemauerte Röhre, die in
   Schwarz endet. Das Portal steht `OUTW` VOR dem Übergang im Einschnitt und ist als Vorbau überdeckt – das Gelände
   bildet am Übergang eine steile Stufe, und die muss hinter dem schwarzen Röhrenende liegen (sonst sieht man im Bogen

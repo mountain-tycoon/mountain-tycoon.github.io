@@ -1656,7 +1656,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const bd = new THREE.Mesh(protestKit.board, protestKit.tex[k % protestKit.tex.length]); bd.position.set(0.22, 1.95, 0.1); grp.add(bd);
         return grp;
     };
-    const endProtest = (g) => { if (g.sign) g.sign.visible = false; g.protest = null; };
+    const endProtest = (g) => { if (g.sign) g.sign.visible = false; g.protest = null; if (g.state === 'protest') { g.state = null; g.prog = 0; } };
     // Gäste-Kategorien wie im 2D (priceMultiplier = Preistoleranz)
     const GUEST_CATS = [
         { icon: '💰', name: 'Sparfüchse',   mult: 0.7, color: '#22c55e' },
@@ -6621,6 +6621,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 continue;
             }
             const r = g.route;
+            // ohne Route gibt es nichts zu fahren (z. B. ein verwaister Zustand) – neu einplanen statt abzustürzen
+            if (!r && (g.state === 'protest' || g.state === 'piste' || g.state === 'lift')) { g.state = null; g.prog = 0; continue; }
             // WÄCHTER: kommt ein Gast über längere Zeit nicht vom Fleck (kaputte
             // Route, Nullsegment, Rundungsfalle), wird er neu eingeplant statt
             // für immer an derselben Stelle zu stehen.
@@ -7474,6 +7476,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
+            railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
@@ -7813,15 +7816,25 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * wo genug Berg über dem Gleis liegt, damit das Portal im Hang sitzt statt frei davor zu stehen. Mit `apply` wird
      * der Boden unter den 's'-Abschnitten auf Gleishöhe gebracht, sonst nur gerechnet (Vorschau).
      */
+    const RAIL_TUNE = { w: 14, pass: 3, mix: 0.8, depth: 2.8, wide: 44, lift: -0.5 };
     const railProfile = (path, kind, apply) => {
         const n = path.length - 1;
         const gs = path.map(q => yAtSmooth(q.gx, q.gy)), wet = path.map(q => lcAt(q.gx, q.gy) === 2);
-        const W = kind === 'train' ? 18 : 14;
+        const W = kind === 'train' ? 18 : RAIL_TUNE.w;
         let ys = gs.slice();
-        for (let pass = 0; pass < 3; pass++) {
+        for (let pass = 0; pass < (kind === 'train' ? 3 : RAIL_TUNE.pass); pass++) {
             const nx = ys.slice();
             for (let i = 1; i < n; i++) { let a = 0, c = 0; for (let k = -W; k <= W; k++) { const j = Math.max(0, Math.min(n, i + k)); a += ys[j]; c++; } nx[i] = a / c; }
             ys = nx;
+        }
+        // Zahnradbahn: zum Teil zur geraden Rampe zwischen den Bahnhöfen ziehen – so geht sie durch Rücken hindurch
+        // (Tunnel) und über Mulden hinweg (Viadukt), statt jeder Welle des Hangs zu folgen
+        // (nur nach UNTEN: eine Rampe über einem durchhängenden Hang ergäbe ein einziges langes Viadukt)
+        if (kind !== 'train') {
+            const sm = (src, w) => src.map((_, i) => { let a = 0, c = 0; for (let k = -w; k <= w; k++) { a += src[Math.max(0, Math.min(n, i + k))]; c++; } return a / c; });
+            const wide = sm(sm(gs, RAIL_TUNE.wide), RAIL_TUNE.wide);
+            for (let i = 0; i <= n; i++) { const ramp = gs[0] + (gs[n] - gs[0]) * i / n; ys[i] = Math.min(ys[i], ys[i] + (ramp - ys[i]) * RAIL_TUNE.mix, wide[i] + RAIL_TUNE.lift); }
+            ys = sm(ys, 3);
         }
         const PIN = Math.min(10, n * 0.2);
         for (let i = 0; i <= n; i++) {
@@ -7829,7 +7842,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const endY = i < n / 2 ? gs[0] : gs[n];
             ys[i] = endY + (ys[i] - endY) * k + 0.12;
         }
-        const types = ys.map((y, i) => (wet[i] ? 'b' : y - gs[i] < -3.3 ? 't' : y - gs[i] > 1.2 ? 'b' : 's'));
+        const types = ys.map((y, i) => (wet[i] ? 'b' : y - gs[i] < -RAIL_TUNE.depth ? 't' : y - gs[i] > 1.2 ? 'b' : 's'));
         // sehr kurze Tunnel und Brücken lohnen nicht: dort wird eingeschnitten bzw. aufgeschüttet
         for (let i = 0; i <= n;) {
             let j = i; while (j <= n && types[j] === types[i]) j++;
