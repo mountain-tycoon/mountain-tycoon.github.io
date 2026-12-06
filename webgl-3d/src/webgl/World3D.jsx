@@ -43,13 +43,6 @@ const glass = {
     WebkitBackdropFilter: 'blur(18px) saturate(1.25)',
     boxShadow: '0 8px 32px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.10)'
 };
-// Warnknopf im HUD — führt die Kamera zum Problem
-const warnBtn = (col) => ({
-    display: 'inline-flex', alignItems: 'center', gap: 5,
-    padding: '5px 11px', borderRadius: 10, cursor: 'pointer',
-    background: col + '1f', border: '1px solid ' + col + '66',
-    color: col, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap'
-});
 
 
 // Bau-Kategorien mit ihren Werkzeugen.
@@ -299,150 +292,6 @@ const Stat = ({ icon, value, col, tip, dot, onClick, onTip }) => (
         {dot && <span style={{ width: 5, height: 5, borderRadius: 3, background: dot }} />}
     </div>
 );
-
-const StatusBoard = ({ stats, onFocus, money, level, fmt, compact }) => {
-    // Standardmäßig eingeklappt: die Kopfzeile allein reicht für den Überblick,
-    // Details holt man sich bei Bedarf dazu.
-    const [open, setOpen] = useState(false);
-    const rv = useReveal(open);
-    // Handy: die Bedeutung eines Werts erscheint beim Antippen kurz unter der Leiste
-    // (am Rechner zeigt sie der Tooltip beim Drüberfahren).
-    const [tip, setTip] = useState('');
-    const tipTimer = useRef(0);
-    useEffect(() => () => clearTimeout(tipTimer.current), []);
-    const showTip = compact ? (t) => {
-        setTip(t);
-        clearTimeout(tipTimer.current);
-        tipTimer.current = setTimeout(() => setTip(''), 4000);
-    } : null;
-    const sup = stats.waterSupply || 0;
-    const need = stats.waterNeed || 0;
-    const short = need > 0 && sup < need;
-    const fillPct = need === 0 ? (sup > 0 ? 100 : 0) : Math.min(100, (sup / need) * 100);
-    const waterCol = short ? '#f87171' : sup > 0 ? '#7dd3fc' : '#6b7280';
-    const alerts = (stats.stranded || 0) + (stats.injuredCount || 0) + (stats.grumpy || 0) + (stats.parkingFull || 0) + (stats.hotelFull > 0 ? 1 : 0);
-    const bedsFull = stats.hotelBeds > 0 && stats.bedsUsed >= stats.hotelBeds - 0.5;
-    // Gesamtlaune der Gäste: Farbe und Gesicht folgen dem Wert.
-    const mood = stats.mood != null ? stats.mood : 100;
-    // Attraktivität des Gebiets (0..100): steuert den Zustrom der Fahrzeuge
-    const attr = stats.attractScore != null ? stats.attractScore : 0;
-    const attrCol = attr >= 70 ? '#4ade80' : attr >= 45 ? '#a3e635' : attr >= 25 ? '#fbbf24' : '#f87171';
-    const moodCol = mood >= 75 ? '#4ade80' : mood >= 55 ? '#a3e635' : mood >= 35 ? '#fbbf24' : '#f87171';
-    const moodIco = mood >= 55 ? 'smile' : mood >= 35 ? 'meh' : 'frown';
-
-    return (
-        <div {...rv.props} style={compact ? {
-            // Handy: schmaler Streifen zwischen Menü- und Aufgabenknopf, seitlich wischbar
-            position: 'fixed', top: `calc(8px + ${SAFE_T})`, left: `calc(54px + ${SAFE_L})`, right: `calc(58px + ${SAFE_R})`, zIndex: 10,
-            display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, ...rv.style
-        } : {
-            position: 'fixed', top: 14, left: '50%', transform: 'translateX(-50%)', zIndex: 10,
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, ...rv.style
-        }}>
-            {/* Kopfleiste: immer sichtbar, sehr schmal — kleine Strichsymbole mit
-                Zahl; die Bedeutung erscheint beim Drüberfahren. */}
-            <div className="mt-noscrollbar" style={{ ...glass, display: 'flex', alignItems: 'center', gap: compact ? 13 : 15,
-                          padding: compact ? '9px 8px 9px 12px' : '7px 8px 7px 14px', borderRadius: 14, whiteSpace: 'nowrap',
-                          ...(compact ? { overflowX: 'auto', touchAction: 'pan-x', WebkitOverflowScrolling: 'touch' } : null) }}>
-                {!compact && <Stat onTip={showTip} icon="flag" value={level?.name || ''} col="#e8eaed" tip="Aktuelles Level" />}
-                <Stat onTip={showTip} icon="coin" value={fmt(money)} col="#4ade80" tip="Kontostand" />
-                <Stat onTip={showTip} icon="users" value={stats.currentGuests} col="#c3c8cf" tip="Gäste im Gebiet" />
-                <Stat onTip={showTip} icon="trend" value={fmt(stats.totalRevenue)} col="#fbbf24" tip="Gesamtumsatz" />
-                <div style={{ width: 1, height: 16, background: 'rgba(255,255,255,0.12)' }} />
-                <Stat onTip={showTip} icon={WEATHER_ICON[stats.weatherKey] || 'cloud'} value={stats.weatherName || ''} col="#e8eaed"
-                      tip={'Aktuelles Wetter' + (stats.forecastName ? ' · danach ' + stats.forecastName + ' in ' + (stats.forecastIn ?? 0) + 's' : '')} />
-                <Stat onTip={showTip} icon={moodIco} value={mood + '%'} col={moodCol} tip="Durchschnittliche Laune aller Gäste" />
-                <Stat onTip={showTip} icon="star" value={attr} col={attrCol}
-                      tip={'Attraktivität des Skigebiets (0–100) — bestimmt, wie viele Gäste anreisen'
-                           + ' · Ruf ' + (stats.reput ?? 0) + '% (wächst, wenn der Score lange über 60 bleibt)'
-                           + (stats.adId ? ' · Werbung läuft: +' + stats.adBoostPct + '%' : '')}
-                      dot={stats.adId ? '#7dd3fc' : null} />
-                {stats.hotelBeds > 0 && <Stat onTip={showTip} icon="bed" value={stats.bedsUsed + '/' + stats.hotelBeds}
-                      col={bedsFull ? '#f87171' : '#c3c8cf'}
-                      tip={'Belegte Betten / Betten gesamt' + (bedsFull ? ' — alle Häuser voll, Gäste reisen ab' : '')} />}
-                <Stat onTip={showTip} icon="drop" value={sup + '/' + need} col={waterCol}
-                      tip="Beschneiung: Wasservorrat / Bedarf der Schneekanonen" />
-                {alerts > 0 && <Stat onTip={showTip} icon="alert" value={alerts} col="#f87171"
-                                     tip="Offene Probleme — anklicken für Details" onClick={() => setOpen(true)} />}
-                <button onClick={() => setOpen(o => !o)} title={open ? 'Einklappen' : 'Ausklappen'}
-                        style={{ marginLeft: 2, flex: 'none', width: compact ? 30 : 22, height: compact ? 30 : 22, borderRadius: 7, cursor: 'pointer',
-                                 border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)',
-                                 color: '#9aa0a8', fontSize: compact ? 12 : 9, lineHeight: 1, display: 'flex',
-                                 alignItems: 'center', justifyContent: 'center' }}>
-                    {open ? '▴' : '▾'}
-                </button>
-            </div>
-            {tip && !open && (
-                <div style={{ ...glass, alignSelf: 'center', maxWidth: '100%', boxSizing: 'border-box', padding: '7px 11px',
-                              borderRadius: 11, fontSize: 11.5, lineHeight: 1.35, color: '#e8eaed' }}>{tip}</div>
-            )}
-
-            {/* Ausgeklappter Teil: Details und Warnungen */}
-            {open && (
-                <div style={{ ...glass, padding: '11px 15px', borderRadius: 16,
-                              display: 'flex', alignItems: 'center', gap: compact ? 10 : 14,
-                              ...(compact ? { flexWrap: 'wrap', rowGap: 10 } : { whiteSpace: 'nowrap' }) }}>
-                    {/* Beschneiung */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
-                            <strong style={{ color: waterCol, fontSize: 13 }}>{sup}</strong>
-                            <span style={{ color: '#9aa0a8', fontSize: 10 }}>Vorrat</span>
-                            <span style={{ color: '#4b5563' }}>/</span>
-                            <strong style={{ fontSize: 13, color: '#e8eaed' }}>{need}</strong>
-                            <span style={{ color: '#9aa0a8', fontSize: 10 }}>Bedarf</span>
-                        </div>
-                        <div style={{ width: 150, height: 4, borderRadius: 2,
-                                      background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
-                            <div style={{ width: `${fillPct}%`, height: '100%', background: waterCol,
-                                          transition: 'width .4s ease' }} />
-                        </div>
-                    </div>
-                    <div style={{ width: 1, height: 26, background: 'rgba(255,255,255,0.12)' }} />
-                    {/* Wettervorhersage */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, opacity: 0.8 }} title="Wettervorhersage">
-                        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
-                            <span style={{ fontSize: 11.5, color: '#e8eaed' }}>{stats.forecastName || ''}</span>
-                            <span style={{ color: '#9aa0a8', fontSize: 9.5 }}>in {stats.forecastIn ?? 0}s</span>
-                        </div>
-                    </div>
-                    {/* Warnungen — Klick führt die Kamera hin */}
-                    {(stats.stranded > 0 || stats.injuredCount > 0 || stats.grumpy > 0 || stats.parkingFull > 0 || stats.hotelFull > 0) && (
-                        <>
-                            <div style={{ width: 1, height: 26, background: 'rgba(255,255,255,0.12)' }} />
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                                {stats.stranded > 0 && (
-                                    <button onClick={() => onFocus && onFocus('stranded')}
-                                            title="Anklicken: Kamera zur größten Gruppe"
-                                            style={warnBtn('#fbbf24')}>Gestrandet {stats.stranded}</button>
-                                )}
-                                {stats.injuredCount > 0 && (
-                                    <button onClick={() => onFocus && onFocus('injured')}
-                                            title="Anklicken: Kamera zum Verletzten"
-                                            style={warnBtn('#f87171')}>Verletzt {stats.injuredCount}</button>
-                                )}
-                                {stats.grumpy > 0 && (
-                                    <button onClick={() => onFocus && onFocus('grumpy')}
-                                            title="Verärgerte Gäste — anklicken für die Kamera"
-                                            style={warnBtn('#fb923c')}>Verärgert {stats.grumpy}</button>
-                                )}
-                                {stats.hotelFull > 0 && (
-                                    <button onClick={() => onFocus && onFocus('hotel')}
-                                            title={'Alle Unterkünfte voll — ' + stats.hotelFull + ' Gäste finden kein Bett. Mehr Hotels bauen!'}
-                                            style={warnBtn('#c084fc')}>Hotels voll {stats.hotelFull}</button>
-                                )}
-                                {stats.parkingFull > 0 && (
-                                    <button onClick={() => onFocus && onFocus('parking')}
-                                            title="Parkplätze voll — Autos mussten wieder abfahren. Mehr Parkplätze oder ein Parkhaus bauen!"
-                                            style={warnBtn('#f472b6')}>Parken {stats.parkingFull}</button>
-                                )}
-                            </div>
-                        </>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-};
 
 /** Kabinenfarben zur Auswahl — kräftige, gut unterscheidbare Lackierungen. */
 const CABIN_COLORS = [
@@ -1596,7 +1445,6 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}
 
             {/* Beschneiungs-Zentrale: Wasservorrat, Bedarf und aktuelles Wetter */}
-            {stats && !skiing && <StatusBoard stats={stats} onFocus={focusProblem} money={money} level={level} fmt={fmt} compact={compact} />}
 
             {skiing ? null : compact ? (
                 /* Handy: Werkzeugleiste unten – alle Kategorien nebeneinander, mit dem Daumen erreichbar */
@@ -2007,7 +1855,11 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            <GameIsland compact={compact} event={gameEvent} top={`calc(${skiing && compact ? 104 : compact ? 58 : 64}px + ${SAFE_T})`}
+            <GameIsland compact={compact} event={gameEvent} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+                        icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
+                        pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }
+                            : compact ? { top: `calc(8px + ${SAFE_T})`, left: `calc(54px + ${SAFE_L})`, right: `calc(58px + ${SAFE_R})` }
+                            : { top: 12, left: 330, right: 110 }}
                         radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who), canJump: !!radioMsg.at && !skiing,
                                             onJump: () => apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z),
                                             onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />

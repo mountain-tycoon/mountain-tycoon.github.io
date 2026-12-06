@@ -1780,6 +1780,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             satisfaction: Math.round(sim.satisfaction),
             pisteCondition: Math.round(sim.groom),
             bestDailyProfit: Math.round(sim.bestDayProfit),
+            upkeepLifts: Math.round(sim.upkeepLifts || 0), wages: Math.round(sim.wages || 0), passPrice: Math.round(skiPassPrice()), passFair: fairPass(),
             // Bediente Gäste verteilen sich auf die Aussichtspunkte (POI-Besucher)
             selfSkiM: sim.aSki || 0, selfLoipeM: sim.aLoipe || 0, selfGroomM: sim.aGroom || 0, selfRescues: sim.aRescue || 0,
             biathlonBest: sim.aBiath || 0, hockeyGoals: sim.aGoals || 0, gliderFlights: sim.aFlights || 0, gliderLoops: sim.aLoops || 0,

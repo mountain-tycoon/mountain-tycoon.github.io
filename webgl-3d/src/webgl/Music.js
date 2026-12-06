@@ -168,6 +168,25 @@ const SONGS = [
     { name: 'Schunkelrunde', by: 'Tiroler Stubenklang', in: ['hut'], style: 'waltz', bpb: 3, bpm: 108, root: 65, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA',
       A: { ch: [1, 1, 4, 4, 5, 5, 1, 1], m: ['3:8 5:4', '8:8 5:4', '6:8 8:4', '11:8 8:4', '9:8 7:4', '5:4 7:4 9:4', '10:8 8:4', '8:12'] },
       B: { ch: [5, 5, 1, 1, 5, 5, 1, 1], m: ['9:4 11:4 9:4', '7:8 5:4', '8:4 10:4 8:4', '5:8 3:4', '9:4 11:4 12:4', '14:8 11:4', '12:4 10:4 8:4', '8:12'] } },
+    // ---- Ohrwürmer: kurzes Motiv, dreimal fast gleich und einmal aufgelöst; kleine Schritte, ein Sprung, fester Rhythmus ----
+    { name: 'Sessellift-Serenade', by: 'Die Pfeifenden Liftwarte', in: ['build', 'menu'], style: 'build', bpm: 92, root: 60, mode: 'major', pluck: 'guitar', lead: 'whistle', form: 'AABABA', arp: 1,
+      A: { ch: [1, 4, 1, 5, 1, 4, 5, 1], m: ['5:2 6:2 5:2 3:2 5:8', '6:2 8:2 6:2 4:2 6:8', '5:2 6:2 5:2 3:2 5:4 8:4', '7:4 6:4 5:8', '5:2 6:2 5:2 3:2 5:8', '6:2 8:2 6:2 4:2 6:8', '9:4 7:4 5:4 7:4', '8:12 r:4'] },
+      B: { ch: [6, 4, 1, 5, 6, 4, 1, 5], m: ['10:4 8:4 6:8', '11:4 8:4 6:8', '10:4 8:4 5:8', '9:2 8:2 7:2 5:2 7:8', '10:4 8:4 6:8', '11:4 13:4 11:8', '12:4 10:4 8:4 10:4', '9:8 7:8'] } },
+    { name: 'Jodel-Express', by: 'Tiroler Stubenklang', in: ['build', 'menu', 'hut'], style: 'build', bpm: 104, root: 58, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA', arp: 2,
+      A: { ch: [1, 1, 5, 5, 5, 5, 1, 1], m: ['5:2 10:2 8:2 10:2 5:2 10:2 8:4', '5:2 10:2 8:2 10:2 12:8', '5:2 9:2 7:2 9:2 5:2 9:2 7:4', '5:2 9:2 7:2 9:2 11:8', '11:2 9:2 7:2 9:2 11:4 12:4', '11:2 9:2 7:2 5:2 7:8', '5:2 10:2 8:2 10:2 12:4 10:4', '8:8 r:8'] },
+      B: { ch: [4, 4, 1, 1, 5, 5, 1, 1], m: ['8:4 11:4 13:8', '13:2 11:2 13:2 11:2 8:8', '8:4 10:4 12:8', '12:2 10:2 12:2 10:2 8:8', '7:4 9:4 11:8', '12:2 11:2 9:2 7:2 5:8', '5:2 10:2 8:2 10:2 12:4 15:4', '8:8 r:8'] } },
+    { name: 'Laternenweg', by: 'Fjellklang', in: ['build', 'menu'], style: 'waltz', bpb: 3, bpm: 96, root: 57, mode: 'minor', pluck: 'harp', lead: 'flute', form: 'AABABA',
+      A: { ch: [1, 1, 6, 6, 3, 3, 5, 5], m: ['5:4 8:4 10:4', '9:8 8:4', '6:4 8:4 10:4', '9:8 8:4', '7:4 10:4 12:4', '11:8 10:4', '9:4 7:4 5:4', '9:12'] },
+      B: { ch: [6, 6, 7, 7, 1, 1, 5, 1], m: ['13:8 12:4', '10:8 8:4', '14:8 12:4', '11:8 9:4', '12:4 10:4 8:4', '10:8 8:4', '9:4 7:4 9:4', '8:12'] } },
+    { name: 'Gipfelstürmer', by: 'Neon Nordwand', in: ['ski'], style: 'ski', bpm: 126, root: 60, mode: 'major', pluck: 'zither', lead: 'synth', oct: 1, form: 'AABABA',
+      A: { ch: [1, 5, 6, 4, 1, 5, 6, 4], m: ['3:2 3:2 5:4 3:2 2:2 1:4', '2:2 2:2 5:4 2:2 1:2 0:4', '3:2 3:2 5:4 3:2 2:2 1:4', '4:4 3:2 2:2 1:8', '3:2 3:2 5:4 3:2 2:2 1:4', '2:2 2:2 5:4 2:2 1:2 0:4', '6:2 6:2 8:4 6:2 5:2 3:4', '4:4 2:4 1:8'] },
+      B: { ch: [4, 1, 5, 6, 4, 1, 5, 5], m: ['6:6 8:2 6:8', '5:6 8:2 5:8', '5:4 7:4 9:8', '8:4 6:4 3:8', '6:6 8:2 6:8', '5:6 8:2 10:8', '9:4 9:4 9:2 8:2 7:4', '9:12 r:4'] } },
+    { name: 'Flutlicht', by: 'Nachtschicht 3000', in: ['ski'], style: 'ski', bpm: 120, root: 57, mode: 'minor', pluck: 'koto', lead: 'synth', form: 'AABABA',
+      A: { ch: [1, 6, 7, 1, 1, 6, 7, 5], m: ['8:2 8:2 8:2 10:2 r:2 8:2 7:4', '6:2 6:2 6:2 8:2 r:2 6:2 5:4', '7:2 7:2 7:2 9:2 r:2 7:2 9:4', '8:8 r:4 5:2 7:2', '8:2 8:2 8:2 10:2 r:2 8:2 7:4', '6:2 6:2 6:2 8:2 r:2 6:2 5:4', '7:2 7:2 7:2 9:2 r:2 11:2 9:4', '9:4 7:4 5:8'] },
+      B: { ch: [6, 7, 1, 1, 6, 7, 5, 5], m: ['13:6 12:2 10:8', '14:6 12:2 11:8', '15:4 12:4 10:4 12:4', '12:12 r:4', '13:6 12:2 10:8', '14:6 16:2 14:8', '12:4 12:4 12:2 14:2 12:4', '9:8 7:8'] } },
+    { name: 'Buckelpisten-Boogie', by: 'Powder Creek Pickers', in: ['ski'], style: 'ski', bpm: 132, swing: 0.2, root: 55, mode: 'mixo', pluck: 'banjo', lead: 'synth', oct: 1, form: 'AABABA',
+      A: { ch: [1, 1, 4, 1, 5, 4, 1, 5], m: ['1:2 3:2 5:2 6:2 8:4 6:2 5:2', '1:2 3:2 5:2 6:2 8:8', '4:2 6:2 8:2 9:2 11:4 9:2 8:2', '1:2 3:2 5:2 6:2 8:8', '5:2 7:2 9:2 7:2 5:4 9:4', '4:2 6:2 8:2 6:2 4:4 8:4', '8:2 6:2 5:2 3:2 1:8', '5:4 5:4 7:4 9:4'] },
+      B: { ch: [1, 1, 4, 1, 5, 4, 1, 5], m: ['8:4 r:2 8:2 10:4 8:4', '12:4 10:4 8:8', '11:4 r:2 11:2 13:4 11:4', '12:4 10:4 8:8', '12:2 12:2 14:4 12:2 12:2 9:4', '11:2 11:2 13:4 11:2 11:2 8:4', '8:2 10:2 12:2 10:2 8:8', '9:4 7:4 5:8'] } },
 ];
 FORMS.waltz = FORMS.build;
 export const MUSIC_SONG_COUNT = SONGS.length;
@@ -533,7 +552,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         if (cur.song) {
             const part = cur.song[cur.song.form[Math.min(secN, cur.song.form.length - 1)]];
             prog = part.ch.map((d) => d - 1);
-            const mel = part.m.map((b) => { let at = 0; const o = []; for (const tok of b.split(' ')) { const [d, l] = tok.split(':'), len = +l; if (d !== 'r') o.push({ s: at, len, m: S.deg(+d - 1) }); at += len; } return o; });
+            const mel = part.m.map((b) => { let at = 0; const o = []; for (const tok of b.split(' ')) { const [d, l] = tok.split(':'), len = +l; if (d !== 'r') o.push({ s: at, len, m: S.deg(+d - 1) + 12 * (cur.song.oct || 0) }); at += len; } return o; });
             const first = secN === 0, last = secN === cur.song.form.length - 1;
             sec = { feat: { ...feat, ld: 1, soft: first, hi: last || feat.hi ? 1 : 0, pl: first ? 1 : feat.pl, dr: first && cur.style !== 'hut' ? 0 : 1, bs: first ? 0.6 : 1 }, S, prog,
                     arp: ARPS[cur.song.arp ?? secN % ARPS.length], arp2: ARPS[((cur.song.arp ?? 0) + 1 + secN) % ARPS.length], rich: secN % 2 ? 1 : 0, mel, rng, fill: true, bassOct: secN % 2 === 1 };

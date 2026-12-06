@@ -38,6 +38,11 @@ const CSS = `
 .mt-eq.off i { animation: none; transform: scaleY(0.25); background: #77808c; }
 .mt-isl-btn { background: rgba(255,255,255,0.1); border: none; color: #fff; border-radius: 999px; height: 34px; min-width: 34px; padding: 0 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .mt-isl-btn:active { background: rgba(255,255,255,0.22); }
+.mt-seg { display: flex; align-items: center; gap: 6px; flex: none; height: 34px; padding: 0 10px; border-radius: 999px; border: none; background: none; color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; transition: background 0.2s; }
+.mt-seg:hover { background: rgba(255,255,255,0.08); } .mt-seg.on { background: rgba(255,255,255,0.16); }
+@keyframes mtIslIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
+.mt-isl-panel { animation: mtIslIn 0.32s cubic-bezier(.3,1.25,.4,1); border-top: 1px solid rgba(255,255,255,0.1); margin-top: 4px; }
+.mt-noscrollbar::-webkit-scrollbar { display: none; }
 `;
 
 /** Zustand der Insel: laufender Titel, Ansicht (mini | peek = kurz aufgeklappt | open = mit Bedienung), Musik an/aus. */
@@ -106,18 +111,45 @@ export default function NowPlaying() {
     );
 }
 
+const Row = ({ k, v, col, sub }) => (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '4px 0', fontSize: 12.5 }}>
+        <span style={{ opacity: 0.6, flex: 1, textAlign: 'left' }}>{k}{sub && <span style={{ opacity: 0.7, fontSize: 11 }}> · {sub}</span>}</span>
+        <span style={{ fontWeight: 700, color: col || '#fff', fontVariantNumeric: 'tabular-nums' }}>{v}</span>
+    </div>
+);
+const Meter = ({ k, pct, col, v }) => (
+    <div style={{ padding: '5px 0' }}>
+        <div style={{ display: 'flex', fontSize: 12.5, marginBottom: 4 }}><span style={{ opacity: 0.6, flex: 1, textAlign: 'left' }}>{k}</span><span style={{ fontWeight: 700, color: col }}>{v}</span></div>
+        <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}><div style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', background: col, transition: 'width .4s' }} /></div>
+    </div>
+);
+const Head = ({ children }) => <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.18em', textTransform: 'uppercase', opacity: 0.5, textAlign: 'left', marginBottom: 4 }}>{children}</div>;
+const Seg = ({ k, view, pick, children, title }) => (
+    <button className={'mt-seg' + (view === k ? ' on' : '')} title={title} onClick={(e) => { e.stopPropagation(); pick(k); }}>{children}</button>
+);
+const grade = (x) => (x >= 75 ? '#4ade80' : x >= 55 ? '#a3e635' : x >= 35 ? '#fbbf24' : '#f87171');
+
 /**
- * Im Spiel: EINE Insel oben in der Mitte für alles, was sich meldet –
- *   Funkspruch   klappt groß auf (Bild, Name, Text); antippen = hinspringen, wischen = schließen
- *   Ereignis     läuft als Abschnitt in der Pille mit (Name und Restzeit), aufgeklappt mit Ziel
- *   Musik        Cover und Balken; beim Titelwechsel kurz Titel und Interpret, angetippt die Bedienung
+ * Im Spiel: EINE Insel oben in der Mitte – die ganze Kopfanzeige. Zugeklappt eine Zeile mit den Punkten
+ *   Geld (Kontostand) · Publikum (Gäste, Punkt = Laune, rote Zahl = offene Probleme) · Wetter · Ereignis · Musik
+ * Antippen klappt den Punkt auf (Finanzen, Publikum mit Warnungen, Wetter mit Schnee und Beschneiung,
+ * Ereignis mit Ziel, Musik mit Bedienung). Ein Funkspruch klappt von selbst auf (antippen = hinspringen,
+ * wischen = schließen), ein neuer Titel zeigt kurz Cover und Namen.
+ * `stats` fehlt beim Selbstfahren – dann bleiben Ereignis, Funk und Musik.
  * `radio` = { msg, person: { name, role, icon }, canJump, onJump, onClose }, `event` = { name, goal, left }.
  */
-export function GameIsland({ top, radio, event, compact }) {
-    const { track: tr, mode, setMode, openIt, m } = useIsland();
+export function GameIsland({ pos, radio, event, compact, stats, money, fmt, level, onFocus, icons, wIcon }) {
+    const Ico = icons;                                  // die Strichsymbole des HUD
+    const { track: tr, mode, m } = useIsland();
+    const [sel, setSel] = useState(null);
     const [dx, setDx] = useState(0);
     const drag = useRef(null);
-    const open = mode === 'open' && !radio, peek = mode === 'peek' && !radio;
+    useEffect(() => {
+        if (!sel) return undefined;
+        const close = (e) => { if (!e.target.closest?.('.mt-island')) setSel(null); };
+        window.addEventListener('pointerdown', close); return () => window.removeEventListener('pointerdown', close);
+    }, [sel]);
+    const view = radio ? 'radio' : sel === 'event' && !event ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
     const evT = event ? `${Math.floor(event.left / 60)}:${String(event.left % 60).padStart(2, '0')}` : '';
     const tone = radio ? (radio.msg.tone === 'warn' ? '#fcd34d' : radio.msg.tone === 'good' ? '#86efac' : '#9aa0a8') : '';
     const down = (e) => { if (!radio || e.target.closest('button')) return; drag.current = { x: e.clientX, id: e.pointerId, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ältere Browser */ } };
@@ -128,71 +160,135 @@ export function GameIsland({ top, radio, event, compact }) {
         if (d.moved && Math.abs(e.clientX - d.x) > 70) radio.onClose();
         else if (!d.moved && radio.canJump) radio.onJump();
     };
-    const width = radio ? 'min(620px, 100%)' : open ? 'min(340px, 100%)' : peek ? (event ? 'min(400px, 100%)' : 'min(280px, 100%)') : event ? 'min(250px, 100%)' : 74;
-    const evPart = event && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: radio || peek ? 'none' : 1 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 4, background: '#fcd34d', flex: 'none' }} />
-            <span style={{ fontSize: 12.5, fontWeight: 700, ...ellip }}>{event.name}</span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#fcd34d', fontVariantNumeric: 'tabular-nums' }}>{evT}</span>
-        </div>
+    const st = stats || {};
+    const mood = st.mood != null ? st.mood : 100, attr = st.attractScore || 0;
+    const alerts = (st.stranded || 0) + (st.injuredCount || 0) + (st.grumpy || 0) + (st.parkingFull || 0) + (st.hotelFull > 0 ? 1 : 0);
+    const sup = st.waterSupply || 0, need = st.waterNeed || 0, waterCol = need > 0 && sup < need ? '#f87171' : sup > 0 ? '#7dd3fc' : '#6b7280';
+    const pick = (k) => { if (radio) radio.onClose(); setSel((c) => (c === k && !radio ? null : k)); };
+    const warn = (k, label, n, col) => n > 0 && (
+        <button key={k} onClick={() => onFocus && onFocus(k)} title="Antippen: Kamera dorthin"
+                style={{ background: col + '22', border: `1px solid ${col}66`, color: col, borderRadius: 999, padding: '5px 10px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{label} {n}</button>
     );
     return (
-        <div style={{ position: 'fixed', left: 0, right: 0, top, zIndex: 14, boxSizing: 'border-box', display: 'flex', justifyContent: 'center', pointerEvents: 'none',
-                      padding: '0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left))' }}>
-            <div className="mt-island" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDx(0); }}
-                 onClick={() => { if (!radio && !open) openIt(); }}
-                 title={radio ? (radio.canJump ? 'Antippen: dorthin springen · wischen: schließen' : 'Wischen: schließen') : 'Musik und Meldungen'}
-                 style={{ ...SHELL, pointerEvents: 'auto', width, borderRadius: radio || open ? 26 : 22, touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none',
-                          padding: radio ? '9px 12px 9px 9px' : open ? 12 : peek ? '7px 14px 7px 7px' : '5px 11px 5px 5px', minHeight: 34,
-                          cursor: radio ? (radio.canJump ? 'pointer' : 'grab') : open ? 'default' : 'pointer',
-                          transform: dx ? `translateX(${dx}px)` : 'none', opacity: Math.max(0.2, 1 - Math.abs(dx) / 260) }}>
+        <div style={{ position: 'fixed', zIndex: 14, boxSizing: 'border-box', display: 'flex', justifyContent: 'center', pointerEvents: 'none', ...pos }}>
+            <div className="mt-island" style={{ ...SHELL, pointerEvents: 'auto', maxWidth: '100%', borderRadius: view ? 24 : 21, padding: 4,
+                                               width: view === 'radio' ? 'min(620px, 100%)' : 'fit-content', minWidth: view && view !== 'peek' && view !== 'radio' ? 'min(340px, 100%)' : 0 }}>
                 <style>{CSS}</style>
-                {radio ? (
-                    <>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                            <img src={`${import.meta.env.BASE_URL || '/'}icons/${radio.person.icon}.png`} alt="" width={44} height={44} draggable={false}
-                                 style={{ flex: 'none', borderRadius: '50%', objectFit: 'cover', background: 'rgba(255,255,255,0.12)', boxShadow: `0 0 0 2px ${tone}` }}
-                                 onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-                            <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
-                                <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#9aa0a8', ...ellip }}>
-                                    Funk · {radio.person.name} · {radio.person.role}{radio.canJump && <span style={{ color: '#fff' }}> · antippen: hinspringen</span>}
-                                </div>
-                                <div style={{ fontSize: 13, lineHeight: 1.4 }}>{radio.msg.text}</div>
-                            </div>
-                            {!compact && <button className="mt-isl-btn" onClick={(e) => { e.stopPropagation(); radio.onClose(); }} title="Schließen" style={{ padding: 0, flex: 'none' }}>×</button>}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, paddingTop: 7, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-                            {evPart}
-                            <span style={{ flex: 1 }} />
-                            <button onClick={(e) => { e.stopPropagation(); radio.onClose(); openIt(); }} title="Musik bedienen"
-                                    style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, maxWidth: '55%', background: 'none', border: 'none', color: '#fff', padding: 0, cursor: 'pointer' }}>
-                                {m.on && <span style={{ fontSize: 11, opacity: 0.55, ...ellip }}>{tr.title}</span>}
-                                <Cover track={tr} size={20} /><Eq on={m.on} />
-                            </button>
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: open || peek ? 11 : 8 }}>
-                            <Cover track={tr} size={open ? 56 : peek ? 40 : 24} />
-                            {(open || peek) && (
+                {/* ---- die Zeile: ein Punkt je Thema ---- */}
+                <div className="mt-noscrollbar" style={{ display: 'flex', alignItems: 'center', gap: 2, justifyContent: 'safe center', overflowX: 'auto', whiteSpace: 'nowrap' }}>
+                    {stats && !compact && level?.name && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.45, padding: '0 6px 0 10px' }}>{level.name}</span>}
+                    {stats && (
+                        <Seg k="money" view={view} pick={pick} title="Finanzen">
+                            <Ico name="coin" size={13} style={{ opacity: 0.8, color: '#4ade80' }} /><span style={{ color: '#4ade80' }}>{fmt(money)}</span>
+                        </Seg>
+                    )}
+                    {stats && (
+                        <Seg k="crowd" view={view} pick={pick} title="Publikum">
+                            <Ico name="users" size={13} style={{ opacity: 0.8 }} /><span>{st.currentGuests ?? 0}</span>
+                            <span style={{ width: 7, height: 7, borderRadius: 4, background: grade(mood) }} />
+                            {alerts > 0 && <span style={{ background: '#f87171', color: '#000', borderRadius: 999, fontSize: 10.5, fontWeight: 800, padding: '1px 6px' }}>{alerts}</span>}
+                        </Seg>
+                    )}
+                    {stats && (
+                        <Seg k="weather" view={view} pick={pick} title="Wetter und Schnee">
+                            <Ico name={wIcon || 'cloud'} size={14} style={{ opacity: 0.9 }} />{!compact && <span>{st.weatherName || ''}</span>}
+                        </Seg>
+                    )}
+                    {event && (
+                        <Seg k="event" view={view} pick={pick} title="Laufendes Ereignis">
+                            <span style={{ width: 7, height: 7, borderRadius: 4, background: '#fcd34d' }} />
+                            {!compact && <span style={{ maxWidth: 130, ...ellip }}>{event.name}</span>}<span style={{ color: '#fcd34d' }}>{evT}</span>
+                        </Seg>
+                    )}
+                    <Seg k="music" view={view} pick={pick} title="Musik"><Cover track={tr} size={22} /><Eq on={m.on} /></Seg>
+                </div>
+
+                {/* ---- der aufgeklappte Teil ---- */}
+                {view && (
+                    <div key={view} className="mt-isl-panel" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDx(0); }}
+                         style={{ padding: view === 'peek' ? '6px 10px 6px 6px' : '10px 12px 10px', touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none',
+                                  transform: dx ? `translateX(${dx}px)` : undefined, opacity: dx ? Math.max(0.2, 1 - Math.abs(dx) / 260) : undefined,
+                                  cursor: view === 'radio' ? (radio.canJump ? 'pointer' : 'grab') : 'default' }}>
+                        {view === 'radio' && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }} title={radio.canJump ? 'Antippen: dorthin springen · wischen: schließen' : 'Wischen: schließen'}>
+                                <img src={`${import.meta.env.BASE_URL || '/'}icons/${radio.person.icon}.png`} alt="" width={44} height={44} draggable={false}
+                                     style={{ flex: 'none', borderRadius: '50%', objectFit: 'cover', background: 'rgba(255,255,255,0.12)', boxShadow: `0 0 0 2px ${tone}` }}
+                                     onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
                                 <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
-                                    <div style={{ fontSize: open ? 15 : 13.5, fontWeight: 700, ...ellip }}>{m.on ? tr.title : 'Musik aus'}</div>
-                                    <div style={{ fontSize: 11.5, opacity: 0.6, ...ellip }}>{tr.artist}</div>
+                                    <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#9aa0a8', ...ellip }}>
+                                        Funk · {radio.person.name} · {radio.person.role}{radio.canJump && <span style={{ color: '#fff' }}> · antippen: hinspringen</span>}
+                                    </div>
+                                    <div style={{ fontSize: 13, lineHeight: 1.4 }}>{radio.msg.text}</div>
                                 </div>
-                            )}
-                            {!open && evPart && <span style={{ width: 1, height: 16, background: 'rgba(255,255,255,0.18)', flex: 'none' }} />}
-                            {!open && evPart}
-                            <Eq on={m.on} />
-                        </div>
-                        {open && event && (
-                            <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 12, background: 'rgba(252,211,77,0.12)', textAlign: 'left' }}>
-                                <div style={{ display: 'flex', gap: 8, fontSize: 12.5, fontWeight: 700 }}><span style={{ flex: 1 }}>{event.name}</span><span style={{ color: '#fcd34d' }}>{evT}</span></div>
-                                <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 2 }}>{event.goal}</div>
+                                {!compact && <button className="mt-isl-btn" onClick={(e) => { e.stopPropagation(); radio.onClose(); }} title="Schließen" style={{ padding: 0, flex: 'none' }}>×</button>}
                             </div>
                         )}
-                        {open && <Controls m={m} onClose={() => setMode('mini')} />}
-                    </>
+                        {view === 'peek' && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} onClick={() => setSel('music')}>
+                                <Cover track={tr} size={36} />
+                                <div style={{ minWidth: 0, textAlign: 'left' }}>
+                                    <div style={{ fontSize: 13, fontWeight: 700, ...ellip }}>{tr.title}</div>
+                                    <div style={{ fontSize: 11, opacity: 0.6, ...ellip }}>{tr.artist}</div>
+                                </div>
+                            </div>
+                        )}
+                        {view === 'money' && (
+                            <>
+                                <Head>Finanzen</Head>
+                                <Row k="Kontostand" v={fmt(money)} col="#4ade80" />
+                                <Row k="Umsatz gesamt" v={fmt(st.totalRevenue || 0)} col="#fbbf24" />
+                                <Row k="Bester Tagesgewinn" v={fmt(st.bestDailyProfit || 0)} />
+                                <Row k="Bahnbetrieb" v={'− ' + fmt(st.upkeepLifts || 0) + '/s'} col="#fca5a5" />
+                                <Row k="Personal" v={'− ' + fmt(st.wages || 0) + '/s'} col="#fca5a5" />
+                                {st.passFair > 0 && <Row k="Skipass" sub={'angemessen ' + fmt(st.passFair)} v={fmt(st.passPrice || 0)}
+                                                         col={st.passPrice > st.passFair * 1.25 ? '#f87171' : st.passPrice < st.passFair * 0.85 ? '#7dd3fc' : '#fff'} />}
+                            </>
+                        )}
+                        {view === 'crowd' && (
+                            <>
+                                <Head>Publikum</Head>
+                                <Row k="Gäste im Gebiet" v={st.currentGuests ?? 0} sub={'bisher ' + (st.totalGuestsServed ?? 0)} />
+                                <Meter k="Laune" pct={mood} col={grade(mood)} v={mood + ' %'} />
+                                <Meter k="Attraktivität" pct={attr} col={grade(attr + 5)} v={attr} />
+                                <Row k="Ruf" v={(st.reput ?? 0) + ' %'} sub={st.adId ? 'Werbung +' + st.adBoostPct + ' %' : null} />
+                                {st.hotelBeds > 0 && <Row k="Betten" v={st.bedsUsed + ' / ' + st.hotelBeds} col={st.bedsUsed >= st.hotelBeds - 0.5 ? '#f87171' : '#fff'} />}
+                                {alerts > 0 && (
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                                        {warn('stranded', 'Gestrandet', st.stranded, '#fbbf24')}{warn('injured', 'Verletzt', st.injuredCount, '#f87171')}
+                                        {warn('grumpy', 'Verärgert', st.grumpy, '#fb923c')}{warn('hotel', 'Hotels voll', st.hotelFull, '#c084fc')}{warn('parking', 'Parken', st.parkingFull, '#f472b6')}
+                                    </div>
+                                )}
+                            </>
+                        )}
+                        {view === 'weather' && (
+                            <>
+                                <Head>Wetter und Schnee</Head>
+                                <Row k="Jetzt" v={st.weatherName || '–'} />
+                                {st.forecastName && <Row k="Danach" v={st.forecastName} sub={'in ' + (st.forecastIn ?? 0) + ' s'} />}
+                                <Meter k="Pistenzustand" pct={st.pisteCondition || 0} col={grade(st.pisteCondition || 0)} v={(st.pisteCondition || 0) + ' %'} />
+                                <Meter k="Beschneiung" pct={need === 0 ? (sup > 0 ? 100 : 0) : sup / need * 100} col={waterCol} v={sup + ' / ' + need + ' Wasser'} />
+                            </>
+                        )}
+                        {view === 'event' && (
+                            <>
+                                <Head>Ereignis</Head>
+                                <div style={{ display: 'flex', gap: 8, fontSize: 14, fontWeight: 700 }}><span style={{ flex: 1, textAlign: 'left' }}>{event.name}</span><span style={{ color: '#fcd34d' }}>{evT}</span></div>
+                                <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 4, textAlign: 'left', lineHeight: 1.4 }}>{event.goal}</div>
+                            </>
+                        )}
+                        {view === 'music' && (
+                            <>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                                    <Cover track={tr} size={52} />
+                                    <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+                                        <div style={{ fontSize: 15, fontWeight: 700, ...ellip }}>{m.on ? tr.title : 'Musik aus'}</div>
+                                        <div style={{ fontSize: 11.5, opacity: 0.6, ...ellip }}>{tr.artist}</div>
+                                    </div>
+                                </div>
+                                <Controls m={m} onClose={() => setSel(null)} />
+                            </>
+                        )}
+                    </div>
                 )}
             </div>
         </div>

@@ -529,12 +529,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   reihum je Lage (`in`: build/menu, ski, hut), Beginn zufällig; im ersten Durchgang stellt das Zupfinstrument die Melodie
   vor. Die erzeugte Musik läuft nur noch, wenn `tense` gilt (Sturm, Lawine) oder eine Lage kein Stück hat. Prüfen:
   `eng.set({ mode, song: '<Name>' })`. Mehr Abwechslung = weitere Einträge mit eigener Melodie, nicht mehr Zufall.
-- Insel (`components/NowPlaying.jsx`): schwarze Pille mit Cover und tanzenden Balken, klappt beim Titelwechsel auf,
-  angetippt mit Bedienung (Pause, Weiter, Lautstärke). Im Menü `NowPlaying` oben in der Mitte (nur Musik). Im Spiel
-  `GameIsland` an der Stelle des früheren Funk-Stapels: EINE Fläche für Funkspruch (groß, mit Bild; antippen = hinspringen,
-  wischen = schließen), Ereignis (Name und Restzeit als Abschnitt der Pille, aufgeklappt mit Ziel) und Musik. Die frühere
-  `RadioCard`, die Ereigniszeile und der Knopf „Musik" der Kopfleiste sind darin aufgegangen – neue Meldungen, die oben
-  erscheinen sollen, als weiteren Zustand der Insel bauen, nicht als eigene Karte daneben.
+- Ohrwürmer: die Stücke ab „Sessellift-Serenade" folgen einem Rezept – kurzes Motiv, dreimal fast gleich und einmal
+  aufgelöst, kleine Schritte mit einem Sprung, fester Rhythmus, Schluss auf dem Grundton. Neue Stücke so bauen und
+  KEINE bekannten Melodien nachschreiben. `oct: 1` hebt eine tief notierte Melodie eine Oktave an.
+- Insel (`components/NowPlaying.jsx`): im Menü `NowPlaying` oben in der Mitte (nur Musik: Pille mit Cover und Balken,
+  angetippt Pause/Weiter/Lautstärke). Im Spiel ist `GameIsland` die GANZE Kopfanzeige (Dez. 2026, ersetzt `StatusBoard`,
+  `RadioCard`, Ereigniszeile und den Knopf „Musik"): zugeklappt eine Zeile mit Punkten – Geld (nur Kontostand), Publikum
+  (Gästezahl, Punkt = Laune, rote Zahl = offene Probleme), Wetter, laufendes Ereignis, Musik. Antippen klappt den Punkt
+  auf: Finanzen (Umsatz, Kosten je Sekunde, Skipass gegen angemessenen Preis – Felder `upkeepLifts`, `wages`,
+  `passPrice`, `passFair` aus `getStats`), Publikum (Laune, Attraktivität, Ruf, Betten, Warnknöpfe → `focusProblem`),
+  Wetter (Vorhersage, Pistenzustand, Beschneiung), Ereignis (Ziel), Musik. Ein Funkspruch klappt von selbst auf
+  (antippen = hinspringen, wischen = schließen). Beim Selbstfahren fehlt `stats` – dann bleiben Ereignis, Funk, Musik.
+  Neue Anzeigen für oben als weiteren Punkt (`Seg`) samt Feld bauen, nicht als eigene Karte daneben.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
