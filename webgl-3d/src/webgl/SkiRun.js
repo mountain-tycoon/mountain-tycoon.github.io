@@ -217,7 +217,7 @@ export function createSkiRun(deps) {
     let trLast = null, trGap = true;
     const clearTrail = () => { trPos.fill(-1e5); trGeo.attributes.position.needsUpdate = true; trLast = null; trGap = true; };
     /** Spur fortschreiben; `draw` = die Ski liegen gerade im Schnee. */
-    const stepTrail = (draw, spread = 0.095 * PLAYER_SCALE, width = null) => {
+    const stepTrail = (draw, spread = 0.087 * PLAYER_SCALE, width = null) => {
         if (trLast && Math.hypot(pos.x - trLast.x, pos.z - trLast.z) < TR_STEP) return;
         trLast = { x: pos.x, z: pos.z };
         trPos.copyWithin(0, 12);                                   // ältesten Abschnitt fallen lassen

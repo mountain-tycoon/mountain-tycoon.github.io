@@ -152,6 +152,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Gliedmaßen verjüngen sich (`limb` mit `taper`), Jacke und Hose tragen eine erzeugte Normalenkarte (`fabricNormal`:
   Falten, nur ein Hauch Gewebe – kräftiger wirkt es wie ein Netz), das Gesicht hat Kinn, Nase, Mund, Ohren und –
   ohne Brille – Augen. Faltenringe an Knie und Ellbogen wurden ausprobiert und verworfen (sahen aus wie Schlaufen).
+- Proportionen (Dez. 2026, Wunsch des Nutzers „wie bei GTA die Leute"): die Figur war gedrungen wie ein Spielzeug.
+  Jetzt Maße eines Erwachsenen – längere Beine (`THIGH`, `SHIN`, `HIP_Y`), schlankere Glieder, Kopf auf 0,9 skaliert,
+  Rumpf mit Taille (Profil `prof`), schmale Fäuste statt Kugelhänden, schmalere Schuhe, flache Kniepartie, Schultern in
+  Jackenfarbe. Der Jackenschoß ist ein gewölbter Bogen (`arc`), kein flaches Brett. Wer wieder dicker baut, macht sie
+  wieder zum Spielzeug. Freigestellt ansehen: Modul in der Dev-Seite laden und in eigener Szene zeichnen.
 - Gäste (`makeSkier` in `Vehicles3D.js`): Oberschenkel, Rumpf, Arme und Schuhe sind geteilte Kapseln (`GUEST_GEO`)
   statt Kisten – gleiche Zahl an Netzen, nur runder.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/
