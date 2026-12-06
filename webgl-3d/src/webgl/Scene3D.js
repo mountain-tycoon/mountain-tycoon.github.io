@@ -1589,6 +1589,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Gebaut werden sie mit dem Pistenwerkzeug in der Breite 'loipe'; jede Ankunft eines Läufers am
     // Loipenende bringt eine kleine Loipengebühr.
     let dayNow = 1;                       // Tageslicht 0…1 (aus der Himmelsrechnung), für die Langläufer
+    let catList = null;                   // die selbstfahrenden Pistenraupen (Hindernisse beim Selbstfahren)
     let plumeSpots = [];                  // Gipfelpunkte für die Schneefahnen (Atmo3D)
     const LOIPE_RGB = [0.16, 0.60, 0.56], LOIPE_HEX = 0x2a9d8f, LOIPE_FEE = 4;
     const loipen = createLoipen({
@@ -3637,6 +3638,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             return { gx: a.gx + (b.gx - a.gx) * f, gy: a.gy + (b.gy - a.gy) * f };
         };
         const cats = [];   // {mesh, off}
+        catList = cats;
         if (import.meta.env.DEV && window.__mtCam) window.__mtCam.cats = () => cats;      // nur beim Entwickeln: Zustand der Raupen prüfen
         /**
          * Darf eine Pistenraupe hier fahren? Wald, Wasser, Fels und die
@@ -10974,7 +10976,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Flächenraster (`blockedAt` in SkiRun.js).
     let treeMap = null;
     const TRUNK_R = [0.15, 0.15, 0.2];              // Fichte, Tanne, Laubbaum
-    const solidHit = (x, z, r, noTrees) => {
+    const solidHit = (x, z, r, noTrees, noPeople) => {
         let best = null;
         const take = (ox, oz, or, kind) => {
             const ddx = x - ox, ddz = z - oz, d = Math.hypot(ddx, ddz), depth = r + or - d;
@@ -10996,6 +10998,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const ms = rt.kind === 'lift' && rt.model && rt.model.masts;
             if (!ms) continue;
             for (const m of ms) if (Math.abs(m.x - x) < r + 1 && Math.abs(m.z - z) < r + 1) take(m.x, m.z, 0.42, 'mast');
+        }
+        // Gäste, die am Boden stehen oder fahren (wer im Lift sitzt, hängt weit über dem Boden)
+        if (!noPeople) for (const g of clickableGuests) {
+            const m = g.mesh; if (!m.visible) continue;
+            const px = m.position.x, pz = m.position.z;
+            if (Math.abs(px - x) > r + 0.5 || Math.abs(pz - z) > r + 0.5) continue;
+            if (Math.abs(m.position.y - skiSurfaceAt(px, pz)) < 1.1) take(px, pz, 0.2, 'guest');
+        }
+        // Pistenraupen im Dienst
+        if (catList) for (const c of catList) {
+            const m = c.mesh; if (!m || !m.visible) continue;
+            if (Math.abs(m.position.x - x) < r + 2 && Math.abs(m.position.z - z) < r + 2) take(m.position.x, m.position.z, c.big ? 1.25 : 1.0, 'cat');
         }
         return best;
     };

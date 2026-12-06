@@ -836,13 +836,13 @@ export function createSkiRun(deps) {
             }
         }
         // Baum oder Liftstütze: mit wenig Tempo gleitet man daran ab, mit viel gibt es einen Sturz
-        const hit = !board && deps.solidHit ? deps.solidHit(nx, nz, 0.24) : null;
+        const hit = !board && deps.solidHit ? deps.solidHit(nx, nz, 0.24, false, v < 1.6) : null;   // im Schritttempo schiebt man sich an Leuten vorbei
         if (hit) {
             const into = -(dx * hit.nx + dz * hit.nz) * v;                // Tempo auf das Hindernis zu
             nx += hit.nx * hit.depth; nz += hit.nz * hit.depth;           // herausschieben
             if (into > CRASH_V && crashT <= 0) {
                 crashT = 1.7; v *= 0.12; burstDust(60); sound.thump(1); camKick = 1;
-                say(hit.kind === 'tree' ? 'Baum erwischt – gestürzt' : 'Liftstütze – gestürzt', 2.6);
+                say(HIT_FALL[hit.kind] || 'Gestürzt', 2.6);
             } else if (into > 0) {
                 // an der Tangente entlang weiter: Richtung dorthin drehen, das Tempo auf das Hindernis zu geht verloren
                 const tx = dx + hit.nx * (dx * -hit.nx + dz * -hit.nz), tz = dz + hit.nz * (dx * -hit.nx + dz * -hit.nz);
@@ -1001,13 +1001,15 @@ export function createSkiRun(deps) {
      * Fahrzeug gegen Baum oder Stütze: prallt zurück (ein Teil des Tempos, umgekehrt), es kracht und die Kamera ruckt.
      * Liefert true, wenn in diesem Bild nicht weitergefahren wird.
      */
+    const HIT_FALL = { tree: 'Baum erwischt – gestürzt', mast: 'Liftstütze – gestürzt', guest: 'Zusammenstoß – gestürzt', cat: 'Pistenraupe – gestürzt' };
+    const HIT_RAM = { tree: 'Baum gerammt', mast: 'Liftstütze gerammt', guest: 'Vorsicht – Gast im Weg', cat: 'Pistenraupe gerammt' };
     const vehicleHit = (x, z, r, dx, dz, noTrees) => {
-        const hit = deps.solidHit ? deps.solidHit(x, z, r, noTrees) : null;
+        const hit = deps.solidHit ? deps.solidHit(x, z, r, noTrees, noTrees) : null;   // die Raupe schiebt sich auch an Leuten vorbei
         if (!hit) return false;
         const into = -(dx * hit.nx + dz * hit.nz) * v;
         if (into <= 0.05) return false;                                   // fährt schon davon weg
         const hard = Math.abs(v) > 3;
-        if (bumpT <= 0) { bumpT = 1.5; sound.thump(Math.min(1, Math.abs(v) / 9)); camKick = Math.min(1, Math.abs(v) / 10); if (hard) say(hit.kind === 'tree' ? 'Baum gerammt' : 'Liftstütze gerammt', 2.2); if (hit.kind === 'tree') burstDust(hard ? 50 : 16); }
+        if (bumpT <= 0) { bumpT = 1.5; sound.thump(Math.min(1, Math.abs(v) / 9)); camKick = Math.min(1, Math.abs(v) / 10); if (hard) say(HIT_RAM[hit.kind] || 'Angestoßen', 2.2); if (hit.kind === 'tree') burstDust(hard ? 50 : 16); }
         v = -v * (hard ? 0.28 : 0.1);
         return true;
     };

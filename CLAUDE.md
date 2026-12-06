@@ -389,8 +389,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Tangente ab und verliert Tempo, ab `CRASH_V` stürzt sie (`crashT`). Der Wald bremst deshalb nur noch wenig
   (`mu` 0,12 statt 0,32) – die Stämme sind das Hindernis. Auto und Skidoo prallen zurück (`vehicleHit`), die Raupe
   schiebt sich weiter durch den Wald und stößt nur an Stützen. `camKick` ruckt die Kamera nach einem Aufprall.
-- Gebäude, Wasser, Fels und Kartenrand laufen weiter über das Flächenraster (`blockedAt`). Gäste, Gondeln und andere
-  Fahrzeuge sind (noch) keine Hindernisse. Neue feste Hindernisse in `solidHit` einreihen (`take`).
+- Gäste am Boden (wer im Lift sitzt, zählt nicht) und die Pistenraupen im Dienst (`catList`) sind ebenfalls Hindernisse:
+  Zusammenstoß mit Tempo = Sturz, im Schritttempo schiebt man sich an Leuten vorbei (`noPeople`, sonst käme man durch
+  keine Liftschlange); die eigene Raupe ignoriert Leute wie Bäume. Der Gast selbst bleibt unberührt.
+- Gebäude, Wasser, Fels und Kartenrand laufen weiter über das Flächenraster (`blockedAt`). Gondeln, Autos und Skidoos
+  sind (noch) keine Hindernisse. Neue Hindernisse in `solidHit` einreihen (`take`).
 
 ## Pistenraupe selbst fahren
 - Nahe einer Garage bietet das HUD „Pistenraupe fahren" an (`toggleCat` in `SkiRun.js`, Taste P): die Spielfigur
