@@ -1320,6 +1320,9 @@ const MusicPanel = ({ compact, onClose }) => {
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7, margin: '12px 0 4px' }}>Lautstärke</div>
             <input type="range" min="0" max="1" step="0.05" value={m.vol} onChange={(e) => music.setVol(parseFloat(e.target.value))}
                    style={{ width: '100%', accentColor: '#f7c81e' }} />
+            <button onClick={() => music.next()} disabled={!m.on}
+                    style={{ display: 'block', width: '100%', marginTop: 10, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', color: '#e8eef6', fontSize: 13, fontWeight: 700,
+                             background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', opacity: m.on ? 1 : 0.5 }}>Nächster Titel ⏭</button>
         </div>
     );
 };

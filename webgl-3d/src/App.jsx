@@ -31,8 +31,6 @@ const App = () => {
   useEffect(() => { checkForNewBuild(); }, []);
   // Musik im Menü; im Spiel meldet World3D die Stimmung selbst
   useEffect(() => { if (!activeLevel) music.set({ mode: 'menu', level: 'menu', intensity: 0, air: 0, crash: false, tense: false }); }, [activeLevel]);
-  const [musicOn, setMusicOn] = useState(music.on());
-  useEffect(() => music.subscribe((m) => setMusicOn(m.on)), []);
   // Nur beim Entwickeln: ?level=<id> startet ein Kampagnen-Level direkt in 3D (ohne Menü und Ladebildschirm).
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -112,12 +110,6 @@ const App = () => {
       <>
         <MainMenu key={menuKey} onStartLevel={handleStartLevel} />
         <NowPlaying />
-        <button onClick={() => music.setOn(!musicOn)} title="Musik ein- oder ausschalten"
-                style={{ position: 'fixed', right: 'calc(12px + env(safe-area-inset-right))', bottom: 'calc(10px + env(safe-area-inset-bottom))', zIndex: 40,
-                         background: 'rgba(10,14,20,0.55)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 8, color: '#e8eef6', cursor: 'pointer',
-                         padding: '6px 10px', fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: musicOn ? 0.9 : 0.55 }}>
-          Musik {musicOn ? 'an' : 'aus'}
-        </button>
         {authEnabled() && account && <AccountBar session={account} onLogout={handleLogout} />}
       </>
     );
@@ -133,7 +125,7 @@ const App = () => {
         onReady={finishLoading}
       />
       {pendingLevel && <LoadingScreen level={pendingLevel.level} />}
-      <NowPlaying />
+      <NowPlaying inGame />
     </>
   );
 };

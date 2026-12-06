@@ -104,8 +104,12 @@ const FORMS = {
     ski:   [{ pl: 0.6, ld: 0, dr: 1, bs: 1 }, { pl: 0.8, ld: 1, dr: 1, bs: 1 }, { pl: 1, ld: 1, dr: 1, bs: 1, hi: 1 }, { pl: 1, ld: 0, dr: 1, bs: 1, brk: 1 }, { pl: 0.8, ld: 1, dr: 1, bs: 1 }],
     hut:   [{ pl: 1, ld: 1, dr: 1, bs: 1 }, { pl: 1, ld: 1, dr: 1, bs: 1, hi: 1 }],
 };
-const TEMPO = { menu: 74, build: 84, ski: 122, hut: 118 };
-const SWING = { menu: 0.1, build: 0.14, ski: 0, hut: 0.04 };
+FORMS.hop = FORMS.build; FORMS.trap = FORMS.ski;
+const TEMPO = { menu: 74, build: 84, ski: 122, hut: 118, hop: 87, trap: 138 };
+const SWING = { menu: 0.1, build: 0.14, ski: 0, hut: 0.04, hop: 0.24, trap: 0 };
+// Stilrichtungen je Lage: jeder neue Titel nimmt die nächste (hop = Hip-Hop-Beat, trap = Trap mit tiefem Bass)
+const STYLES = { menu: ['menu', 'hop'], build: ['build', 'hop'], ski: ['ski', 'trap'], hut: ['hut'] };
+export const MUSIC_STYLE_COUNT = 6;
 
 // Titel und Interpreten (alles erfunden) – nur für die Einblendung „läuft gerade"
 const ARTISTS = {
@@ -113,12 +117,15 @@ const ARTISTS = {
     frankreich: 'Les Trois Chalets', alpen: 'Tiroler Stubenklang', italien: 'Trio Tre Cime', norwegen: 'Fjellklang', rockies: 'Powder Creek Pickers',
     kanada: 'Maple Ridge Band', anden: 'Viento Alto', japan: 'Yuki no Oto',
 };
+const CREW = { hop: ['MC Murmeltier', 'DJ Almöhi', 'Gamsbart Crew', 'Sennerin Beats'], trap: ['Lil Lawine', 'Young Yeti', '808 Gletscher', 'Big Pistenbully'] };
 const TITLES = {
     menu:  [['Erstes', 'Stilles', 'Weites', 'Blaues', 'Klares'], ['Licht', 'Tal', 'Morgenrot', 'Gipfelglück', 'Panorama']],
     build: [['Sonnen', 'Firn', 'Pulver', 'Alm', 'Gipfel', 'Tal', 'Wolken', 'Lärchen', 'Schnee'], ['terrasse', 'blick', 'traum', 'weg', 'stunde', 'ruhe', 'leuchten', 'wiese', 'zauber']],
     night: [['Nacht über', 'Sterne über', 'Mond über', 'Stille über', 'Lichter über'], ['dem Tal', 'dem Grat', 'der Hütte', 'den Pisten', 'dem Dorf']],
     ski:   [['Kanten', 'Schuss', 'Carving', 'Pulver', 'Steilhang', 'Neon', 'Flutlicht', 'Tempo'], ['rausch', 'fieber', 'express', 'welle', 'jagd', 'linie', 'sturm', 'nacht']],
     hut:   [['Hütten', 'Jagertee', 'Kaiserschmarrn', 'Stammtisch', 'Schuhplattler', 'Germknödel'], ['-Polka', '-Galopp', '-Schottisch', '-Marsch', '-Boarischer']],
+    hop:   [['Gondel', 'Tal', 'Pisten', 'Schnee', 'Lift', 'Almdudler', 'Kuhglocken', 'Gipfel'], ['-Flow', '-Cypher', '-Bars', '-Boom-Bap', '-Freestyle', '-Tape', '-Session']],
+    trap:  [['Lawinen', 'Steilhang', 'Flutlicht', 'Eiskanal', 'Schwarze-Piste', 'Powder', 'Gletscher'], ['-Drip', '-Drill', '-Bounce', '-808', '-Mode', '-Trap']],
     tense: [['Wetter', 'Sturm', 'Lawinen', 'Föhn', 'Nebel'], ['warnung', 'front', 'wacht', 'nacht', 'grenze']],
 };
 
@@ -133,7 +140,9 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 16000; lp.Q.value = 0.5;
     const bus = ctx.createGain(); bus.gain.value = 0.72;
     const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 5500; air.gain.value = 3.5;      // etwas Glanz obenherum
-    bus.connect(hp); hp.connect(lp); lp.connect(air); air.connect(comp); comp.connect(out); out.connect(dest);
+    bus.connect(hp); hp.connect(lp); const lim = ctx.createDynamicsCompressor();          // Begrenzer am Ende: fängt Spitzen, wenn vieles zugleich anschlägt
+    lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
+    lp.connect(air); air.connect(comp); comp.connect(lim); lim.connect(out); out.connect(dest);
     const duck = ctx.createGain(); duck.connect(bus);          // Fläche, Bass und Läufe weichen der Bassdrum aus
     const panner = (p) => { if (!ctx.createStereoPanner) return ctx.createGain(); const n = ctx.createStereoPanner(); n.pan.value = clamp(p, -1, 1); return n; };
 
@@ -261,6 +270,11 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             fl.frequency.setValueAtTime(top, t); fl.frequency.exponentialRampToValueAtTime(190, t + Math.min(dur, 0.22));
             const g = env(t, 0.004, vel * 0.25, 0.1, 0.55, dur * 0.85, 0.05);
             osc('sawtooth', f, t, stop, -5).connect(fl); osc('square', f / 2, t, stop).connect(fl); fl.connect(g); g.connect(L.bass.in);
+        } else if (kind === 'sub') {        // tiefer, langer Bass mit kurzem Anschlag von oben (808)
+            const o = ctx.createOscillator(); o.frequency.setValueAtTime(f * 2.4, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.045);
+            const sh = ctx.createWaveShaper(), cv = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(x * 2.2); } sh.curve = cv;
+            const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel * 0.36, t + 0.006); g.gain.setTargetAtTime(0, t + dur * 0.6, dur * 0.3);
+            const pre = ctx.createGain(); pre.gain.value = 0.8; o.connect(pre); pre.connect(sh); sh.connect(g); g.connect(L.bass.in); o.start(t); o.stop(stop + dur);
         } else if (kind === 'tuba') {
             const fl = biq('lowpass', 380, 1.2), g = env(t, 0.03, vel * 0.36, 0.12, 0.7, dur * 0.7, 0.08);
             osc('sawtooth', f, t, stop).connect(fl); osc('sine', f, t, stop).connect(fl); fl.connect(g); g.connect(L.bass.in);
@@ -358,6 +372,15 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         osc('sawtooth', f, t, t + dur + 0.3, -6).connect(fl); osc('square', f, t, t + dur + 0.3, 6).connect(fl); fl.connect(g); g.connect(p); p.connect(L.arp.in);
     };
 
+    const keys = (t, notes, dur, vel) => {      // E-Piano: weicher Grundton, glockiger Anschlag, leichtes Schweben
+        notes.forEach((m, i) => {
+            const f = mtof(m), g = env(t + i * 0.012, 0.006, vel * 0.07, 0.5, 0.35, dur, 0.3), p = panner((i - 1.5) * 0.3), b = ctx.createGain();
+            b.gain.setValueAtTime(0.5, t); b.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
+            osc('sine', f, t, t + dur + 1.2, -4).connect(g); osc('triangle', f, t, t + dur + 1.2, 5).connect(g); osc('sine', f * 4, t, t + 0.4).connect(b); b.connect(g);
+            g.connect(p); p.connect(L.pluck.in);
+        });
+    };
+
     // ---------- Harmonie und Melodie ----------
     const scaleOf = (reg, tense, shift) => {
         const mode = MODES[tense && !isMinor(reg.mode) ? 'minor' : reg.mode], root = reg.root + shift;
@@ -398,13 +421,16 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
 
     // ---------- Ablauf ----------
     const st = { mode: 'menu', level: 'menu', day: 1, intensity: 0, air: 0, crash: 0, tense: false };   // gewünscht
-    let cur = null;                // was gerade läuft: { mode, level, reg, spb, swing, seed }
+    let cur = null;                // was gerade läuft: { mode, style, level, reg, spb, swing, seed }
+    let trackN = 0, skip = false;
     let sec = null, secN = 0, bar = 0, beat = 0, nextT = 0, I = 0, airS = 0, crashT = 0, crashWas = false, started = false;
     const setLayer = (l, v, t, tc = 0.35) => l.g.gain.setTargetAtTime(v, t, tc);
 
     const begin = (t) => {
-        const reg = REGIONS[st.level] || REGIONS.menu, bpm = TEMPO[st.mode] + (st.mode === 'ski' ? (reg.bpm || 0) * 0.5 : (reg.bpm || 0));
-        cur = { mode: st.mode, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: SWING[st.mode], seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
+        const list = STYLES[st.mode] || STYLES.build, style = list[trackN % list.length];
+        const reg = REGIONS[st.level] || REGIONS.menu, bpm = TEMPO[style] + (style === 'ski' ? (reg.bpm || 0) * 0.5 : style === 'trap' || style === 'hop' ? 0 : (reg.bpm || 0));
+        skip = false;
+        cur = { mode: st.mode, style, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: SWING[style], seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
         secN = 0; bar = 0; beat = 0; sec = null; lastLeadF = 0;
         const d = cur.spb * 3; dL.delayTime.setTargetAtTime(d, t, 0.05); dR.delayTime.setTargetAtTime(d, t, 0.05);
         cutPads(t); lastLoop = -1;
@@ -412,38 +438,41 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     let lastLoop = -1;
     const announce = (loop) => {
         if (!onTrack) return;
-        const kind = cur.tense ? 'tense' : cur.mode === 'build' && st.day < 0.3 ? 'night' : cur.mode, T = TITLES[kind] || TITLES.build, r = rngOf(cur.seed + loop * 31 + kind.length);
+        const kind = cur.style === 'hop' || cur.style === 'trap' ? cur.style : cur.tense ? 'tense' : cur.mode === 'build' && st.day < 0.3 ? 'night' : cur.mode, T = TITLES[kind] || TITLES.build, r = rngOf(cur.seed + loop * 31 + kind.length);
         const title = pick(r, T[0]) + (kind === 'night' || kind === 'menu' ? ' ' : '') + pick(r, T[1]);
-        onTrack({ title, artist: ARTISTS[cur.level] || ARTISTS.menu, kind, level: cur.level, seed: (cur.seed + loop * 977) >>> 0 });
+        onTrack({ title, artist: CREW[kind] ? pick(r, CREW[kind]) + ' feat. ' + (ARTISTS[cur.level] || ARTISTS.menu) : ARTISTS[cur.level] || ARTISTS.menu, kind, n: trackN, level: cur.level, seed: (cur.seed + loop * 977) >>> 0 });
     };
     const planSection = () => {
-        const form = FORMS[cur.mode], n = form.length, feat = form[secN < n ? secN : (n > 2 ? 1 + ((secN - 1) % (n - 1)) : secN % n)];
+        const form = FORMS[cur.style], n = form.length, feat = form[secN < n ? secN : (n > 2 ? 1 + ((secN - 1) % (n - 1)) : secN % n)];
         const rngH = rngOf(cur.seed + Math.floor(secN / 2) * 7919), rng = rngOf(cur.seed + secN * 104729 + 13);
         const loop = Math.floor(secN / Math.max(2, n - 1)), shift = cur.mode === 'hut' ? 0 : [0, 0, 5, -2, 0, 3][loop % 6] - (loop % 6 === 2 ? 12 * (cur.reg.root > 62 ? 1 : 0) : 0);
-        if (loop !== lastLoop) { lastLoop = loop; announce(loop); }
-        const S = scaleOf(cur.reg, cur.tense, shift);
+        if (lastLoop < 0) { lastLoop = 0; announce(trackN); }       // ein Titel = ein Aufruf von begin()
+        const S = scaleOf(cur.reg, cur.tense || cur.style === 'trap', shift);
         let prog;
         if (cur.mode === 'hut') prog = secN % 2 ? [3, 3, 0, 0, 4, 4, 0, 0] : [0, 0, 4, 4, 4, 4, 0, 0];
         else {
-            const pool = cur.reg.open ? PROG_OPEN : (isMinor(cur.reg.mode) || cur.tense) ? PROG_MINOR : PROG_MAJOR, p = pick(rngH, pool), q = rngH() < 0.5 ? p : pick(rngH, pool);
-            prog = [...p, ...q]; if (!cur.reg.open && !isMinor(cur.reg.mode) && !cur.tense && rngH() < 0.5) prog[7] = 4;
+            const dark = cur.tense || cur.style === 'trap';
+            const pool = cur.reg.open ? PROG_OPEN : (isMinor(cur.reg.mode) || dark) ? PROG_MINOR : PROG_MAJOR, p = pick(rngH, pool), q = rngH() < 0.5 ? p : pick(rngH, pool);
+            prog = [...p, ...q]; if (!cur.reg.open && !isMinor(cur.reg.mode) && !dark && rngH() < 0.5) prog[7] = 4;
         }
-        const lively = cur.mode === 'ski' || cur.mode === 'hut';
+        const lively = cur.style === 'ski' || cur.style === 'hut';
         sec = { feat, S, prog, arp: pick(rng, ARPS), arp2: pick(rng, ARPS), rich: rng() < 0.6 ? (rng() < 0.4 ? 2 : 1) : 0,
-                mel: makePhrase(rng, S, prog, lively, S.root + (cur.mode === 'ski' ? 14 : 12)), rng, fill: rng() < 0.7, bassOct: rng() < 0.5 };
+                mel: makePhrase(rng, S, prog, lively, S.root + (cur.style === 'ski' ? 14 : 12)), rng, fill: rng() < 0.7, bassOct: rng() < 0.5 };
     };
 
     const swingT = (t0, s) => t0 + s * cur.spb + (s % 2 ? cur.swing * cur.spb : 0);
     const scheduleBeat = (t0) => {
         if (bar === 0 && beat === 0) planSection();
-        const { feat, S, prog, rng } = sec, mode = cur.mode, c = prog[bar], cNext = prog[(bar + 1) % 8], spb = cur.spb, barLen = spb * 16;
-        const day = st.day, ski = mode === 'ski', hutM = mode === 'hut', tense = cur.tense;
+        const { feat, S, prog, rng } = sec, mode = cur.style, c = prog[bar], cNext = prog[(bar + 1) % 8], spb = cur.spb, barLen = spb * 16;
+        const day = cur.mode === 'build' ? st.day : 1, ski = mode === 'ski', hutM = mode === 'hut', hop = mode === 'hop', trap = mode === 'trap', tense = cur.tense;
+        const Ix = cur.mode === 'ski' ? I : 1;                 // Trap außerhalb des Fahrens: volle Besetzung
         const hum = () => (Math.random() - 0.5) * 0.012;
         const tones = S.tones(c), rootB = S.deg(c) - (S.deg(c) > S.root + 6 ? 36 : 24);
 
         if (beat === 0) {
             // Fläche: ein Akkord je Takt
-            if (hutM) { /* in der Stube spielt das Akkordeon die Akkorde als Nachschlag */ } else pad(t0, barLen, S.padNotes(c, sec.rich), ski, I);
+            if (hutM) { /* in der Stube spielt das Akkordeon die Akkorde als Nachschlag */ } else pad(t0, barLen, S.padNotes(c, hop ? 2 : sec.rich), ski, I);
+            if (hop) { keys(t0, S.padNotes(c, 2), spb * 5, 0.9); if (bar % 2 === 0) keys(swingT(t0, 7) , S.padNotes(c, 1), spb * 3, 0.55); else keys(t0 + spb * 10, S.padNotes(c, 2).map((m) => m + 12).slice(0, 3), spb * 4, 0.45); }
             if (bar === 0 && ski && I > 0.3 && secN > 0) cymbal(t0, 0.5 + 0.4 * I);
             if (tense && !ski) { tom(t0, 52, 0.7, 0.5); tom(t0 + spb * 3, 52, 0.45, 0.5); }
         }
@@ -451,7 +480,27 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             const t = swingT(t0, s - beat * 4), acc = s % 4 === 0 ? 1 : s % 2 === 0 ? 0.8 : 0.62;
 
             // ----- Schlagzeug -----
-            if (ski) {
+            if (trap) {
+                const brk = feat.brk && bar < 2, alt = bar % 2 === 1;
+                if (Ix > 0.18 && !brk && (s === 0 || s === 6 || (alt && s === 10) || (!alt && s === 11) || (bar % 4 === 3 && s === 14))) kick(t, 0.95, true);
+                if (Ix > 0.34 && s === 8 && !brk) { clap(t, 0.9); snare(t, 0.5); }
+                if (Ix > 0.28 && s % 2 === 0) hat(t, s % 4 === 0 ? 0.7 : 0.5);
+                if (Ix > 0.55) {                                           // Hi-Hat-Wirbel: Triolen bzw. Zweiunddreißigstel, anschwellend
+                    const roll = (s === 6 && alt) || (s === 14) || (s === 3 && bar % 4 === 2), tri = (bar + s) % 3 === 0, k = tri ? 3 : 4;
+                    if (roll) for (let i = 1; i < k; i++) hat(t + i * spb * (s === 14 ? 2 : 1) / k, 0.3 + i * 0.12);
+                    else if (s % 2 === 1 && rng() < 0.35) hat(t, 0.32);
+                }
+                if (Ix > 0.45 && s === 12 && bar % 4 === 1) hat(t, 0.6, true);
+                if (bar === 7 && sec.fill && Ix > 0.4 && s >= 12) snare(t, 0.35 + (s - 12) * 0.14);
+            } else if (hop && !tense) {
+                if (feat.dr && day > 0.35) {
+                    if (s === 0 || s === 10 || (s === 7 && bar % 2 === 1) || (s === 3 && bar % 4 === 2)) kick(t, s === 0 ? 0.8 : 0.62, true);
+                    if (s === 4 || s === 12) { snare(t + 0.008, 0.85); if (bar % 4 === 3 && s === 12) clap(t, 0.5); }
+                    if (s % 2 === 0) hat(t + hum() * 0.5, s % 4 === 2 ? 0.6 : 0.4);
+                    else if (rng() < 0.3) hat(t, 0.22);
+                    if (s === 15 && bar % 4 === 3) snare(t, 0.3);
+                } else if (s % 4 === 2) shaker(t, 0.5);
+            } else if (ski) {
                 const brk = feat.brk && bar < 2, fillBar = bar === 7 && sec.fill && I > 0.4;
                 if (I > 0.18 && s % 4 === 0 && !brk) kick(t, 0.9, true);
                 if (I > 0.34 && (s === 4 || s === 12) && !brk) { snare(t, 0.8); if (I > 0.6) clap(t, 0.6); }
@@ -473,7 +522,17 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
 
             // ----- Bass -----
             if (feat.bs) {
-                if (ski) {
+                if (trap) {
+                    const alt = bar % 2 === 1, slide = s === 14 && cNext !== c && Ix > 0.3;
+                    if (s === 0) bass(t, spb * 6, rootB, 1, 'sub');
+                    else if (s === 6) bass(t, spb * 4, rootB, 0.85, 'sub');
+                    else if ((alt && s === 10) || (!alt && s === 11)) bass(t, spb * 3, rootB + (alt ? 12 : 0), 0.8, 'sub');
+                    else if (slide) bass(t, spb * 2, rootB + 7, 0.7, 'sub');
+                } else if (hop) {
+                    if (s === 0) bass(t, spb * 5, rootB, 0.95, 'sub');
+                    if (s === 7 && bar % 2 === 1) bass(t, spb * 2, rootB + 12, 0.6, 'sub');
+                    if (s === 10) bass(t, spb * 3.5, rootB + (bar % 4 === 3 ? (tones[2] - tones[0]) - 12 + 12 : 0), 0.8, 'sub');
+                } else if (ski) {
                     if (s % 2 === 0) {
                         const up = sec.bassOct && s % 4 === 2, pass = s === 14 && cNext !== c;
                         bass(t, spb * 1.7, pass ? rootB + (S.deg(cNext) > S.deg(c) ? -2 : 2) : rootB + (up ? 12 : 0), up ? 0.72 : 0.92, 'synth', I);
@@ -488,7 +547,14 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             }
 
             // ----- Zupfen / Läufe -----
-            if (ski) {
+            if (trap) {
+                if (Ix > 0.22) for (const [as, ai] of sec.arp) if (as === s && (as % 2 === 0 || rng() < 0.4)) {       // dunkle „Glocke": das Zupfinstrument des Gebiets, hoch und mit Echo
+                    pluck(t, tones[ai] + 12, (0.3 + 0.2 * Ix) * acc * feat.pl, (ai - 2) * 0.3, cur.reg.pluck);
+                    if (bar % 4 >= 2 && as % 4 === 0) stab(t, tones[ai] + 24, spb * 1.5, 0.3);
+                }
+            } else if (hop) {
+                for (const [as, ai] of (bar % 2 ? sec.arp2 : sec.arp)) if (as === s && as % 2 === 0 && rng() < 0.55 * feat.pl) pluck(t + hum(), tones[ai] + 12, 0.3 * acc, (ai - 2) * 0.3, cur.reg.pluck);
+            } else if (ski) {
                 if (I > 0.22) {
                     const seq = [0, 2, 1, 2, 3, 2, 1, 2, 0, 2, 1, 3, 4, 3, 2, 1], i = seq[s], oct = (bar % 4 >= 2 ? 12 : 0);
                     if (rng() > 0.06) stab(t, tones[i] + oct, spb * 0.9, (0.45 + 0.4 * I) * acc * feat.pl);
@@ -507,15 +573,15 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             }
 
             // ----- Melodie -----
-            const melOn = feat.ld && !tense && (ski ? I > 0.58 : hutM ? true : day > 0.3);
+            const melOn = feat.ld && !tense && (ski ? I > 0.58 : trap ? Ix > 0.58 : hutM ? true : day > 0.3);
             if (melOn) for (const n of sec.mel[bar]) if (n.s === s) {
                 const dur = n.len * spb * 0.92, tt = t + hum();
-                if (ski) { lead(tt, n.m, dur, 0.85, 'synth', L.lead, I); if (feat.hi) pluck(tt, n.m, 0.3, 0.3, cur.reg.pluck); }
+                if (ski || trap) { lead(tt, n.m - (trap ? 12 : 0), dur, trap ? 0.7 : 0.85, 'synth', L.lead, I); if (feat.hi) pluck(tt, n.m, 0.3, 0.3, cur.reg.pluck); }
                 else if (hutM) { lead(tt, n.m, dur, 0.95, 'accordion'); if (feat.hi && S.ladder.includes(n.m)) lead(tt, S.ladder[Math.max(0, S.ladder.indexOf(n.m) - 2)], dur, 0.5, 'accordion'); }
                 else { lead(tt, n.m, dur, 0.8, cur.reg.lead); if (feat.hi) pluck(tt, n.m + 12, 0.22, -0.3, cur.reg.pluck); }
             }
         }
-        if (++beat >= 4) { beat = 0; if (++bar >= 8) { bar = 0; secN++; } }
+        if (++beat >= 4) { beat = 0; if (++bar >= 8) { bar = 0; secN++; const n = FORMS[cur.style].length; if (secN >= (n > 2 ? n + (n - 1) : 6)) { trackN++; skip = true; } } }
         return spb * 4;
     };
 
@@ -530,13 +596,14 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         const d = st.mode === 'build' ? clamp(st.day, 0, 1) : 1, dark = st.tense ? 0.45 : 1, cr = crashT > 0 ? 1 : 0;
         lp.frequency.setTargetAtTime(cr ? 320 : (1900 + 14000 * Math.pow(d, 1.5)) * dark, t, cr ? 0.05 : 0.5);
         hp.frequency.setTargetAtTime(28 + 620 * airS * (ski ? 1 : 0.4), t, 0.07);
-        bus.gain.setTargetAtTime(cr ? 0.4 : 0.72, t, cr ? 0.05 : 0.6);
+        const trim = cur && cur.style === 'trap' ? 0.68 : cur && cur.style === 'hop' ? 0.8 : 1;       // gleiche Lautheit über die Stilrichtungen
+        bus.gain.setTargetAtTime((cr ? 0.4 : 0.72) * trim, t, cr ? 0.05 : 0.6);
         const drumDay = st.mode === 'build' ? sstep(0.35, 0.6, d) : 1;
         setLayer(L.drums, (ski ? 0.85 : st.mode === 'hut' ? 0.7 : 0.6 * drumDay) * (1 - 0.9 * airS), t, 0.1);
         setLayer(L.bass, (ski ? 0.5 + 0.4 * I : 0.75 * (0.6 + 0.4 * d)) * (1 - airS), t, 0.12);
         setLayer(L.pad, ski ? 0.5 + 0.25 * I : st.mode === 'hut' ? 0 : 0.8 + 0.25 * (1 - d), t);
         setLayer(L.pluck, ski ? 0.7 : st.mode === 'hut' ? 0.75 : 0.5 + 0.5 * d, t);
-        setLayer(L.arp, ski ? 0.35 + 0.55 * I : 0, t);
+        setLayer(L.arp, ski ? 0.35 + 0.55 * I : 0.5, t);
         setLayer(L.lead, ski ? 0.85 : st.mode === 'hut' ? 0.9 : 0.75 * sstep(0.2, 0.5, d), t);
     };
 
@@ -551,7 +618,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             mix(now, dt);
             let guard = 0;
             while (nextT < until && guard++ < 4000) {
-                if (cur.mode !== st.mode || cur.level !== st.level || cur.tense !== st.tense) begin(nextT);
+                if (skip || cur.mode !== st.mode || cur.level !== st.level || cur.tense !== st.tense) begin(nextT);
                 nextT += scheduleBeat(nextT);
             }
         },
@@ -569,6 +636,8 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
                 const tn = S.tones(0); [0, 1, 2, 3, 4].forEach((i, k) => pluck(t + k * 0.07, tn[i] + 12, 0.4, k * 0.3 - 0.6, (cur && cur.reg.pluck) || 'harp', L.fx));
             }
         },
+        /** Nächster Titel (andere Stilrichtung, neue Akkorde und Melodie) – ab dem nächsten Schlag. */
+        next() { trackN++; skip = true; },
         setVolume(v, t = ctx.currentTime) { out.gain.setTargetAtTime(v, t, 0.08); },
     };
 }
@@ -612,6 +681,7 @@ function createMusic() {
         /** Zustand melden: { mode, level, day, intensity, air, crash, tense } – nur Genanntes ändert sich. */
         set(o) { hook(); Object.assign(pending, o); if (eng) eng.set(o); },
         stinger(kind) { if (eng && on && ctx.state === 'running') eng.stinger(kind); },
+        next() { if (eng) eng.next(); },
         on: () => on, vol: () => vol,
         setOn(v) { on = !!v; try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch { /* egal */ } if (on) { hook(); start(); if (track) for (const f of trackL) f(track); } else stop(); tell(); },
         setVol(v) { vol = clamp(v, 0, 1); try { localStorage.setItem(KEY_VOL, String(vol)); } catch { /* egal */ } if (eng) eng.setVolume(vol); tell(); },

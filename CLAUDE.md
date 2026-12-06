@@ -516,6 +516,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - „Läuft gerade" (`components/NowPlaying.jsx`, in `App.jsx` über Menü und Spiel): bei jedem neuen Titel (`music.onTrack`;
   Wechsel der Stimmung oder neuer Durchlauf der Form) erscheint oben rechts kurz ein gezeichnetes Cover mit erfundenem
   Titel und Interpreten (`TITLES`, `ARTISTS` in `Music.js`; Cover als SVG aus dem Startwert, keine Bilddateien).
+- Titel und Stilrichtungen: ein Titel = ein Aufruf von `begin()` (zwei Durchläufe der Form, dann der nächste; `music.next()`
+  schaltet sofort weiter). Jeder neue Titel nimmt die nächste Stilrichtung der Lage (`STYLES`): Menü und Aufbau wechseln
+  zwischen Chill und Hip-Hop-Beat (`hop`: Boom-Bap mit E-Piano `keys` und 808-Bass `sub`), Fahren zwischen Synthwave und
+  Trap (`trap`: Halftime, Hi-Hat-Wirbel, immer Moll). Sechs Stilrichtungen × Klangfarbe je Gebiet; gerappt wird nicht –
+  Gesang lässt sich ohne Tondateien nicht glaubwürdig erzeugen. Am Ende der Summe sitzt ein Begrenzer (`lim`).
+- Die Einblendung ist eine „Insel" (schwarze Pille): klein mit Cover und tanzenden Balken, klappt beim Titelwechsel auf,
+  angetippt mit Bedienung (Pause, Weiter, Lautstärke). Im Menü oben in der Mitte, im Spiel rechts unter der Kopfleiste
+  (`inGame` – die Mitte gehört dem Funk). Der frühere Knopf unten rechts im Menü ist entfallen.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
