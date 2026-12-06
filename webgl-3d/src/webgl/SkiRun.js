@@ -9,7 +9,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { makePlayerSkier, PLAYER_SCALE } from './SkiFigure.js';
-import { selectionKey, composeOutfit } from './SkiOutfits.js';
+import { selectionKey, composeOutfit, getSkiType } from './SkiOutfits.js';
 import { createSkiSound } from './SkiSound.js';
 import { makeCanopy } from './Paraglider3D.js';
 import { canopyColors } from './SkiOutfits.js';
@@ -56,7 +56,7 @@ export function createSkiRun(deps) {
         const key = sp + ':' + selectionKey(undefined, sp);
         if (mesh && meshOutfit === key) return;
         const old = mesh;
-        mesh = makePlayerSkier(composeOutfit(undefined, sp)); meshOutfit = key;
+        mesh = makePlayerSkier(composeOutfit(undefined, sp)); meshOutfit = key; skiT = getSkiType();
         mesh.scale.setScalar(PLAYER_SCALE);
         if (old) {
             mesh.position.copy(old.position); mesh.rotation.copy(old.rotation); mesh.visible = old.visible;
@@ -79,6 +79,14 @@ export function createSkiRun(deps) {
     const NEAR0 = camera.near;
     const _seat = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
     let stride = 0;             // Schrittphase beim Gehen
+    // ===== CARVING =====
+    // Jeder Ski hat einen Taillierungsradius. Aufgekantet schneidet er Bögen etwa zwischen dem halben und dem
+    // 1,7-fachen davon: dann läuft er auf der Kante (kaum Tempoverlust, tiefe Schräglage, zwei feine Linien im Schnee).
+    // Will man enger herum, als er schneiden kann, rutscht er (bremst, staubt, breite Spur); ist der Bogen bei hohem
+    // Tempo viel weiter als sein Radius, wird er unruhig. Wie eng man überhaupt drehen kann, bleibt fast gleich
+    // (`agile`) – die Rennstrecke ist darauf abgestimmt.
+    const M_U = 10 / KMH;       // Meter je Welteinheit (1 Einheit/s = 6 km/h)
+    let skiT = getSkiType(), carveS = 0, skidS = 0, flutS = 0, turnR = 0;
     let edgeSide = 0, hop = 0;  // Kantenwechsel: kurzes Entlasten zwischen zwei Schwüngen
     let airT = 0, squat = 0;    // Flugzeit und Abfedern bei der Landung
     let fov0 = camera.fov, camRoll = 0;
@@ -534,6 +542,7 @@ export function createSkiRun(deps) {
         if (!onState) return;
         onState(on ? {
             kmh: Math.round(v * KMH),
+            carve: ride || drive || glide || ice || nordic ? null : { ski: skiT.name, r0: skiT.r, r: Math.round(turnR), q: carveS, skid: skidS, flut: flutS },
             riding: ride ? liftLabel(ride.route) : null,
             cabin: !!(ride && ride.inside),
             look: !!(ride && ride.car),
@@ -731,14 +740,23 @@ export function createSkiRun(deps) {
         }
         if (autoSk) inp = { ...inp, left: inp.keyL, right: inp.keyR };      // Skating: die Seitentasten lenken nicht
         const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-        steerS += (steer - steerS) * ease(5, dt);
+        steerS += (steer - steerS) * ease(skiT.quick, dt);
         // Kantenwechsel: beim Umsteigen von einer Kurve in die nächste kurz entlasten (hoch), dann tief in den Schwung
         if (Math.sign(steerS) !== edgeSide && Math.abs(steerS) > 0.12) { edgeSide = Math.sign(steerS); if (v > 3) hop = 1; }
         hop = Math.max(0, hop - dt * 3.2);
         tuckS += ((inp.tuck ? 1 : 0) - tuckS) * ease(6, dt);
         brakeS += ((inp.brake ? 1 : 0) - brakeS) * ease(8, dt);
         // Lenken: im Stand auf der Stelle, mit dem Tempo weitere Bögen
-        th -= steerS * (1.75 / (1 + v * 0.05)) * (air ? (jump && jump.tricks ? 0 : 0.25) : 1 - 0.35 * deepS) * dt;      // im Tiefschnee dreht der Ski träger
+        const yawMax = (1.75 / (1 + v * 0.05)) * skiT.agile;
+        th -= steerS * yawMax * (air ? (jump && jump.tricks ? 0 : 0.25) : 1 - 0.35 * deepS * (1 - 0.7 * skiT.float)) * dt;
+        {   // Carving: passt der gefahrene Bogen zum Radius des Skis?
+            const om = Math.abs(steerS) * yawMax, rT = om > 0.03 ? v / om : 1e6, R = skiT.r / M_U, rMin = R * 0.5 / (skiT.grip || 1), rMax = R * 1.7;
+            const turning = !air && !ice && v > 2.5 && Math.abs(steerS) > 0.1;
+            const skid = turning ? clamp((rMin - rT) / rMin * 1.6, 0, 1) : 0, flut = turning ? clamp((rT - rMax) / rMax * 1.5, 0, 1) : 0;
+            const q = turning ? (1 - skid) * (1 - 0.6 * flut) * clamp((v - 2.5) / 3, 0, 1) * (1 - brakeS) * Math.abs(steerS) : 0;
+            carveS += (q - carveS) * ease(6, dt); skidS += (skid * Math.abs(steerS) - skidS) * ease(7, dt); flutS += (flut - flutS) * ease(4, dt);
+            turnR = turning ? rT * M_U : 0;
+        }      // im Tiefschnee dreht der Ski träger
         const dx = Math.sin(th), dz = Math.cos(th);
         const e = 0.6;
         const s = (surfaceAt(pos.x + dx * e, pos.z + dz * e) - surfaceAt(pos.x - dx * e, pos.z - dz * e)) / (2 * e);
@@ -823,8 +841,8 @@ export function createSkiRun(deps) {
                 striding = false;
                 let a = -G * s / Math.sqrt(1 + s * s);
                 // Reibung: Piste gleitet, Tiefschnee bremst, im Wald erst recht
-                const mu = forest ? 0.12 + deepS * 0.1 : onP ? 0.035 : 0.07 + deepS * 0.1;      // Wald: die Stämme sind jetzt echte Hindernisse, der Schnee dazwischen bremst nur noch etwas mehr      // abseits: je tiefer der Neuschnee, desto mehr bremst er
-                const drag = (0.0135 - 0.007 * tuckS) * v * v + Math.abs(steerS) * v * 0.09 + brakeS * (6 + v * 0.5);
+                const mu = forest ? 0.12 + deepS * 0.1 : onP ? 0.035 : 0.07 + deepS * 0.1 * (1 - 0.6 * skiT.float);      // Wald: die Stämme sind jetzt echte Hindernisse, der Schnee dazwischen bremst nur noch etwas mehr      // abseits: je tiefer der Neuschnee, desto mehr bremst er
+                const drag = (0.0135 - 0.007 * tuckS) * v * v + Math.abs(steerS) * v * (0.03 + 0.22 * skidS + 0.06 * flutS) + brakeS * (6 + v * 0.5);       // auf der Kante kostet die Kurve kaum Tempo, gerutscht viel
                 if (v > 0.01) a -= mu * G + drag;
                 else if (!inp.tuck || a < mu * G) a = 0;         // wer steht, bleibt stehen (Kanten quer) – los geht es erst mit „vorwärts"
                 if (inp.tuck && v < 3.4) a += 3.2;               // bergab anschieben mit den Stöcken
@@ -833,7 +851,7 @@ export function createSkiRun(deps) {
             }
             if (snow && !walking && !ice && v > 0.5) achieve(nordic ? 'aLoipe' : 'aSki', v * dt * 3.3);      // gefahrene Meter
             // Schneestaub: mit dem Tempo mehr, in der Kurve und beim Bremsen eine Fahne
-            const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 + brakeS * 18) * v) * (1 + 4.5 * deepS) : 0;
+            const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 * (0.3 + 2.4 * skidS + deepS) + brakeS * 18) * v) * (1 + 4.5 * deepS) : 0;       // geschnitten staubt es kaum, gerutscht kräftig
             stepDust(dt, Math.min(460, spray), steerS * Math.min(1, v / 6));
         } else { stepDust(dt, 0, 0); skating = false; autoSk = false; }
         bumpT -= dt; boardT -= dt; brakeHeld = inp.brake;
@@ -972,7 +990,7 @@ export function createSkiRun(deps) {
             let bd = 15;
             for (const r of deps.ranges()) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (d < bd) { bd = d; rangeOffer = r; } }
         }
-        stepTrail(!air && !walking && !ice && hasSnowAt(toG(pos.x), toG(pos.z)));
+        stepTrail(!air && !walking && !ice && hasSnowAt(toG(pos.x), toG(pos.z)), undefined, 0.04 + 0.05 * deepS - 0.022 * carveS + 0.11 * skidS);      // Kante: zwei feine Linien – gerutscht: breit verwischt
         // Einsteigen möglich? Langsam und nah an einer Talstation
         offer = null;
         if (v < 4) {
@@ -1464,7 +1482,7 @@ export function createSkiRun(deps) {
         if (tumble.active) return;                          // der Sturz stellt Figur und Haltung selbst
         // im Tiefschnee sinkt die Figur ein – mit Tempo schwimmt sie auf
         mesh.position.set(pos.x, pos.y + 0.02 - (air ? 0 : deepS * 0.17 * (1 - 0.55 * Math.min(1, v / 9))), pos.z);
-        const lean = steerS * Math.min(0.68, 0.12 + v * 0.05);
+        const lean = steerS * Math.min(0.68, 0.12 + v * 0.05) * (0.82 + 0.6 * carveS - 0.2 * skidS);      // auf der Kante liegt die Figur tief in der Kurve, gerutscht steht sie aufrechter
         const pitch = ride || walking || striding ? 0 : -Math.atan(s) * (air ? 0.4 : 1);
         if (crashT > 0) {
             // liegt im Schnee und rappelt sich auf
@@ -1552,7 +1570,7 @@ export function createSkiRun(deps) {
         const bend = (0.1 + 0.26 * go) + tuckS * 0.55 + spd * 0.1 + airB + gF * 0.13 + Math.abs(lean) * 0.08 - hop * 0.2 * go + squat * 0.5 + D.bump + brakeS * 0.06;
         const edge = Math.abs(lean) * (0.5 + 0.2 * gF);                        // langes Außenbein, kurzes Innenbein
         const lead = Math.abs(lean) * 0.2 * go;                                 // Innenski läuft vor
-        const un = air ? 0.35 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3, 0, 1.6) * (1 - tuckS * 0.5) * go;
+        const un = air ? 0.35 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3 - carveS * 0.35 + flutS * 1.3 + skidS * 0.4, 0, 2.2) * (1 - tuckS * 0.5) * go;
         const w1 = Math.sin(t * 6.1) * 0.6 + Math.sin(t * 9.7 + 1.3) * 0.4, w2 = Math.sin(t * 4.3 + 2.1) * 0.6 + Math.sin(t * 11.9) * 0.4, w3 = Math.sin(t * 7.7 + 0.6);
         const breath = Math.sin(t * 1.6) * (1 - go);                            // im Stand: ruhig atmen, Gewicht verlagern
         // nie tiefer als eine echte Hocke – ungedeckelt saß die Figur in der Kurve als Kugel auf den Skiern
@@ -1583,7 +1601,7 @@ export function createSkiRun(deps) {
             look: -steerS * 0.3 * go * (1 - tuckS * 0.6), nod: tuckS * 0.25 - spd * 0.05
         });
         // die Ski drehen dem Körper voraus in die neue Richtung (leichter Driftwinkel), die Figur federt in der Höhe mit
-        if (!air) mesh.rotation.y = th - steerS * 0.1 * go - D.dSteer * 0.012;
+        if (!air) mesh.rotation.y = th - steerS * (0.05 + 0.34 * skidS) * go - D.dSteer * 0.012;       // gerutscht stehen die Ski quer zur Fahrt
     };
 
     // ===== KAMERAPERSPEKTIVEN =====

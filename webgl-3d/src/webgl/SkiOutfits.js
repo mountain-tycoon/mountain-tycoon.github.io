@@ -198,6 +198,21 @@ const bodyFields = (b) => {
 const bodyKey = (b) => [b.height, b.build, b.skin, b.hairStyle, b.hairCol, b.beard].join(',');
 const partById = (id) => SKI_BRANDS.find(b => b.id === id) || OUTFITS.find(o => o.id === id) || null;
 
+// ===== SKITYP =====
+// Bauart des Alpinskis – bestimmt, wie er carvt (SkiRun.js, Block „CARVING"): `r` = Taillierungsradius in Metern
+// (sauber geschnitten wird rund zwischen dem halben und dem 1,7-fachen davon), `agile` = wie eng er überhaupt dreht,
+// `quick` = wie schnell er auf die Kante geht, `float` = Auftrieb im Tiefschnee, `len`/`wide` = Maße am Modell.
+export const SKI_TYPES = [
+    { id: 'allround', name: 'Allround',     r: 15, agile: 1.0,  quick: 5.0, float: 0.25, len: 1.0,  wide: 1.0,  text: 'Radius 15 m – carvt mittlere Bögen bei fast jedem Tempo.' },
+    { id: 'slalom',   name: 'Slalom',       r: 12, agile: 1.14, quick: 6.6, float: 0.1,  len: 0.93, wide: 0.97, text: 'Radius 12 m – kurze, schnelle Schwünge; bei hohem Tempo wird er unruhig.' },
+    { id: 'gs',       name: 'Riesenslalom', r: 24, agile: 0.9,  quick: 3.8, float: 0.15, len: 1.09, wide: 0.97, text: 'Radius 24 m – lange Bögen bei hohem Tempo; enge Kurven rutscht er nur.' },
+    { id: 'free',     name: 'Freeride',     r: 19, agile: 0.95, quick: 4.3, float: 0.85, len: 1.05, wide: 1.32, text: 'Radius 19 m, breit – schwimmt im Tiefschnee auf, auf der Piste weniger Kantengriff.', grip: 0.8 }
+];
+export const getSkiType = () => SKI_TYPES.find(t => t.id === readStore().skiType) || SKI_TYPES[0];
+export function setSkiType(id) {
+    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), skiType: id })); } catch { /* privater Modus */ }
+}
+
 // ===== EINZELTEILE =====
 // Jedes Teil lässt sich einzeln aus einem der Outfits nehmen. Ein Teil = die Felder, die es mitbringt.
 export const SLOTS = [
@@ -258,10 +273,11 @@ export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = n
         for (const f of sl.fields) out[f] = src[f];
         if (sl.fit) out[sl.fit] = src.fit || 'normal';
     }
+    const st = getSkiType(); out.skiLen = st.len; out.skiWide = st.wide;
     return Object.assign(out, bodyFields(body));
 }
 /** Kurzer Schlüssel der Auswahl (ändert er sich, wird die Figur neu gebaut). */
-export const selectionKey = (sel = getSelection(), sport = 'alpin', body = getBody()) => (sport !== 'alpin' && SPORT_OUTFITS[sport] ? getSportChoice(sport) : SLOTS.map(sl => sel[sl.key]).join('|')) + '#' + bodyKey(body);
+export const selectionKey = (sel = getSelection(), sport = 'alpin', body = getBody()) => (sport !== 'alpin' && SPORT_OUTFITS[sport] ? getSportChoice(sport) : SLOTS.map(sl => sel[sl.key]).join('|') + '|' + getSkiType().id) + '#' + bodyKey(body);
 
 /** Hat dieser Spieler seine Figur schon einmal eingekleidet? (Sonst zeigt das Spiel beim ersten Start die Garderobe.) */
 export function hasChosenOutfit() {

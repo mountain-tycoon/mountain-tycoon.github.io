@@ -175,7 +175,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         // Ski: taillierte Latte mit aufgebogener Schaufel und leicht aufgebogenem Ende, helles Dekor, Bindung
         const ski = new THREE.Group(); ski.position.y = -0.092;
         const plank = new THREE.Mesh(skiGeo(), [M.skiSheet, M.ski, M.skiBase]);
-        plank.castShadow = true; ski.add(plank);
+        plank.castShadow = true; plank.scale.set(o.skiWide ?? 1, 1, o.skiLen ?? 1); ski.add(plank);       // Bauart: Slalom kurz, Riesenslalom lang, Freeride breit
         // Bindung: Platte, Vorderbacken, Fersenautomat mit farbigem Hebel, Skistopper
         const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.36), M.bind); plate.position.set(0, 0.0105, 0.02); ski.add(plate);
         const toe = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.03, 0.07), M.bind); toe.position.set(0, 0.028, 0.17); ski.add(toe);

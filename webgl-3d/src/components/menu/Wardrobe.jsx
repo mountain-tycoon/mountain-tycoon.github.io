@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { makePlayerSkier } from '../../webgl/SkiFigure.js';
-import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, getSelection, setSelection, presetSelection, composeOutfit, selectionKey, outfitById,
+import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, SKI_TYPES, getSkiType, setSkiType, getSelection, setSelection, presetSelection, composeOutfit, selectionKey, outfitById,
     getSportChoice, setSportChoice, getCanopyChoice, isUnlocked, BODY, getBody, setBody } from '../../webgl/SkiOutfits.js';
 import { loadProgress } from '../../constants/campaign';
 
@@ -37,6 +37,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
         return import.meta.env.DEV || admin ? 99 : loadProgress().completed.length;
     });
     const [canopy, setCanopy] = useState(() => getCanopyChoice());
+    const [skiType, setSkiT] = useState(() => getSkiType().id);
     const lockNote = (o) => (o.unlock === 1 ? 'nach dem 1. Level' : `nach ${o.unlock} Leveln`);
     useEffect(() => { viewRef.current = { sport, id: choice[sport] || '' }; }, [sport, choice]);
 
@@ -247,6 +248,18 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                         </div>
                     </div>
                 ))}
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Skityp</span>
+                    <div className="mm-slot-row">
+                        {SKI_TYPES.map(t => (
+                            <button key={t.id} className={`mm-chip wide ${skiType === t.id ? 'on' : ''}`} title={t.text}
+                                    onClick={() => { setSelection(selRef.current); setSkiType(t.id); setSkiT(t.id); setSel({ ...selRef.current }); }}>
+                                <small>{t.name} · {t.r} m</small>
+                            </button>
+                        ))}
+                    </div>
+                    <span style={{ display: 'block', fontSize: 12, opacity: 0.7, marginTop: 6 }}>{(SKI_TYPES.find(t => t.id === skiType) || SKI_TYPES[0]).text}</span>
+                </div>
                 <div className="mm-slot">
                     <span className="mm-slot-label">Skimarke</span>
                     <div className="mm-slot-row">

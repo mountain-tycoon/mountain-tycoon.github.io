@@ -206,6 +206,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Kapuze, Pferdeschwanz, Zöpfe) sind gedämpfte Pendel – Wind legt sie nach hinten, in der Kurve schwingen sie aus.
 - Schneestaub (`stepDust`, `burstDust`): flach und seitlich aus der Kante, kaum nach oben, kleinere Punkte – der Nutzer
   fand die alte Fahne zu hoch. Nicht wieder anheben.
+- Carving (Dez. 2026, Block „CARVING" in `SkiRun.js`, Skitypen `SKI_TYPES` in `SkiOutfits.js`, Wahl in der Garderobe
+  unter „Skityp", gespeichert als `skiType` im Outfit-Speicher): jeder Ski hat einen Taillierungsradius `r` (Slalom
+  12 m, Allround 15, Freeride 19, Riesenslalom 24). Aus Tempo und Drehrate ergibt sich der gefahrene Bogen; liegt er
+  zwischen dem halben und dem 1,7-fachen Radius, wird geschnitten (`carveS`: kaum Tempoverlust, tiefere Schräglage,
+  zwei feine Linien, wenig Staub). Enger = Rutschen (`skidS`: bremst, staubt, breite Spur, Ski quer), viel weiter bei
+  hohem Tempo = unruhig (`flutS`). Wie eng man überhaupt drehen kann, ändert sich nur über `agile` (±10 %) – die
+  Rennstrecke ist darauf abgestimmt, das nicht stärker spreizen. Freeride schwimmt im Tiefschnee auf (`float`), greift
+  auf der Piste schlechter (`grip`). Das HUD zeigt „Carving · <Radius> m" bzw. warum es nicht schneidet. Maßstab:
+  1 Einheit = 10/6 m (`M_U`). Das Skimodell wird je Typ nur skaliert (`skiLen`, `skiWide`).
 - Wer steht, bleibt stehen (auch am Hang) – los geht es erst mit „vorwärts".
 - Fahrgefühl: Schräglage und Kniebeuge wachsen mit dem Tempo, beim Kantenwechsel entlastet die Figur kurz
   (`hop`), nach Sprüngen federt sie ab und wirft eine Schneewolke (`burstDust`). Die Kamera weitet mit dem Tempo
