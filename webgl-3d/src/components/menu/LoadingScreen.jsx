@@ -38,24 +38,23 @@ const TIPS = [
     'Der Kassierer sucht das Wechselgeld …'
 ];
 
-export default function LoadingScreen({ level, onDone, duration = 10000 }) {
+export default function LoadingScreen({ level }) {
     const [pct, setPct] = useState(0);
     const [tip, setTip] = useState(0);
 
     useEffect(() => {
+        // Der Balken nähert sich dem Ende nur an – wie lange das Laden wirklich dauert, weiß erst die Welt selbst;
+        // sie nimmt den Bildschirm weg, sobald sie steht (App.jsx).
         const t0 = performance.now();
         let raf;
         const step = () => {
-            const f = Math.min(1, (performance.now() - t0) / duration);
-            // leicht ungleichmäßig, damit es "echt" wirkt
-            setPct(Math.round((f < 0.85 ? f * 0.92 : 0.78 + (f - 0.85) * 1.47) * 100));
-            if (f < 1) raf = requestAnimationFrame(step);
-            else onDone && onDone();
+            setPct(Math.round(94 * (1 - Math.exp(-(performance.now() - t0) / 2200))));
+            raf = requestAnimationFrame(step);
         };
         raf = requestAnimationFrame(step);
         const ti = setInterval(() => setTip(i => (i + 1) % TIPS.length), 1800);
         return () => { cancelAnimationFrame(raf); clearInterval(ti); };
-    }, [duration, onDone]);
+    }, []);
 
     const hero = bgFor(level);
 

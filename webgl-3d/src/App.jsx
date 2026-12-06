@@ -24,7 +24,6 @@ const App = () => {
   const [menuKey, setMenuKey] = useState(0);
   // Spielstand des gestarteten Levels (3D): wird während des Ladebildschirms geholt
   const [activeSave, setActiveSave] = useState(null);
-  const pendingSave = useRef(null);
 
   // Beim Seitenstart: neue Fassung online? Dann einmal frisch laden.
   useEffect(() => { checkForNewBuild(); }, []);
@@ -64,26 +63,31 @@ const App = () => {
 
   // Beim Levelstart erst den Ladebildschirm zeigen, dann die Welt aufbauen.
   // opts.fresh: „Neu beginnen" – ein vorhandener Spielstand wird verworfen.
+  const startSeq = useRef(0);
   const handleStartLevel = (level, opts = {}) => {
-    pendingSave.current = null;
+    let saveP = Promise.resolve(null);
     if (canSave(level)) {
       if (opts.fresh) discardSave(level.id);
-      else pendingSave.current = loadBestSave(level.id).catch(() => null);   // läuft, während der Ladebildschirm steht
+      else saveP = loadBestSave(level.id).catch(() => null);   // läuft, während der Ladebildschirm steht
     }
+    const seq = ++startSeq.current;
     setPendingLevel({ level });
+    // Der Ladebildschirm dauert genau so lange wie das Laden: kurz warten, bis sein Bild steht, dann die Welt
+    // dahinter aufbauen. World3D meldet sich über onReady, erst dann verschwindet er.
+    const shown = new Promise((r) => setTimeout(r, 350));
+    const capped = Promise.race([saveP, new Promise((r) => setTimeout(() => r(null), 9000))]);
+    Promise.all([capped, shown]).then(([save]) => {
+      if (seq !== startSeq.current) return;
+      setActiveSave(save || null);
+      setSessionKey(k => k + 1);
+      setActiveLevel(level);
+    });
   };
-  const finishLoading = async () => {
-    if (!pendingLevel) return;
-    const next = pendingLevel;
-    let save = null;
-    try { save = await pendingSave.current; } catch { save = null; }
-    setActiveSave(save || null);
-    setSessionKey(k => k + 1);
-    setActiveLevel(next.level);
-    setPendingLevel(null);
-  };
+  const finishLoading = () => setPendingLevel(null);
 
   const handleExitToMenu = () => {
+    startSeq.current++;
+    setPendingLevel(null);
     setActiveLevel(null);
     setActiveSave(null);
     setMenuKey(k => k + 1);     // Menü frisch aufbauen: es zeigt dann den eben gesicherten Spielstand
@@ -93,8 +97,8 @@ const App = () => {
     return <AuthGate onSignedIn={setAccount} />;
   }
 
-  if (pendingLevel) {
-    return <LoadingScreen level={pendingLevel.level} onDone={finishLoading} />;
+  if (pendingLevel && !activeLevel) {
+    return <LoadingScreen level={pendingLevel.level} />;
   }
 
   if (!activeLevel) {
@@ -107,12 +111,16 @@ const App = () => {
   }
 
   return (
-    <World3D
-      key={`3d-${activeLevel.id}-${sessionKey}`}
-      level={activeLevel}
-      initialSave={activeSave}
-      onExit={handleExitToMenu}
-    />
+    <>
+      <World3D
+        key={`3d-${activeLevel.id}-${sessionKey}`}
+        level={activeLevel}
+        initialSave={activeSave}
+        onExit={handleExitToMenu}
+        onReady={finishLoading}
+      />
+      {pendingLevel && <LoadingScreen level={pendingLevel.level} />}
+    </>
   );
 };
 

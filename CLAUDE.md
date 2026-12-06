@@ -790,6 +790,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`GET/PUT /save`, Übersicht `GET /saves`). Es gilt der jüngere Stand; „Neu beginnen" hinterlässt einen
   Löschvermerk. Hochgeladen wird höchstens alle 90 s und beim Verlassen – das schont das Schreibkontingent.
 - Im Menü: „Fortsetzen" / „Neu beginnen" (`MainMenu.jsx`); geladen wird während des Ladebildschirms (`App.jsx`).
+- Ladebildschirm (`LoadingScreen.jsx`): hat KEINE feste Dauer mehr (früher 10 s Wartezeit, erst danach begann das echte
+  Laden). Er liegt über der Welt, während sie entsteht; `World3D` meldet sich nach zwei gezeichneten Bildern über
+  `onReady`, dann nimmt `App.jsx` ihn weg. Der Balken nähert sich dem Ende nur an. Auf den Spielstand vom Konto wird
+  höchstens 9 s gewartet.
 - Die Sandbox hat keinen Spielstand.
 
 ## Veröffentlichen
