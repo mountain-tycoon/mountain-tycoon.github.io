@@ -417,6 +417,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   führt der Sturz die Figur (`stepSki` und die Haltungsfunktion kehren früh zurück), danach steht sie über `crashT` auf.
   Am Ende meldet das HUD die Weite („Abflug über … m"). Die Reibung am Boden wächst mit der Zeit, sonst rollt man am
   Steilhang ewig; Abflughöhe und Rückprall sind bewusst gezähmt (ungezähmt: 235 m weit, 30 m hoch).
+- Abwurf vom Skidoo (`throwRider`, `stepWrecks` in `SkiRun.js`): ab `THROW_V` gegen Baum, Stütze, Raupe, Haus oder Fels und
+  nach einer zu harten Landung (`THROW_VY`) fliegt der Fahrer ab – das ist derselbe Sturz wie auf Ski –, der Schlitten
+  überschlägt sich (`wrecks`: rutscht aus, rollt um die Längsachse, landet auf den Kufen) und steht danach als
+  abgestelltes Fahrzeug da; man kann wieder aufsteigen. Der Fahrer am Modell lässt sich ausblenden
+  (`userData.setRider`), abgestellte Schlitten stehen jetzt leer. Prüfen: `ski().__throw(tempo)`.
 - Prüfen: `ski().__crash(tempo)` löst einen Sturz aus, `ski().__tumble()` zeigt Zustand, Weite und Aufschläge. Für
   Bilder die Echtzeit anhalten (`const real = sk.step.bind(sk); sk.step = () => 0`) und selbst mit `real(dt, t)`
   weiterschalten – während einer Aufnahme läuft das Spiel sonst weiter und der Sturz ist vorbei.

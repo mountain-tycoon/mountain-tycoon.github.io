@@ -589,6 +589,7 @@ export function createSkiRun(deps) {
         const u = d.mesh.userData;
         if (u.setLean) u.setLean(0, 0, 0);
         if (u.setBrake) u.setBrake(false);
+        if (u.setRider) u.setRider(false);                                   // abgestellt sitzt niemand drauf
         d.carry = null; d.air = false; d.vy = 0; d.parkTh = th;
         parked.push({ d, x: d.mesh.position.x, z: d.mesh.position.z });
         while (parked.length > 8) scene.remove(parked.shift().d.mesh);       // die ältesten räumt der Betrieb weg
@@ -1044,11 +1045,61 @@ export function createSkiRun(deps) {
      */
     const HIT_FALL = { tree: 'Baum erwischt – gestürzt', mast: 'Liftstütze – gestürzt', guest: 'Zusammenstoß – gestürzt', cat: 'Pistenraupe – gestürzt' };
     const HIT_RAM = { tree: 'Baum gerammt', mast: 'Liftstütze gerammt', guest: 'Vorsicht – Gast im Weg', cat: 'Pistenraupe gerammt' };
+    const hitN = { x: 0, z: 0, kind: '' };
+    // Abwurf vom Skidoo: ab THROW_V gegen Baum, Stütze, Haus oder Fels – oder nach einer zu harten Landung – fliegt der
+    // Fahrer in hohem Bogen ab (derselbe Sturz wie auf Ski, `tumble`), der Schlitten überschlägt sich und bleibt liegen.
+    const THROW_V = 6.5, THROW_VY = 10.5;
+    const wrecks = [];
+    const THROW_SAY = { tree: 'Baum gerammt – abgeworfen!', mast: 'Liftstütze gerammt – abgeworfen!', cat: 'Pistenraupe gerammt – abgeworfen!', guest: 'Zusammenstoß – abgeworfen!',
+        wall: 'Frontal gegen die Wand – abgeworfen!', land: 'Zu hart gelandet – abgeworfen!' };
+    const throwRider = (v0, kind, nx, nz) => {
+        const d = drive, sp = Math.abs(v0);
+        const vx = Math.sin(th) * v0, vz = Math.cos(th) * v0;
+        let wx = vx * 0.4, wz = vz * 0.4;                                  // der Schlitten: prallt ab und rutscht aus
+        if (nx !== undefined) { const vn = wx * nx + wz * nz; if (vn < 0) { wx -= 1.7 * vn * nx; wz -= 1.7 * vn * nz; } }
+        if (d.carry) deps.rescue.drop(d.carry);
+        deps.rescue.active(false);
+        setCockpit(null); if (beacon) beacon.visible = false;
+        const u = d.mesh.userData;
+        if (u.setRider) u.setRider(false);
+        d.carry = null; d.air = false; d.vy = 0;
+        wrecks.push({ d, vx: wx, vz: wz, t: 0, roll: 0, spin: (steerS < 0 ? -1 : 1) * (7 + sp * 0.5), th });
+        drive = null; mesh.visible = true;
+        pos.y = Math.max(pos.y, surfaceAt(pos.x, pos.z)) + 0.9;           // vom Sitz aus
+        const k = kind === 'land' ? 0.9 : 0.8;                            // der Fahrer fliegt in Fahrtrichtung weiter
+        tumble.start(mesh, pos, _wv.set(vx * k, 3 + sp * 0.2, vz * k), th, PLAYER_SCALE);
+        v = 0; vy = 0; air = false; jump = null; steerS = 0; crashT = 0;
+        sound.thump(1); camKick = 1; burstDust(70);
+        say(THROW_SAY[kind] || 'Abgeworfen!', 2.6);
+    };
+    /** Überschlagende Schlitten ausrollen lassen; am Ende stehen sie als abgestelltes Fahrzeug da. */
+    const stepWrecks = (dt) => {
+        for (let i = wrecks.length - 1; i >= 0; i--) {
+            const w = wrecks[i], m = w.d.mesh, u = m.userData;
+            w.t += dt;
+            const f = Math.exp(-2.2 * dt); w.vx *= f; w.vz *= f;
+            const nx = m.position.x + w.vx * dt, nz = m.position.z + w.vz * dt;
+            if (blockedAt(nx, nz)) { w.vx *= -0.3; w.vz *= -0.3; } else { m.position.x = nx; m.position.z = nz; }
+            w.spin *= Math.exp(-1.5 * dt); w.roll += w.spin * dt;
+            if (w.t > 1.5) {                                             // die letzte Drehung zu Ende bringen: er landet auf den Kufen
+                const goal = Math.round(w.roll / (Math.PI * 2)) * Math.PI * 2;
+                w.roll += (goal - w.roll) * ease(5, dt);
+            }
+            m.position.y = surfaceAt(m.position.x, m.position.z) + 0.42 * (1 - Math.cos(w.roll));   // über Kopf liegt er auf dem Sitz
+            deps.rescue.settle(m, Math.sin(w.th), Math.cos(w.th));
+            if (u.setLean) u.setLean(w.roll, 0, 0);
+            if (w.t > 2.8) {
+                wrecks.splice(i, 1);
+                const keepTh = th; th = w.th; m.position.y = surfaceAt(m.position.x, m.position.z); parkVehicle(w.d); th = keepTh;
+            }
+        }
+    };
     const vehicleHit = (x, z, r, dx, dz, noTrees) => {
         const hit = deps.solidHit ? deps.solidHit(x, z, r, noTrees, noTrees) : null;   // die Raupe schiebt sich auch an Leuten vorbei
         if (!hit) return false;
         const into = -(dx * hit.nx + dz * hit.nz) * v;
         if (into <= 0.05) return false;                                   // fährt schon davon weg
+        hitN.x = hit.nx; hitN.z = hit.nz; hitN.kind = hit.kind;
         const hard = Math.abs(v) > 3;
         if (bumpT <= 0) { bumpT = 1.5; sound.thump(Math.min(1, Math.abs(v) / 9)); camKick = Math.min(1, Math.abs(v) / 10); if (hard) say(HIT_RAM[hit.kind] || 'Angestoßen', 2.2); if (hit.kind === 'tree') burstDust(hard ? 50 : 16); }
         v = -v * (hard ? 0.28 : 0.1);
@@ -1103,8 +1154,11 @@ export function createSkiRun(deps) {
         const dx = Math.sin(th), dz = Math.cos(th);
         const nx = pos.x + dx * v * dt, nz = pos.z + dz * v * dt;
         // Skidoo: Bäume und Stützen sind hart. Die Raupe schiebt sich durch den Wald (Schritttempo), nur Stützen halten sie auf.
+        const vPre = v;
         const bumped = !d.air && vehicleHit(nx + dx * Math.sign(v || 1) * (sled ? 0.6 : 1.4), nz + dz * Math.sign(v || 1) * (sled ? 0.6 : 1.4), sled ? 0.5 : 1.1, dx, dz, !sled);
+        if (sled && bumped && vPre > THROW_V) { throwRider(vPre, hitN.kind, hitN.x, hitN.z); return; }
         const why = bumped ? null : blockedAt(nx + dx * Math.sign(v || 1) * (sled ? 0.8 : 1.6), nz + dz * Math.sign(v || 1) * (sled ? 0.8 : 1.6));
+        if (sled && why && why !== 'water' && why !== 'edge' && v > THROW_V) { throwRider(v, 'wall', -dx, -dz); return; }
         if (bumped) { /* prallt ab, bleibt wo es ist */ }
         else if (why && Math.abs(v) > 0.05) {
             if (Math.abs(v) > 1 && bumpT <= 0) { bumpT = 4; say(why === 'water' ? 'Wasser – hier geht es nicht weiter' : why === 'edge' ? 'Ende des Skigebiets' : why === 'rock' ? 'Fels im Weg' : 'Gebäude im Weg'); }
@@ -1118,6 +1172,7 @@ export function createSkiRun(deps) {
             if (d.air) {
                 d.vy -= FALL * dt; pos.y += d.vy * dt; d.airT += dt;
                 if (pos.y <= ground) {
+                    if (-d.vy > THROW_VY) { pos.y = ground; d.mesh.position.set(pos.x, pos.y, pos.z); throwRider(v, 'land'); return; }
                     const hard = clamp(-d.vy / 9, 0, 1);
                     pos.y = ground; d.air = false; d.landT = 0.35;
                     burstDust(Math.round(40 + hard * 110)); sound.thump(0.3 + hard * 0.5);
@@ -1869,6 +1924,7 @@ export function createSkiRun(deps) {
             walking = false; striding = false; skating = false; autoSk = false; ice = false;
             mesh.visible = false; catOffer = null;
             m.visible = true; m.position.copy(pos);
+            if (m.userData.setRider) m.userData.setRider(true);
             if (!isHeli(kind)) src.settle(m, Math.sin(th), Math.cos(th));
             const T = deps.touch?.();
             say(kind === 'tour' ? (T ? 'Rundflug: Bild halten = fliegen · Seitentasten drehen · ▲ ▼ steigen und sinken. Die blauen Lichtsäulen der Reihe nach anfliegen, dann am Heliport landen' : 'Rundflug: W fliegen · A / D drehen · S bremsen · R steigen · F sinken. Die blauen Lichtsäulen der Reihe nach anfliegen, dann am Heliport landen')
@@ -1927,6 +1983,7 @@ export function createSkiRun(deps) {
             else if (drive) (isHeli(drive.kind) ? stepHeli : drive.kind === 'car' ? stepCar : stepCat)(dt, readInput(), t);
             else if (glide) stepGlide(dt, readInput());
             else if (ride) stepRide(dt); else s = stepSki(dt, readInput());
+            if (wrecks.length) stepWrecks(dt);
             const inM = drive ? readInput() : null;
             sound.update({ v, dt, carve: glide ? 0 : Math.abs(steerS) + brakeS, air: air || !!glide, snow: !walking && !drive, ride: !!ride, cabin: !!(ride && ride.inside),
                 motor: drive ? { kind: isHeli(drive.kind) ? 'heli' : drive.kind === 'car' ? 'car' : drive.kind === 'cat' ? 'cat' : 'sled', v: isHeli(drive.kind) ? Math.abs(v) + (drive.alt > 0.3 ? 14 : 0) : v,
@@ -1948,10 +2005,11 @@ export function createSkiRun(deps) {
         /** Nur für Prüfungen beim Entwickeln. */
         /** nur zum Prüfen: Sturz auslösen (mindestens mit Tempo `v0`) */
         __crash: (v0 = 9) => { const u = Math.max(v, v0); crashT = 1.7; v *= 0.12; return wipe(u); },
+        __throw: (v0 = 9) => { if (drive && drive.kind === 'sled') throwRider(v0, 'wall', -Math.sin(th), -Math.cos(th)); return !!wrecks.length; },
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __state: () => ({ deep: deepS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
-        dispose() { setCockpit(null); cockpit.dispose(); for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }
+        dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }
     };
 }

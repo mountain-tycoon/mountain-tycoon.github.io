@@ -773,6 +773,7 @@ export function makeRescueSled() {
     }
     // Fahrer: aus Gelenkpunkten gebaut (Hüfte → Schulter, Schulter → Ellbogen → Griff, Hüfte → Knie → Fuß), damit die
     // Hände wirklich am Lenker liegen und die Füße auf den Trittbrettern stehen.
+    const riderFrom = core.children.length;                 // ab hier: der Fahrer (lässt sich ausblenden, `setRider`)
     const suit = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 });
     const helmet = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
     const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = new THREE.Vector3(0, 1, 0);
@@ -795,6 +796,9 @@ export function makeRescueSled() {
         limbTo(hp, knee, 0.07, suit); limbTo(knee, foot, 0.06, suit);
         add(new THREE.BoxGeometry(0.1, 0.08, 0.22), dark, foot.x, 0.25, 0.04);     // Stiefel auf dem Trittbrett
     }
+    const riderParts = core.children.slice(riderFrom);
+    /** Fahrer zeigen oder ausblenden (abgestellt oder abgeworfen sitzt niemand drauf). */
+    g.userData.setRider = (on) => { for (const m of riderParts) m.visible = on; };
     const beacon = add(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 2 }), 0, 0.76, -0.68);
     // Akja am Heck: flache Wanne, der Patient wird sichtbar geschaltet
     const akja = new THREE.Group();
