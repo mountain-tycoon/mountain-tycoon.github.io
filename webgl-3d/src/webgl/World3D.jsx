@@ -1108,27 +1108,6 @@ const useMusic = () => {
     useEffect(() => music.subscribe(setM), []);
     return m;
 };
-const GfxPanel = ({ gfx, compact, onSet, onClose }) => (
-    <div style={{ ...glass, position: 'fixed', zIndex: 30, top: compact ? `calc(56px + ${SAFE_T})` : 58, left: compact ? `calc(8px + ${SAFE_L})` : 14,
-                  width: 250, borderRadius: 12, padding: 12, color: '#e8eef6' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7 }}>Bildqualität · Stufe {gfx.tier} von {gfx.max}</span>
-            <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#e8eef6', fontSize: 16, cursor: 'pointer', padding: '0 4px' }}>×</button>
-        </div>
-        {GFX_CHOICES.map((c) => {
-            const on = c.n === gfx.fix;
-            return (
-                <button key={c.n} onClick={() => onSet(c.n)}
-                        style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 5, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', color: '#e8eef6',
-                                 background: on ? 'rgba(247,200,30,0.16)' : 'rgba(255,255,255,0.05)', border: on ? '1px solid #f7c81e' : '1px solid rgba(255,255,255,0.1)' }}>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>{c.name}</div>
-                    <div style={{ fontSize: 11, opacity: 0.65 }}>{c.sub}</div>
-                </button>
-            );
-        })}
-        {gfx.tier <= 2 && <div style={{ fontSize: 11, opacity: 0.7, marginTop: 8, lineHeight: 1.35 }}>Auf dieser Stufe sind Oberflächenmuster, Schneefahnen und Umgebungsverdeckung abgeschaltet.</div>}
-    </div>
-);
 
 const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const canvasRef = useRef(null);
@@ -1159,7 +1138,6 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [land, setLand] = useState(null);             // Grundstücke { n, owned[], buyable[], price, all }
     const [landOpen, setLandOpen] = useState(false);
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
-    const [gfxOpen, setGfxOpen] = useState(false);
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
@@ -1411,35 +1389,15 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                                      display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Ico name="back" size={16} />
                     </button>
-                    {land && !land.all && (
-                        <button onClick={() => (landOpen ? closeLand() : setLandOpen(true))} title="Land dazukaufen"
-                                style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
-                                         letterSpacing: '0.08em', textTransform: 'uppercase', border: landOpen ? '1px solid #f7c81e' : glass.border }}>Land</button>
-                    )}
-                    {gfx && (
-                        <button onClick={() => setGfxOpen((v) => !v)} title="Bildqualität"
-                                style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
-                                         letterSpacing: '0.08em', textTransform: 'uppercase', border: gfxOpen ? '1px solid #f7c81e' : glass.border }}>Grafik {gfx.tier}</button>
-                    )}
                 </div>
             ) : (
                 <div {...rvMenu.props} style={{ position: 'fixed', top: 14, left: 14, zIndex: 10, display: 'flex', ...rvMenu.style }}>
                     <button onClick={onExit} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 6 }} title="Zurück zum Hauptmenü">
                         <Ico name="back" size={12} /> Menü
                     </button>
-                    {land && !land.all && (
-                        <button onClick={() => (landOpen ? closeLand() : setLandOpen(true))} title="Land dazukaufen"
-                                style={{ ...btn, marginLeft: 8, border: landOpen ? '1px solid #f7c81e' : btn.border }}>Land</button>
-                    )}
-                    {gfx && (
-                        <button onClick={() => setGfxOpen((v) => !v)} title="Bildqualität"
-                                style={{ ...btn, marginLeft: 8, border: gfxOpen ? '1px solid #f7c81e' : btn.border }}>Grafik {gfx.tier}</button>
-                    )}
                 </div>
             )}
 
-            {gfxOpen && gfx && !skiing && <GfxPanel gfx={gfx} compact={compact}
-                onSet={(n) => apiRef.current?.setQualityFix?.(n)} onClose={() => setGfxOpen(false)} />}
 
             {landOpen && !skiing && <LandPanel land={land} money={money} fmt={fmt} compact={compact}
                 onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}
@@ -1856,10 +1814,12 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
             <GameIsland compact={compact} event={gameEvent} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+                        more={skiing ? null : { land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
+                                                onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
                         pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }
                             : compact ? { top: `calc(8px + ${SAFE_T})`, left: `calc(54px + ${SAFE_L})`, right: `calc(58px + ${SAFE_R})` }
-                            : { top: 12, left: 330, right: 110 }}
+                            : { top: 12, left: 120, right: 110 }}
                         radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who), canJump: !!radioMsg.at && !skiing,
                                             onJump: () => apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z),
                                             onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />

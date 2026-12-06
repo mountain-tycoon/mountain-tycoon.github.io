@@ -138,23 +138,23 @@ const TITLES = {
 // Ein neues Stück ist nur ein weiterer Eintrag; `in` nennt die Lagen, in denen es läuft.
 // ============================================================
 const SONGS = [
-    { name: 'Almsommer', by: 'Voralpen Saitenmusi', in: ['build', 'menu'], style: 'build', bpm: 84, root: 60, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA', arp: 0,
-      A: { ch: [1, 5, 6, 4, 1, 5, 4, 1], m: ['3:4 5:4 8:6 5:2', '7:4 5:4 9:8', '8:4 6:4 8:2 9:2 10:4', '9:6 8:2 6:8', '3:4 5:4 8:6 10:2', '9:4 7:4 5:8', '6:4 8:4 9:4 7:4', '8:12 r:4'] },
-      B: { ch: [4, 1, 5, 6, 4, 1, 5, 1], m: ['6:2 8:2 11:4 10:4 8:4', '10:6 8:2 5:8', '9:2 7:2 9:4 12:4 11:4', '10:8 8:4 6:4', '6:2 8:2 11:4 10:4 8:4', '10:4 12:4 15:8', '14:4 12:4 9:4 7:4', '8:16'] } },
+    { name: 'Almsommer', by: 'Voralpen Saitenmusi', in: ['build', 'menu'], style: 'build', bpm: 84, root: 60, mode: 'major', pluck: 'zither', lead: 'accordion', lead2: 'flute', form: 'AABABA', arp: 0,
+      A: { ch: [1, 5, 6, 4, 1, 5, 4, 1], m: ['3:2 5:2 8:2 7:2 8:4 5:4', '7:2 9:2 12:2 11:2 9:4 7:4', '8:2 10:2 13:2 12:2 10:4 8:4', '11:2 10:2 8:2 6:2 8:4 9:4', '10:2 8:2 5:2 8:2 10:4 12:4', '11:2 9:2 7:2 9:2 12:4 9:4', '8:2 9:2 11:2 13:2 12:2 11:2 9:2 7:2', '8:8 r:8'] },
+      B: { ch: [4, 1, 5, 6, 4, 1, 5, 1], m: ['13:4 11:2 13:2 15:4 13:4', '12:4 10:2 12:2 15:4 12:4', '14:2 12:2 11:2 9:2 11:4 12:4', '10:2 12:2 13:2 15:2 13:8', '13:4 11:2 13:2 15:4 16:4', '17:4 15:2 12:2 10:4 12:4', '14:2 12:2 11:2 9:2 7:2 9:2 11:4', '8:12 r:4'] } },
     { name: 'Ländler am Sonnenhang', by: 'Hackbrett & Horn', in: ['build', 'menu'], style: 'waltz', bpb: 3, bpm: 126, root: 62, mode: 'major', pluck: 'hackbrett', lead: 'accordion', form: 'AABBAABA',
       A: { ch: [1, 1, 5, 5, 5, 5, 1, 1], m: ['5:4 8:4 10:4', '12:8 10:4', '11:4 9:4 7:4', '9:8 5:4', '5:4 7:4 9:4', '11:8 9:4', '10:4 8:4 5:4', '8:8 r:4'] },
       B: { ch: [4, 4, 1, 1, 5, 5, 1, 1], m: ['6:2 8:2 11:4 13:4', '13:8 11:4', '12:4 10:4 8:4', '10:8 5:4', '9:2 10:2 11:4 9:4', '7:4 9:4 12:4', '10:4 12:4 10:4', '8:12'] } },
-    { name: 'Sternenlift', by: 'Fjellklang', in: ['build', 'menu'], style: 'build', bpm: 70, root: 57, mode: 'minor', pluck: 'harp', lead: 'flute', form: 'ABABA', arp: 3,
-      A: { ch: [1, 6, 3, 7, 1, 6, 4, 5], m: ['1:6 3:2 5:8', '6:6 5:2 3:8', '5:4 7:4 10:6 9:2', '9:8 7:4 5:4', '8:6 10:2 12:8', '13:4 12:4 10:4 8:4', '11:6 10:2 8:4 6:4', '7:4 9:12'] },
-      B: { ch: [6, 7, 1, 1, 6, 7, 3, 1], m: ['6:4 8:4 10:8', '9:4 11:4 14:8', '12:6 10:2 8:8', '10:2 9:2 8:4 5:8', '6:4 8:4 10:8', '11:4 9:4 7:8', '10:4 12:4 14:4 12:4', '8:16'] } },
-    { name: 'Gipfelkreuz', by: 'Kuckucksruf Ensemble', in: ['build', 'menu'], style: 'build', bpm: 66, root: 55, mode: 'major', pluck: 'guitar', lead: 'horn', form: 'AABABA', arp: 4,
-      A: { ch: [1, 4, 1, 5, 1, 4, 5, 1], m: ['1:8 3:4 5:4', '6:8 8:8', '5:8 3:4 5:4', '2:12 5:4', '8:8 5:4 3:4', '4:4 6:4 8:8', '7:8 9:8', '8:16'] },
-      B: { ch: [6, 4, 1, 5, 6, 4, 5, 1], m: ['6:4 8:4 10:8', '11:4 8:4 6:8', '10:8 8:4 5:4', '9:12 7:4', '10:4 8:4 6:8', '11:8 13:8', '12:8 11:4 9:4', '8:16'] } },
+    { name: 'Sternenlift', by: 'Fjellklang', in: ['build', 'menu'], style: 'build', bpm: 70, root: 57, mode: 'minor', pluck: 'harp', lead: 'flute', lead2: 'fiddle', form: 'ABABA', arp: 3,
+      A: { ch: [1, 6, 3, 7, 1, 6, 4, 5], m: ['5:2 8:2 10:2 9:2 8:4 5:4', '6:2 8:2 10:2 13:2 12:4 10:4', '10:2 12:2 14:2 12:2 10:4 7:4', '9:2 11:2 14:2 12:2 11:4 9:4', '8:2 10:2 12:2 15:2 14:4 12:4', '13:2 12:2 10:2 8:2 6:4 8:4', '11:2 10:2 8:2 6:2 4:4 6:4', '5:4 7:4 9:8'] },
+      B: { ch: [6, 7, 1, 1, 6, 7, 3, 1], m: ['13:4 15:2 13:2 10:4 8:4', '14:4 16:2 14:2 11:4 9:4', '15:2 14:2 12:2 10:2 12:8', '8:2 10:2 12:2 10:2 8:4 5:4', '13:4 15:2 17:2 15:4 13:4', '14:4 16:2 18:2 16:4 14:4', '17:2 15:2 14:2 12:2 10:2 12:2 14:4', '15:12 r:4'] } },
+    { name: 'Gipfelkreuz', by: 'Kuckucksruf Ensemble', in: ['build', 'menu'], style: 'build', bpm: 66, root: 55, mode: 'major', pluck: 'guitar', lead: 'horn', lead2: 'fiddle', form: 'AABABA', arp: 4,
+      A: { ch: [1, 4, 1, 5, 1, 4, 5, 1], m: ['1:4 3:4 5:4 8:4', '6:4 8:2 6:2 4:8', '5:4 3:4 5:4 8:4', '9:6 7:2 5:8', '8:4 10:4 12:4 10:4', '11:4 13:2 11:2 8:8', '7:4 9:4 11:4 9:4', '8:16'] },
+      B: { ch: [6, 4, 1, 5, 6, 4, 5, 1], m: ['10:4 8:2 6:2 8:4 10:4', '11:4 13:4 11:2 8:2 6:4', '10:4 12:4 15:4 12:4', '14:4 12:2 11:2 9:8', '13:4 12:2 10:2 8:4 6:4', '11:4 13:4 15:8', '14:4 12:4 11:4 9:4', '8:16'] } },
     { name: 'Gondel-Tape', by: 'MC Murmeltier', in: ['build', 'menu'], style: 'hop', bpm: 87, root: 57, mode: 'minor', pluck: 'guitar', lead: 'whistle', form: 'AABABA', arp: 5, vox: 1,
       A: { ch: [1, 4, 6, 5, 1, 4, 6, 5], m: ['r:2 5:2 8:2 7:2 5:4 3:4', '4:6 3:2 1:8', 'r:2 6:2 8:2 10:2 8:4 6:4', '5:6 7:2 5:8', 'r:2 5:2 8:2 7:2 5:4 10:4', '11:6 10:2 8:8', '10:2 8:2 6:4 8:2 6:2 3:4', '5:4 7:4 5:8'] },
       B: { ch: [6, 7, 1, 1, 6, 7, 5, 1], m: ['10:4 8:4 6:4 8:4', '9:4 7:4 11:8', '12:6 10:2 8:8', 'r:8 5:2 8:2 10:4', '13:4 10:4 8:4 10:4', '14:4 11:4 9:8', '12:4 9:4 7:4 5:4', '8:16'] } },
-    { name: 'Kantenrausch', by: 'Neon Nordwand', in: ['ski'], style: 'ski', bpm: 124, root: 57, mode: 'minor', pluck: 'koto', lead: 'synth', form: 'AABABA', 
-      A: { ch: [1, 6, 3, 7, 1, 6, 3, 7], m: ['8:3 8:3 10:2 12:8', '13:3 12:3 10:2 8:8', '10:3 10:3 12:2 14:8', '14:3 12:3 11:2 9:8', '8:3 8:3 10:2 12:6 15:2', '13:3 12:3 10:2 13:8', '14:4 12:4 10:4 12:4', '11:8 9:8'] },
+    { name: 'Kantenrausch', by: 'Neon Nordwand', in: ['ski'], style: 'ski', bpm: 124, root: 57, mode: 'minor', pluck: 'koto', lead: 'synth', shout: 'hey', form: 'AABABA', 
+      A: { ch: [1, 6, 3, 7, 1, 6, 3, 7], m: ['8:3 10:3 12:2 15:8', '13:3 12:3 10:2 8:8', '10:3 12:3 14:2 17:8', '16:3 14:3 12:2 11:8', '8:3 10:3 12:2 15:6 17:2', '18:3 17:3 15:2 13:8', '14:4 12:4 10:4 12:4', '11:8 9:8'] },
       B: { ch: [6, 7, 1, 1, 6, 7, 3, 7], m: ['15:4 13:4 10:8', '14:4 11:4 9:8', '12:2 10:2 8:4 10:2 12:2 15:4', '12:12 r:4', '13:2 15:2 17:4 15:4 13:4', '14:2 16:2 18:4 16:4 14:4', '17:4 14:4 12:4 10:4', '11:4 12:4 14:8'] } },
     { name: 'Pulverexpress', by: 'Powder Creek Pickers', in: ['ski'], style: 'ski', bpm: 130, root: 55, mode: 'major', pluck: 'banjo', lead: 'synth', form: 'AABABA',
       A: { ch: [1, 5, 6, 4, 1, 5, 6, 4], m: ['5:2 8:2 10:4 9:2 8:2 5:4', '7:2 9:2 12:4 11:2 9:2 7:4', '8:2 10:2 13:4 12:2 10:2 8:4', '11:4 10:4 8:4 6:4', '5:2 8:2 10:4 9:2 8:2 12:4', '12:4 11:2 9:2 14:8', '13:4 12:4 10:4 8:4', '11:4 10:4 8:8'] },
@@ -162,27 +162,27 @@ const SONGS = [
     { name: 'Lawinen-Drip', by: 'Lil Lawine', in: ['ski'], style: 'trap', bpm: 138, root: 53, mode: 'minor', pluck: 'harp', lead: 'synth', form: 'AABABA', arp: 3, vox: 1,
       A: { ch: [1, 1, 6, 5, 1, 1, 6, 5], m: ['8:3 10:3 12:2 r:8', '12:3 11:3 10:2 8:8', '13:3 12:3 10:2 r:8', '12:3 14:3 12:2 9:8', '8:3 10:3 12:2 15:8', '12:3 11:3 10:2 8:8', '13:6 12:2 10:4 8:4', '9:4 7:4 9:8'] },
       B: { ch: [6, 7, 1, 1, 6, 7, 1, 1], m: ['10:6 13:2 15:8', '14:6 11:2 9:8', '12:2 10:2 8:4 r:8', '8:2 10:2 12:4 r:8', '15:6 13:2 10:8', '16:6 14:2 11:8', '15:4 12:4 10:4 12:4', '8:16'] } },
-    { name: 'Hüttengaudi-Polka', by: 'Tiroler Stubenklang', in: ['hut'], style: 'hut', bpm: 118, root: 60, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA',
+    { name: 'Hüttengaudi-Polka', by: 'Tiroler Stubenklang', in: ['hut'], style: 'hut', bpm: 118, root: 60, mode: 'major', pluck: 'zither', lead: 'accordion', shout: 'juhu', form: 'AABABA',
       A: { ch: [1, 1, 5, 5, 5, 5, 1, 1], m: ['5:2 8:2 10:2 8:2 5:2 8:2 10:4', '12:2 10:2 8:2 10:2 12:8', '11:2 9:2 7:2 9:2 11:2 9:2 7:4', '5:2 7:2 9:2 11:2 12:8', '12:2 11:2 9:2 7:2 5:2 7:2 9:4', '11:2 12:2 11:2 9:2 7:8', '8:2 10:2 12:2 10:2 8:2 5:2 3:4', '5:4 7:4 8:8'] },
       B: { ch: [4, 4, 1, 1, 5, 5, 1, 1], m: ['6:2 8:2 11:2 8:2 13:4 11:4', '13:2 11:2 8:2 11:2 13:8', '12:2 10:2 8:2 10:2 12:4 10:4', '8:2 5:2 8:2 10:2 12:8', '11:2 9:2 7:2 9:2 11:4 9:4', '7:2 9:2 11:2 12:2 14:8', '15:2 12:2 10:2 12:2 15:4 12:4', '8:4 5:4 8:8'] } },
-    { name: 'Schunkelrunde', by: 'Tiroler Stubenklang', in: ['hut'], style: 'waltz', bpb: 3, bpm: 108, root: 65, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA',
+    { name: 'Schunkelrunde', by: 'Tiroler Stubenklang', in: ['hut'], style: 'waltz', bpb: 3, bpm: 108, root: 65, mode: 'major', pluck: 'zither', lead: 'accordion', shout: 'juhu', form: 'AABABA',
       A: { ch: [1, 1, 4, 4, 5, 5, 1, 1], m: ['3:8 5:4', '8:8 5:4', '6:8 8:4', '11:8 8:4', '9:8 7:4', '5:4 7:4 9:4', '10:8 8:4', '8:12'] },
       B: { ch: [5, 5, 1, 1, 5, 5, 1, 1], m: ['9:4 11:4 9:4', '7:8 5:4', '8:4 10:4 8:4', '5:8 3:4', '9:4 11:4 12:4', '14:8 11:4', '12:4 10:4 8:4', '8:12'] } },
     // ---- Ohrwürmer: kurzes Motiv, dreimal fast gleich und einmal aufgelöst; kleine Schritte, ein Sprung, fester Rhythmus ----
-    { name: 'Sessellift-Serenade', by: 'Die Pfeifenden Liftwarte', in: ['build', 'menu'], style: 'build', bpm: 92, root: 60, mode: 'major', pluck: 'guitar', lead: 'whistle', form: 'AABABA', arp: 1,
+    { name: 'Sessellift-Serenade', by: 'Die Pfeifenden Liftwarte', in: ['build', 'menu'], style: 'build', bpm: 92, root: 60, mode: 'major', pluck: 'guitar', lead: 'whistle', lead2: 'accordion', form: 'AABABA', arp: 1,
       A: { ch: [1, 4, 1, 5, 1, 4, 5, 1], m: ['5:2 6:2 5:2 3:2 5:8', '6:2 8:2 6:2 4:2 6:8', '5:2 6:2 5:2 3:2 5:4 8:4', '7:4 6:4 5:8', '5:2 6:2 5:2 3:2 5:8', '6:2 8:2 6:2 4:2 6:8', '9:4 7:4 5:4 7:4', '8:12 r:4'] },
       B: { ch: [6, 4, 1, 5, 6, 4, 1, 5], m: ['10:4 8:4 6:8', '11:4 8:4 6:8', '10:4 8:4 5:8', '9:2 8:2 7:2 5:2 7:8', '10:4 8:4 6:8', '11:4 13:4 11:8', '12:4 10:4 8:4 10:4', '9:8 7:8'] } },
-    { name: 'Jodel-Express', by: 'Tiroler Stubenklang', in: ['build', 'menu', 'hut'], style: 'build', bpm: 104, root: 58, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA', arp: 2,
+    { name: 'Jodel-Express', by: 'Tiroler Stubenklang', in: ['build', 'menu', 'hut'], style: 'build', bpm: 104, root: 58, mode: 'major', pluck: 'zither', lead: 'yodel', lead2: 'accordion', shout: 'juhu', form: 'AABABA', arp: 2,
       A: { ch: [1, 1, 5, 5, 5, 5, 1, 1], m: ['5:2 10:2 8:2 10:2 5:2 10:2 8:4', '5:2 10:2 8:2 10:2 12:8', '5:2 9:2 7:2 9:2 5:2 9:2 7:4', '5:2 9:2 7:2 9:2 11:8', '11:2 9:2 7:2 9:2 11:4 12:4', '11:2 9:2 7:2 5:2 7:8', '5:2 10:2 8:2 10:2 12:4 10:4', '8:8 r:8'] },
       B: { ch: [4, 4, 1, 1, 5, 5, 1, 1], m: ['8:4 11:4 13:8', '13:2 11:2 13:2 11:2 8:8', '8:4 10:4 12:8', '12:2 10:2 12:2 10:2 8:8', '7:4 9:4 11:8', '12:2 11:2 9:2 7:2 5:8', '5:2 10:2 8:2 10:2 12:4 15:4', '8:8 r:8'] } },
     { name: 'Laternenweg', by: 'Fjellklang', in: ['build', 'menu'], style: 'waltz', bpb: 3, bpm: 96, root: 57, mode: 'minor', pluck: 'harp', lead: 'flute', form: 'AABABA',
       A: { ch: [1, 1, 6, 6, 3, 3, 5, 5], m: ['5:4 8:4 10:4', '9:8 8:4', '6:4 8:4 10:4', '9:8 8:4', '7:4 10:4 12:4', '11:8 10:4', '9:4 7:4 5:4', '9:12'] },
       B: { ch: [6, 6, 7, 7, 1, 1, 5, 1], m: ['13:8 12:4', '10:8 8:4', '14:8 12:4', '11:8 9:4', '12:4 10:4 8:4', '10:8 8:4', '9:4 7:4 9:4', '8:12'] } },
-    { name: 'Gipfelstürmer', by: 'Neon Nordwand', in: ['ski'], style: 'ski', bpm: 126, root: 60, mode: 'major', pluck: 'zither', lead: 'synth', oct: 1, form: 'AABABA',
-      A: { ch: [1, 5, 6, 4, 1, 5, 6, 4], m: ['3:2 3:2 5:4 3:2 2:2 1:4', '2:2 2:2 5:4 2:2 1:2 0:4', '3:2 3:2 5:4 3:2 2:2 1:4', '4:4 3:2 2:2 1:8', '3:2 3:2 5:4 3:2 2:2 1:4', '2:2 2:2 5:4 2:2 1:2 0:4', '6:2 6:2 8:4 6:2 5:2 3:4', '4:4 2:4 1:8'] },
-      B: { ch: [4, 1, 5, 6, 4, 1, 5, 5], m: ['6:6 8:2 6:8', '5:6 8:2 5:8', '5:4 7:4 9:8', '8:4 6:4 3:8', '6:6 8:2 6:8', '5:6 8:2 10:8', '9:4 9:4 9:2 8:2 7:4', '9:12 r:4'] } },
+    { name: 'Gipfelstürmer', by: 'Neon Nordwand', in: ['ski'], style: 'ski', bpm: 126, root: 55, mode: 'major', pluck: 'zither', lead: 'synth', shout: 'hey', form: 'AABABA',
+      A: { ch: [1, 5, 6, 4, 1, 5, 6, 4], m: ['5:2 8:2 10:2 12:2 10:4 8:4', '5:2 7:2 9:2 12:2 11:4 9:4', '6:2 8:2 10:2 13:2 12:4 10:4', '11:2 10:2 8:2 6:2 8:4 9:4', '5:2 8:2 10:2 12:2 15:4 12:4', '14:2 12:2 11:2 9:2 7:4 9:4', '13:2 12:2 10:2 8:2 10:4 13:4', '11:4 9:4 8:8'] },
+      B: { ch: [4, 1, 5, 6, 4, 1, 5, 5], m: ['13:6 15:2 13:8', '12:6 15:2 12:8', '12:4 14:4 16:8', '15:4 13:4 10:8', '13:6 15:2 13:8', '12:6 15:2 17:8', '16:4 14:4 12:2 11:2 9:4', '9:12 r:4'] } },
     { name: 'Flutlicht', by: 'Nachtschicht 3000', in: ['ski'], style: 'ski', bpm: 120, root: 57, mode: 'minor', pluck: 'koto', lead: 'synth', form: 'AABABA',
-      A: { ch: [1, 6, 7, 1, 1, 6, 7, 5], m: ['8:2 8:2 8:2 10:2 r:2 8:2 7:4', '6:2 6:2 6:2 8:2 r:2 6:2 5:4', '7:2 7:2 7:2 9:2 r:2 7:2 9:4', '8:8 r:4 5:2 7:2', '8:2 8:2 8:2 10:2 r:2 8:2 7:4', '6:2 6:2 6:2 8:2 r:2 6:2 5:4', '7:2 7:2 7:2 9:2 r:2 11:2 9:4', '9:4 7:4 5:8'] },
+      A: { ch: [1, 6, 7, 1, 1, 6, 7, 5], m: ['8:2 10:2 12:2 10:2 15:4 12:4', '13:2 12:2 10:2 8:2 10:4 6:4', '14:2 12:2 11:2 9:2 11:4 7:4', '8:2 9:2 10:2 12:2 10:4 8:4', '8:2 10:2 12:2 10:2 15:4 17:4', '13:2 15:2 17:2 15:2 13:4 10:4', '14:2 16:2 18:2 16:2 14:4 11:4', '12:4 9:4 7:8'] },
       B: { ch: [6, 7, 1, 1, 6, 7, 5, 5], m: ['13:6 12:2 10:8', '14:6 12:2 11:8', '15:4 12:4 10:4 12:4', '12:12 r:4', '13:6 12:2 10:8', '14:6 16:2 14:8', '12:4 12:4 12:2 14:2 12:4', '9:8 7:8'] } },
     { name: 'Buckelpisten-Boogie', by: 'Powder Creek Pickers', in: ['ski'], style: 'ski', bpm: 132, swing: 0.2, root: 55, mode: 'mixo', pluck: 'banjo', lead: 'synth', oct: 1, form: 'AABABA',
       A: { ch: [1, 1, 4, 1, 5, 4, 1, 5], m: ['1:2 3:2 5:2 6:2 8:4 6:2 5:2', '1:2 3:2 5:2 6:2 8:8', '4:2 6:2 8:2 9:2 11:4 9:2 8:2', '1:2 3:2 5:2 6:2 8:8', '5:2 7:2 9:2 7:2 5:4 9:4', '4:2 6:2 8:2 6:2 4:4 8:4', '8:2 6:2 5:2 3:2 1:8', '5:4 5:4 7:4 9:4'] },
@@ -390,8 +390,9 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         n.connect(f); f.connect(g); g.connect(L.fx.in);
     };
 
+    const VOWEL = { a: [800, 1250, 2600], e: [480, 1900, 2600], i: [300, 2300, 3000], o: [460, 820, 2500], u: [340, 720, 2400], uh: [620, 1100, 2500] };
     // ---------- Melodiestimmen ----------
-    let lastLeadF = 0;
+    let lastLeadF = 0, jodN = 0;
     const vibrato = (o, t, dur, rate, cents, delay) => {
         if (dur < delay + 0.12) return;
         const l = osc('sine', rate, t, t + dur + 0.3), g = ctx.createGain(); g.gain.setValueAtTime(0, t + delay); g.gain.linearRampToValueAtTime(cents, t + delay + 0.25);
@@ -419,6 +420,17 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             const f1 = biq('peaking', 780, 1.6), f2 = biq('lowpass', 3400, 0.7), h = biq('highpass', 240), g = env(t, 0.07, vel * 0.16, 0.2, 0.85, dur, 0.1);
             f1.gain.value = 5; const a = osc('sawtooth', f, t, stop), b = osc('sawtooth', f, t, stop, 6), bg = ctx.createGain(); bg.gain.value = 0.4;
             a.connect(f1); b.connect(bg); bg.connect(f1); f1.connect(f2); f2.connect(h); h.connect(g); vibrato([a, b], t, dur, 5.6, 15, 0.16); g.connect(to.in);
+        } else if (kind === 'yodel') {      // Jodler: unten Bruststimme („jo", „hol"), oben Kopfstimme („di", „hu"), dazwischen der Kehlkopfschlag
+            const m2 = midi - 12, fy = mtof(m2), head = m2 >= 60, vw = VOWEL[head ? (jodN++ % 2 ? 'u' : 'i') : (jodN++ % 2 ? 'a' : 'o')];
+            const o = ctx.createOscillator(); o.type = head ? 'triangle' : 'sawtooth';
+            const from = lastLeadF && lastLeadF !== fy ? lastLeadF : fy * 0.94;
+            o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(fy, t + 0.028);
+            const src = ctx.createGain(); src.gain.value = head ? 1.5 : 1; o.connect(src); o.start(t); o.stop(stop);
+            const g = env(t, 0.018, vel * (head ? 0.5 : 0.42), 0.2, 0.8, dur, 0.09);
+            for (let j = 0; j < 3; j++) { const fl = biq('bandpass', vw[j], j ? 7 : 4), fg = ctx.createGain(); fg.gain.value = [1, 0.55, 0.25][j]; src.connect(fl); fl.connect(fg); fg.connect(g); }
+            const dry = ctx.createGain(); dry.gain.value = head ? 0.35 : 0.08; src.connect(dry); dry.connect(g);
+            vibrato([o], t, dur, 5.4, head ? 14 : 9, 0.2); g.connect(to.in);
+            lastLeadF = fy; return;
         } else {       // Synthesizer: gleitet vom vorigen Ton herüber
             const fl = biq('lowpass', 1200, 2.5), top = 1500 + 3800 * I, g = env(t, 0.012, vel * 0.15, 0.2, 0.75, dur, 0.1);
             fl.frequency.setValueAtTime(top, t); fl.frequency.setTargetAtTime(top * 0.45, t + 0.02, 0.18);
@@ -446,13 +458,13 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     // ---------- Stimm-Einwürfe ----------
     // Keine Aufnahme: ein Sägezahn als Stimmband, dazu Hauch aus Rauschen, durch drei Formantfilter (Vokale);
     // die Formanten gleiten von Vokal zu Vokal („hey" = e→i, „yeah" = i→e→a). Mehrere leicht versetzte Stimmen = Chor.
-    const VOWEL = { a: [800, 1250, 2600], e: [480, 1900, 2600], i: [300, 2300, 3000], o: [460, 820, 2500], u: [340, 720, 2400], uh: [620, 1100, 2500] };
     const SAY = {      // Vokalfolge, Dauer (s), Hauch am Anfang, Tonfall (Halbtöne über die Dauer)
         hey:  { v: ['e', 'i'], d: 0.26, h: 0.5, fall: -2 },
         uh:   { v: ['uh', 'uh'], d: 0.16, h: 0.15, fall: -3 },
         yeah: { v: ['i', 'e', 'a'], d: 0.42, h: 0.1, fall: -4 },
         ha:   { v: ['a', 'a'], d: 0.14, h: 0.7, fall: -1 },
         oh:   { v: ['o', 'u'], d: 0.5, h: 0.05, fall: -2 },
+        juhu: { v: ['u', 'u', 'i'], d: 0.62, h: 0.12, fall: 12 },          // Juchzer: zieht eine Oktave hinauf
     };
     const vox = (t, word, f0, vel, crowd = 1) => {
         const W = SAY[word];
@@ -550,11 +562,11 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             prog = [...p, ...q]; if (!cur.reg.open && !isMinor(cur.reg.mode) && !dark && rngH() < 0.5) prog[7] = 4;
         }
         if (cur.song) {
-            const part = cur.song[cur.song.form[Math.min(secN, cur.song.form.length - 1)]];
+            const letter = cur.song.form[Math.min(secN, cur.song.form.length - 1)], part = cur.song[letter];
             prog = part.ch.map((d) => d - 1);
             const mel = part.m.map((b) => { let at = 0; const o = []; for (const tok of b.split(' ')) { const [d, l] = tok.split(':'), len = +l; if (d !== 'r') o.push({ s: at, len, m: S.deg(+d - 1) + 12 * (cur.song.oct || 0) }); at += len; } return o; });
             const first = secN === 0, last = secN === cur.song.form.length - 1;
-            sec = { feat: { ...feat, ld: 1, soft: first, hi: last || feat.hi ? 1 : 0, pl: first ? 1 : feat.pl, dr: first && cur.style !== 'hut' ? 0 : 1, bs: first ? 0.6 : 1 }, S, prog,
+            sec = { harm: letter === 'B' || last, lead: letter === 'B' && cur.song.lead2 ? cur.song.lead2 : cur.song.lead, feat: { ...feat, ld: 1, soft: first, hi: last || feat.hi ? 1 : 0, pl: first ? 1 : feat.pl, dr: first && cur.style !== 'hut' ? 0 : 1, bs: first ? 0.6 : 1 }, S, prog,
                     arp: ARPS[cur.song.arp ?? secN % ARPS.length], arp2: ARPS[((cur.song.arp ?? 0) + 1 + secN) % ARPS.length], rich: secN % 2 ? 1 : 0, mel, rng, fill: true, bassOct: secN % 2 === 1 };
             return;
         }
@@ -641,6 +653,12 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
                 }
             }
 
+            // ----- Juchzer und Rufe (Stücke mit `shout`) -----
+            if (cur.song && cur.song.shout && secN > 0 && (ski ? I > 0.6 : true) && (cur.mode !== 'build' || day > 0.4)) {
+                if (cur.song.shout === 'juhu' && bar === 7 && s === (cur.bpb === 3 ? 4 : 8) && secN % 2 === 1) vox(t, 'juhu', 300 + 60 * (secN % 3), 0.7);
+                if (cur.song.shout === 'hey' && bar % 4 === 3 && s === 12) vox(t, 'hey', 250, 0.6, 3);
+            }
+
             // ----- Bass -----
             if (feat.bs) {
                 if (waltz) {
@@ -704,7 +722,15 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             const melOn = feat.ld && !tense && (ski ? I > (cur.song ? 0.3 : 0.58) : trap ? Ix > (cur.song ? 0.3 : 0.58) : hutM || stube ? true : day > 0.3);
             if (melOn) for (const n of sec.mel[bar]) if (n.s === s) {
                 const dur = n.len * spb * 0.92, tt = t + hum();
-                if (feat.soft) { pluck(tt, n.m, 0.55, 0.1, cur.reg.pluck); continue; }             // erster Durchgang: das Zupfinstrument stellt die Melodie vor
+                if (feat.soft) { pluck(tt, n.m, 0.62, 0.1, cur.reg.pluck); continue; }
+                const third = sec.harm && n.len >= 2 ? S.ladder[S.ladder.indexOf(n.m) - 2] : 0;        // zweite Stimme eine Terz tiefer
+                if (cur.song && !ski && !trap) {
+                    const ld = sec.lead || cur.reg.lead;
+                    lead(tt, n.m, dur, 0.95, ld); if (third) lead(tt + 0.01, third, dur, 0.5, ld === 'yodel' ? 'accordion' : ld);
+                    if (feat.hi) pluck(tt, n.m + 12, 0.24, -0.3, cur.reg.pluck);
+                    continue;
+                }
+                if (third && ski) lead(tt, third, dur, 0.45, 'synth', L.lead, I);             // erster Durchgang: das Zupfinstrument stellt die Melodie vor
                 if (ski || trap) { lead(tt, n.m - (trap ? 12 : 0), dur, trap ? 0.6 : 0.85, 'synth', L.lead, I); if (feat.hi || trap) pluck(tt, n.m, trap ? 0.5 : 0.3, 0.3, cur.reg.pluck); }
                 else if (hutM) { lead(tt, n.m, dur, 0.95, 'accordion'); if (feat.hi && S.ladder.includes(n.m)) lead(tt, S.ladder[Math.max(0, S.ladder.indexOf(n.m) - 2)], dur, 0.5, 'accordion'); }
                 else { lead(tt, n.m, dur, 0.8, cur.reg.lead); if (feat.hi) pluck(tt, n.m + 12, 0.22, -0.3, cur.reg.pluck); }

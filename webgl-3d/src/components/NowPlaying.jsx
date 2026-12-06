@@ -39,6 +39,7 @@ const CSS = `
 .mt-isl-btn { background: rgba(255,255,255,0.1); border: none; color: #fff; border-radius: 999px; height: 34px; min-width: 34px; padding: 0 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .mt-isl-btn:active { background: rgba(255,255,255,0.22); }
 .mt-seg { display: flex; align-items: center; gap: 6px; flex: none; height: 34px; padding: 0 10px; border-radius: 999px; border: none; background: none; color: #fff; font-size: 12.5px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; transition: background 0.2s; }
+.mt-island.cmp .mt-seg { padding: 0 7px; gap: 4px; font-size: 12px; }
 .mt-seg:hover { background: rgba(255,255,255,0.08); } .mt-seg.on { background: rgba(255,255,255,0.16); }
 @keyframes mtIslIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
 .mt-isl-panel { animation: mtIslIn 0.32s cubic-bezier(.3,1.25,.4,1); border-top: 1px solid rgba(255,255,255,0.1); margin-top: 4px; }
@@ -138,7 +139,7 @@ const grade = (x) => (x >= 75 ? '#4ade80' : x >= 55 ? '#a3e635' : x >= 35 ? '#fb
  * `stats` fehlt beim Selbstfahren – dann bleiben Ereignis, Funk und Musik.
  * `radio` = { msg, person: { name, role, icon }, canJump, onJump, onClose }, `event` = { name, goal, left }.
  */
-export function GameIsland({ pos, radio, event, compact, stats, money, fmt, level, onFocus, icons, wIcon }) {
+export function GameIsland({ pos, radio, event, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
     const Ico = icons;                                  // die Strichsymbole des HUD
     const { track: tr, mode, m } = useIsland();
     const [sel, setSel] = useState(null);
@@ -149,7 +150,7 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
         const close = (e) => { if (!e.target.closest?.('.mt-island')) setSel(null); };
         window.addEventListener('pointerdown', close); return () => window.removeEventListener('pointerdown', close);
     }, [sel]);
-    const view = radio ? 'radio' : sel === 'event' && !event ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
+    const view = radio ? 'radio' : sel === 'more' && !more ? null : sel === 'event' && !event ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
     const evT = event ? `${Math.floor(event.left / 60)}:${String(event.left % 60).padStart(2, '0')}` : '';
     const tone = radio ? (radio.msg.tone === 'warn' ? '#fcd34d' : radio.msg.tone === 'good' ? '#86efac' : '#9aa0a8') : '';
     const down = (e) => { if (!radio || e.target.closest('button')) return; drag.current = { x: e.clientX, id: e.pointerId, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ältere Browser */ } };
@@ -171,7 +172,7 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
     );
     return (
         <div style={{ position: 'fixed', zIndex: 14, boxSizing: 'border-box', display: 'flex', justifyContent: 'center', pointerEvents: 'none', ...pos }}>
-            <div className="mt-island" style={{ ...SHELL, pointerEvents: 'auto', maxWidth: '100%', borderRadius: view ? 24 : 21, padding: 4,
+            <div className={'mt-island' + (compact ? ' cmp' : '')} style={{ ...SHELL, pointerEvents: 'auto', maxWidth: '100%', borderRadius: view ? 24 : 21, padding: 4,
                                                width: view === 'radio' ? 'min(620px, 100%)' : 'fit-content', minWidth: view && view !== 'peek' && view !== 'radio' ? 'min(340px, 100%)' : 0 }}>
                 <style>{CSS}</style>
                 {/* ---- die Zeile: ein Punkt je Thema ---- */}
@@ -200,7 +201,8 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
                             {!compact && <span style={{ maxWidth: 130, ...ellip }}>{event.name}</span>}<span style={{ color: '#fcd34d' }}>{evT}</span>
                         </Seg>
                     )}
-                    <Seg k="music" view={view} pick={pick} title="Musik"><Cover track={tr} size={22} /><Eq on={m.on} /></Seg>
+                    <Seg k="music" view={view} pick={pick} title="Musik"><Cover track={tr} size={22} />{!compact && <Eq on={m.on} />}</Seg>
+                    {more && <Seg k="more" view={view} pick={pick} title="Gebiet und Einstellungen"><span style={{ letterSpacing: '0.12em', opacity: 0.8 }}>•••</span></Seg>}
                 </div>
 
                 {/* ---- der aufgeklappte Teil ---- */}
@@ -267,6 +269,30 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
                                 {st.forecastName && <Row k="Danach" v={st.forecastName} sub={'in ' + (st.forecastIn ?? 0) + ' s'} />}
                                 <Meter k="Pistenzustand" pct={st.pisteCondition || 0} col={grade(st.pisteCondition || 0)} v={(st.pisteCondition || 0) + ' %'} />
                                 <Meter k="Beschneiung" pct={need === 0 ? (sup > 0 ? 100 : 0) : sup / need * 100} col={waterCol} v={sup + ' / ' + need + ' Wasser'} />
+                            </>
+                        )}
+                        {view === 'more' && (
+                            <>
+                                {more.land && (
+                                    <>
+                                        <Head>Gebiet</Head>
+                                        <button className="mt-isl-btn" onClick={() => { more.onLand(); setSel(null); }} style={{ width: '100%', textAlign: 'left', marginBottom: 12 }}>
+                                            {more.landOpen ? 'Landkarte schließen' : 'Land dazukaufen …'}
+                                        </button>
+                                    </>
+                                )}
+                                {more.gfx && (
+                                    <>
+                                        <Head>Bildqualität · Stufe {more.gfx.tier} von {more.gfx.max}</Head>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                            {more.choices.map((c) => (
+                                                <button key={c.n} className="mt-isl-btn" title={c.sub} onClick={() => more.onGfx(c.n)}
+                                                        style={c.n === more.gfx.fix ? { background: '#f7c81e', color: '#000' } : null}>{c.name}</button>
+                                            ))}
+                                        </div>
+                                        {more.gfx.tier <= 2 && <div style={{ fontSize: 11, opacity: 0.6, marginTop: 8, textAlign: 'left', lineHeight: 1.35 }}>Auf dieser Stufe sind Oberflächenmuster, Schneefahnen und Umgebungsverdeckung abgeschaltet.</div>}
+                                    </>
+                                )}
                             </>
                         )}
                         {view === 'event' && (

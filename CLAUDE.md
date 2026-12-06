@@ -532,6 +532,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Ohrwürmer: die Stücke ab „Sessellift-Serenade" folgen einem Rezept – kurzes Motiv, dreimal fast gleich und einmal
   aufgelöst, kleine Schritte mit einem Sprung, fester Rhythmus, Schluss auf dem Grundton. Neue Stücke so bauen und
   KEINE bekannten Melodien nachschreiben. `oct: 1` hebt eine tief notierte Melodie eine Oktave an.
+- Melodien (Rückmeldung des Nutzers, Dez. 2026: „zu viel derselbe Ton"): keine Tonwiederholungen als Motiv, keine langen
+  Liegetöne am Stück – Bögen aus Achteln mit Sprung und Rückweg, Sequenzen eine Stufe höher. Im B-Teil und im letzten
+  Durchgang singt eine zweite Stimme eine Terz tiefer (`sec.harm`), der B-Teil kann ein anderes Soloinstrument haben
+  (`lead2`). Jodelstimme: `lead`-Art `yodel` (unten Bruststimme „o/a" als Sägezahn, oben Kopfstimme „i/u" als Dreieck,
+  dazwischen ein schneller Tonsprung). Juchzer und Rufe: `shout: 'juhu' | 'hey'` am Stück (über `vox`).
 - Insel (`components/NowPlaying.jsx`): im Menü `NowPlaying` oben in der Mitte (nur Musik: Pille mit Cover und Balken,
   angetippt Pause/Weiter/Lautstärke). Im Spiel ist `GameIsland` die GANZE Kopfanzeige (Dez. 2026, ersetzt `StatusBoard`,
   `RadioCard`, Ereigniszeile und den Knopf „Musik"): zugeklappt eine Zeile mit Punkten – Geld (nur Kontostand), Publikum
@@ -541,6 +546,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Wetter (Vorhersage, Pistenzustand, Beschneiung), Ereignis (Ziel), Musik. Ein Funkspruch klappt von selbst auf
   (antippen = hinspringen, wischen = schließen). Beim Selbstfahren fehlt `stats` – dann bleiben Ereignis, Funk, Musik.
   Neue Anzeigen für oben als weiteren Punkt (`Seg`) samt Feld bauen, nicht als eigene Karte daneben.
+  Der Punkt „•••" (Prop `more`) trägt, was früher als Knöpfe „Land" und „Grafik" in der Kopfleiste saß: Land dazukaufen
+  (öffnet `LandPanel`) und die Bildqualität (`GFX_CHOICES`). Links oben bleibt nur „Menü".
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
