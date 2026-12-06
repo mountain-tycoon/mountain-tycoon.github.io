@@ -74,6 +74,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (die verschmolzenen Kisten haben keine brauchbaren UVs). Deshalb nur für Dinge, die stehen – nie für Fahrzeuge oder
   Figuren. Das Muster blendet aus, sobald es kleiner als ein Bildpunkt wird (`sPx`; feines Korn zuerst – ohne das
   flimmerten Putz und Mauern aus mittlerer Entfernung). `SURF.uSurf` schaltet es auf den Stufen 0–2 ab.
+- **Talnebel und Schneefahnen** (`Atmo3D.js`, `updateAtmo` in der Szene): der Talnebel ist KEIN eigener Bilddurchgang –
+  das Modul ersetzt beim Laden die Nebel-Bausteine von three.js (`fog_pars_*`, `fog_vertex`, `fog_fragment`) und hängt
+  eine Dunstschicht an, die am Talboden am dichtesten ist (Dunstmenge entlang des Sehstrahls, geschlossene Formel).
+  Die Stellwerte liegen in EINEM geteilten `Float32Array` (`HAZE.v`: Dichte, Fußhöhe, 1/Schichtdicke, Deckel), das als
+  Uniform `uHaze` in allen Materialien mit Nebel steckt; eigene ShaderMaterials brauchen `uHaze: hazeUniform()`, und wer
+  `fog_fragment` selbst ersetzt, hängt `HAZE_FRAG` an (`SOFT_FOG` tut das). Am dichtesten in der Dämmerung und bei
+  Schneefall, nachts wenig (sonst verschluckt er die Lichter). Schneefahnen (`makeSnowPlumes`, ab Stufe 3): weiche
+  Punkte, die bei Wind von den vier höchsten Gipfeln wegziehen; dicht vor der Kamera blenden sie aus. Ausprobieren:
+  `__mtCam.plume(0…1)` (feste Stärke, `null` = wieder nach Wind), `__mtCam.wind`.
 - **Schatten in der Übersicht:** `focusShadow(punkt, halbe Breite)` zieht die Schattenkarte auch ohne Selbstfahren um den
   Blickpunkt zusammen, in festen Stufen (×1,3) je nach Kameraabstand – nah am Dorf sind die Schatten scharf, weit
   herausgezoomt gilt die ganze Karte. `normalBias` schrumpft mit dem Ausschnitt.

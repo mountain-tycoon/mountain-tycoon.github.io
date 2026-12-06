@@ -31,6 +31,7 @@ import { makeRailway } from './Rail3D.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { surface, SURF } from './Surface3D.js';
+import { HAZE, makeSnowPlumes } from './Atmo3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -1588,6 +1589,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Gebaut werden sie mit dem Pistenwerkzeug in der Breite 'loipe'; jede Ankunft eines Läufers am
     // Loipenende bringt eine kleine Loipengebühr.
     let dayNow = 1;                       // Tageslicht 0…1 (aus der Himmelsrechnung), für die Langläufer
+    let plumeSpots = [];                  // Gipfelpunkte für die Schneefahnen (Atmo3D)
     const LOIPE_RGB = [0.16, 0.60, 0.56], LOIPE_HEX = 0x2a9d8f, LOIPE_FEE = 4;
     const loipen = createLoipen({
         scene, posAt: (gx, gy) => worldPosSmooth(gx, gy), hasSnowAt: (gx, gy) => hasSnowAt(gx, gy),
@@ -4065,6 +4067,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const names = PEAK_NAMES[level.id] || PEAK_NAMES.sandbox;
         const cand = findTopPeaks(heightmap, gridSize, 9, INS * 0.12);
         const peaks = cand.filter(pk => hasSkiableFlank(pk.x, pk.y)).slice(0, 3);
+        plumeSpots = cand.slice(0, 4).map(pk => worldPos(pk.x, pk.y));
         peaks.forEach((pk, i) => {
             const cross = makeSummitCross(i === 0 ? 1.25 : 1.0);
             cross.position.copy(worldPos(pk.x, pk.y)); cross.rotation.y = 0.3 + i;
@@ -7471,6 +7474,25 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * um die Kamera, die abwechselnd aufblitzen und langsam sinken; nur auf den höheren Qualitätsstufen und nur,
      * solange lockerer Neuschnee liegt, die Sonne scheint und es nicht schneit.
      */
+    /**
+     * ATMOSPHÄRE (Atmo3D.js): Talnebel – am Talboden am dichtesten, morgens, abends und bei Schneefall kräftiger, am
+     * hellen Mittag nur ein Hauch – und Schneefahnen an den Gipfeln, sobald der Wind auffrischt (ab Qualitätsstufe 3).
+     */
+    let hazeY0 = null, plumes = null, plumeTest = null;   // plumeTest: feste Stärke zum Ausprobieren (`__mtCam.plume(0…1)`)
+    const updateAtmo = (t) => {
+        if (hazeY0 == null) hazeY0 = worldPos(BASE_GX, BASE_GY).y;
+        const relief = Math.max(20, (plumeSpots[0] ? plumeSpots[0].y : hazeY0 + 60) - hazeY0);
+        // am dichtesten in der Dämmerung; nachts wenig, sonst verschluckt er die Lichter im Ort
+        HAZE.v[0] = 0.0035 + 0.013 * 4 * dayNow * (1 - dayNow) + 0.003 * (1 - dayNow) + 0.012 * Math.min(1, weather.snowfall * 2);
+        HAZE.v[1] = hazeY0;
+        HAZE.v[2] = 1 / Math.max(5, relief * 0.09);
+        HAZE.v[3] = 0.62;
+        if (qTier < 3 || !plumeSpots.length) { if (plumes) plumes.visible = false; return; }
+        if (!plumes) { plumes = makeSnowPlumes(plumeSpots); scene.add(plumes); }
+        const str = plumeTest ?? Math.max(0, Math.min(1, (wind.strength - 0.12) * 2 + (wind.gustF || 0) * 0.6)) * (0.25 + 0.75 * dayNow) * Math.max(0.3, 1 - weather.snowfall * 2);
+        plumes.userData.tint.copy(sun.color).lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(0.55 + 0.45 * dayNow);
+        plumes.userData.update(t, wind.x, wind.z, str, renderer.domElement.height * 0.9);
+    };
     let diamond = null;
     const updateDiamondDust = (t) => {
         const want = qTier >= 3 ? Math.max(0, Math.min(1, ((weather.powder ?? 0.45) - 0.4) * 2.2)) * dayNow * Math.max(0, 1 - weather.snowfall * 4) : 0;
@@ -7507,7 +7529,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let shadowTick = 0;
     let skipRender = false;   // nur beim Entwickeln: Bild auslassen, um die Rechenzeit je Bild zu messen
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
-        Object.assign(window.__mtCam, { clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
+        Object.assign(window.__mtCam, { wind, plume: (v) => { plumeTest = v; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
@@ -7590,6 +7612,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         sp.needsUpdate=true;
         updateGustVeil(t);
         updateDiamondDust(t);
+        updateAtmo(t);
         if (skipRender) { /* nur rechnen (Zeitmessung beim Entwickeln) */ }
         else if (composer) {
             snowU.uTime.value = t % 1000;

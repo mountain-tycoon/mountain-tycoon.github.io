@@ -12,6 +12,7 @@
 //                    mit Schaum an den Stromschnellen.
 import * as THREE from 'three';
 import { SOFT_FOG } from './SnowSurface.js';
+import { hazeUniform } from './Atmo3D.js';
 
 const sm01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const WATER = 2;                 // landcover-Kennung für Wasser
@@ -306,7 +307,8 @@ export function buildWater(world, gridSize, info, opts = {}) {
         uDeep: { value: new THREE.Color(0.05, 0.19, 0.33) },
         uShallow: { value: new THREE.Color(0.24, 0.50, 0.58) },
         uHorizonCol: { value: new THREE.Color(0.86, 0.91, 0.95) },
-        uRim: { value: new THREE.Vector2(opts.rim ? opts.rim[0] : 1e8, opts.rim ? opts.rim[1] : 2e8) }
+        uRim: { value: new THREE.Vector2(opts.rim ? opts.rim[0] : 1e8, opts.rim ? opts.rim[1] : 2e8) },
+        uHaze: hazeUniform()
     }]);
     const mat = new THREE.ShaderMaterial({
         uniforms, vertexShader: VERT, fragmentShader: FRAG,

@@ -14,6 +14,7 @@
 //   color   Untergrund ohne Schnee
 //   aSnow   liegender Neu-/Kunstschnee 0..1 (Spielfeld; das Umland rechnet ihn aus uFresh)
 //   aMark   x: Anlagen-Einfärbung (0..1 eisig, ab 2 blaue Kantenlinie) · y: Kronendach 0..1
+import { HAZE_FRAG } from './Atmo3D.js';
 import * as THREE from 'three';
 
 export const FRESH_BINS = 24;
@@ -290,7 +291,7 @@ export const SOFT_FOG = /* glsl */`
         float sfF = sfD <= 0.5 ? sfD : 0.5 + 0.42 * (1.0 - exp(-(sfD - 0.5) * 2.4));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, sfF);
     #endif
-`;
+` + HAZE_FRAG;
 // … und ganz außen geht das Gelände in die Farbe des Horizonts über.
 const FRAG_FOG = SOFT_FOG + /* glsl */`
     #ifdef USE_FOG
