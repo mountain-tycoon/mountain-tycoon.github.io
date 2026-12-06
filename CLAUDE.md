@@ -162,6 +162,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `localStorage['mt.outfit']` bzw. je Konto `mt.outfit:<Name>`. Ein neues Outfit ist nur ein weiterer Eintrag in
   `OUTFITS`. Für die Ski gibt es zusätzlich `SKI_BRANDS` (bekannte Hersteller in ihren typischen Farben – nur der
   Name als Schrift, keine Logos oder nachgebauten Dekore).
+- Marken (Dez. 2026): KEINE echten Markennamen mehr – `SKI_BRANDS` und die Bekleidungsmarken der Outfits (`LABELS`:
+  `brand` für Kleidung, `skiBrand` für den Ski) sind erfundene, an bekannte Hersteller angelehnte Namen („Atomik",
+  „Völkel", „Bognar" …). Die Ids der Skimarken sind die alten geblieben (gespeicherte Auswahl). Neue Marken ebenso
+  abwandeln, keine Logos.
+- Körper (`BODY`, `getBody`/`setBody`, im Outfit-Speicher unter `body`): Größe, Statur, Hautton, Frisur (kurz, Stoppeln,
+  kinnlang, lang, Pferdeschwanz, Zöpfe, Locken, Glatze), Haarfarbe (`null` = wie das Kopfteil) und Bart – gilt in jeder
+  Sportart. `composeOutfit(…, body)` mischt die Felder ins Outfit (`height`, `build`, `skin`, `hairStyle`, `beard`),
+  `selectionKey` enthält sie. In `SkiFigure.js` hängt alles am Rumpf in `trunk` (wird mit `bw` breiter), Arme und Beine
+  über `limbW`; der Kopf bleibt gleich groß. Frisuren schauen unter Helm und Mütze hervor (Block „Frisur und Bart").
+- Ski (`skiGeo`, `skiTopSheet` in `SkiFigure.js`): eine geteilte Form mit Taille und aufgebogener runder Schaufel, drei
+  Flächengruppen (Oberseite, Wangen, Belag); die Oberseite trägt ein gezeichnetes Dekor mit dem Markennamen (je
+  Farb-/Markenkombination eine Zeichenfläche, zwischengespeichert). Der Ski hat deshalb ein Material-FELD.
 - Sportarten: `SPORTS` und `SPORT_OUTFITS` in `SkiOutfits.js`. Alpin ist die frei kombinierbare Garderobe; für
   Langlauf, Eishockey und Gleitschirm gibt es je eine Handvoll ganzer Ausrüstungen (`gear`: schmale Ski und lange
   Stöcke, Gewehr `rifle`, Gitter `eyes: 'cage'`, Gurtzeug). Die Wahl je Sportart liegt im selben Speicher

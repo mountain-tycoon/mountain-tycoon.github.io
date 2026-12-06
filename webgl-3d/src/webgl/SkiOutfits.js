@@ -139,23 +139,63 @@ export const rewardsAt = (n) => [...REWARD_OUTFITS, ...Object.values(SPORT_OUTFI
 export const isUnlocked = (o, done) => !o.unlock || done >= o.unlock;
 
 // ===== SKIMARKEN =====
-// Ski bekannter Hersteller, in deren typischen Farben. Nur der Name als Schrift – keine Logos, keine
-// nachgebauten Dekore. (Öffentliches Fanprojekt: die Namen gehören den jeweiligen Herstellern.)
+// Erfundene Marken, die an bekannte Hersteller erinnern (Name abgewandelt, typische Farben) – keine echten Namen,
+// keine Logos, keine nachgebauten Dekore. Der Name steht als Schrift auf dem Ski (`skiBrand`, siehe SkiFigure.js).
+// Die Ids sind die alten geblieben, damit gespeicherte Auswahlen weiter gelten.
 export const SKI_BRANDS = [
-    { id: 'ski_atomic',    name: 'Atomic',    ski: 0xd8232a, skiTop: 0xf4f4f2, pole: 0xd8232a },
-    { id: 'ski_head',      name: 'Head',      ski: 0x16181c, skiTop: 0xf4f4f2, pole: 0xe2e4e8 },
-    { id: 'ski_rossignol', name: 'Rossignol', ski: 0xf2f2f0, skiTop: 0xd21f2b, pole: 0x1f3f8f },
-    { id: 'ski_fischer',   name: 'Fischer',   ski: 0xf2d21a, skiTop: 0x15171a, pole: 0x15171a },
-    { id: 'ski_voelkl',    name: 'Völkl',     ski: 0x1a1c20, skiTop: 0xf2d21a, pole: 0xf2d21a },
-    { id: 'ski_salomon',   name: 'Salomon',   ski: 0x1b62b8, skiTop: 0xf4f4f2, pole: 0x15171a },
-    { id: 'ski_blizzard',  name: 'Blizzard',  ski: 0xf06a1c, skiTop: 0x15171a, pole: 0xf06a1c },
-    { id: 'ski_nordica',   name: 'Nordica',   ski: 0xc81e28, skiTop: 0x15171a, pole: 0x8a8f96 },
-    { id: 'ski_elan',      name: 'Elan',      ski: 0x2fa64a, skiTop: 0x15171a, pole: 0x2fa64a },
-    { id: 'ski_k2',        name: 'K2',        ski: 0x15171a, skiTop: 0xd8232a, pole: 0xd8232a },
-    { id: 'ski_stoeckli',  name: 'Stöckli',   ski: 0xc9ced4, skiTop: 0x1f4f9f, pole: 0x1f4f9f },
-    { id: 'ski_dynastar',  name: 'Dynastar',  ski: 0x1f4fb5, skiTop: 0xf2d21a, pole: 0xf2d21a }
+    { id: 'ski_atomic',    name: 'Atomik',    ski: 0xd8232a, skiTop: 0xf4f4f2, pole: 0xd8232a },
+    { id: 'ski_head',      name: 'Hedd',      ski: 0x16181c, skiTop: 0xf4f4f2, pole: 0xe2e4e8 },
+    { id: 'ski_rossignol', name: 'Rossignal', ski: 0xf2f2f0, skiTop: 0xd21f2b, pole: 0x1f3f8f },
+    { id: 'ski_fischer',   name: 'Fischerl',  ski: 0xf2d21a, skiTop: 0x15171a, pole: 0x15171a },
+    { id: 'ski_voelkl',    name: 'Völkel',    ski: 0x1a1c20, skiTop: 0xf2d21a, pole: 0xf2d21a },
+    { id: 'ski_salomon',   name: 'Salomo',    ski: 0x1b62b8, skiTop: 0xf4f4f2, pole: 0x15171a },
+    { id: 'ski_blizzard',  name: 'Blizzart',  ski: 0xf06a1c, skiTop: 0x15171a, pole: 0xf06a1c },
+    { id: 'ski_nordica',   name: 'Nordika',   ski: 0xc81e28, skiTop: 0x15171a, pole: 0x8a8f96 },
+    { id: 'ski_elan',      name: 'Elahn',     ski: 0x2fa64a, skiTop: 0x15171a, pole: 0x2fa64a },
+    { id: 'ski_k2',        name: 'K3',        ski: 0x15171a, skiTop: 0xd8232a, pole: 0xd8232a },
+    { id: 'ski_stoeckli',  name: 'Stöckl',    ski: 0xc9ced4, skiTop: 0x1f4f9f, pole: 0x1f4f9f },
+    { id: 'ski_dynastar',  name: 'Dynastern', ski: 0x1f4fb5, skiTop: 0xf2d21a, pole: 0xf2d21a }
 ];
+for (const b of SKI_BRANDS) b.skiBrand = b.name;
+// Bekleidungsmarken der Outfits – ebenfalls abgewandelt. `brand` = Jacke/Hose, `skiBrand` = Schrift auf dem Ski.
+const LABELS = {
+    modern: ['Bognar', 'Atomik'], freeride: ['Mammuth', 'Fraktion'], white: ['Monclair', 'Stöckl'], night: ['Spyda', 'Hedd'],
+    park: ['Burten', 'Armada-Lu'], racer: ['Descento', 'Fischerl'], neon: ['Ellessa', 'Blizzart'], seventies: ['Sportalm-Sepp', 'Kneissel'],
+    sixties: ['Bognar', 'Kästel'], pioneer: ['Lodenfrei', 'Eschenholz']
+};
 OUTFITS.push(...REWARD_OUTFITS);
+for (const o of OUTFITS) { const l = LABELS[o.id]; o.brand = o.brand || (l ? l[0] : 'Gipfelwerk'); o.skiBrand = o.skiBrand || (l ? l[1] : 'Gipfelwerk'); }
+
+// ===== KÖRPER =====
+// Größe, Statur, Hautton, Frisur, Haarfarbe und Bart gelten für die Figur in jeder Sportart. Gespeichert als `body`
+// im selben Speicher wie die Garderobe. Haarfarbe `null` = die des gewählten Kopfteils (wie früher).
+export const BODY = {
+    heights: [{ id: 'xs', name: 'klein', v: 0.92 }, { id: 's', name: 'eher klein', v: 0.96 }, { id: 'm', name: 'mittel', v: 1 }, { id: 'l', name: 'groß', v: 1.04 }, { id: 'xl', name: 'sehr groß', v: 1.08 }],
+    builds: [{ id: 'slim', name: 'schlank', v: 0.9 }, { id: 'normal', name: 'normal', v: 1 }, { id: 'strong', name: 'kräftig', v: 1.1 }, { id: 'heavy', name: 'stämmig', v: 1.22 }],
+    skins: [0xf6d9c4, 0xe2b594, 0xd29f78, 0xb07c56, 0x86583a, 0x5a3a2a],
+    hairStyles: [{ id: 'short', name: 'kurz' }, { id: 'buzz', name: 'Stoppeln' }, { id: 'bob', name: 'kinnlang' }, { id: 'long', name: 'lang' },
+        { id: 'pony', name: 'Pferdeschwanz' }, { id: 'braids', name: 'Zöpfe' }, { id: 'curly', name: 'Locken' }, { id: 'bald', name: 'Glatze' }],
+    hairCols: [0x16120f, 0x3b2a1e, 0x6a4424, 0x9a6a3a, 0xd8b77a, 0xb5482a, 0x9aa0a6, 0xf0ece4, 0xe04a9a, 0x2f7fd0],
+    beards: [{ id: 'none', name: 'ohne' }, { id: 'stubble', name: 'Dreitagebart' }, { id: 'mustache', name: 'Schnauzer' }, { id: 'full', name: 'Vollbart' }]
+};
+const BODY_DEFAULT = { height: 'm', build: 'normal', skin: 1, hairStyle: 'short', hairCol: null, beard: 'none' };
+export function getBody() {
+    let b = null;
+    try { const raw = localStorage.getItem(key()); b = raw && raw[0] === '{' ? JSON.parse(raw).body : null; } catch { b = null; }
+    return { ...BODY_DEFAULT, ...(b && typeof b === 'object' ? b : {}) };
+}
+export function setBody(b) {
+    try { const raw = localStorage.getItem(key()); const old = raw && raw[0] === '{' ? JSON.parse(raw) : {};
+        localStorage.setItem(key(), JSON.stringify({ ...old, body: b })); } catch { /* privater Modus */ }
+}
+/** Die Körper-Felder, die SkiFigure liest. */
+const bodyFields = (b) => {
+    const f = { height: (BODY.heights.find(h => h.id === b.height) || BODY.heights[2]).v, build: (BODY.builds.find(x => x.id === b.build) || BODY.builds[1]).v,
+        skin: BODY.skins[b.skin] ?? BODY.skins[1], hairStyle: b.hairStyle, beard: b.beard };
+    if (typeof b.hairCol === 'number') f.hair = b.hairCol;
+    return f;
+};
+const bodyKey = (b) => [b.height, b.build, b.skin, b.hairStyle, b.hairCol, b.beard].join(',');
 const partById = (id) => SKI_BRANDS.find(b => b.id === id) || OUTFITS.find(o => o.id === id) || null;
 
 // ===== EINZELTEILE =====
@@ -165,7 +205,7 @@ export const SLOTS = [
     { key: 'top',   label: 'Oberteil', fields: ['torso', 'jacket', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove'], fit: 'topFit' },
     { key: 'pants', label: 'Hose',     fields: ['pants', 'knee'], fit: 'pantsFit' },
     { key: 'boots', label: 'Schuhe',   fields: ['boot', 'bootDark'] },
-    { key: 'ski',   label: 'Ski',      fields: ['ski', 'skiTop', 'pole'] }
+    { key: 'ski',   label: 'Ski',      fields: ['ski', 'skiTop', 'pole', 'skiBrand'] }
 ];
 export const outfitById = (id) => OUTFITS.find(o => o.id === id) || OUTFITS[0];
 
@@ -207,10 +247,10 @@ export function setSportChoice(sport, id) {
 /** Auswahl für alle Teile aus einem Outfit. */
 export const presetSelection = (id) => Object.fromEntries(SLOTS.map(sl => [sl.key, id]));
 /** Aus der Auswahl das Outfit zusammensetzen, das SkiFigure baut. */
-export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = null) {
+export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = null, body = getBody()) {
     if (sport !== 'alpin' && SPORT_OUTFITS[sport]) {
         const id = sportId || getSportChoice(sport), src = SPORT_OUTFITS[sport].find(o => o.id === id) || SPORT_OUTFITS[sport][0];
-        return { ...src, topFit: src.fit || 'normal', pantsFit: src.fit || 'normal' };
+        return { ...src, topFit: src.fit || 'normal', pantsFit: src.fit || 'normal', ...bodyFields(body) };
     }
     const out = {};
     for (const sl of SLOTS) {
@@ -218,10 +258,10 @@ export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = n
         for (const f of sl.fields) out[f] = src[f];
         if (sl.fit) out[sl.fit] = src.fit || 'normal';
     }
-    return out;
+    return Object.assign(out, bodyFields(body));
 }
 /** Kurzer Schlüssel der Auswahl (ändert er sich, wird die Figur neu gebaut). */
-export const selectionKey = (sel = getSelection(), sport = 'alpin') => (sport !== 'alpin' && SPORT_OUTFITS[sport] ? getSportChoice(sport) : SLOTS.map(sl => sel[sl.key]).join('|'));
+export const selectionKey = (sel = getSelection(), sport = 'alpin', body = getBody()) => (sport !== 'alpin' && SPORT_OUTFITS[sport] ? getSportChoice(sport) : SLOTS.map(sl => sel[sl.key]).join('|')) + '#' + bodyKey(body);
 
 /** Hat dieser Spieler seine Figur schon einmal eingekleidet? (Sonst zeigt das Spiel beim ersten Start die Garderobe.) */
 export function hasChosenOutfit() {

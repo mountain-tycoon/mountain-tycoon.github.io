@@ -54,6 +54,66 @@ const fabricNormal = () => {
     return fabricTex;
 };
 
+/**
+ * Skiform: taillierte Latte mit aufgebogener, runder Schaufel und leicht aufgebogenem Ende. Drei Flächengruppen:
+ * 0 = Oberseite (trägt das Dekor mit dem Markennamen), 1 = Seitenwangen, 2 = Belag. Einmal gebaut, von allen geteilt.
+ */
+let skiGeoShared = null;
+const skiGeo = () => {
+    if (skiGeoShared) return skiGeoShared;
+    const N = 22, Z0 = -0.45, Z1 = 0.6, T = 0.013;
+    const st = [];
+    for (let i = 0; i <= N; i++) {
+        const u = i / N, z = Z0 + (Z1 - Z0) * u;
+        let w = 0.0315 + 0.0085 * Math.pow(Math.abs(2 * u - 0.92), 2.2);             // Taille knapp hinter der Mitte
+        if (u < 0.05) w *= 0.72 + 0.28 * Math.sqrt(u / 0.05);                        // Ende leicht gerundet
+        if (u > 0.9) { const k = (u - 0.9) / 0.1; w *= Math.sqrt(Math.max(0.02, 1 - k * k)); }   // runde Schaufel
+        const kt = Math.max(0, (u - 0.84) / 0.16), ke = Math.max(0, (0.07 - u) / 0.07);
+        st.push({ z, w, y: 0.075 * kt * kt + 0.014 * ke * ke, u });
+    }
+    const pos = [], uv = [], idx = [], geo = new THREE.BufferGeometry();
+    const strip = (fa, fb, group, flip) => {
+        const base = pos.length / 3, start = idx.length;
+        for (const q of st) { const a = fa(q), b = fb(q); pos.push(a[0], a[1], q.z, b[0], b[1], q.z); uv.push(1, q.u, 0, q.u); }
+        for (let i = 0; i < N; i++) { const o = base + i * 2; if (flip) idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); else idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+        geo.addGroup(start, idx.length - start, group);
+    };
+    strip(q => [-q.w, q.y + T / 2], q => [q.w, q.y + T / 2], 0, false);
+    strip(q => [q.w, q.y + T / 2], q => [q.w * 0.94, q.y - T / 2], 1, false);
+    strip(q => [-q.w, q.y + T / 2], q => [-q.w * 0.94, q.y - T / 2], 1, true);
+    strip(q => [-q.w * 0.94, q.y - T / 2], q => [q.w * 0.94, q.y - T / 2], 2, true);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return (skiGeoShared = geo);
+};
+/** Dekor der Skioberseite: Grundfarbe, Grafik in der Zweitfarbe und der Markenname als Schrift. Je Kombination einmal. */
+const topSheets = new Map();
+const css = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
+const skiTopSheet = (ski, top, brand) => {
+    const k = ski + '|' + top + '|' + brand;
+    if (topSheets.has(k)) return topSheets.get(k);
+    const W = 64, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    x.fillStyle = css(ski); x.fillRect(0, 0, W, H);
+    x.fillStyle = css(top);
+    x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, 30); x.lineTo(W / 2, 62); x.lineTo(0, 30); x.fill();      // Schaufel mit Keil
+    x.beginPath(); x.moveTo(0, H); x.lineTo(W, H); x.lineTo(W, H - 60); x.lineTo(0, H - 28); x.fill();                   // Ende schräg abgesetzt
+    x.fillRect(0, H - 150, W, 5); x.fillRect(0, H - 138, W, 2);
+    x.globalAlpha = 0.16; x.fillRect(W - 9, 0, 9, H); x.globalAlpha = 1;                                                 // Kantenstreifen
+    // Markenname vor der Bindung, von hinten nach vorn zu lesen
+    x.save(); x.translate(W / 2 + 2, 190); x.rotate(-Math.PI / 2);
+    x.font = 'italic 900 40px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
+    const tw = x.measureText(brand).width; if (tw > 116) x.scale(116 / tw, 1);
+    x.fillText(brand, 0, 0); x.restore();
+    x.save(); x.translate(W / 2 + 1, H - 70); x.rotate(-Math.PI / 2);
+    x.font = 'italic 700 15px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
+    x.fillStyle = css(ski); x.fillText(brand.toUpperCase(), -40, 0); x.restore();
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+    topSheets.set(k, t);
+    return t;
+};
+
 /** @param o zusammengesetztes Outfit (composeOutfit in SkiOutfits.js); ohne Angabe die gespeicherte Auswahl. */
 export function makePlayerSkier(o = composeOutfit()) {
     const g = new THREE.Group();
@@ -61,7 +121,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     const wool = o.torso === 'sweater';
     const M = {
         jacket: mat(o.jacket, wool ? 0.95 : 0.6), panel: mat(o.panel, 0.7), trim: mat(o.trim, wool ? 0.95 : 0.55), pants: mat(o.pants, 0.78),
-        knee: mat(o.knee, 0.8), boot: mat(o.boot, 0.4, 0.1), bootDark: mat(o.bootDark, 0.5, 0.2), glove: mat(o.glove, 0.8), skin: mat(0xe2b594, 0.6),
+        knee: mat(o.knee, 0.8), boot: mat(o.boot, 0.4, 0.1), bootDark: mat(o.bootDark, 0.5, 0.2), glove: mat(o.glove, 0.8), skin: mat(o.skin ?? 0xe2b594, 0.6),
         helmet: mat(o.headCol, o.head === 'helmet' ? 0.32 : 0.95, o.head === 'helmet' ? 0.15 : 0), helmetTrim: mat(o.headTrim, 0.45),
         lens: new THREE.MeshStandardMaterial({ color: o.lens, roughness: 0.1, metalness: 0.75, emissive: new THREE.Color(o.lens).multiplyScalar(0.35), emissiveIntensity: 0.3 }),
         strap: mat(o.strap, 0.7), ski: mat(o.ski, 0.35, 0.1), skiTop: mat(o.skiTop, 0.4), skiBase: mat(0x10131a, 0.5), pole: mat(o.pole, 0.35, 0.6), bind: mat(0x111318, 0.6),
@@ -72,9 +132,14 @@ export function makePlayerSkier(o = composeOutfit()) {
         const nm = fabricNormal(), tight = o.torso === 'suit';
         for (const k of ['jacket', 'pants', 'panel', 'knee']) { M[k].normalMap = nm; M[k].normalScale = new THREE.Vector2(tight ? 0.25 : 0.7, tight ? 0.25 : 0.7); }
     }
+    // Skioberseite mit Dekor und Markenschrift (ohne Zeichenfläche – etwa in Node-Tests – einfarbig)
+    M.skiSheet = typeof document !== 'undefined'
+        ? new THREE.MeshStandardMaterial({ map: skiTopSheet(o.ski, o.skiTop, o.skiBrand || 'Gipfelwerk'), roughness: 0.32, metalness: 0.05 }) : M.ski;
+    // Statur: `bw` macht Rumpf, Arme und Beine breiter bzw. schmaler; der Kopf bleibt, wie er ist
+    const bw = o.build ?? 1, limbW = 0.55 + 0.45 * bw;
     // Passform: weite Hose … enger Rennanzug. Daraus folgt auch, wie stark der Stoff im Fahrtwind flattert.
     const FAT = { loose: 1.22, normal: 1, tight: 0.9 }, FLAP = { loose: 1, normal: 0.4, tight: 0 };
-    const fat = FAT[o.pantsFit] || 1, topFat = o.torso === 'suit' ? 0.94 : (FAT[o.topFit] || 1) > 1 ? 1.08 : 1;
+    const fat = (FAT[o.pantsFit] || 1) * limbW, topFat = o.torso === 'suit' ? 0.94 : (FAT[o.topFit] || 1) > 1 ? 1.08 : 1;
     const flapPants = FLAP[o.pantsFit] ?? 0.4;
     const flapTop = o.torso === 'suit' ? 0 : o.torso === 'sweater' ? Math.min(0.3, FLAP[o.topFit] ?? 0.4) : (FLAP[o.topFit] ?? 0.4);
     const cloth = [];           // Stoffteile, die flattern: { mesh, sx, sz, amp, phase }
@@ -108,20 +173,15 @@ export function makePlayerSkier(o = composeOutfit()) {
         }
         // Ski: taillierte Latte mit aufgebogener Schaufel und leicht aufgebogenem Ende, helles Dekor, Bindung
         const ski = new THREE.Group(); ski.position.y = -0.092;
-        const plank = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.98), M.ski);
-        plank.position.z = 0.05; plank.castShadow = true; ski.add(plank);
-        const deco = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.004, 0.5), M.skiTop);
-        deco.position.set(0, 0.009, 0.3); ski.add(deco);
-        const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.014, 12, 1, false, -Math.PI / 2, Math.PI), M.ski);
-        tip.scale.set(1, 1, 3.4); tip.position.set(0, 0.012, 0.535); tip.rotation.x = -0.34; ski.add(tip);
-        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.07), M.ski);
-        tail.position.set(0, 0.006, -0.465); tail.rotation.x = 0.25; ski.add(tail);
-        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.006, 0.96), M.skiBase);
-        sole.position.set(0, -0.009, 0.05); ski.add(sole);
-        for (const [bz, bl] of [[0.15, 0.1], [-0.1, 0.09]]) {
-            const bind = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.034, bl), M.bind);
-            bind.position.set(0, 0.022, bz); ski.add(bind);
-        }
+        const plank = new THREE.Mesh(skiGeo(), [M.skiSheet, M.ski, M.skiBase]);
+        plank.castShadow = true; ski.add(plank);
+        // Bindung: Platte, Vorderbacken, Fersenautomat mit farbigem Hebel, Skistopper
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.008, 0.36), M.bind); plate.position.set(0, 0.0105, 0.02); ski.add(plate);
+        const toe = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.03, 0.07), M.bind); toe.position.set(0, 0.028, 0.17); ski.add(toe);
+        const toeCap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.012, 0.04), M.skiTop); toeCap.position.set(0, 0.046, 0.18); ski.add(toeCap);
+        const heel = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.044, 0.08), M.bind); heel.position.set(0, 0.034, -0.115); ski.add(heel);
+        const lever = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.012, 0.06), M.skiTop); lever.position.set(0, 0.058, -0.15); lever.rotation.x = -0.5; ski.add(lever);
+        for (const sx of [-1, 1]) { const brake = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 0.07), M.pole); brake.position.set(sx * 0.037, 0.016, -0.06); ski.add(brake); }
         ankle.add(ski);
         // Kufe für die Eisbahn (statt des Skis)
         const blade = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.03, 0.3), M.pole);
@@ -129,17 +189,20 @@ export function makePlayerSkier(o = composeOutfit()) {
         body.add(hip);
         return { hip, knee, ankle, ski, blade };
     };
-    const L = mkLeg(-0.068), R = mkLeg(0.068);
+    const legX = 0.068 * (0.7 + 0.3 * bw);
+    const L = mkLeg(-legX), R = mkLeg(legX);
 
     // ----- Rumpf (beugt sich aus der Hüfte) mit Kopf und Armen -----
     const torso = new THREE.Group(); torso.position.y = HIP_Y - 0.02; body.add(torso);
     const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.07, 4, 10), M.pants);
-    hips.rotation.z = Math.PI / 2; hips.position.y = 0.01; hips.scale.set(1, 1, 0.9); torso.add(hips);
+    hips.rotation.z = Math.PI / 2; hips.position.y = 0.01; hips.scale.set(bw, bw, 0.9 * bw); torso.add(hips);
+    // Alles am Rumpf (Jacke, Saum, Streifen, Rucksack …) hängt in `trunk` und wird mit der Statur breiter – Kopf und Hals nicht
+    const trunk = new THREE.Group(); trunk.scale.set(bw, 1, bw * (bw > 1.15 ? 1.1 : 1)); torso.add(trunk);
     // Jacke: Drehkörper mit Taille, Brust und Schulterpartie – breiter als tief
     const prof = [[0.0, 0.03], [0.088, 0.035], [0.092, 0.09], [0.098, 0.17], [0.108, 0.235], [0.104, 0.285], [0.07, 0.325], [0.05, 0.335], [0.0, 0.335]]
         .map(([r, y]) => new THREE.Vector2(r, y));
     const chest = new THREE.Mesh(new THREE.LatheGeometry(prof, 18), M.jacket);
-    chest.scale.set(1.3 * topFat, 1, 0.84 * topFat); chest.castShadow = true; torso.add(chest);
+    chest.scale.set(1.3 * topFat, 1, 0.84 * topFat); chest.castShadow = true; trunk.add(chest);
     cloth.push({ mesh: chest, sx: 1.3 * topFat, sz: 0.84 * topFat, amp: flapTop * 0.07, phase: 0.6 });
     // Jackenschoß hinten: hängt lose und schlägt im Fahrtwind (nur bei Jacken, die nicht eng anliegen)
     let tail = null;
@@ -147,47 +210,47 @@ export function makePlayerSkier(o = composeOutfit()) {
         tail = new THREE.Group(); tail.position.set(0, 0.07, -0.074 * topFat);
         const flap = new THREE.Mesh(new THREE.BoxGeometry(0.2 * topFat, 0.075, 0.012), M.jacket);
         flap.position.y = -0.03; tail.add(flap);
-        torso.add(tail);
+        trunk.add(tail);
     }
     const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.094, 0.05, 18), M.panel);       // dunkler Saum
-    hem.position.y = 0.055; hem.scale.set(1.31, 1, 0.85); torso.add(hem);
+    hem.position.y = 0.055; hem.scale.set(1.31, 1, 0.85); trunk.add(hem);
     // Querstreifen auf der Brust (Norwegermuster, Rennstreifen …)
     for (let b = 0; b < (o.bands || 0); b++) {
         const y = 0.2 - (b - ((o.bands - 1) / 2)) * 0.05;
         const rr = 0.098 + (y - 0.17) * 0.12 + 0.004;
         const stripe = new THREE.Mesh(new THREE.CylinderGeometry(rr + 0.002, rr, o.bands > 1 ? 0.02 : 0.03, 18), M.trim);
-        stripe.position.y = y; stripe.scale.set(1.305, 1, 0.845); torso.add(stripe);
+        stripe.position.y = y; stripe.scale.set(1.305, 1, 0.845); trunk.add(stripe);
     }
     if (o.torso === 'jacket') for (const sx of [-1, 1]) {                                         // Schulterpolster
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), M.panel);
-        cap.scale.set(1.05, 0.8, 0.95); cap.position.set(sx * 0.15, 0.292, 0); torso.add(cap);
+        cap.scale.set(1.05, 0.8, 0.95); cap.position.set(sx * 0.15, 0.292, 0); trunk.add(cap);
     }
     if (o.torso !== 'sweater') {
         const zip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.25, 0.01), M.panel);
-        zip.position.set(0, 0.19, 0.089); torso.add(zip);
+        zip.position.set(0, 0.19, 0.089); trunk.add(zip);
     }
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(wool ? 0.06 : 0.056, 0.066, wool ? 0.075 : 0.06, 12), wool ? M.trim : M.panel);
-    collar.position.y = 0.335; torso.add(collar);                                                 // Kragen bzw. Rollkragen
+    collar.position.y = 0.335; trunk.add(collar);                                                 // Kragen bzw. Rollkragen
     if (o.pack) {
         const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.1, 4, 10), M.pack);         // kleiner Rucksack
-        pack.scale.set(1.25, 1, 0.6); pack.position.set(0, 0.2, -0.105); pack.castShadow = true; torso.add(pack);
+        pack.scale.set(1.25, 1, 0.6); pack.position.set(0, 0.2, -0.105); pack.castShadow = true; trunk.add(pack);
         for (const sx of [-1, 1]) {
             const strapP = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.2, 0.012), M.pack);
-            strapP.position.set(sx * 0.07, 0.24, 0.083); strapP.rotation.x = -0.12; torso.add(strapP);
+            strapP.position.set(sx * 0.07, 0.24, 0.083); strapP.rotation.x = -0.12; trunk.add(strapP);
         }
     }
     // Schultern (auch ohne Polster rund), Hals und – bei Jacken – eine Kapuze im Nacken
     if (o.torso !== 'jacket') for (const sx of [-1, 1]) {
         const delt = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), M.jacket);
-        delt.scale.set(1.0, 0.8, 0.95); delt.position.set(sx * 0.158, 0.288, 0); torso.add(delt);
+        delt.scale.set(1.0, 0.8, 0.95); delt.position.set(sx * 0.158, 0.288, 0); trunk.add(delt);
     }
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.038, 0.06, 10), M.skin); neck.position.y = 0.365; torso.add(neck);
     if (o.torso === 'jacket' && !o.gear) {
         const hood = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), M.jacket);
-        hood.scale.set(1.1, 0.55, 0.8); hood.rotation.x = -1.9; hood.position.set(0, 0.315, -0.075); torso.add(hood);
+        hood.scale.set(1.1, 0.55, 0.8); hood.rotation.x = -1.9; hood.position.set(0, 0.315, -0.075); trunk.add(hood);
         for (const sx of [-1, 1]) {                                                              // Brusttaschen
             const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), M.panel);
-            pocket.position.set(sx * 0.07, 0.215, 0.09 * topFat); pocket.rotation.y = sx * 0.5; torso.add(pocket);
+            pocket.position.set(sx * 0.07, 0.215, 0.09 * topFat); pocket.rotation.y = sx * 0.5; trunk.add(pocket);
         }
     }
     const head = new THREE.Group(); head.position.y = 0.415; torso.add(head);
@@ -218,9 +281,6 @@ export function makePlayerSkier(o = composeOutfit()) {
         const chin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.012), M.panel);
         for (const sx of [-1, 1]) { const c = chin.clone(); c.position.set(sx * 0.06, -0.045, 0.02); c.rotation.z = sx * 0.35; head.add(c); }
     } else {
-        // Haare unter Mütze oder Stirnband
-        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.076, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), M.hair);
-        hair.position.set(0, 0.004, -0.008); head.add(hair);
         if (o.head === 'beanie' || o.head === 'bobble') {
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), M.helmet);
             cap.scale.set(1, o.head === 'beanie' ? 1.2 : 1.05, 1); cap.position.y = 0.02; cap.castShadow = true; head.add(cap);
@@ -240,6 +300,52 @@ export function makePlayerSkier(o = composeOutfit()) {
             const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.008, 12, 1, false, -Math.PI / 2, Math.PI), M.helmetTrim);
             peak.position.set(0, 0.03, 0.055); head.add(peak);
             for (const sx of [-1, 1]) { const flap = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.06, 0.06), M.helmet); flap.position.set(sx * 0.074, -0.005, -0.005); head.add(flap); }
+        }
+    }
+    // ----- Frisur und Bart -----
+    {
+        const style = o.hairStyle || 'short', helm = o.head === 'helmet', hat = o.head === 'beanie' || o.head === 'bobble' || o.head === 'cap';
+        const hm = (geo, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, M.hair); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; head.add(m); return m; };
+        if (style !== 'bald') {
+            if (!helm) {                                                    // Deckhaar (unter Mütze oder Stirnband schaut es hervor)
+                const r = style === 'buzz' ? 0.0725 : 0.076;
+                hm(new THREE.SphereGeometry(r, 16, 12, 0, Math.PI * 2, 0, Math.PI * (style === 'buzz' ? 0.5 : 0.56)), 0, 0.004, style === 'buzz' ? -0.002 : -0.008);
+                if (style !== 'buzz' && !hat) hm(new THREE.SphereGeometry(0.03, 10, 8), 0.022, 0.066, 0.036, 1.5, 0.55, 1);    // Tolle über der Stirn
+            }
+            if (style === 'bob' || style === 'long') {
+                // Haar fällt hinten und seitlich – unter Helm und Mütze schaut es heraus
+                const len = style === 'long' ? 0.13 : 0.045;
+                hm(new THREE.CapsuleGeometry(0.062, len, 4, 12), 0, -0.02 - len / 2, -0.04, 1.16, 1, 0.5);
+                for (const sx of [-1, 1]) hm(new THREE.CapsuleGeometry(0.02, len * 0.8, 3, 8), sx * 0.066, -0.03 - len * 0.4, -0.012, 0.7, 1, 1.3);
+            } else if (style === 'pony') {
+                hm(new THREE.SphereGeometry(0.022, 8, 6), 0, helm ? -0.05 : 0.0, helm ? -0.075 : -0.082);
+                const tailH = hm(new THREE.CapsuleGeometry(0.02, 0.13, 3, 8), 0, helm ? -0.12 : -0.075, -0.1, 1, 1, 0.8); tailH.rotation.x = 0.28;
+            } else if (style === 'braids') {
+                for (const sx of [-1, 1]) {
+                    const br = hm(new THREE.CapsuleGeometry(0.016, 0.15, 3, 8), sx * 0.058, -0.1, 0.012); br.rotation.z = sx * 0.1;
+                    hm(new THREE.SphereGeometry(0.012, 6, 5), sx * 0.066, -0.185, 0.014).material = M.helmetTrim;              // Haargummi
+                }
+            } else if (style === 'curly') {
+                const n = 11;
+                for (let i = 0; i < n; i++) {
+                    const a = (i / n) * Math.PI * 1.5 + Math.PI * 0.75, lo = i % 2;
+                    hm(new THREE.SphereGeometry(0.026, 8, 6), Math.sin(a) * 0.07, (helm || hat ? -0.045 : 0.0) - lo * 0.03, Math.cos(a) * 0.066 - 0.008);
+                }
+                if (!helm && !hat) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; hm(new THREE.SphereGeometry(0.03, 8, 6), Math.sin(a) * 0.042, 0.066, Math.cos(a) * 0.042 - 0.008); }
+            } else if (helm && style === 'short') {
+                for (const sx of [-1, 1]) hm(new THREE.BoxGeometry(0.008, 0.03, 0.02), sx * 0.066, -0.012, 0.022);              // Koteletten
+            }
+        }
+        const beard = o.beard || 'none';
+        if (beard === 'stubble') {
+            const shade = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.skin ?? 0xe2b594).lerp(new THREE.Color(o.hair), 0.45), roughness: 0.9 });
+            const m = new THREE.Mesh(new THREE.SphereGeometry(0.0535, 12, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58), shade);
+            m.scale.set(0.96, 0.82, 0.96); m.position.set(0, -0.034, 0.012); head.add(m);
+        } else if (beard === 'full') {
+            hm(new THREE.SphereGeometry(0.056, 12, 10, 0, Math.PI * 2, Math.PI * 0.4, Math.PI * 0.6), 0, -0.036, 0.012, 1.0, 1.05, 1.0);
+            hm(new THREE.BoxGeometry(0.036, 0.008, 0.008), 0, -0.027, 0.064);
+        } else if (beard === 'mustache') {
+            for (const sx of [-1, 1]) { const m = hm(new THREE.CapsuleGeometry(0.006, 0.02, 3, 6), sx * 0.013, -0.027, 0.066); m.rotation.z = Math.PI / 2 + sx * 0.3; }
         }
     }
     if (o.eyes === 'goggles') {
@@ -274,9 +380,9 @@ export function makePlayerSkier(o = composeOutfit()) {
 
     const mkArm = (x) => {
         const sh = new THREE.Group(); sh.position.set(x, 0.285, 0);
-        sh.add(limb(0.052, 0.19, M.jacket, 0.84));
+        sh.add(limb(0.052 * limbW, 0.19, M.jacket, 0.84));
         const elbow = new THREE.Group(); elbow.position.y = -0.17; sh.add(elbow);
-        elbow.add(limb(0.045, 0.16, M.jacket, 0.84));
+        elbow.add(limb(0.045 * limbW, 0.16, M.jacket, 0.84));
         const cuffA = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.048, 0.045, 10), M.glove);
         cuffA.position.y = -0.145; elbow.add(cuffA);
         const hand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), M.glove);
@@ -294,7 +400,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         torso.add(sh);
         return { sh, elbow, pole, hand, stick: null };
     };
-    const AL = mkArm(-0.172), AR = mkArm(0.172);
+    const AL = mkArm(-0.172 * bw), AR = mkArm(0.172 * bw);
 
     // ----- Ausrüstung je Sportart -----
     if (o.gear === 'nordic') {
@@ -306,9 +412,9 @@ export function makePlayerSkier(o = composeOutfit()) {
     if (o.gear === 'glider') {
         // Gurtzeug: Sitzschale am Rücken, Beingurte
         const seat = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.14, 4, 10), M.pack);
-        seat.scale.set(1.3, 1, 0.75); seat.position.set(0, 0.12, -0.11); seat.castShadow = true; torso.add(seat);
+        seat.scale.set(1.3, 1, 0.75); seat.position.set(0, 0.12, -0.11); seat.castShadow = true; trunk.add(seat);
         const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 16), M.pack);
-        belt.position.y = 0.06; belt.scale.set(1.32, 1, 0.9); torso.add(belt);
+        belt.position.y = 0.06; belt.scale.set(1.32, 1, 0.9); trunk.add(belt);
     }
     if (o.rifle) {
         // Biathlongewehr quer über dem Rücken, Lauf nach oben
@@ -316,7 +422,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         const stock = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.05), M.bind); stock.position.y = -0.05; rifle.add(stock);
         const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 6), M.pole); barrel.position.y = 0.26; rifle.add(barrel);
         const mag = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.05, 0.03), M.trim); mag.position.set(0, 0.02, 0.04); rifle.add(mag);
-        rifle.position.set(0.02, 0.2, -0.115); rifle.rotation.z = 0.32; torso.add(rifle);
+        rifle.position.set(0.02, 0.2, -0.115); rifle.rotation.z = 0.32; trunk.add(rifle);
     }
 
     // Geschulterte Ski (zu Fuß auf aperem Boden)
@@ -422,6 +528,6 @@ export function makePlayerSkier(o = composeOutfit()) {
         if (tail) tail.rotation.x = -k * flapTop * (0.55 + 0.45 * Math.sin(t * 27) + 0.25 * Math.sin(t * 43 + 1));
     };
     ud.setPose({});
-    g.scale.setScalar(PLAYER_SCALE);
+    g.scale.setScalar(PLAYER_SCALE * (o.height ?? 1));
     return g;
 }

@@ -452,6 +452,10 @@
     .mm-slot { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
 .mm-chip.wide { width: 62px; }
+.mm-chip.text { width: auto; padding: 7px 10px; }
+.mm-chip.text small { font-size: 11px; letter-spacing: 0.04em; }
+.mm-chip.dot { width: 34px; padding: 5px 0; }
+.mm-chip.dot i { width: 20px; height: 20px; border-radius: 50%; }
 .mm-wardrobe-welcome { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; padding: 12px 14px; border-radius: 4px;
     background: rgba(232,238,246,0.08); border: 1px solid rgba(232,238,246,0.2); }
 .mm-wardrobe-welcome b { font-size: 16px; color: #e8eef6; }

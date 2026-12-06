@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { makePlayerSkier } from '../../webgl/SkiFigure.js';
 import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, getSelection, setSelection, presetSelection, composeOutfit, selectionKey, outfitById,
-    getSportChoice, setSportChoice, getCanopyChoice, isUnlocked } from '../../webgl/SkiOutfits.js';
+    getSportChoice, setSportChoice, getCanopyChoice, isUnlocked, BODY, getBody, setBody } from '../../webgl/SkiOutfits.js';
 import { loadProgress } from '../../constants/campaign';
 
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -22,6 +22,10 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
     const canvasRef = useRef(null);
     const [sel, setSel] = useState(() => getSelection());
     const selRef = useRef(sel);
+    // Körper: Größe, Statur, Haut, Frisur, Bart – gilt in jeder Sportart
+    const [body, setBodyState] = useState(() => getBody());
+    const bodyRef = useRef(body);
+    const applyBody = (patch) => { const next = { ...bodyRef.current, ...patch }; bodyRef.current = next; setBodyState(next); setBody(next); };
     // Sportart: Alpin ist frei kombinierbar, die anderen haben je eine Handvoll passender Ausrüstungen
     const [sport, setSport] = useState('alpin');
     const [choice, setChoice] = useState(() => Object.fromEntries(Object.keys(SPORT_OUTFITS).map(k => [k, getSportChoice(k)])));
@@ -62,11 +66,11 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
         const t0 = performance.now();
         const frame = () => {
             const view = viewRef.current;
-            const key = view.sport === 'alpin' ? selectionKey(selRef.current) : view.sport + ':' + view.id;
+            const key = (view.sport === 'alpin' ? selectionKey(selRef.current, 'alpin', bodyRef.current) : view.sport + ':' + view.id) + JSON.stringify(bodyRef.current);
             if (shown !== key) {
                 shown = key;
-                if (figure) { pivot.remove(figure); figure.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
-                figure = makePlayerSkier(composeOutfit(selRef.current, view.sport, view.id));
+                if (figure) { pivot.remove(figure); figure.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }
+                figure = makePlayerSkier(composeOutfit(selRef.current, view.sport, view.id, bodyRef.current));
                 figure.userData.setIce(view.sport === 'hockey');
                 pivot.add(figure);
             }
@@ -100,7 +104,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
     const kit = sport === 'alpin' ? null : (SPORT_OUTFITS[sport].find(o => o.id === choice[sport]) || SPORT_OUTFITS[sport][0]);
     const sportInfo = SPORTS.find(s => s.id === sport);
     const title = kit ? kit.name : whole ? whole.name : 'Eigene Mischung';
-    const sub = kit ? `${sportInfo.name} · ${kit.era}` : (whole ? whole.era : [...new Set(eras)].join(' · ')) + (brand ? ` · ${brand.name}` : '');
+    const sub = kit ? `${sportInfo.name} · ${kit.era}` : (whole ? whole.era : [...new Set(eras)].join(' · ')) + ` · Ski ${brand ? brand.name : outfitById(sel.ski).skiBrand}`;
     const pickKit = (id) => { setChoice({ ...choice, [sport]: id }); setSportChoice(sport, id); };
 
     return (
@@ -120,6 +124,45 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                         <span>Kleide zuerst deinen Fahrer ein – mit ihm fährst du später selbst durch dein Skigebiet. Ändern kannst du das jederzeit im Menü unter „Fahrer".</span>
                     </div>
                 )}
+                <h3>Körper</h3>
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Größe</span>
+                    <div className="mm-slot-row">
+                        {BODY.heights.map(h => <button key={h.id} className={`mm-chip text ${body.height === h.id ? 'on' : ''}`} onClick={() => applyBody({ height: h.id })}><small>{h.name}</small></button>)}
+                    </div>
+                </div>
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Statur</span>
+                    <div className="mm-slot-row">
+                        {BODY.builds.map(h => <button key={h.id} className={`mm-chip text ${body.build === h.id ? 'on' : ''}`} onClick={() => applyBody({ build: h.id })}><small>{h.name}</small></button>)}
+                    </div>
+                </div>
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Haut</span>
+                    <div className="mm-slot-row">
+                        {BODY.skins.map((c, i) => <button key={c} className={`mm-chip dot ${body.skin === i ? 'on' : ''}`} title="Hautton" onClick={() => applyBody({ skin: i })}><i style={{ background: hex(c) }} /></button>)}
+                    </div>
+                </div>
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Frisur</span>
+                    <div className="mm-slot-row">
+                        {BODY.hairStyles.map(h => <button key={h.id} className={`mm-chip text ${body.hairStyle === h.id ? 'on' : ''}`} onClick={() => applyBody({ hairStyle: h.id })}><small>{h.name}</small></button>)}
+                    </div>
+                </div>
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Haarfarbe</span>
+                    <div className="mm-slot-row">
+                        <button className={`mm-chip text ${body.hairCol === null ? 'on' : ''}`} title="Haarfarbe wie beim gewählten Kopfteil" onClick={() => applyBody({ hairCol: null })}><small>wie Outfit</small></button>
+                        {BODY.hairCols.map(c => <button key={c} className={`mm-chip dot ${body.hairCol === c ? 'on' : ''}`} title="Haarfarbe" onClick={() => applyBody({ hairCol: c })}><i style={{ background: hex(c) }} /></button>)}
+                    </div>
+                </div>
+                <div className="mm-slot">
+                    <span className="mm-slot-label">Bart</span>
+                    <div className="mm-slot-row">
+                        {BODY.beards.map(h => <button key={h.id} className={`mm-chip text ${body.beard === h.id ? 'on' : ''}`} onClick={() => applyBody({ beard: h.id })}><small>{h.name}</small></button>)}
+                    </div>
+                </div>
+                <h3 className="mm-wardrobe-h">Ausrüstung</h3>
                 <div className="mm-sports">
                     {SPORTS.map(s => (
                         <button key={s.id} className={`mm-sport ${sport === s.id ? 'on' : ''}`} onClick={() => setSport(s.id)}>{s.name}</button>
@@ -178,7 +221,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                             </span>
                             <span className="mm-outfit-text">
                                 <b>{o.name}</b>
-                                <small>{isUnlocked(o, done) ? o.era : lockNote(o)}</small>
+                                <small>{isUnlocked(o, done) ? `${o.era} · ${o.brand}` : lockNote(o)}</small>
                             </span>
                         </button>
                     ))}
@@ -194,7 +237,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                                 const fit = sl.fit && FIT[o.fit];
                                 return (
                                     <button key={o.id} className={`mm-chip ${sel[sl.key] === o.id ? 'on' : ''}`}
-                                            title={`${sl.label}: ${o.name} (${o.era})${fit ? ' · ' + fit : ''}`}
+                                            title={`${sl.label}: ${sl.key === 'ski' ? o.skiBrand : o.brand} · ${o.name} (${o.era})${fit ? ' · ' + fit : ''}`}
                                             onClick={() => apply({ ...sel, [sl.key]: o.id })}>
                                         <i style={{ background: `linear-gradient(135deg, ${hex(c1)} 0 58%, ${hex(c2)} 58% 100%)` }} />
                                         <small>{o.era}</small>
