@@ -1361,6 +1361,7 @@ const World3D = ({ level, onExit, initialSave = null }) => {
         const api = createScene3D(canvasRef.current, world, gridSize, level?.theme || {}, level || {}, { legacyStart: !!(initialSave && !initialSave.st) });
         if (import.meta.env.DEV) console.info(`[Welt] Landschaft ${Math.round(t1 - t0)} ms, Szene ${Math.round(performance.now() - t1)} ms`);
         apiRef.current = api;
+        if (import.meta.env.DEV) window.__mtApi = api;      // nur beim Entwickeln: Szene von der Konsole aus prüfen
         setMoney(api.getMoney());
         api.setOnMoney((m) => setMoney(m));
         api.setOnBuildDone(() => setActive(null));

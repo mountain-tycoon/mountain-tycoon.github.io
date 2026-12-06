@@ -10526,53 +10526,46 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return true;
     };
     // ===== INFO-AUSWAHL: Gebäude/Parkplatz anklicken -> Infofeld =====
+    const _pickV = new THREE.Vector3(), _pickW = new THREE.Vector3();
     const onPick = (e) => {
         if (skiPick || (skiRun && skiRun.active())) return;
         if (currentBuild || demolishMode || liftMode || pisteMode || roadMode) return;
         if (!isTap(e)) return;  // war Kamera-Drag oder Zwei-Finger-Geste
         const pt = pickPoint(e);
-        // Zuerst Menschen prüfen (Gäste sind anklickbar) — direkter Mesh-Raycast
-        const ptr = new THREE.Vector2(
-            ((e.clientX - canvas.getBoundingClientRect().left) / canvas.clientWidth) * 2 - 1,
-            -((e.clientY - canvas.getBoundingClientRect().top) / canvas.clientHeight) * 2 + 1);
+        // ===== WAS WURDE ANGEKLICKT? =====
+        // Früher kamen die Gäste zuerst dran und fingen jeden Klick im Umkreis von 48 Bildpunkten
+        // ab – an Kasse und Talstation, wo immer Leute stehen, bekam man deshalb kaum ein Gebäude
+        // zu fassen. Jetzt gilt:
+        //   1) Was der Zeiger wirklich trifft, gewinnt. Steht eine getroffene Figur direkt vor einem
+        //      ebenfalls getroffenen Gebäude, zählt das Gebäude; eine Figur im freien Gelände
+        //      (oder weit vor dem Haus) bleibt anklickbar.
+        //   2) Trifft der Zeiger nichts, zählt die Nähe am Bildschirm. Gebäude zählen mit ihrer
+        //      Größe (ein Klick auf ihre Fläche ist ein Treffer); eine Figur gewinnt nur, wenn der
+        //      Klick ihr deutlich näher liegt.
+        //   3) Erst zuletzt der Bodenpunkt unter dem Zeiger.
+        const rectC = canvas.getBoundingClientRect();
+        const cxp = e.clientX - rectC.left, cyp = e.clientY - rectC.top;
+        const ptr = new THREE.Vector2((cxp / canvas.clientWidth) * 2 - 1, -(cyp / canvas.clientHeight) * 2 + 1);
         raycaster.setFromCamera(ptr, camera);
-        let pickedGuest = null, pgD = 1e9;
+        const touchPick = lastPointerType !== 'mouse';
+        const pickGuest = (g) => {
+            selectedSel = { type: 'guest', guest: g, x: g.mesh.position.x, z: g.mesh.position.z, r: 1 };
+            hideSnowRange(); hideDirArrow();
+            if (onSelect) onSelect(infoFor(selectedSel));
+        };
+        // ---- 1) direkte Treffer ----
+        let hitGuest = null, hitGuestD = 1e9;
         for (const g of clickableGuests) {
             if (!g.mesh.visible) continue;
             const hit = raycaster.intersectObject(g.mesh, true)[0];
-            if (hit && hit.distance < pgD) { pgD = hit.distance; pickedGuest = g; }
+            if (hit && hit.distance < hitGuestD) { hitGuestD = hit.distance; hitGuest = g; }
         }
-        if (!pickedGuest) {
-            // Fallback: Figuren sind klein — nächster Gast im Bildschirm-Umkreis
-            let bestPx = 48;   // großzügiger Trefferradius — Figuren sind klein
-            const r = canvas.getBoundingClientRect();
-            for (const g of clickableGuests) {
-                if (!g.mesh.visible) continue;
-                const sp = g.mesh.position.clone().project(camera);
-                const sx2 = (sp.x * 0.5 + 0.5) * r.width, sy2 = (-sp.y * 0.5 + 0.5) * r.height;
-                const d = Math.hypot(sx2 - (e.clientX - r.left), sy2 - (e.clientY - r.top));
-                if (sp.z < 1 && d < bestPx) { bestPx = d; pickedGuest = g; }
-            }
-        }
-        if (pickedGuest) {
-            selectedSel = { type: 'guest', guest: pickedGuest, x: pickedGuest.mesh.position.x, z: pickedGuest.mesh.position.z, r: 1 };
-            if (onSelect) onSelect(infoFor(selectedSel));
-            return;
-        }
-        // ===== GEBÄUDE TREFFEN — DREI STUFEN =====
-        // 1) echter Mesh-Raycast auf alle Bauten
-        // 2) Bildschirmnähe zum Gebäudemittelpunkt (wie bei den Gästen)
-        // 3) erst zuletzt der Bodenpunkt unter dem Zeiger
-        //
-        // Stufe 1 allein reichte nicht: der Start-Lift ist EIN riesiges
-        // Objekt, das quer über den halben Hang reicht. Sein Talstations-
-        // gebäude steht direkt neben der Kasse und wurde bei fast jedem
-        // Klick zuerst getroffen. Deshalb gewinnt bei annähernd gleicher
-        // Entfernung jetzt das KLEINERE Objekt.
-        const rectC = canvas.getBoundingClientRect();
+        // Gebäude: Der Start-Lift ist EIN riesiges Objekt quer über den halben Hang; sein
+        // Talstationsgebäude steht direkt neben der Kasse. Deshalb gewinnt bei annähernd gleicher
+        // Entfernung das KLEINERE Objekt.
         const selIndexOf = (b) =>
             selectables.findIndex(s => Math.hypot(s.x - b.rec.x, s.z - b.rec.z) < 1.2);
-        let best = -1, bestD = 1e9;
+        let best = -1, bestD = 1e9, hitBuild = null;
         {
             const hits = [];
             for (const b of placedBuildings) {
@@ -10583,32 +10576,52 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (hits.length) {
                 hits.sort((p1, p2) => p1.d - p2.d);
                 const near = hits[0].d;
-                // alles, was fast gleich weit vorn liegt, gilt als gleichwertig —
+                // alles, was fast gleich weit vorn liegt, gilt als gleichwertig –
                 // darunter gewinnt der kleinste Grundriss
                 let pick = hits[0];
                 for (const h of hits) {
                     if (h.d > near + 4.0) break;
                     if (h.r < pick.r) pick = h;
                 }
-                const si2 = selIndexOf(pick.b);
-                if (si2 >= 0) { best = si2; bestD = 0; }
+                if (selIndexOf(pick.b) >= 0) hitBuild = pick;
             }
         }
-        // Stufe 2: Bildschirmnähe. Kleine Bauten wie die Kasse verschwinden
-        // hinter Bäumen, Schnee und Gästen — ein Klick in ihre Nähe soll
-        // trotzdem sitzen.
+        // Figur getroffen: sie gilt, wenn dahinter kein Gebäude liegt oder dieses weit weg ist
+        // (PICK_BEHIND Welteinheiten) – wer AM Haus steht, verdeckt es nicht mehr.
+        const PICK_BEHIND = 6;
+        if (hitGuest && (!hitBuild || hitBuild.d - hitGuestD > PICK_BEHIND)) { pickGuest(hitGuest); return; }
+        if (hitBuild) { best = selIndexOf(hitBuild.b); bestD = 0; }
+        // ---- 2) nichts getroffen: Nähe am Bildschirm ----
         if (best < 0) {
-            let bestPx2 = 40;
+            const GUEST_PX = touchPick ? 26 : 14;          // Figuren sind klein – ein wenig Spielraum
+            let nearGuest = null, nearGuestD = GUEST_PX;
+            for (const g of clickableGuests) {
+                if (!g.mesh.visible) continue;
+                const sp = _pickV.copy(g.mesh.position).project(camera);
+                if (sp.z >= 1) continue;
+                const d = Math.hypot((sp.x * 0.5 + 0.5) * rectC.width - cxp, (-sp.y * 0.5 + 0.5) * rectC.height - cyp);
+                if (d < nearGuestD) { nearGuestD = d; nearGuest = g; }
+            }
+            // Gebäude: Reichweite = ihre Größe am Bildschirm (mindestens ein Fingerbreit).
+            // Unter allen in Reichweite gewinnt das, dessen Mitte dem Klick am nächsten liegt –
+            // so setzt sich das kleine Haus vor der großen Fläche (Dorf, Parkplatz) durch.
+            const tanHalf = Math.tan(camera.fov * Math.PI / 360);
+            let nearSel = -1, nearSelD = 1e9;
             for (let i = 0; i < selectables.length; i++) {
                 const sSel = selectables[i];
                 const y2 = yAtSmooth((sSel.x + half) / tile, (sSel.z + half) / tile);
-                const sp = new THREE.Vector3(sSel.x, y2 + 1.0, sSel.z).project(camera);
+                _pickW.set(sSel.x, y2 + 1.0, sSel.z);
+                const dist = Math.max(1, camera.position.distanceTo(_pickW));
+                const sp = _pickV.copy(_pickW).project(camera);
                 if (sp.z >= 1) continue;
-                const sx3 = (sp.x * 0.5 + 0.5) * rectC.width;
-                const sy3 = (-sp.y * 0.5 + 0.5) * rectC.height;
-                const d = Math.hypot(sx3 - (e.clientX - rectC.left), sy3 - (e.clientY - rectC.top));
-                if (d < bestPx2) { bestPx2 = d; best = i; bestD = 0; }
+                const d = Math.hypot((sp.x * 0.5 + 0.5) * rectC.width - cxp, (-sp.y * 0.5 + 0.5) * rectC.height - cyp);
+                const rpx = (sSel.r || 2) * (rectC.height / 2) / (dist * tanHalf);
+                const reach = Math.max(touchPick ? 44 : 30, rpx * 1.15);
+                if (d < reach && d < nearSelD) { nearSelD = d; nearSel = i; }
             }
+            // die Figur nur, wenn der Klick ihr deutlich näher liegt als dem Gebäude
+            if (nearGuest && (nearSel < 0 || nearGuestD < nearSelD * 0.5)) { pickGuest(nearGuest); return; }
+            if (nearSel >= 0) { best = nearSel; bestD = 0; }
         }
         if (best < 0 && !pt) { selectedSel = null; if (onSelect) onSelect(null); return; }
         // Stufe 3: nächstes Objekt zum Bodenpunkt
@@ -11299,7 +11312,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         getMoney(){ return money; },
         getStats(){ return getStats(); },
         /** Nur für Tests: Blick auf innere Zustände (kein Spiel-API). */
-        __dbg(){ return { placedBuildings, guestPool, rescues, sledFleet, heliFleet, injured, startFall, built, sim, half, tile, worldToGrid, worldPosSmooth, walkers: _dbgWalkers, guestRoutes, pisteRunAt, yAtSmooth, buildPistePath, setPisteWidth: (w) => { pisteWidth = w; }, placeBuildingAt, demolishIndex, setMoney: (m) => { money = m; }, terrain, heightmap, gridSize }; },
+        __dbg(){ return { placedBuildings, selectables, clickableGuests, guestPool, rescues, sledFleet, heliFleet, injured, startFall, built, sim, half, tile, worldToGrid, worldPosSmooth, walkers: _dbgWalkers, guestRoutes, pisteRunAt, yAtSmooth, buildPistePath, setPisteWidth: (w) => { pisteWidth = w; }, placeBuildingAt, demolishIndex, setMoney: (m) => { money = m; }, terrain, heightmap, gridSize }; },
         setOnMoney(cb){ onMoney = cb; },
         setOnStats(cb){ onStats = cb; },
         setOnBuildDone(cb){ onBuildDone = cb; },

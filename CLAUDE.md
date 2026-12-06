@@ -39,6 +39,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Eingabe** (`attachOrbit` in `Scene3D.js`, Pointer Events): Maus – links drehen, rechts/Shift verschieben, Rad zoomen.
   Finger – einer verschiebt (der berührte Punkt bleibt unter dem Finger), zwei zoomen/drehen, beide gemeinsam
   hoch/runter neigen.
+- **Anklicken** (`onPick` in `Scene3D.js`): Gebäude gehen vor Figuren. (1) Was der Zeiger wirklich trifft, gewinnt –
+  steht die getroffene Figur aber direkt vor einem ebenfalls getroffenen Gebäude (bis `PICK_BEHIND` Einheiten
+  davor), zählt das Gebäude. (2) Trifft er nichts, zählt die Nähe am Bildschirm: Gebäude mit ihrer Größe im Bild
+  als Reichweite (unter mehreren das mit der nächsten Mitte), Figuren nur im kleinen Umkreis (14 px Maus, 26 px
+  Finger) und nur, wenn der Klick ihnen deutlich näher liegt. (3) Zuletzt der Bodenpunkt. Der frühere große
+  Fangradius der Figuren (48 px, und Figuren zuerst) verschluckte an Kasse und Talstation fast jeden Klick –
+  nicht wieder einführen.
 - **Finger bauen nie direkt:** Antippen merkt die Aktion nur vor (`setPending`), das HUD zeigt die
   Bestätigen-Leiste (`ConfirmBar` in `World3D.jsx`), erst `confirmPending()` führt aus. Mit der Maus bleibt es
   beim sofortigen Klick. Wer ein Werkzeug ergänzt, muss in `onUp` beide Wege bedienen (`needConfirm`).
@@ -87,6 +94,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Tageszeit: `clock`/`CYCLE`, Qualitätsstufe: `quality.set`, Wetter: `weather`, Geländepunkt unter einem
   Bildpunkt: `raycastTerrain`) und den Direktstart `http://localhost:5180/?level=<id>` (z. B. `schweiz`).
   Die Uhr dabei nur vorwärts stellen.
+  `window.__mtApi` ist die Szene selbst: `__mtApi.__dbg()` gibt u. a. `placeBuildingAt`, `placedBuildings`,
+  `selectables` und `clickableGuests` heraus – damit lassen sich Klicks als Pointer-Ereignisse aufs Canvas
+  nachstellen (Figur vor ein Gebäude setzen, antippen, mit `setOnSelect` das Ergebnis lesen).
 - App-Symbole neu erzeugen: `python3 tools/make-app-icons.py public/bg/logo.png public/pwa` (in `webgl-3d/`).
 
 ## Selbst fahren (3D)
