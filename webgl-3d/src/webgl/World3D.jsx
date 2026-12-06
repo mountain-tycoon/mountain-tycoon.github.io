@@ -4,6 +4,7 @@ import { createScene3D } from './Scene3D.js';
 import { evaluateObjective, objectiveLabel, formatObjectiveValue, markLevelCompleted, loadProgress, CAMPAIGN_LEVELS, MASSIFS } from '../constants/campaign';
 import { rewardsAt } from './SkiOutfits.js';
 import { music } from './Music.js';
+import { GameIsland } from '../components/NowPlaying.jsx';
 import { canSave, createAutosave } from '../savegames';
 
 // ===== BILDSCHIRM UND EINGABEART =====
@@ -699,50 +700,6 @@ const radioPerson = (level, who) => {
     return { name: team[role], icon: `radio_${id}_${role}`, role: RADIO_ROLES[role] };
 };
 
-/**
- * Funkspruch als Karte: zur Seite wischen (oder das Kreuz) schließt sie, Antippen springt zum Ort des Themas.
- * Eigene Komponente außerhalb von World3D, damit sie beim Neuzeichnen des HUD nicht neu angelegt wird.
- */
-const RadioCard = ({ msg, person: P, canJump, compact, onJump, onClose }) => {
-    const [dx, setDx] = useState(0);
-    const [gone, setGone] = useState(0);            // -1 / 1: fliegt gerade nach links / rechts hinaus
-    const drag = useRef(null);
-    const down = (e) => { if (e.target.closest('button')) return; drag.current = { x: e.clientX, id: e.pointerId, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ältere Browser */ } };
-    const move = (e) => { const d = drag.current; if (!d || d.id !== e.pointerId) return; const v = e.clientX - d.x; if (Math.abs(v) > 6) d.moved = true; if (d.moved) setDx(v); };
-    const up = (e) => {
-        const d = drag.current; if (!d || d.id !== e.pointerId) return;
-        drag.current = null;
-        const v = e.clientX - d.x;
-        if (d.moved && Math.abs(v) > 70) { setGone(Math.sign(v)); setTimeout(onClose, 170); }
-        else { setDx(0); if (!d.moved && canJump) onJump(); }
-    };
-    const shift = gone ? gone * 520 : dx;
-    return (
-        <div onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDx(0); }}
-             title={canJump ? 'Antippen: dorthin springen · wischen: schließen' : 'Wischen: schließen'}
-             style={{ ...chip, pointerEvents: 'auto', cursor: canJump ? 'pointer' : 'grab', maxWidth: 'min(620px, 100%)', boxSizing: 'border-box', textAlign: 'left',
-                      display: 'flex', alignItems: 'center', gap: 11, padding: 8, touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none',
-                      transform: `translateX(${shift}px)`, opacity: Math.max(0, 1 - Math.abs(shift) / 260),
-                      transition: drag.current && !gone ? 'none' : 'transform 0.17s ease-out, opacity 0.17s ease-out',
-                      borderLeft: `3px solid ${msg.tone === 'warn' ? '#fcd34d' : msg.tone === 'good' ? '#86efac' : 'rgba(232,238,246,0.6)'}` }}>
-            <img src={`${import.meta.env.BASE_URL || '/'}icons/${P.icon}.png`} alt="" width={44} height={44} draggable={false}
-                 style={{ flex: '0 0 auto', borderRadius: '50%', objectFit: 'cover', background: 'rgba(232,238,246,0.12)', border: '1px solid rgba(232,238,246,0.25)' }}
-                 onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 auto' }}>
-                <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#9aa0a8' }}>
-                    Funk · {P.name} · {P.role}{canJump && <span style={{ color: '#e8eef6' }}> · antippen: hinspringen</span>}
-                </span>
-                <span style={{ fontSize: 13, lineHeight: 1.4, color: '#e8eef6' }}>{msg.text}</span>
-            </div>
-            {!compact && (
-                <button onClick={onClose} title="Schließen" aria-label="Funkspruch schließen"
-                        style={{ flex: 'none', width: 28, height: 28, borderRadius: 9, padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                 background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.16)', color: '#e8eaed' }}><Ico name="close" size={12} /></button>
-            )}
-        </div>
-    );
-};
-
 /** Heli am Handy: zwei Tasten zum Steigen und Sinken (am Rechner R / F). */
 const HeliPad = ({ onInput }) => {
     const mk = (key, label, title) => (
@@ -1302,30 +1259,6 @@ const useMusic = () => {
     useEffect(() => music.subscribe(setM), []);
     return m;
 };
-const MusicPanel = ({ compact, onClose }) => {
-    const m = useMusic();
-    return (
-        <div style={{ ...glass, position: 'fixed', zIndex: 30, top: compact ? `calc(56px + ${SAFE_T})` : 58, left: compact ? `calc(8px + ${SAFE_L})` : 14,
-                      width: 250, borderRadius: 12, padding: 12, color: '#e8eef6' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7 }}>Musik</span>
-                <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#e8eef6', fontSize: 16, cursor: 'pointer', padding: '0 4px' }}>×</button>
-            </div>
-            <button onClick={() => music.setOn(!m.on)}
-                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', color: '#e8eef6',
-                             background: m.on ? 'rgba(247,200,30,0.16)' : 'rgba(255,255,255,0.05)', border: m.on ? '1px solid #f7c81e' : '1px solid rgba(255,255,255,0.1)' }}>
-                <div style={{ fontSize: 13, fontWeight: 700 }}>Musik {m.on ? 'an' : 'aus'}</div>
-                <div style={{ fontSize: 11, opacity: 0.65 }}>passt sich Gebiet, Tageszeit und Tempo an</div>
-            </button>
-            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7, margin: '12px 0 4px' }}>Lautstärke</div>
-            <input type="range" min="0" max="1" step="0.05" value={m.vol} onChange={(e) => music.setVol(parseFloat(e.target.value))}
-                   style={{ width: '100%', accentColor: '#f7c81e' }} />
-            <button onClick={() => music.next()} disabled={!m.on}
-                    style={{ display: 'block', width: '100%', marginTop: 10, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', color: '#e8eef6', fontSize: 13, fontWeight: 700,
-                             background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', opacity: m.on ? 1 : 0.5 }}>Nächster Titel ⏭</button>
-        </div>
-    );
-};
 const GfxPanel = ({ gfx, compact, onSet, onClose }) => (
     <div style={{ ...glass, position: 'fixed', zIndex: 30, top: compact ? `calc(56px + ${SAFE_T})` : 58, left: compact ? `calc(8px + ${SAFE_L})` : 14,
                   width: 250, borderRadius: 12, padding: 12, color: '#e8eef6' }}>
@@ -1378,8 +1311,6 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [landOpen, setLandOpen] = useState(false);
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
     const [gfxOpen, setGfxOpen] = useState(false);
-    const [musOpen, setMusOpen] = useState(false);
-    const mus = useMusic();
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
@@ -1641,9 +1572,6 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                                 style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
                                          letterSpacing: '0.08em', textTransform: 'uppercase', border: gfxOpen ? '1px solid #f7c81e' : glass.border }}>Grafik {gfx.tier}</button>
                     )}
-                    <button onClick={() => { setMusOpen((v) => !v); setGfxOpen(false); }} title="Musik"
-                            style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
-                                     letterSpacing: '0.08em', textTransform: 'uppercase', opacity: mus.on ? 1 : 0.6, border: musOpen ? '1px solid #f7c81e' : glass.border }}>♪</button>
                 </div>
             ) : (
                 <div {...rvMenu.props} style={{ position: 'fixed', top: 14, left: 14, zIndex: 10, display: 'flex', ...rvMenu.style }}>
@@ -1658,12 +1586,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                         <button onClick={() => setGfxOpen((v) => !v)} title="Bildqualität"
                                 style={{ ...btn, marginLeft: 8, border: gfxOpen ? '1px solid #f7c81e' : btn.border }}>Grafik {gfx.tier}</button>
                     )}
-                    <button onClick={() => { setMusOpen((v) => !v); setGfxOpen(false); }} title="Musik"
-                            style={{ ...btn, marginLeft: 8, opacity: mus.on ? 1 : 0.6, border: musOpen ? '1px solid #f7c81e' : btn.border }}>Musik</button>
                 </div>
             )}
-
-            {musOpen && !skiing && !gfxOpen && <MusicPanel compact={compact} onClose={() => setMusOpen(false)} />}
 
             {gfxOpen && gfx && !skiing && <GfxPanel gfx={gfx} compact={compact}
                 onSet={(n) => apiRef.current?.setQualityFix?.(n)} onClose={() => setGfxOpen(false)} />}
@@ -2083,24 +2007,10 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            {(radioMsg || gameEvent) && (
-                <div style={{ position: 'fixed', left: 0, right: 0, top: `calc(${skiing && compact ? 104 : compact ? 58 : 64}px + ${SAFE_T})`, zIndex: 14, boxSizing: 'border-box',
-                              padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none' }}>
-                    {gameEvent && (
-                        <div style={{ ...chip, display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px', maxWidth: '100%', boxSizing: 'border-box', borderLeft: '3px solid #fcd34d' }}>
-                            <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#fcd34d' }}>Ereignis</span>
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#e8eef6' }}>{gameEvent.name}</span>
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#e8eef6', fontVariantNumeric: 'tabular-nums' }}>{Math.floor(gameEvent.left / 60)}:{String(gameEvent.left % 60).padStart(2, '0')}</span>
-                            {!compact && <span style={{ fontSize: 11.5, color: '#c8ccd2' }}>{gameEvent.goal}</span>}
-                        </div>
-                    )}
-                    {radioMsg && (
-                        <RadioCard key={radioMsg.text} msg={radioMsg} person={radioPerson(level, radioMsg.who)} canJump={!!radioMsg.at && !skiing} compact={compact}
-                                   onJump={() => apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z)}
-                                   onClose={() => { clearTimeout(window.__radioT); setRadioMsg(null); }} />
-                    )}
-                </div>
-            )}
+            <GameIsland compact={compact} event={gameEvent} top={`calc(${skiing && compact ? 104 : compact ? 58 : 64}px + ${SAFE_T})`}
+                        radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who), canJump: !!radioMsg.at && !skiing,
+                                            onJump: () => apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z),
+                                            onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />
             <div style={{ position: 'fixed', left: 0, right: 0, bottom: skiing ? `calc(96px + ${SAFE_B})` : compact ? aboveBar : 20, zIndex: 13, boxSizing: 'border-box',
                           padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})`,
                           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, pointerEvents: 'none' }}>

@@ -129,6 +129,49 @@ const TITLES = {
     tense: [['Wetter', 'Sturm', 'Lawinen', 'Föhn', 'Nebel'], ['warnung', 'front', 'wacht', 'nacht', 'grenze']],
 };
 
+// ============================================================
+// KOMPONIERTE STÜCKE – feste Melodien und Akkorde, damit man die Titel wiedererkennt und sie sich deutlich
+// unterscheiden (Tonart, Tempo, Taktart, Instrumente). Schreibweise:
+//   ch   Akkord je Takt als Stufe (1 = Grundakkord)
+//   m    Melodie je Takt: "Stufe:Länge" in Sechzehnteln, r = Pause; Stufe 1 = Grundton, 8 = eine Oktave höher
+//   form Reihenfolge der Teile; bpb Schläge je Takt (3 = Walzer); style = Begleitung (wie STYLES, dazu 'waltz')
+// Ein neues Stück ist nur ein weiterer Eintrag; `in` nennt die Lagen, in denen es läuft.
+// ============================================================
+const SONGS = [
+    { name: 'Almsommer', by: 'Voralpen Saitenmusi', in: ['build', 'menu'], style: 'build', bpm: 84, root: 60, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA', arp: 0,
+      A: { ch: [1, 5, 6, 4, 1, 5, 4, 1], m: ['3:4 5:4 8:6 5:2', '7:4 5:4 9:8', '8:4 6:4 8:2 9:2 10:4', '9:6 8:2 6:8', '3:4 5:4 8:6 10:2', '9:4 7:4 5:8', '6:4 8:4 9:4 7:4', '8:12 r:4'] },
+      B: { ch: [4, 1, 5, 6, 4, 1, 5, 1], m: ['6:2 8:2 11:4 10:4 8:4', '10:6 8:2 5:8', '9:2 7:2 9:4 12:4 11:4', '10:8 8:4 6:4', '6:2 8:2 11:4 10:4 8:4', '10:4 12:4 15:8', '14:4 12:4 9:4 7:4', '8:16'] } },
+    { name: 'Ländler am Sonnenhang', by: 'Hackbrett & Horn', in: ['build', 'menu'], style: 'waltz', bpb: 3, bpm: 126, root: 62, mode: 'major', pluck: 'hackbrett', lead: 'accordion', form: 'AABBAABA',
+      A: { ch: [1, 1, 5, 5, 5, 5, 1, 1], m: ['5:4 8:4 10:4', '12:8 10:4', '11:4 9:4 7:4', '9:8 5:4', '5:4 7:4 9:4', '11:8 9:4', '10:4 8:4 5:4', '8:8 r:4'] },
+      B: { ch: [4, 4, 1, 1, 5, 5, 1, 1], m: ['6:2 8:2 11:4 13:4', '13:8 11:4', '12:4 10:4 8:4', '10:8 5:4', '9:2 10:2 11:4 9:4', '7:4 9:4 12:4', '10:4 12:4 10:4', '8:12'] } },
+    { name: 'Sternenlift', by: 'Fjellklang', in: ['build', 'menu'], style: 'build', bpm: 70, root: 57, mode: 'minor', pluck: 'harp', lead: 'flute', form: 'ABABA', arp: 3,
+      A: { ch: [1, 6, 3, 7, 1, 6, 4, 5], m: ['1:6 3:2 5:8', '6:6 5:2 3:8', '5:4 7:4 10:6 9:2', '9:8 7:4 5:4', '8:6 10:2 12:8', '13:4 12:4 10:4 8:4', '11:6 10:2 8:4 6:4', '7:4 9:12'] },
+      B: { ch: [6, 7, 1, 1, 6, 7, 3, 1], m: ['6:4 8:4 10:8', '9:4 11:4 14:8', '12:6 10:2 8:8', '10:2 9:2 8:4 5:8', '6:4 8:4 10:8', '11:4 9:4 7:8', '10:4 12:4 14:4 12:4', '8:16'] } },
+    { name: 'Gipfelkreuz', by: 'Kuckucksruf Ensemble', in: ['build', 'menu'], style: 'build', bpm: 66, root: 55, mode: 'major', pluck: 'guitar', lead: 'horn', form: 'AABABA', arp: 4,
+      A: { ch: [1, 4, 1, 5, 1, 4, 5, 1], m: ['1:8 3:4 5:4', '6:8 8:8', '5:8 3:4 5:4', '2:12 5:4', '8:8 5:4 3:4', '4:4 6:4 8:8', '7:8 9:8', '8:16'] },
+      B: { ch: [6, 4, 1, 5, 6, 4, 5, 1], m: ['6:4 8:4 10:8', '11:4 8:4 6:8', '10:8 8:4 5:4', '9:12 7:4', '10:4 8:4 6:8', '11:8 13:8', '12:8 11:4 9:4', '8:16'] } },
+    { name: 'Gondel-Tape', by: 'MC Murmeltier', in: ['build', 'menu'], style: 'hop', bpm: 87, root: 57, mode: 'minor', pluck: 'guitar', lead: 'whistle', form: 'AABABA', arp: 5, vox: 1,
+      A: { ch: [1, 4, 6, 5, 1, 4, 6, 5], m: ['r:2 5:2 8:2 7:2 5:4 3:4', '4:6 3:2 1:8', 'r:2 6:2 8:2 10:2 8:4 6:4', '5:6 7:2 5:8', 'r:2 5:2 8:2 7:2 5:4 10:4', '11:6 10:2 8:8', '10:2 8:2 6:4 8:2 6:2 3:4', '5:4 7:4 5:8'] },
+      B: { ch: [6, 7, 1, 1, 6, 7, 5, 1], m: ['10:4 8:4 6:4 8:4', '9:4 7:4 11:8', '12:6 10:2 8:8', 'r:8 5:2 8:2 10:4', '13:4 10:4 8:4 10:4', '14:4 11:4 9:8', '12:4 9:4 7:4 5:4', '8:16'] } },
+    { name: 'Kantenrausch', by: 'Neon Nordwand', in: ['ski'], style: 'ski', bpm: 124, root: 57, mode: 'minor', pluck: 'koto', lead: 'synth', form: 'AABABA', 
+      A: { ch: [1, 6, 3, 7, 1, 6, 3, 7], m: ['8:3 8:3 10:2 12:8', '13:3 12:3 10:2 8:8', '10:3 10:3 12:2 14:8', '14:3 12:3 11:2 9:8', '8:3 8:3 10:2 12:6 15:2', '13:3 12:3 10:2 13:8', '14:4 12:4 10:4 12:4', '11:8 9:8'] },
+      B: { ch: [6, 7, 1, 1, 6, 7, 3, 7], m: ['15:4 13:4 10:8', '14:4 11:4 9:8', '12:2 10:2 8:4 10:2 12:2 15:4', '12:12 r:4', '13:2 15:2 17:4 15:4 13:4', '14:2 16:2 18:4 16:4 14:4', '17:4 14:4 12:4 10:4', '11:4 12:4 14:8'] } },
+    { name: 'Pulverexpress', by: 'Powder Creek Pickers', in: ['ski'], style: 'ski', bpm: 130, root: 55, mode: 'major', pluck: 'banjo', lead: 'synth', form: 'AABABA',
+      A: { ch: [1, 5, 6, 4, 1, 5, 6, 4], m: ['5:2 8:2 10:4 9:2 8:2 5:4', '7:2 9:2 12:4 11:2 9:2 7:4', '8:2 10:2 13:4 12:2 10:2 8:4', '11:4 10:4 8:4 6:4', '5:2 8:2 10:4 9:2 8:2 12:4', '12:4 11:2 9:2 14:8', '13:4 12:4 10:4 8:4', '11:4 10:4 8:8'] },
+      B: { ch: [4, 5, 6, 6, 4, 5, 1, 1], m: ['13:6 11:2 8:8', '14:6 12:2 9:8', '15:4 13:4 12:4 10:4', '12:8 10:8', '13:6 11:2 15:8', '16:6 14:2 12:8', '15:4 12:4 10:4 12:4', '15:16'] } },
+    { name: 'Lawinen-Drip', by: 'Lil Lawine', in: ['ski'], style: 'trap', bpm: 138, root: 53, mode: 'minor', pluck: 'harp', lead: 'synth', form: 'AABABA', arp: 3, vox: 1,
+      A: { ch: [1, 1, 6, 5, 1, 1, 6, 5], m: ['8:3 10:3 12:2 r:8', '12:3 11:3 10:2 8:8', '13:3 12:3 10:2 r:8', '12:3 14:3 12:2 9:8', '8:3 10:3 12:2 15:8', '12:3 11:3 10:2 8:8', '13:6 12:2 10:4 8:4', '9:4 7:4 9:8'] },
+      B: { ch: [6, 7, 1, 1, 6, 7, 1, 1], m: ['10:6 13:2 15:8', '14:6 11:2 9:8', '12:2 10:2 8:4 r:8', '8:2 10:2 12:4 r:8', '15:6 13:2 10:8', '16:6 14:2 11:8', '15:4 12:4 10:4 12:4', '8:16'] } },
+    { name: 'Hüttengaudi-Polka', by: 'Tiroler Stubenklang', in: ['hut'], style: 'hut', bpm: 118, root: 60, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA',
+      A: { ch: [1, 1, 5, 5, 5, 5, 1, 1], m: ['5:2 8:2 10:2 8:2 5:2 8:2 10:4', '12:2 10:2 8:2 10:2 12:8', '11:2 9:2 7:2 9:2 11:2 9:2 7:4', '5:2 7:2 9:2 11:2 12:8', '12:2 11:2 9:2 7:2 5:2 7:2 9:4', '11:2 12:2 11:2 9:2 7:8', '8:2 10:2 12:2 10:2 8:2 5:2 3:4', '5:4 7:4 8:8'] },
+      B: { ch: [4, 4, 1, 1, 5, 5, 1, 1], m: ['6:2 8:2 11:2 8:2 13:4 11:4', '13:2 11:2 8:2 11:2 13:8', '12:2 10:2 8:2 10:2 12:4 10:4', '8:2 5:2 8:2 10:2 12:8', '11:2 9:2 7:2 9:2 11:4 9:4', '7:2 9:2 11:2 12:2 14:8', '15:2 12:2 10:2 12:2 15:4 12:4', '8:4 5:4 8:8'] } },
+    { name: 'Schunkelrunde', by: 'Tiroler Stubenklang', in: ['hut'], style: 'waltz', bpb: 3, bpm: 108, root: 65, mode: 'major', pluck: 'zither', lead: 'accordion', form: 'AABABA',
+      A: { ch: [1, 1, 4, 4, 5, 5, 1, 1], m: ['3:8 5:4', '8:8 5:4', '6:8 8:4', '11:8 8:4', '9:8 7:4', '5:4 7:4 9:4', '10:8 8:4', '8:12'] },
+      B: { ch: [5, 5, 1, 1, 5, 5, 1, 1], m: ['9:4 11:4 9:4', '7:8 5:4', '8:4 10:4 8:4', '5:8 3:4', '9:4 11:4 12:4', '14:8 11:4', '12:4 10:4 8:4', '8:12'] } },
+];
+FORMS.waltz = FORMS.build;
+export const MUSIC_SONG_COUNT = SONGS.length;
+
 export function createMusicEngine(ctx, dest, onTrack = null) {
     const sr = ctx.sampleRate;
 
@@ -451,15 +494,17 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     const st = { mode: 'menu', level: 'menu', day: 1, intensity: 0, air: 0, crash: 0, tense: false };   // gewünscht
     let cur = null;                // was gerade läuft: { mode, style, level, reg, spb, swing, seed }
     let trackN = 0, skip = false;
+    const songOff = (Math.random() * 97) | 0;        // jede Sitzung beginnt mit einem anderen Stück
     let sec = null, secN = 0, bar = 0, beat = 0, nextT = 0, I = 0, airS = 0, crashT = 0, crashWas = false, started = false;
     const setLayer = (l, v, t, tc = 0.35) => l.g.gain.setTargetAtTime(v, t, tc);
 
     const begin = (t) => {
-        const list = STYLES[st.mode] || STYLES.build, style = list[trackN % list.length];
-        const reg = REGIONS[st.level] || REGIONS.menu, bpm = TEMPO[style] + (style === 'ski' ? (reg.bpm || 0) * 0.5 : style === 'trap' || style === 'hop' ? 0 : (reg.bpm || 0));
+        const songs = st.tense ? [] : SONGS.filter((x) => x.in.includes(st.mode)), song = (st.song && SONGS.find((x) => x.name === st.song)) || (songs.length ? songs[(trackN + songOff) % songs.length] : null);      // st.song: nur zum Prüfen
+        const list = STYLES[st.mode] || STYLES.build, style = song ? song.style : list[trackN % list.length];
+        const reg = song || REGIONS[st.level] || REGIONS.menu, bpm = song ? song.bpm : TEMPO[style] + (style === 'ski' ? (reg.bpm || 0) * 0.5 : style === 'trap' || style === 'hop' ? 0 : (reg.bpm || 0));
         skip = false;
-        const vx = (style === 'hop' || style === 'trap') && trackN % 4 < 2 ? 1 + ((trackN >> 2) % 2) : 0;     // manche Titel mit Stimm-Einwürfen, in zwei Arten
-        cur = { vox: vx, mode: st.mode, style, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: SWING[style], seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
+        const vx = song ? (song.vox || 0) : (style === 'hop' || style === 'trap') && trackN % 4 < 2 ? 1 + ((trackN >> 2) % 2) : 0;     // manche Titel mit Stimm-Einwürfen, in zwei Arten
+        cur = { song, bpb: (song && song.bpb) || 4, vox: vx, mode: st.mode, style, level: st.level, tense: st.tense, reg, spb: 60 / bpm / 4, swing: (song && song.swing) ?? SWING[style] ?? 0, seed: hashStr(st.level + st.mode) + ((Math.random() * 1e6) | 0) };
         secN = 0; bar = 0; beat = 0; sec = null; lastLeadF = 0;
         const d = cur.spb * 3; dL.delayTime.setTargetAtTime(d, t, 0.05); dR.delayTime.setTargetAtTime(d, t, 0.05);
         cutPads(t); lastLoop = -1;
@@ -468,13 +513,14 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     const announce = (loop) => {
         if (!onTrack) return;
         const kind = cur.style === 'hop' || cur.style === 'trap' ? cur.style : cur.tense ? 'tense' : cur.mode === 'build' && st.day < 0.3 ? 'night' : cur.mode, T = TITLES[kind] || TITLES.build, r = rngOf(cur.seed + loop * 31 + kind.length);
+        if (cur.song) { onTrack({ title: cur.song.name, artist: cur.song.by, kind: kind === 'night' || kind === 'menu' ? (cur.style === 'hop' ? 'hop' : kind) : cur.style === 'waltz' ? (cur.mode === 'hut' ? 'hut' : 'build') : cur.style, n: trackN, level: cur.level, seed: hashStr(cur.song.name) }); return; }
         const title = pick(r, T[0]) + (kind === 'night' || kind === 'menu' ? ' ' : '') + pick(r, T[1]);
         onTrack({ title, artist: CREW[kind] ? pick(r, CREW[kind]) + ' feat. ' + (ARTISTS[cur.level] || ARTISTS.menu) : ARTISTS[cur.level] || ARTISTS.menu, kind, n: trackN, level: cur.level, seed: (cur.seed + loop * 977) >>> 0 });
     };
     const planSection = () => {
         const form = FORMS[cur.style], n = form.length, feat = form[secN < n ? secN : (n > 2 ? 1 + ((secN - 1) % (n - 1)) : secN % n)];
         const rngH = rngOf(cur.seed + Math.floor(secN / 2) * 7919), rng = rngOf(cur.seed + secN * 104729 + 13);
-        const loop = Math.floor(secN / Math.max(2, n - 1)), shift = cur.mode === 'hut' ? 0 : [0, 0, 5, -2, 0, 3][loop % 6] - (loop % 6 === 2 ? 12 * (cur.reg.root > 62 ? 1 : 0) : 0);
+        const loop = Math.floor(secN / Math.max(2, n - 1)), shift = cur.mode === 'hut' || cur.song ? 0 : [0, 0, 5, -2, 0, 3][loop % 6] - (loop % 6 === 2 ? 12 * (cur.reg.root > 62 ? 1 : 0) : 0);
         if (lastLoop < 0) { lastLoop = 0; announce(trackN); }       // ein Titel = ein Aufruf von begin()
         const S = scaleOf(cur.reg, cur.tense || cur.style === 'trap', shift);
         let prog;
@@ -484,6 +530,15 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             const pool = cur.reg.open ? PROG_OPEN : (isMinor(cur.reg.mode) || dark) ? PROG_MINOR : PROG_MAJOR, p = pick(rngH, pool), q = rngH() < 0.5 ? p : pick(rngH, pool);
             prog = [...p, ...q]; if (!cur.reg.open && !isMinor(cur.reg.mode) && !dark && rngH() < 0.5) prog[7] = 4;
         }
+        if (cur.song) {
+            const part = cur.song[cur.song.form[Math.min(secN, cur.song.form.length - 1)]];
+            prog = part.ch.map((d) => d - 1);
+            const mel = part.m.map((b) => { let at = 0; const o = []; for (const tok of b.split(' ')) { const [d, l] = tok.split(':'), len = +l; if (d !== 'r') o.push({ s: at, len, m: S.deg(+d - 1) }); at += len; } return o; });
+            const first = secN === 0, last = secN === cur.song.form.length - 1;
+            sec = { feat: { ...feat, ld: 1, soft: first, hi: last || feat.hi ? 1 : 0, pl: first ? 1 : feat.pl, dr: first && cur.style !== 'hut' ? 0 : 1, bs: first ? 0.6 : 1 }, S, prog,
+                    arp: ARPS[cur.song.arp ?? secN % ARPS.length], arp2: ARPS[((cur.song.arp ?? 0) + 1 + secN) % ARPS.length], rich: secN % 2 ? 1 : 0, mel, rng, fill: true, bassOct: secN % 2 === 1 };
+            return;
+        }
         const lively = cur.style === 'ski' || cur.style === 'hut';
         sec = { feat, S, prog, arp: pick(rng, ARPS), arp2: pick(rng, ARPS), rich: rng() < 0.6 ? (rng() < 0.4 ? 2 : 1) : 0,
                 mel: makePhrase(rng, S, prog, lively, S.root + (cur.style === 'ski' ? 14 : 12)), rng, fill: rng() < 0.7, bassOct: rng() < 0.5 };
@@ -492,7 +547,8 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     const swingT = (t0, s) => t0 + s * cur.spb + (s % 2 ? cur.swing * cur.spb : 0);
     const scheduleBeat = (t0) => {
         if (bar === 0 && beat === 0) planSection();
-        const { feat, S, prog, rng } = sec, mode = cur.style, c = prog[bar], cNext = prog[(bar + 1) % 8], spb = cur.spb, barLen = spb * 16;
+        const { feat, S, prog, rng } = sec, mode = cur.style, c = prog[bar], cNext = prog[(bar + 1) % 8], spb = cur.spb, barLen = spb * 4 * cur.bpb;
+        const waltz = mode === 'waltz', stube = cur.mode === 'hut';
         const day = cur.mode === 'build' ? st.day : 1, ski = mode === 'ski', hutM = mode === 'hut', hop = mode === 'hop', trap = mode === 'trap', tense = cur.tense;
         const Ix = cur.mode === 'ski' ? I : 1;                 // Trap außerhalb des Fahrens: volle Besetzung
         const hum = () => (Math.random() - 0.5) * 0.012;
@@ -500,7 +556,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
 
         if (beat === 0) {
             // Fläche: ein Akkord je Takt
-            if (hutM) { /* in der Stube spielt das Akkordeon die Akkorde als Nachschlag */ } else pad(t0, barLen, S.padNotes(c, hop ? 2 : sec.rich), ski, I);
+            if (hutM || (waltz && stube)) { /* in der Stube spielt das Akkordeon die Akkorde als Nachschlag */ } else pad(t0, barLen, S.padNotes(c, hop ? 2 : sec.rich), ski, I);
             if (hop) { keys(t0, S.padNotes(c, 2), spb * 5, 0.9); if (bar % 2 === 0) keys(swingT(t0, 7) , S.padNotes(c, 1), spb * 3, 0.55); else keys(t0 + spb * 10, S.padNotes(c, 2).map((m) => m + 12).slice(0, 3), spb * 4, 0.45); }
             if (bar === 0 && ski && I > 0.3 && secN > 0) cymbal(t0, 0.5 + 0.4 * I);
             if (tense && !ski) { tom(t0, 52, 0.7, 0.5); tom(t0 + spb * 3, 52, 0.45, 0.5); }
@@ -509,7 +565,9 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             const t = swingT(t0, s - beat * 4), acc = s % 4 === 0 ? 1 : s % 2 === 0 ? 0.8 : 0.62;
 
             // ----- Schlagzeug -----
-            if (trap) {
+            if (waltz) {
+                if (feat.dr && (stube || day > 0.35)) { if (s === 0) kick(t, 0.6, false); if (s === 4 || s === 8) { rim(t + hum() * 0.4, 0.5); if (stube) hat(t, 0.4); } if (bar === 7 && s === 10) snare(t, 0.3); }
+            } else if (trap) {
                 const brk = feat.brk && bar < 2, alt = bar % 2 === 1;
                 if (Ix > 0.18 && !brk && (s === 0 || s === 6 || (alt && s === 10) || (!alt && s === 11) || (bar % 4 === 3 && s === 14))) kick(t, 0.95, true);
                 if (Ix > 0.34 && s === 8 && !brk) { clap(t, 0.9); snare(t, 0.5); }
@@ -566,7 +624,9 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
 
             // ----- Bass -----
             if (feat.bs) {
-                if (trap) {
+                if (waltz) {
+                    if (s === 0) bass(t, spb * 5, bar % 2 ? rootB + (tones[2] - tones[0]) - (rootB + 7 > 50 ? 12 : 0) : rootB, 0.9, stube ? 'tuba' : 'soft');
+                } else if (trap) {
                     const alt = bar % 2 === 1, slide = s === 14 && cNext !== c && Ix > 0.3;
                     if (s === 0) bass(t, spb * 6, rootB, 1, 'sub');
                     else if (s === 6) bass(t, spb * 4, rootB, 0.85, 'sub');
@@ -591,7 +651,12 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             }
 
             // ----- Zupfen / Läufe -----
-            if (trap) {
+            if (waltz) {                                   // Nachschlag auf zwei und drei
+                if (s === 4 || s === 8) for (let k = 1; k < 4; k++) {
+                    if (stube) lead(t, tones[k] + (tones[k] < 60 ? 12 : 0), spb * 1.6, 0.42, 'accordion', L.pluck);
+                    else pluck(t + k * 0.012 + hum(), tones[k], (s === 4 ? 0.36 : 0.28) * feat.pl * (0.5 + 0.5 * day), (k - 2) * 0.35, cur.reg.pluck);
+                }
+            } else if (trap) {
                 if (Ix > 0.22) for (const [as, ai] of sec.arp) if (as === s && (as % 2 === 0 || rng() < 0.4)) {       // dunkle „Glocke": das Zupfinstrument des Gebiets, hoch und mit Echo
                     pluck(t, tones[ai] + 12, (0.3 + 0.2 * Ix) * acc * feat.pl, (ai - 2) * 0.3, cur.reg.pluck);
                     if (bar % 4 >= 2 && as % 4 === 0) stab(t, tones[ai] + 24, spb * 1.5, 0.3);
@@ -617,15 +682,16 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
             }
 
             // ----- Melodie -----
-            const melOn = feat.ld && !tense && (ski ? I > 0.58 : trap ? Ix > 0.58 : hutM ? true : day > 0.3);
+            const melOn = feat.ld && !tense && (ski ? I > (cur.song ? 0.3 : 0.58) : trap ? Ix > (cur.song ? 0.3 : 0.58) : hutM || stube ? true : day > 0.3);
             if (melOn) for (const n of sec.mel[bar]) if (n.s === s) {
                 const dur = n.len * spb * 0.92, tt = t + hum();
-                if (ski || trap) { lead(tt, n.m - (trap ? 12 : 0), dur, trap ? 0.7 : 0.85, 'synth', L.lead, I); if (feat.hi) pluck(tt, n.m, 0.3, 0.3, cur.reg.pluck); }
+                if (feat.soft) { pluck(tt, n.m, 0.55, 0.1, cur.reg.pluck); continue; }             // erster Durchgang: das Zupfinstrument stellt die Melodie vor
+                if (ski || trap) { lead(tt, n.m - (trap ? 12 : 0), dur, trap ? 0.6 : 0.85, 'synth', L.lead, I); if (feat.hi || trap) pluck(tt, n.m, trap ? 0.5 : 0.3, 0.3, cur.reg.pluck); }
                 else if (hutM) { lead(tt, n.m, dur, 0.95, 'accordion'); if (feat.hi && S.ladder.includes(n.m)) lead(tt, S.ladder[Math.max(0, S.ladder.indexOf(n.m) - 2)], dur, 0.5, 'accordion'); }
                 else { lead(tt, n.m, dur, 0.8, cur.reg.lead); if (feat.hi) pluck(tt, n.m + 12, 0.22, -0.3, cur.reg.pluck); }
             }
         }
-        if (++beat >= 4) { beat = 0; if (++bar >= 8) { bar = 0; secN++; const n = FORMS[cur.style].length; if (secN >= (n > 2 ? n + (n - 1) : 6)) { trackN++; skip = true; } } }
+        if (++beat >= cur.bpb) { beat = 0; if (++bar >= 8) { bar = 0; secN++; const n = FORMS[cur.style].length; if (secN >= (cur.song ? cur.song.form.length : n > 2 ? n + (n - 1) : 6)) { trackN++; skip = true; } } }
         return spb * 4;
     };
 

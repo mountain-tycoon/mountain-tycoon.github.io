@@ -125,7 +125,6 @@ const App = () => {
         onReady={finishLoading}
       />
       {pendingLevel && <LoadingScreen level={pendingLevel.level} />}
-      <NowPlaying inGame />
     </>
   );
 };

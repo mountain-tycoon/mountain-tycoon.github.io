@@ -507,8 +507,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (Polka). `tense` = Moll und dunkler (Sturm, Lawine, Unfall), `air` nimmt die Bässe weg (Sprung, Gleitschirm), `crash`
   dämpft kurz. `stinger('win' | 'goal')` für Levelsieg bzw. geschafftes Ziel.
 - Anbindung: `World3D.jsx` meldet den Zustand (`music.set`, Abschnitt „Musik"; Tageslicht über `api.getMood()`, das
-  Ski-HUD-Objekt trägt dafür `air` und `crash`), `App.jsx` das Menü. Schalter: Knopf „Musik" neben „Grafik" (mit
-  Lautstärke), „Musik an/aus" im Fahr-HUD und unten rechts im Hauptmenü; gespeichert in `localStorage['mt.music']` und
+  Ski-HUD-Objekt trägt dafür `air` und `crash`), `App.jsx` das Menü. Schalter: die Insel (siehe unten) und „Musik an/aus" im Fahr-HUD; gespeichert in `localStorage['mt.music']` und
   `['mt.musicVol']` – unabhängig vom Ton (`mt.skiSound`). Start erst nach der ersten Eingabe; bei verdecktem Tab ruht sie.
 - Freischalten: der AudioContext startet erst aus einer Eingabe. Am Finger zählt dafür das LOSLASSEN – nur auf
   `pointerdown` zu hören, blieb auf iPhone/iPad stumm (Dez. 2026). Deshalb `pointerdown`, `pointerup`, `touchend`, `click`,
@@ -524,9 +523,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Stimm-Einwürfe (`vox`, nur jeder zweite Hip-Hop-/Trap-Titel: `cur.vox`): „hey", „uh", „yeah", „ha", „oh" aus einem
   Sägezahn plus Hauch durch drei gleitende Formantfilter (`VOWEL`, `SAY`), mehrere versetzte Stimmen als Chor. Ein
   Versuch – ob es nach Stimme klingt, kann nur der Nutzer hören.
-- Die Einblendung ist eine „Insel" (schwarze Pille): klein mit Cover und tanzenden Balken, klappt beim Titelwechsel auf,
-  angetippt mit Bedienung (Pause, Weiter, Lautstärke). Im Menü oben in der Mitte, im Spiel rechts unter der Kopfleiste
-  (`inGame` – die Mitte gehört dem Funk). Der frühere Knopf unten rechts im Menü ist entfallen.
+- Komponierte Stücke (`SONGS` in `Music.js`, Dez. 2026 – die rein erzeugten Titel klangen dem Nutzer zu ähnlich): feste
+  Melodien und Akkorde je Stück, eigene Tonart, Tempo, Taktart (`bpb: 3` = Walzer, Begleitung `waltz`), Instrumente und
+  Ablauf (`form`, z. B. `AABABA`). Schreibweise steht über der Liste (Stufen:Länge in Sechzehnteln). Gespielt werden sie
+  reihum je Lage (`in`: build/menu, ski, hut), Beginn zufällig; im ersten Durchgang stellt das Zupfinstrument die Melodie
+  vor. Die erzeugte Musik läuft nur noch, wenn `tense` gilt (Sturm, Lawine) oder eine Lage kein Stück hat. Prüfen:
+  `eng.set({ mode, song: '<Name>' })`. Mehr Abwechslung = weitere Einträge mit eigener Melodie, nicht mehr Zufall.
+- Insel (`components/NowPlaying.jsx`): schwarze Pille mit Cover und tanzenden Balken, klappt beim Titelwechsel auf,
+  angetippt mit Bedienung (Pause, Weiter, Lautstärke). Im Menü `NowPlaying` oben in der Mitte (nur Musik). Im Spiel
+  `GameIsland` an der Stelle des früheren Funk-Stapels: EINE Fläche für Funkspruch (groß, mit Bild; antippen = hinspringen,
+  wischen = schließen), Ereignis (Name und Restzeit als Abschnitt der Pille, aufgeklappt mit Ziel) und Musik. Die frühere
+  `RadioCard`, die Ereigniszeile und der Knopf „Musik" der Kopfleiste sind darin aufgegangen – neue Meldungen, die oben
+  erscheinen sollen, als weiteren Zustand der Insel bauen, nicht als eigene Karte daneben.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
