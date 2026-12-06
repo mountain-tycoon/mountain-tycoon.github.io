@@ -402,6 +402,21 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Tempo auf das Hindernis zu; frontal und schnell gegen Haus oder Fels = Sturz. Gondeln, Autos und Skidoos
   sind (noch) keine Hindernisse. Neue Hindernisse in `solidHit` einreihen (`take`).
 
+## Wilde Stürze (Dez. 2026)
+- `SkiTumble.js` (`createTumble`): bewusst KEIN Physikpaket (hätte rund 1,5 MB gekostet) – die Figur ist ein starrer,
+  taumelnder Körper (Ort, Tempo, Drehung), der über das Gelände prallt und rollt, an Bäumen und Stützen abprallt
+  (`solidHit`) und an Haus, Fels, Wasser und Kartenrand zurückgeworfen wird; Arme und Beine schlagen über `setPose` um
+  sich. Ski und Stöcke lösen sich: `ud.gear` (SkiFigure) nennt die Teile, der Sturz nimmt Kopien und lässt sie einzeln
+  fliegen, `ud.setLoose` blendet die echten aus und beim Aufstehen wieder ein (`tumble.regear`).
+- `SkiRun.js`: `wipe(v0, nx, nz)` startet den Sturz an allen drei Sturzstellen (Trick nicht ausgedreht, Baum/Stütze/Gast,
+  Hauswand/Fels) ab `WIPE_V`; langsamer, zu Fuß und auf dem Eis bleibt es beim alten Umfallen. Solange `tumble.active`,
+  führt der Sturz die Figur (`stepSki` und die Haltungsfunktion kehren früh zurück), danach steht sie über `crashT` auf.
+  Am Ende meldet das HUD die Weite („Abflug über … m"). Die Reibung am Boden wächst mit der Zeit, sonst rollt man am
+  Steilhang ewig; Abflughöhe und Rückprall sind bewusst gezähmt (ungezähmt: 235 m weit, 30 m hoch).
+- Prüfen: `ski().__crash(tempo)` löst einen Sturz aus, `ski().__tumble()` zeigt Zustand, Weite und Aufschläge. Für
+  Bilder die Echtzeit anhalten (`const real = sk.step.bind(sk); sk.step = () => 0`) und selbst mit `real(dt, t)`
+  weiterschalten – während einer Aufnahme läuft das Spiel sonst weiter und der Sturz ist vorbei.
+
 ## Pistenraupe selbst fahren
 - Nahe einer Garage bietet das HUD „Pistenraupe fahren" an (`toggleCat` in `SkiRun.js`, Taste P): die Spielfigur
   steigt in die größte Klasse, für die eine Garage steht (`deps.cat` in der Szene: `make`, `settle`, `groom`,

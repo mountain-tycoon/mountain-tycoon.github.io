@@ -14,6 +14,7 @@ import { createSkiSound } from './SkiSound.js';
 import { makeCanopy } from './Paraglider3D.js';
 import { canopyColors } from './SkiOutfits.js';
 import { makeCockpit } from './Cockpit3D.js';
+import { createTumble } from './SkiTumble.js';
 
 const G = 8.4;              // Hangabtrieb
 const FALL = 15;            // Fallbeschleunigung im Sprung
@@ -289,6 +290,19 @@ export function createSkiRun(deps) {
     let jump = null;            // laufender Sprung: Drehung und Salto (vom Spieler gesteuert), Halfpipe-Hilfe
     let curRun = null;          // Anlage, auf der man gerade ist
     let crashT = 0;             // gestürzt: so lange liegt die Figur im Schnee
+    // Wilde Stürze (SkiTumble.js): ab WIPE_V überschlägt sich die Figur, statt nur umzufallen
+    const WIPE_V = 4, _wv = new THREE.Vector3();
+    const tumble = createTumble({ scene, surfaceAt: (x, z) => surfaceAt(x, z), blockedAt: (x, z) => blockedAt(x, z), solidHit: deps.solidHit,
+        onImpact: (st) => { burstDust(Math.min(90, 18 + st * 8)); sound.thump(Math.min(1, st / 8)); camKick = Math.max(camKick, Math.min(1, st / 7)); } });
+    /** Sturz mit Tempo `v0`; (nx, nz) = Richtung weg vom Hindernis, falls es eines gab. */
+    const wipe = (v0, nx, nz) => {
+        const ud = mesh.userData;
+        if (v0 < WIPE_V || ud.carrying || ud.onIce || ice) return false;
+        let vx = Math.sin(th) * v0, vz = Math.cos(th) * v0;
+        if (nx !== undefined) { const vn = vx * nx + vz * nz; if (vn < 0) { vx -= 1.4 * vn * nx; vz -= 1.4 * vn * nz; } vx *= 0.75; vz *= 0.75; }
+        tumble.start(mesh, pos, _wv.set(vx, Math.max(0, vy), vz), th, PLAYER_SCALE);
+        return true;
+    };
     const CRASH_V = 5.5;        // ab diesem Tempo auf einen Baum oder eine Stütze zu gibt es einen Sturz
     let camKick = 0;            // Ruck in der Kamera nach einem Aufprall (klingt ab)
     let score = 0, trickTips = 0;
@@ -503,7 +517,7 @@ export function createSkiRun(deps) {
             if (spinDeg > 100 || flips > 0.3) {             // darunter war es kein Trick, nur ein unruhiger Sprung
                 // Sauber ist die Landung, wenn Drehung und Salto (fast) zu Ende gedreht sind
                 if (Math.abs(spinDeg - spinR) > 80 || (flips > 0.3 && Math.abs(flips - flipR) * 360 > 90)) {
-                    crashT = 1.3; v *= 0.3; burstDust(70); sound.thump(1);
+                    { const v0 = v; crashT = 1.3; v *= 0.3; wipe(v0); } burstDust(70); sound.thump(1);
                     say('Gestürzt – nicht zu Ende gedreht', 2.4);
                 } else if (spinR || flipR) {
                     const name = jump.ice ? `Eissprung ${spinR}°` : [flipR ? (flipR > 1 ? 'Doppelter ' : '') + (jump.flip > 0 ? 'Frontflip' : 'Backflip') : '', spinR ? spinR + '°' : ''].filter(Boolean).join(' ');
@@ -692,8 +706,21 @@ export function createSkiRun(deps) {
     };
 
     const stepSki = (dt, inp) => {
+        if (tumble.active) {                                // überschlägt sich: der Sturz führt die Figur
+            const going = tumble.step(dt), tp = tumble.pos;
+            pos.set(tp.x, Math.max(surfaceAt(tp.x, tp.z), tp.y - 0.5 * PLAYER_SCALE), tp.z); v = 0; vy = 0; air = false; jump = null;   // die Kamera folgt auch der Flughöhe
+            if (!going) pos.y = surfaceAt(tp.x, tp.z);
+            if (!going) {
+                th = tumble.heading; crashT = 1.1;
+                const m = Math.round(tumble.dist / tile * 100 / 30);
+                if (m >= 8) say(`Abflug über ${m} m${tumble.hits >= 4 ? ' – was für ein Sturz!' : ''}`, 3);
+            }
+            return 0;
+        }
+        tumble.step(dt);                                    // lose Ski und Stöcke kommen noch zur Ruhe
         if (crashT > 0) {                                   // gestürzt: ausrutschen, dann wieder aufstehen
             crashT -= dt; v *= Math.exp(-2.5 * dt);
+            if (crashT <= 0) tumble.regear();
             inp = { left: false, right: false, brake: false, tuck: false };
         }
         if (air && jump && jump.tricks) {                   // in der Luft: Eingaben drehen die Figur, nicht die Fahrt
@@ -841,7 +868,7 @@ export function createSkiRun(deps) {
             const into = -(dx * hit.nx + dz * hit.nz) * v;                // Tempo auf das Hindernis zu
             nx += hit.nx * hit.depth; nz += hit.nz * hit.depth;           // herausschieben
             if (into > CRASH_V && crashT <= 0) {
-                crashT = 1.7; v *= 0.12; burstDust(60); sound.thump(1); camKick = 1;
+                { const v0 = v; crashT = 1.7; v *= 0.12; wipe(v0, hit.nx, hit.nz); } burstDust(60); sound.thump(1); camKick = 1;
                 say(HIT_FALL[hit.kind] || 'Gestürzt', 2.6);
             } else if (into > 0) {
                 // an der Tangente entlang weiter: Richtung dorthin drehen, das Tempo auf das Hindernis zu geht verloren
@@ -865,7 +892,7 @@ export function createSkiRun(deps) {
                 if (into > 3 && bumpT <= 0) { bumpT = 1.2; sound.thump(Math.min(0.7, into / 9)); camKick = 0.4; }
             } else {
                 if (into > CRASH_V + 1.5 && crashT <= 0 && (why === 'building' || why === 'rock')) {
-                    crashT = 1.7; burstDust(50); sound.thump(1); camKick = 1;
+                    crashT = 1.7; wipe(v, -dx, -dz); burstDust(50); sound.thump(1); camKick = 1;
                     say(why === 'rock' ? 'Fels – gestürzt' : 'Hauswand – gestürzt', 2.6);
                 } else if (v > 2) say(why === 'water' ? 'Wasser – hier geht es nicht weiter'
                     : why === 'edge' ? 'Ende des Skigebiets'
@@ -1376,6 +1403,7 @@ export function createSkiRun(deps) {
             canopy.rotation.set(Math.sin(t * 0.9) * 0.03 - loopA, th, glide.roll * 1.15);
             return;
         }
+        if (tumble.active) return;                          // der Sturz stellt Figur und Haltung selbst
         // im Tiefschnee sinkt die Figur ein – mit Tempo schwimmt sie auf
         mesh.position.set(pos.x, pos.y + 0.02 - (air ? 0 : deepS * 0.17 * (1 - 0.55 * Math.min(1, v / 9))), pos.z);
         const lean = steerS * Math.min(0.68, 0.12 + v * 0.05);
@@ -1883,7 +1911,7 @@ export function createSkiRun(deps) {
                 t: 0, ax, az, bx, bz, h: ground ? 0 : 3.4, dur: clamp(Math.hypot(bx - ax, bz - az) / 9, 4, 16) };
             offer = null; walking = false; striding = false; mesh.userData.setCarry(false);
             th = Math.atan2(bx - ax, bz - az);
-            clearDust(); hintT = 0; trGap = true; curRun = null; crashT = 0;
+            clearDust(); hintT = 0; trGap = true; curRun = null; crashT = 0; tumble.clear();
             emitT = 0;
             return true;
         },
@@ -1918,6 +1946,9 @@ export function createSkiRun(deps) {
         /** Ort der Figur (die Szene richtet den Schatten darauf aus). */
         where: () => pos,
         /** Nur für Prüfungen beim Entwickeln. */
+        /** nur zum Prüfen: Sturz auslösen (mindestens mit Tempo `v0`) */
+        __crash: (v0 = 9) => { const u = Math.max(v, v0); crashT = 1.7; v *= 0.12; return wipe(u); },
+        __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __state: () => ({ deep: deepS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,

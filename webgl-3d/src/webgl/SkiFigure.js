@@ -402,6 +402,9 @@ export function makePlayerSkier(o = composeOutfit()) {
         L.blade.visible = R.blade.visible = AR.stick.visible = ud.onIce;
         ud.setCarry(ud.carrying && !ud.onIce);
     };
+    /** Beim Sturz lösen sich Ski und Stöcke (SkiTumble.js nimmt Kopien dieser Teile und blendet die echten aus). */
+    ud.gear = [L.ski, R.ski, AL.pole, AR.pole];
+    ud.setLoose = (on) => { if (on) for (const part of ud.gear) part.visible = false; else ud.setCarry(ud.carrying); };
     /** Höhe der Hüfte über den Füßen (für das Sitzen im Sessel). */
     ud.hipY = HIP_Y;
     /**
