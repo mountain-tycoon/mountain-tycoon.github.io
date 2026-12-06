@@ -1326,15 +1326,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         tram:    { base: 40000, per: 2600, cap: 30, gap: 22.0, speed: 2.6, max: 750 },  // Pendelbahn
         // Schienenbahnen (Rail3D.js): die Zahnradbahn ist ein Lift, die Talbahn verbindet Orte und befördert keine Skifahrer
         rack:    { base: 420000, per: 5200, cap: 32, gap: 26.0, speed: 1.6, max: 1500 }, // Zahnradbahn
+        rack2:   { base: 780000, per: 8200, cap: 48, gap: 20.0, speed: 3.0, max: 2100 }, // Zahnradbahn Express (modern, schnell)
         train:   { base: 300000, per: 3400, cap: 40, gap: 30.0, speed: 2.4, max: 2400 }  // Talbahn
     };
     // Preise (Dez. 2026 angehoben): kleine Anlagen bleiben erschwinglich, große Bahnen sind eine echte Investition.
     {
-        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8, rack: 1, train: 1 };
+        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8, rack: 1, rack2: 1, train: 1 };
         for (const k in LIFT_PARAMS) { LIFT_PARAMS[k].base = Math.round(LIFT_PARAMS[k].base * UP[k] / 100) * 100; LIFT_PARAMS[k].per = Math.round(LIFT_PARAMS[k].per * UP[k] / 10) * 10; }
     }
     // Laufende Kosten je Bahn (€ je Sekunde: Strom, Personal, Wartung) – dazu ein Anteil je Kachel Länge
-    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140, rack: 85 };
+    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140, rack: 85, rack2: 130 };
     const liftUpkeep = () => {
         let sum = 0;
         for (const r of guestRoutes) {
@@ -1526,7 +1527,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return { text, color, color2: c2 & 0xffffff };
     };
     const levelAd = LEVEL_ADS[levelNo] || LEVEL_ADS[1];
-    const liftOpts = { adText: levelAd.text, adBg: levelAd.bg, adColor: 0xffffff,
+    const liftOpts = { cabinLook: level?.id, adText: levelAd.text, adBg: levelAd.bg, adColor: 0xffffff,
         groundFn: (wx, wz) => yAtSmooth((wx + half) / tile, (wz + half) / tile) };      // Schleppbügel und ihre Fahrer richten sich nach dem Boden
     /**
      * Bodenhöhen entlang einer Lifttrasse: dicht abgetastet (rund jede Kachel), dazu in `hi` der Höchstwert quer
@@ -7775,7 +7776,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const samples = liftSamples(start.gx, start.gy, end.gx, end.gy);
         const a = new THREE.Vector3(start.pt.x, start.pt.y, start.pt.z);
         const b = new THREE.Vector3(end.pt.x, end.pt.y, end.pt.z);
-        const mk = (liftKind === 'rack' || liftKind === 'train') ? railModel([start, end], liftKind, false)
+        const mk = (isRack(liftKind) || liftKind === 'train') ? railModel([start, end], liftKind, false)
             : liftKind === 'chair' ? makeChairlift(a, b, samples, liftOpts)
             : liftKind === 'chair2' ? makeChairlift2(a, b, samples, liftOpts)
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, liftOpts)
@@ -7807,7 +7808,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const liftBaseName = (kind) => ({
         gondola: 'Gondelbahn', gondola4: '4er-Gondelbahn', gondola8: 'Kabinenbahn', mega: 'Einseilumlaufbahn', tram: 'Pendelbahn', tramxl: 'Jumbo-Pendelbahn',
         chair: 'Sesselbahn', chair2: 'Sesselbahn', chair6: 'Sesselbahn',
-        tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband', rack: 'Zahnradbahn', train: 'Talbahn'
+        tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband', rack: 'Zahnradbahn', rack2: 'Zahnradbahn Express', train: 'Talbahn'
     }[kind] || 'Lift');
     /**
      * Trasse einer Schienenbahn entlang eines Wegs aus Rasterpunkten (rund einer je Kachel): Gleishöhe und Art jedes
@@ -7817,6 +7818,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * der Boden unter den 's'-Abschnitten auf Gleishöhe gebracht, sonst nur gerechnet (Vorschau).
      */
     const RAIL_TUNE = { w: 14, pass: 3, mix: 0.8, depth: 2.8, wide: 44, lift: -0.5 };
+    const isRack = (k) => k === 'rack' || k === 'rack2';
     const railProfile = (path, kind, apply) => {
         const n = path.length - 1;
         const gs = path.map(q => yAtSmooth(q.gx, q.gy)), wet = path.map(q => lcAt(q.gx, q.gy) === 2);
@@ -7898,11 +7900,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     /** Modell einer Schienenbahn. Zahnradbahn: gerade, die tiefere Seite ist der Anfang. Talbahn: folgt den Punkten, ein Zug. */
     const railModel = (ptsG, kind, apply, color) => {
         let list = ptsG.slice();
-        if (kind === 'rack' && yAtSmooth(list[0].gx, list[0].gy) > yAtSmooth(list[list.length - 1].gx, list[list.length - 1].gy)) list.reverse();
+        if (isRack(kind) && yAtSmooth(list[0].gx, list[0].gy) > yAtSmooth(list[list.length - 1].gx, list[list.length - 1].gy)) list.reverse();
         const path = railPath(list);
         const prof = railProfile(path, kind, apply);
         const pts3 = path.map((q, i) => new THREE.Vector3(q.gx * tile - half, prof.ys[i], q.gy * tile - half));
-        const m = makeRailway(pts3, prof, { rack: kind === 'rack', single: kind === 'train', color: color ?? undefined });
+        const m = makeRailway(pts3, prof, { rack: isRack(kind), modern: kind === 'rack2', single: kind === 'train', color: color ?? undefined });
         m.prof = prof; m.path = path;
         return m;
     };
@@ -9909,7 +9911,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Lackierung aus dem Baudialog — nur Gondel-/Kabinenbahnen
         const lo = (pendingLift && pendingLift.color != null)
             ? { ...liftOpts, cabinColor: pendingLift.color } : liftOpts;
-        const isRail = liftKind === 'rack' || liftKind === 'train';
+        const isRail = isRack(liftKind) || liftKind === 'train';
         if (liftKind === 'train' && !replaying) {
             // Die Talbahn ist keine Bergbahn: mehr als rund 7 % mittlere Steigung schafft sie nicht
             const rise = Math.abs(yAtSmooth(start.gx, start.gy) - yAtSmooth(grE.gx, grE.gy)), run = Math.hypot(grE.gx - start.gx, grE.gy - start.gy) * tile;
@@ -9975,7 +9977,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (onToast && !replaying) onToast(`${tname} gebaut` + (lift.prof.tunnels ? ' · mit Tunnel' : '') + (lift.prof.bridges ? ' · mit Brücke' : ''));
             return true;
         }
-        if (liftKind === 'rack' && onToast && !replaying && (lift.prof.tunnels || lift.prof.bridges)) onToast('Zahnradbahn' + (lift.prof.tunnels ? ' · mit Tunnel' : '') + (lift.prof.bridges ? ' · mit Viadukt' : ''));
+        if (isRack(liftKind) && onToast && !replaying && (lift.prof.tunnels || lift.prof.bridges)) onToast('Zahnradbahn' + (lift.prof.tunnels ? ' · mit Tunnel' : '') + (lift.prof.bridges ? ' · mit Viadukt' : ''));
         // Gäste-Route: höherer Endpunkt = oben
         const s0 = { gx: start.gx, gy: start.gy }, s1 = { gx: grE.gx, gy: grE.gy };
         const topSt = yAtSmooth(s0.gx, s0.gy) >= yAtSmooth(s1.gx, s1.gy) ? s0 : s1;

@@ -1317,13 +1317,34 @@ function stationHouse(w, d, wallH, yaw = 0, seed = 0) {
  * das sind deutlich weniger Zeichenaufrufe als bei der alten Kabine aus rund 18 Einzelteilen.
  * Ursprung ist die Klemme am Seil, die Kabine hängt darunter.
  */
-function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xffffff, adBg = 0x1d4ed8 } = {}) {
+/**
+ * Kabinen-Design je Gebiet (Level-Id): Form (Wannenhöhe `tub`, Dachhöhe `roof`, Eckenradius `r`, alles als Anteil),
+ * Dach in fester Farbe (`roofTint`, sonst Wagenfarbe), Zierstreifen um die Wanne (`stripe`) und das Farbpaar,
+ * in dem die Kabinen abwechseln, solange der Spieler keine eigene Farbe wählt (`pair`).
+ */
+export const CABIN_LOOKS = {
+    mittelgebirge: { tub: 0.50, roof: 0.22, r: 0.11, roofTint: 0xf1ead8, stripe: 0xf1ead8, pair: [0xb8322a, 0x2e7d4f] },   // Nostalgie: kantig, hohe Brüstung, cremefarbenes Dach
+    vorland:       { tub: 0.42, roof: 0.20, r: 0.17, stripe: 0xf2f4f7, pair: [0x2f7fd0, 0xf2b20a] },
+    schweiz:       { tub: 0.30, roof: 0.14, r: 0.22, roofTint: 0xc9d2dc, stripe: 0xf7f8fa, pair: [0xd81e2c, 0xd81e2c] },   // Panorama: tiefe Scheiben, rot mit weißem Band
+    frankreich:    { tub: 0.36, roof: 0.18, r: 0.32, stripe: 0xd81e2c, pair: [0x1f4fa8, 0xeef1f5] },                         // rundlich
+    alpen:         { tub: 0.40, roof: 0.20, r: 0.19, roofTint: 0x262c35, pair: [0xe04242, 0x3494db] },
+    italien:       { tub: 0.38, roof: 0.18, r: 0.25, roofTint: 0xf4f5f7, pair: [0x1e9a5a, 0xd62f2f] },
+    norwegen:      { tub: 0.44, roof: 0.18, r: 0.13, stripe: 0xf4f5f7, pair: [0x1f3f77, 0xb8232f] },
+    rockies:       { tub: 0.34, roof: 0.20, r: 0.20, roofTint: 0x262c35, stripe: 0xe06a1c, pair: [0x1d2a3a, 0xe06a1c] },
+    kanada:        { tub: 0.40, roof: 0.16, r: 0.18, stripe: 0xf4f5f7, pair: [0xc8102e, 0xeef1f5] },
+    anden:         { tub: 0.48, roof: 0.20, r: 0.12, roofTint: 0xf1ead8, stripe: 0x7a3fb0, pair: [0xf2a900, 0x0e8f8a] },
+    japan:         { tub: 0.30, roof: 0.16, r: 0.32, roofTint: 0xd4213a, pair: [0xf4f5f7, 0xd4213a] }                         // rund, viel Glas, rotes Dach
+};
+const CABIN_LOOK0 = { tub: 0.40, roof: 0.20, r: 0.19 };
+
+function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xffffff, adBg = 0x1d4ed8, look = null } = {}) {
+    const LK = look || CABIN_LOOK0;
     const CW = big ? 1.12 : small ? 0.62 : 0.75;      // Breite (quer zur Fahrt)
     const CD = CW * 1.05;                              // Länge (in Fahrtrichtung)
     const CH = big ? 1.05 : small ? 0.74 : 0.85;       // Höhe
     const cabY = big ? -1.22 : -1.05;                  // Kabinenmitte unter dem Seil
     const bottom = cabY - CH / 2, top = cabY + CH / 2;
-    const R = CW * 0.19;                               // Eckenradius des Grundrisses
+    const R = CW * LK.r;                               // Eckenradius des Grundrisses
 
     // Scheibe mit abgerundetem Grundriss, Unterkante bei y = 0. `bevel` rundet zusätzlich die Kanten oben/unten.
     // (Die Fase wächst nach außen – der Grundriss wird deshalb um sie verkleinert, damit w und d die Außenmaße bleiben.)
@@ -1352,23 +1373,26 @@ function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xf
     };
 
     // ----- Wagenfarbe: Wanne, Dachhaube, vier Ecksäulen -----
-    const hShell = CH * 0.40, hRoof = CH * 0.20;
+    const hShell = CH * LK.tub, hRoof = CH * LK.roof;
+    const hGlass = CH - hShell - hRoof + CH * 0.10;        // Scheibenband, greift oben und unten etwas unter
     const post = CW * 0.075;
-    const bodyParts = [
-        at(slab(CW, CD, hShell, R, CH * 0.035), 0, bottom, 0),
-        at(slab(CW * 0.98, CD * 0.98, hRoof, R, CH * 0.06), 0, top - hRoof, 0)
-    ];
+    const roofGeo0 = at(slab(CW * 0.98, CD * 0.98, hRoof, R, Math.min(CH * 0.06, hRoof * 0.3)), 0, top - hRoof, 0);
+    const bodyParts = [at(slab(CW, CD, hShell, R, CH * 0.035), 0, bottom, 0)];
+    if (LK.roofTint == null) bodyParts.push(roofGeo0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        bodyParts.push(at(new THREE.BoxGeometry(post, CH * 0.46, post), sx * (CW / 2 - post * 0.75), cabY + CH * 0.07, sz * (CD / 2 - post * 0.75)));
+        bodyParts.push(at(new THREE.BoxGeometry(post, hGlass - CH * 0.04, post), sx * (CW / 2 - post * 0.75 - R * 0.12), bottom + hShell - CH * 0.03 + (hGlass - CH * 0.04) / 2, sz * (CD / 2 - post * 0.75 - R * 0.12)));
     }
     const bodyGeo = mergeGeometries(bodyParts);
 
     // ----- Verglasung: ein umlaufendes Band zwischen Wanne und Dach -----
-    const glassGeo = at(slab(CW * 0.955, CD * 0.955, CH * 0.50, R * 0.95), 0, bottom + hShell - CH * 0.04, 0);
+    const glassGeo = at(slab(CW * 0.955, CD * 0.955, hGlass, R * 0.95), 0, bottom + hShell - CH * 0.04, 0);
 
     // ----- Anbauteile (ein Material, Farbe je Teil) -----
     const SILVER = 0xc9d2dc, DARK = 0x262c35;
     const det = [];
+    if (LK.roofTint != null) det.push(tint(roofGeo0, LK.roofTint));                       // Dach in fester Farbe
+    if (LK.stripe != null && !adText) det.push(tint(at(slab(CW * 1.012, CD * 1.012, hShell * 0.2, R * 1.01), 0, bottom + hShell * 0.42, 0), LK.stripe));
+    if (LK.stripe != null && adText) det.push(tint(at(slab(CW * 1.012, CD * 1.012, hShell * 0.09, R * 1.01), 0, bottom + hShell * 0.84, 0), LK.stripe));
     // Zierleiste unter dem Fensterband und Schürze am Boden
     det.push(tint(at(slab(CW * 1.025, CD * 1.025, 0.03, R * 1.02), 0, bottom + hShell - 0.015, 0), SILVER));
     det.push(tint(at(slab(CW * 1.035, CD * 1.035, 0.055, R * 1.03), 0, bottom + 0.012, 0), DARK));
@@ -1857,7 +1881,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     const gondolas = [];
     // Kabinenbahn: Form einmal bauen, alle Kabinen dieser Bahn teilen sie sich
     const cabinKit = (!chair && !surface)
-        ? makeCabinKit({ big: !!opts.cabin8, small: !!opts.cabin4, adText: opts.adText, adColor: opts.adColor, adBg: opts.adBg }) : null;
+        ? makeCabinKit({ big: !!opts.cabin8, small: !!opts.cabin4, adText: opts.adText, adColor: opts.adColor, adBg: opts.adBg, look: CABIN_LOOKS[opts.cabinLook] || null }) : null;
     const nGond = Math.max(3, Math.floor(len / (surface ? 5 : chair ? 6 : opts.cabin8 ? 12 : opts.cabin4 ? 6 : 8)));
     const gGeo = new THREE.BoxGeometry(0.75, 0.85, 0.75);
     let chairKit = null;
@@ -1938,7 +1962,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             // ===== GONDELKABINE (Bausatz siehe makeCabinKit) =====
             // Lackierung: die im Baudialog gewählte Farbe (dann alle Kabinen einheitlich)
             // oder das abwechselnde Rot/Blau des Levels.
-            const paint = opts.cabinColor != null ? opts.cabinColor : (i % 2 ? M.cabinB : M.cabinR).color.getHex();
+            const pair = (CABIN_LOOKS[opts.cabinLook] || {}).pair;
+            const paint = opts.cabinColor != null ? opts.cabinColor : pair ? pair[i % 2] : (i % 2 ? M.cabinB : M.cabinR).color.getHex();
             cabinKit.attach(gg, paint);
             gg.userData.seatInfo = cabinKit.seatInfo;
         }

@@ -276,6 +276,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   darf KURVEN fahren und wird wie eine Piste Punkt für Punkt gezeichnet (Pistenwerkzeug in der „Breite" `'rail'`, Aktion
   `p` mit `w: 'rail'` → `buildTrainPath`); auf ihr pendelt EIN Zug hin und her (`single`, keine Ausweiche). Alte Stände
   mit Aktion `l`/`train` laden weiter als gerade Talbahn.
+- Zwei Zahnradbahnen: `rack` (klassisch: Nostalgiewagen mit Plattformen, zwei Wagen, gemächlich) und `rack2`
+  („Express", ab dem 6. Level: Stromlinien-Triebzug mit drei Wagen, fast doppelt so schnell, 48 Plätze, teurer in Bau
+  und Betrieb). `isRack(k)` in der Szene gilt für beide; `makeRailway` bekommt `modern`. Die Wagen baut
+  `makeRailCar(farbe, { style: 'classic' | 'modern' | 'valley', nose, panto, len })` – alle drei Bauarten haben
+  dieselben Außenmaße (`dims`), damit Sitzplätze und Innenraum (`cabinBox`) passen.
+- Kabinen-Design je Gebiet: `CABIN_LOOKS` in `Buildings3D.js` (je Level-Id Wannen- und Dachhöhe, Eckenradius, Dachfarbe,
+  Zierstreifen, Farbpaar). Die Szene gibt die Level-Id als `liftOpts.cabinLook` mit; `makeCabinKit({ look })` formt
+  daraus die Kabinen der 4er-/6er-/8er-Bahnen. Wählt der Spieler eine Farbe, bleibt die Form, nur das Farbpaar entfällt.
+  Ein neues Level dort eintragen, sonst gilt die Standardkabine.
 - Trasse: `railPath` macht aus den Punkten einen Weg (rund ein Punkt je Kachel, bei mehreren Punkten eine weiche Kurve),
   `railProfile(weg, art, apply)` glättet das Gelände entlang des Wegs zur Gleishöhe und teilt in Abschnitte:
   `'s'` auf dem Boden (dort wird eingeschnitten bzw. aufgeschüttet – das Gelände ändert sich), `'b'` Brücke (über Senken

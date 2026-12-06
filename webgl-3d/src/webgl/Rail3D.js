@@ -16,45 +16,172 @@ const MATS = {
     dark: std(0x101216, { roughness: 1 }), steel: std(0x3a4048, { roughness: 0.55, metalness: 0.4 }), wire: std(0x23272d, { roughness: 0.6, metalness: 0.5 }),
     wood: std(0x8a5a34, { roughness: 0.85 }), woodDk: std(0x4a3222, { roughness: 0.9 }), wall: std(0xe9e4d8, { roughness: 0.8 }), roof: std(0x5a4034, { roughness: 0.8 }),
     snow: std(0xf4f7fb, { roughness: 0.95 }), glow: std(0xfff2c4, { emissive: 0xffd98a, emissiveIntensity: 0.9 }), plat: std(0xb9b6ae, { roughness: 0.9 }),
+    white: std(0xf3f5f8, { roughness: 0.4, metalness: 0.1 }), silver: std(0xc3ccd6, { roughness: 0.35, metalness: 0.5 }), glassDk: std(0x10171f, { roughness: 0.12, metalness: 0.5 }),
+    brass: std(0xc9a24a, { roughness: 0.35, metalness: 0.7 }), roofDk: std(0x4a4f57, { roughness: 0.7 }), amber: std(0xffb020, { emissive: 0xff9a10, emissiveIntensity: 0.8 }),
     yellow: std(0xf2c21c), glass: std(0x1d2b3a, { roughness: 0.15, metalness: 0.6 }), red: std(0xd4362c), sign: std(0x1d4ed8, { emissive: 0x12318c, emissiveIntensity: 0.4 }),
 };
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-/** Triebwagen: Kasten mit Fensterband, Türen, Dach mit Stromabnehmer, Drehgestelle, Stirnlampen. Nase nach +z. */
-function makeRailCar(paint, opts = {}) {
+/**
+ * Triebwagen in drei Bauarten (`opts.style`), Nase nach +z, alle mit denselben Außenmaßen (W, H, Boden bei Y0):
+ *  'classic' – Nostalgie-Zahnradbahn: getäfelter Kasten, cremefarbenes Fensterband mit Holzsprossen, Laternendach,
+ *              offene Plattformen mit Geländer, Messinglampen, Lyra-Stromabnehmer.
+ *  'modern'  – Express: glatter Kasten mit durchgehendem dunklem Fensterband, Panoramadach, Schürzen; die Endwagen
+ *              (`opts.nose` = +1 vorn, −1 hinten) laufen in eine schräge Stromliniennase aus, dazwischen Faltenbalg.
+ *  'valley'  – Talbahn: Regionaltriebwagen mit Fensterrahmen, Dachgeräten, Schneeräumer und Zielanzeige.
+ * Alles Feste wird je Material zu einem Netz verschmolzen.
+ */
+export function makeRailCar(paint, opts = {}) {
     const g = new THREE.Group();
+    const style = opts.style || 'valley', nose = opts.nose || 0;
     const L = opts.len || 5.0, W = 1.5, H = 1.55, Y0 = 0.42;
     const body = std(paint, { roughness: 0.45, metalness: 0.15 }), cream = std(opts.band ?? 0xf1ead8, { roughness: 0.5 });
     const parts = new Map();
     const _o = new THREE.Object3D();
-    const put = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { _o.position.set(x, y, z); _o.rotation.set(rx, ry, rz); _o.updateMatrix(); geo.applyMatrix4(_o.matrix); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo); };
+    const put = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { _o.position.set(x, y, z); _o.rotation.set(rx, ry, rz); _o.updateMatrix(); geo.applyMatrix4(_o.matrix); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo.index ? geo.toNonIndexed() : geo); return geo; };
     const box = (mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => put(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
-    box(body, W, H * 0.46, L, 0, Y0 + H * 0.23, 0);                                   // Brüstung
-    box(cream, W, H * 0.4, L, 0, Y0 + H * 0.66, 0);                                   // Fensterband (hell)
-    box(body, W + 0.02, 0.06, L + 0.02, 0, Y0 + H * 0.47, 0);                         // Zierleiste
-    box(MATS.steel, W + 0.04, 0.12, L + 0.04, 0, Y0 + H * 0.88, 0);                   // Dachkante
-    put(new THREE.CylinderGeometry(W * 0.62, W * 0.62, L, 12, 1, false, -0.95, 1.9), MATS.snow, 0, Y0 + H * 0.5, 0, Math.PI / 2, 0, 0);   // gewölbtes Dach (verschneit)
-    const nW = Math.round(L / 0.72);
-    for (let i = 0; i < nW; i++) {
-        const z = -L / 2 + L * (i + 0.5) / nW, door = i === 1 || i === nW - 2;
-        for (const sx of [-1, 1]) {
-            if (door) { box(MATS.steel, 0.03, H * 0.78, 0.5, sx * (W / 2 + 0.01), Y0 + H * 0.45, z); box(MATS.glass, 0.035, H * 0.3, 0.34, sx * (W / 2 + 0.012), Y0 + H * 0.66, z); }
-            else box(MATS.glass, 0.03, H * 0.3, L / nW * 0.74, sx * (W / 2 + 0.008), Y0 + H * 0.66, z);
+    const bogie = (z) => {
+        box(MATS.steel, W * 0.72, 0.2, 1.3, 0, 0.26, z);
+        for (const wz of [-0.42, 0.42]) for (const sx of [-1, 1]) put(new THREE.CylinderGeometry(0.2, 0.2, 0.09, 10), MATS.rack, sx * 0.42, 0.2, z + wz, 0, 0, Math.PI / 2);
+    };
+
+    if (style === 'modern') {
+        // ----- EXPRESS -----
+        const NL = 1.9;                                                             // Länge der Nase
+        // Kastenstück mit Unterteilung längs; an der Nase wird es zur Spitze hin flacher und schmaler gezogen
+        const hull = (mat, w, h, y, topIn = 1, len = L) => {
+            const q = new THREE.BoxGeometry(w, h, len, 1, 1, 12), P = q.attributes.position;
+            for (let i = 0; i < P.count; i++) {
+                let x = P.getX(i), yy = P.getY(i) + y; const z = P.getZ(i);
+                if (topIn !== 1 && P.getY(i) > 0) x *= topIn;
+                if (nose && nose * z > L / 2 - NL) { const s2 = Math.pow((nose * z - (L / 2 - NL)) / NL, 2); yy = Y0 + (yy - Y0) * (1 - 0.52 * s2); x *= 1 - 0.3 * s2; }
+                P.setX(i, x); P.setY(i, yy);
+            }
+            q.computeVertexNormals();
+            return put(q, mat, 0, 0, 0);
+        };
+        hull(MATS.white, W, H * 0.16, Y0 + H * 0.08);                               // heller Sockel
+        hull(body, W + 0.01, H * 0.30, Y0 + H * 0.31);                              // Brüstung in Wagenfarbe
+        hull(MATS.white, W + 0.03, 0.045, Y0 + H * 0.475);                          // Zierlinie
+        hull(MATS.glassDk, W - 0.01, H * 0.36, Y0 + H * 0.67);                      // durchgehendes Fensterband
+        hull(MATS.silver, W, H * 0.16, Y0 + H * 0.92, 0.74);                        // Dachschale, oben eingezogen
+        hull(MATS.glassDk, W * 0.42, 0.03, Y0 + H * 1.005, 1, L * (nose ? 0.5 : 0.8));   // Panorama-Dachfenster
+        hull(MATS.dark, W * 0.94, 0.24, 0.3, 1, L * 0.98);                          // Schürze über den Drehgestellen
+        // Türen: bündig, in Wagenfarbe gerahmt, mit hoher Scheibe und Leuchtstreifen
+        for (const dz of (nose ? [-nose * L * 0.2] : [-L * 0.24, L * 0.24])) for (const sx of [-1, 1]) {
+            box(body, 0.03, H * 0.80, 0.78, sx * (W / 2 + 0.006), Y0 + H * 0.44, dz);
+            box(MATS.glassDk, 0.035, H * 0.5, 0.56, sx * (W / 2 + 0.008), Y0 + H * 0.56, dz);
+            box(MATS.glow, 0.036, 0.03, 0.6, sx * (W / 2 + 0.008), Y0 + H * 0.86, dz);
         }
-    }
-    for (const sz of [-1, 1]) {
-        box(MATS.glass, W * 0.78, H * 0.32, 0.03, 0, Y0 + H * 0.66, sz * (L / 2 + 0.008));                       // Stirnfenster
-        for (const sx of [-1, 1]) box(MATS.glow, 0.14, 0.1, 0.03, sx * W * 0.32, Y0 + H * 0.2, sz * (L / 2 + 0.012));
-        box(MATS.steel, W * 0.9, 0.14, 0.16, 0, Y0 + 0.02, sz * (L / 2 + 0.06));                                  // Puffer
-        // Drehgestell mit Rädern
-        box(MATS.steel, W * 0.72, 0.2, 1.3, 0, 0.26, sz * L * 0.3);
-        for (const wz of [-0.42, 0.42]) for (const sx of [-1, 1]) put(new THREE.CylinderGeometry(0.2, 0.2, 0.09, 10), MATS.rack, sx * 0.42, 0.2, sz * L * 0.3 + wz, 0, 0, Math.PI / 2);
-    }
-    box(MATS.steel, W * 0.6, 0.16, L * 0.5, 0, Y0 - 0.06, 0);                                                    // Unterflurkasten
-    if (opts.panto !== false) {                                                                                   // Stromabnehmer
-        box(MATS.steel, 0.5, 0.05, 0.7, 0, Y0 + H * 1.02, L * 0.2);
-        for (const sx of [-1, 1]) { box(MATS.wire, 0.03, 0.7, 0.03, sx * 0.14, Y0 + H * 1.02 + 0.32, L * 0.2 - 0.12, 0.45); box(MATS.wire, 0.03, 0.7, 0.03, sx * 0.14, Y0 + H * 1.02 + 0.32, L * 0.2 + 0.12, -0.45); }
-        box(MATS.wire, 0.9, 0.03, 0.05, 0, Y0 + H * 1.02 + 0.62, L * 0.2);
+        // schlanke Fenstersäulen in Wagenfarbe
+        const nP = 5;
+        for (let i = 1; i < nP; i++) { const z = -L / 2 + L * i / nP; if (nose && nose * z > L / 2 - NL - 0.1) continue; for (const sx of [-1, 1]) box(MATS.dark, 0.02, H * 0.36, 0.07, sx * (W / 2 + 0.002), Y0 + H * 0.67, z); }
+        // Dachgeräte
+        box(MATS.steel, W * 0.5, 0.12, 0.9, 0, Y0 + H * 1.03, -nose * L * 0.3 + (nose ? 0 : L * 0.42));
+        if (nose) {
+            const zt = nose * (L / 2 + 0.006);
+            box(MATS.glow, W * 0.5, 0.035, 0.03, 0, Y0 + H * 0.2, zt);                                  // LED-Lichtband
+            for (const sx of [-1, 1]) box(nose > 0 ? MATS.glow : MATS.red, 0.16, 0.06, 0.03, sx * W * 0.26, Y0 + H * 0.1, zt);
+            box(MATS.dark, W * 0.62, 0.2, 0.18, 0, Y0 - 0.06, nose * (L / 2 + 0.02));                  // Kupplungsverkleidung
+            put(new THREE.BoxGeometry(W * 0.66, 0.26, 0.3), MATS.dark, 0, 0.2, nose * (L / 2 - 0.1), -nose * 0.5);   // Bahnräumer
+        }
+        for (const sz of [-1, 1]) if (sz !== nose) box(MATS.dark, W * 0.8, H * 0.82, 0.42, 0, Y0 + H * 0.45, sz * (L / 2 + 0.16));   // Faltenbalg
+        bogie(-L * 0.3); bogie(L * 0.3);
+        if (opts.panto) {                                                           // Einholm-Stromabnehmer
+            const pz = -L * 0.1, py = Y0 + H * 1.02;
+            box(MATS.steel, 0.5, 0.06, 0.9, 0, py + 0.03, pz);
+            box(MATS.wire, 0.04, 0.62, 0.04, 0, py + 0.26, pz - 0.2, 0.9);
+            box(MATS.wire, 0.04, 0.62, 0.04, 0, py + 0.5, pz - 0.2, -0.9);
+            box(MATS.wire, 0.95, 0.03, 0.08, 0, py + 0.7, pz + 0.03);
+        }
+    } else if (style === 'classic') {
+        // ----- NOSTALGIE -----
+        const PL = 0.62, BL = L - 2 * PL;                                           // Plattform je Ende, Kasten dazwischen
+        box(MATS.steel, W * 0.92, 0.14, L, 0, Y0 - 0.03, 0);                        // Rahmen
+        box(body, W, H * 0.44, BL, 0, Y0 + H * 0.24, 0);                            // getäfelte Brüstung
+        const nPl = Math.round(BL / 0.26);
+        for (let i = 0; i <= nPl; i++) for (const sx of [-1, 1]) box(MATS.woodDk, 0.012, H * 0.4, 0.022, sx * (W / 2 + 0.004), Y0 + H * 0.24, -BL / 2 + BL * i / nPl);    // Fugen der Täfelung
+        box(MATS.brass, W + 0.03, 0.035, BL + 0.02, 0, Y0 + H * 0.47, 0);           // Messingleiste
+        box(cream, W, H * 0.38, BL, 0, Y0 + H * 0.67, 0);                           // Fensterband
+        const nW = Math.max(3, Math.round(BL / 0.62));
+        for (let i = 0; i < nW; i++) {
+            const z = -BL / 2 + BL * (i + 0.5) / nW, ww = BL / nW * 0.7;
+            for (const sx of [-1, 1]) {
+                box(MATS.wood, 0.026, H * 0.32, ww + 0.08, sx * (W / 2 + 0.004), Y0 + H * 0.67, z);                // Holzrahmen
+                box(MATS.glass, 0.03, H * 0.27, ww, sx * (W / 2 + 0.008), Y0 + H * 0.675, z);
+                box(MATS.wood, 0.034, 0.022, ww, sx * (W / 2 + 0.009), Y0 + H * 0.74, z);                          // Sprosse (Oberlicht)
+            }
+        }
+        // Dach: Tonne, darauf der Laternenaufsatz mit Oberlichtern, Schnee obenauf
+        box(MATS.woodDk, W * 0.99, 0.04, L + 0.1, 0, Y0 + H * 0.865, 0);                  // Decke (auch über den Plattformen)
+        put(new THREE.CylinderGeometry(W * 0.66, W * 0.66, L + 0.1, 12, 1, true, -0.9, 1.8), MATS.roofDk, 0, Y0 + H * 0.46, 0, -Math.PI / 2, 0, 0);
+        box(MATS.woodDk, W * 0.46, 0.2, BL * 0.9, 0, Y0 + H * 1.0, 0);
+        for (let i = 0; i < nW; i++) for (const sx of [-1, 1]) box(MATS.glow, 0.02, 0.09, BL * 0.9 / nW * 0.6, sx * W * 0.235, Y0 + H * 1.01, -BL * 0.45 + BL * 0.9 * (i + 0.5) / nW);
+        put(new THREE.CylinderGeometry(W * 0.42, W * 0.42, BL * 0.94, 10, 1, false, -0.62, 1.24), MATS.snow, 0, Y0 + H * 1.085 - W * 0.42 * 0.815 + 0.06, 0, -Math.PI / 2, 0, 0);
+        for (const sx of [-1, 1]) put(new THREE.CylinderGeometry(W * 0.67, W * 0.67, L * 0.98, 8, 1, true, sx > 0 ? 0.36 : -0.9, 0.54), MATS.snow, 0, Y0 + H * 0.46 + 0.02, 0, -Math.PI / 2, 0, 0);   // Schnee auf den Dachflanken
+        for (const sz of [-1, 1]) {
+            const ze = sz * (L / 2 - PL / 2);
+            box(MATS.wood, W * 0.96, 0.05, PL, 0, Y0 + 0.06, ze);                                                   // Plattformboden
+            box(body, W, H * 0.9, 0.05, 0, Y0 + H * 0.47, sz * (BL / 2 + 0.01));                                    // Stirnwand
+            box(MATS.wood, 0.5, H * 0.74, 0.03, 0, Y0 + H * 0.42, sz * (BL / 2 + 0.04));                            // Tür
+            box(MATS.glass, 0.34, H * 0.26, 0.035, 0, Y0 + H * 0.62, sz * (BL / 2 + 0.045));
+            // Geländer mit Handlauf und Füllstäben, in der Mitte offen (Einstieg von der Seite)
+            for (const sx of [-1, 1]) {
+                box(MATS.steel, 0.035, 0.035, PL, sx * W * 0.47, Y0 + H * 0.42, ze);
+                for (const q of [-0.4, 0, 0.4]) box(MATS.steel, 0.022, H * 0.36, 0.022, sx * W * 0.47, Y0 + H * 0.24, ze + q * PL);
+                box(MATS.steel, 0.035, H * 0.88, 0.035, sx * W * 0.47, Y0 + H * 0.46, sz * (L / 2 - 0.03));        // Dachstütze
+                box(MATS.steel, W * 0.3, 0.035, 0.035, sx * W * 0.32, Y0 + H * 0.42, sz * (L / 2 - 0.02));
+                for (const q of [0.2, 0.32, 0.44]) box(MATS.steel, 0.022, H * 0.36, 0.022, sx * W * q, Y0 + H * 0.24, sz * (L / 2 - 0.02));
+            }
+            // drei Messinglaternen und Puffer
+            for (const [lx, ly] of [[-W * 0.3, 0.16], [W * 0.3, 0.16], [0, H * 0.93]]) {
+                put(new THREE.CylinderGeometry(0.075, 0.085, 0.07, 10), MATS.brass, lx, Y0 + ly, sz * (L / 2 + 0.03), Math.PI / 2, 0, 0);
+                put(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10), MATS.glow, lx, Y0 + ly, sz * (L / 2 + 0.07), Math.PI / 2, 0, 0);
+            }
+            box(MATS.steel, W * 0.9, 0.12, 0.12, 0, Y0 - 0.02, sz * (L / 2 + 0.05));
+            for (const sx of [-1, 1]) put(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 8), MATS.steel, sx * W * 0.3, Y0 - 0.02, sz * (L / 2 + 0.16), Math.PI / 2, 0, 0);
+            bogie(sz * L * 0.27);
+        }
+        put(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 12), MATS.rack, 0, 0.2, 0, 0, 0, Math.PI / 2);              // Triebzahnrad
+        box(MATS.steel, W * 0.5, 0.22, 1.0, 0, 0.3, 0);
+        if (opts.panto) {                                                                                           // Lyra-Bügel
+            const py = Y0 + H * 1.1;
+            for (const sx of [-1, 1]) { box(MATS.wire, 0.03, 0.72, 0.03, sx * 0.22, py + 0.3, 0.12, -0.35, 0, sx * 0.22); }
+            box(MATS.wire, 0.7, 0.03, 0.05, 0, py + 0.62, 0.0);
+            box(MATS.steel, 0.5, 0.06, 0.3, 0, py, 0.24);
+        }
+    } else {
+        // ----- TALBAHN -----
+        box(body, W, H * 0.46, L, 0, Y0 + H * 0.23, 0);                                   // Brüstung
+        box(cream, W, H * 0.4, L, 0, Y0 + H * 0.66, 0);                                   // Fensterband (hell)
+        box(body, W + 0.02, 0.06, L + 0.02, 0, Y0 + H * 0.47, 0);                         // Zierleiste
+        box(MATS.white, W + 0.025, 0.035, L + 0.02, 0, Y0 + H * 0.2, 0);                  // heller Streifen
+        box(MATS.dark, W * 0.96, 0.1, L * 0.98, 0, Y0 + 0.0, 0);                          // Schürze
+        box(MATS.steel, W + 0.04, 0.12, L + 0.04, 0, Y0 + H * 0.88, 0);                   // Dachkante
+        put(new THREE.CylinderGeometry(W * 0.62, W * 0.62, L, 12, 1, false, -0.95, 1.9), MATS.snow, 0, Y0 + H * 0.5, 0, -Math.PI / 2, 0, 0);   // gewölbtes Dach (verschneit)
+        const nW = Math.round(L / 0.72);
+        for (let i = 0; i < nW; i++) {
+            const z = -L / 2 + L * (i + 0.5) / nW, door = i === 1 || i === nW - 2;
+            for (const sx of [-1, 1]) {
+                if (door) { box(MATS.steel, 0.03, H * 0.78, 0.5, sx * (W / 2 + 0.01), Y0 + H * 0.45, z); box(MATS.glass, 0.035, H * 0.3, 0.34, sx * (W / 2 + 0.012), Y0 + H * 0.66, z); box(MATS.yellow, 0.034, 0.04, 0.5, sx * (W / 2 + 0.011), Y0 + 0.08, z); }
+                else { box(MATS.steel, 0.024, H * 0.34, L / nW * 0.8, sx * (W / 2 + 0.004), Y0 + H * 0.66, z); box(MATS.glass, 0.03, H * 0.3, L / nW * 0.74, sx * (W / 2 + 0.008), Y0 + H * 0.66, z); }
+            }
+        }
+        for (const q of [-0.28, 0.05, 0.3]) box(MATS.steel, W * 0.44, 0.13, L * 0.14, 0, Y0 + H * 1.06, q * L);   // Dachgeräte
+        for (const sz of [-1, 1]) {
+            box(MATS.glass, W * 0.78, H * 0.32, 0.03, 0, Y0 + H * 0.66, sz * (L / 2 + 0.008));                       // Stirnfenster
+            box(MATS.amber, W * 0.5, 0.09, 0.03, 0, Y0 + H * 0.86, sz * (L / 2 + 0.012));                            // Zielanzeige
+            for (const sx of [-1, 1]) box(MATS.glow, 0.14, 0.1, 0.03, sx * W * 0.32, Y0 + H * 0.2, sz * (L / 2 + 0.012));
+            box(MATS.steel, W * 0.9, 0.14, 0.16, 0, Y0 + 0.02, sz * (L / 2 + 0.06));                                  // Puffer
+            if (sz === nose) put(new THREE.BoxGeometry(W * 0.9, 0.3, 0.3), MATS.yellow, 0, 0.22, sz * (L / 2 + 0.16), -sz * 0.6);   // Schneeräumer
+            bogie(sz * L * 0.3);
+        }
+        box(MATS.steel, W * 0.6, 0.16, L * 0.5, 0, Y0 - 0.06, 0);                                                    // Unterflurkasten
+        if (opts.panto) {                                                                                             // Stromabnehmer
+            box(MATS.steel, 0.5, 0.05, 0.7, 0, Y0 + H * 1.02, L * 0.2);
+            for (const sx of [-1, 1]) { box(MATS.wire, 0.03, 0.7, 0.03, sx * 0.14, Y0 + H * 1.02 + 0.32, L * 0.2 - 0.12, 0.45); box(MATS.wire, 0.03, 0.7, 0.03, sx * 0.14, Y0 + H * 1.02 + 0.32, L * 0.2 + 0.12, -0.45); }
+            box(MATS.wire, 0.9, 0.03, 0.05, 0, Y0 + H * 1.02 + 0.62, L * 0.2);
+        }
     }
     for (const [mat, geos] of parts) { const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = true; g.add(m); }
     g.userData.dims = { W, H, L, floorY: Y0 + 0.04 };
@@ -64,11 +191,11 @@ function makeRailCar(paint, opts = {}) {
 /**
  * @param pts    Gleispunkte in Weltkoordinaten (y = Gleishöhe), gleichmäßig verteilt; der erste ist die Talstation
  * @param prof   { gs, types } passend zu `pts` – Boden und Art je Punkt
- * @param opts   { rack: Zahnradbahn, single: nur ein Zug ohne Ausweiche, color }
+ * @param opts   { rack: Zahnradbahn, modern: Express-Triebzug (schneller, drei Wagen), single: nur ein Zug ohne Ausweiche, color }
  */
 export function makeRailway(pts, prof, opts = {}) {
     const group = new THREE.Group();
-    const rack = !!opts.rack, single = !!opts.single;
+    const rack = !!opts.rack, single = !!opts.single, modern = rack && !!opts.modern;
     const n = pts.length - 1;
     const curve = new THREE.CatmullRomCurve3(pts);
     let len = 0; for (let i = 1; i <= n; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
@@ -197,19 +324,19 @@ export function makeRailway(pts, prof, opts = {}) {
     for (const [mat, geos] of bins) { const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = mat !== MATS.ballast && mat !== MATS.wire; m.receiveShadow = true; m.frustumCulled = false; group.add(m); for (const q of geos) q.dispose(); }
 
     // ===== ZÜGE =====
-    const paint = opts.color ?? (rack ? 0xc23a2e : 0x2f6fb5);
-    const CAR = rack ? 4.6 : 5.6, GAP = 0.35, nCars = rack ? 2 : 3, nTrains = single ? 1 : 2;
+    const paint = opts.color ?? (modern ? 0xd42a2a : rack ? 0x9c2f26 : 0x2f6fb5);
+    const CAR = modern ? 5.4 : rack ? 4.6 : 5.6, GAP = 0.35, nCars = modern ? 3 : rack ? 2 : 3, nTrains = single ? 1 : 2;
     const trains = [], cabins = [];
     for (let k = 0; k < nTrains; k++) {
         const cars = [];
-        for (let c = 0; c < nCars; c++) { const car = makeRailCar(k === 0 ? paint : (opts.color2 ?? 0x8a2b22), { len: CAR, panto: c === 0 }); group.add(car); cars.push(car); }
+        for (let c = 0; c < nCars; c++) { const car = makeRailCar(k === 0 ? paint : (opts.color2 ?? (modern ? 0x1f5fae : rack ? 0x2f5d3a : 0x8a2b22)), { len: CAR, panto: modern ? c === 1 : c === 0, style: modern ? 'modern' : rack ? 'classic' : 'valley', nose: c === 0 ? 1 : c === nCars - 1 ? -1 : 0 }); group.add(car); cars.push(car); }
         const d = cars[0].userData.dims;
-        cars[0].userData.seatInfo = { seats: rack ? 32 : 40, y: d.floorY, spread: d.W * 0.2, rows: 8, rowGap: CAR * 0.105, scale: Math.min(1, (d.H * 0.9) / 1.55), eye: d.H * 0.62 };
+        cars[0].userData.seatInfo = { seats: modern ? 48 : rack ? 32 : 40, y: d.floorY, spread: d.W * 0.2, rows: 8, rowGap: CAR * 0.105, scale: Math.min(1, (d.H * 0.9) / 1.55), eye: d.H * 0.62 };
         cars[0].userData.cabinBox = { w: d.W, h: d.H * 0.86, d: CAR, y: 0.42 + d.H * 0.43, winY: 0.42 + d.H * 0.66, winH: d.H * 0.3, panes: Math.round(CAR / 0.72) };
         trains.push(cars);
         cabins.push({ mesh: cars[0], dir: k, along: k === 0 ? 0 : 1, up: k === 0, info: cars[0].userData.seatInfo, slots: [], riders: null, atStation: true });
     }
-    const RUN = Math.max(16, len / (rack ? 5.5 : 8)), DWELL = 8, CYCLE = (RUN + DWELL) * 2;
+    const RUN = Math.max(16, len / (modern ? 10 : rack ? 5.5 : 8)), DWELL = 8, CYCLE = (RUN + DWELL) * 2;
     const ease = (f) => f * f * (3 - 2 * f);
     const place = (car, t, side) => {
         const tt = Math.max(0, Math.min(1, t));
