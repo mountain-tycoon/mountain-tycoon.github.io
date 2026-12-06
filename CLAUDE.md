@@ -490,6 +490,29 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Verletzten, grün über der eigenen Station. Das HUD zeigt Pfeil, Entfernung und beim Heli die Höhe; nah am Ziel sagt
   es an, was fehlt (tiefer, langsamer, landen).
 
+## Musik (Dez. 2026)
+- `src/webgl/Music.js`: alles im Browser erzeugt, KEINE Tondateien. `createMusicEngine(ctx, dest)` läuft mit jedem
+  AudioContext (auch `OfflineAudioContext` – so lassen sich Pegel ohne Lautsprecher prüfen: Modul in der Seite laden,
+  `eng.set({...}); eng.schedule(dauer, 100)`, rendern, Spitze/RMS messen). `music` ist die eine Instanz des Spiels.
+- Klang: gezupfte Saiten als Karplus-Strong, je Ton einmal gerechnet und aufgehoben (`PLUCKS`: Zither, Hackbrett, Harfe,
+  Mandoline, Banjo, Charango, Koto, Gitarre), Flächen aus verstimmten Sägezähnen, drei Bässe, Schlagzeug aus Rauschen
+  und Sinus, Melodiestimmen (`lead`: Flöte, Pfeife, Akkordeon, Horn, Geige, Synthesizer). Dazu erzeugter Faltungshall,
+  Ping-Pong-Echo, Summenkompressor; Fläche/Bass/Läufe weichen der Bassdrum aus (`duck`).
+- Komposition: je Gebiet Tonart, Leiter, Melodietöne und Instrumente (`REGIONS`, Schlüssel = Level-Id; ein neues Level
+  dort eintragen, sonst gilt `menu`). Aus einem Startwert entstehen achttaktige Abschnitte (`planSection`): Akkordfolge
+  (`PROG_*`), Zupfmuster (`ARPS`), Melodie (`makePhrase`: Motiv, Wiederholung, Gegenmotiv, Schluss), Aufbau (`FORMS`).
+  Geplant wird Schlag für Schlag (`scheduleBeat`), ein Wechsel der Stimmung greift am nächsten Schlag.
+- Stimmungen: `menu`, `build` (Tag voll, Dämmerung ohne Schlagzeug, nachts fast nur Fläche – über `day`), `ski`
+  (Schichten nach `intensity`: Bass/Fläche immer, Bassdrum ab 0,18, Snare 0,34, Hi-Hat 0,48, Melodie 0,58), `hut`
+  (Polka). `tense` = Moll und dunkler (Sturm, Lawine, Unfall), `air` nimmt die Bässe weg (Sprung, Gleitschirm), `crash`
+  dämpft kurz. `stinger('win' | 'goal')` für Levelsieg bzw. geschafftes Ziel.
+- Anbindung: `World3D.jsx` meldet den Zustand (`music.set`, Abschnitt „Musik"; Tageslicht über `api.getMood()`, das
+  Ski-HUD-Objekt trägt dafür `air` und `crash`), `App.jsx` das Menü. Schalter: Knopf „Musik" neben „Grafik" (mit
+  Lautstärke), „Musik an/aus" im Fahr-HUD und unten rechts im Hauptmenü; gespeichert in `localStorage['mt.music']` und
+  `['mt.musicVol']` – unabhängig vom Ton (`mt.skiSound`). Start erst nach der ersten Eingabe; bei verdecktem Tab ruht sie.
+- Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
+  (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
+
 ## Funk
 - `radioTick` in `Scene3D.js`: die Betriebsleitung meldet das jeweils Dringendste (keine Kasse/Bahn/Piste, Verletzte,
   zerfahrene Pisten, Schlangen, WC, Einkehr, Betten, Parkplätze, Stimmung – dazu Lob und Tiefschnee), jedes Thema

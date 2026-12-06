@@ -3,6 +3,7 @@ import { buildLevelWorld } from '../engine/utils';
 import { createScene3D } from './Scene3D.js';
 import { evaluateObjective, objectiveLabel, formatObjectiveValue, markLevelCompleted, loadProgress, CAMPAIGN_LEVELS, MASSIFS } from '../constants/campaign';
 import { rewardsAt } from './SkiOutfits.js';
+import { music } from './Music.js';
 import { canSave, createAutosave } from '../savegames';
 
 // ===== BILDSCHIRM UND EINGABEART =====
@@ -1039,6 +1040,7 @@ const HutGames = ({ onScore, compact }) => {
 
 /** Anzeige und Steuerung beim Selbstfahren. */
 const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onCatCtl, onInput, onShoot, onFire, onGlide, onCat, onScore }) => {
+    const musicOn = useMusic().on;
     // Zwei Lenktasten: eine = lenken, beide zugleich = bremsen
     const held = useRef({ l: false, r: false });
     const hold = (k, v) => {
@@ -1066,6 +1068,9 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                         Kamera · {ski.cam}
                     </button>
                 )}
+                <button onClick={() => music.setOn(!music.on())} style={{ ...btn, marginRight: 6, opacity: musicOn ? 1 : 0.6 }} title="Musik ein- oder ausschalten">
+                    Musik {musicOn ? 'an' : 'aus'}
+                </button>
                 <button onClick={() => onSound(!ski.sound)} style={{ ...btn, opacity: ski.sound ? 1 : 0.6 }} title="Ton ein- oder ausschalten">
                     Ton {ski.sound ? 'an' : 'aus'}
                 </button>
@@ -1291,6 +1296,33 @@ const GFX_CHOICES = [
     { n: 5, name: 'Hoch', sub: 'dazu Glühen und Umgebungsverdeckung' },
     { n: 6, name: 'Maximal', sub: 'volle Auflösung' },
 ];
+/** Musik: an/aus und Lautstärke (unabhängig vom Ton beim Selbstfahren). */
+const useMusic = () => {
+    const [m, setM] = useState({ on: music.on(), vol: music.vol() });
+    useEffect(() => music.subscribe(setM), []);
+    return m;
+};
+const MusicPanel = ({ compact, onClose }) => {
+    const m = useMusic();
+    return (
+        <div style={{ ...glass, position: 'fixed', zIndex: 30, top: compact ? `calc(56px + ${SAFE_T})` : 58, left: compact ? `calc(8px + ${SAFE_L})` : 14,
+                      width: 250, borderRadius: 12, padding: 12, color: '#e8eef6' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7 }}>Musik</span>
+                <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#e8eef6', fontSize: 16, cursor: 'pointer', padding: '0 4px' }}>×</button>
+            </div>
+            <button onClick={() => music.setOn(!m.on)}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: 8, cursor: 'pointer', color: '#e8eef6',
+                             background: m.on ? 'rgba(247,200,30,0.16)' : 'rgba(255,255,255,0.05)', border: m.on ? '1px solid #f7c81e' : '1px solid rgba(255,255,255,0.1)' }}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Musik {m.on ? 'an' : 'aus'}</div>
+                <div style={{ fontSize: 11, opacity: 0.65 }}>passt sich Gebiet, Tageszeit und Tempo an</div>
+            </button>
+            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7, margin: '12px 0 4px' }}>Lautstärke</div>
+            <input type="range" min="0" max="1" step="0.05" value={m.vol} onChange={(e) => music.setVol(parseFloat(e.target.value))}
+                   style={{ width: '100%', accentColor: '#f7c81e' }} />
+        </div>
+    );
+};
 const GfxPanel = ({ gfx, compact, onSet, onClose }) => (
     <div style={{ ...glass, position: 'fixed', zIndex: 30, top: compact ? `calc(56px + ${SAFE_T})` : 58, left: compact ? `calc(8px + ${SAFE_L})` : 14,
                   width: 250, borderRadius: 12, padding: 12, color: '#e8eef6' }}>
@@ -1343,6 +1375,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [landOpen, setLandOpen] = useState(false);
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
     const [gfxOpen, setGfxOpen] = useState(false);
+    const [musOpen, setMusOpen] = useState(false);
+    const mus = useMusic();
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
@@ -1363,7 +1397,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             if (doneRef.current) {
                 const fresh = done.filter(l => !doneRef.current.includes(l));
                 const left = res.length - done.length;
-                if (fresh.length && left > 0) { doneRef.current = done; say({ tone: 'good', text: `Ziel geschafft: ${fresh[0]}. Noch ${left} ${left === 1 ? 'Ziel' : 'Ziele'} bis zum nächsten Gebiet.` }); return; }
+                if (fresh.length && left > 0) { doneRef.current = done; music.stinger('goal'); say({ tone: 'good', text: `Ziel geschafft: ${fresh[0]}. Noch ${left} ${left === 1 ? 'Ziel' : 'Ziele'} bis zum nächsten Gebiet.` }); return; }
             }
             doneRef.current = done;
             if (Date.now() - radioAt.current < 75000) return;
@@ -1415,6 +1449,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             if ((level?.objectives?.length > 0) && level.objectives.every(o => evaluateObjective(o, st).done)) {
                 wonRef.current = true;
                 setWon(prev => {
+                    if (!prev) setTimeout(() => music.stinger('win'), 200);
                     if (!prev && level?.id && !level.isSandbox) {
                         const before = loadProgress().completed.length;
                         markLevelCompleted(level.id);
@@ -1454,6 +1489,20 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     };
     const stopSki = () => apiRef.current?.stopSki?.();
     const skiing = !!ski && !ski.picking;
+    // ---- Musik: Stimmung aus dem Spielzustand (Gebiet, Tageszeit, Selbstfahren, Einkehr, Ereignisse) ----
+    const moodRef = useRef({ day: 1, fall: 0 });
+    useEffect(() => {
+        const read = () => { const m = apiRef.current?.getMood?.(); if (m) { moodRef.current = m; music.set({ day: m.day }); } };
+        read(); const id = setInterval(read, 2500); return () => clearInterval(id);
+    }, []);
+    const evKind = gameEvent?.kind || gameEvent?.id || '';
+    useEffect(() => {
+        const tense = /storm|avalanche|accident/.test(evKind) || moodRef.current.fall > 0.75;
+        if (!skiing) { music.set({ mode: 'build', level: level?.id || 'menu', intensity: 0, air: 0, crash: false, tense }); return; }
+        const kmh = ski.kmh || 0, fly = !!ski.flying, veh = !!ski.driving;
+        const I = ski.resting ? 0 : ski.riding ? 0.14 : ski.shooting ? 0.05 : fly ? 0.36 : Math.min(1, 0.16 + kmh / (veh ? 55 : 68));
+        music.set({ mode: ski.resting ? 'hut' : 'ski', level: level?.id || 'menu', intensity: I, air: fly ? 0.45 : ski.air ? 1 : 0, crash: !!ski.crash, tense });
+    }, [skiing, ski, level?.id, evKind]);
     const picking = !!ski?.picking;
     useEffect(() => {
         if (!skiing && !picking) return undefined;
@@ -1589,6 +1638,9 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                                 style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
                                          letterSpacing: '0.08em', textTransform: 'uppercase', border: gfxOpen ? '1px solid #f7c81e' : glass.border }}>Grafik {gfx.tier}</button>
                     )}
+                    <button onClick={() => { setMusOpen((v) => !v); setGfxOpen(false); }} title="Musik"
+                            style={{ ...glass, marginLeft: 6, height: 40, borderRadius: 13, padding: '0 11px', cursor: 'pointer', color: '#e8eaed', fontSize: 11, fontWeight: 800,
+                                     letterSpacing: '0.08em', textTransform: 'uppercase', opacity: mus.on ? 1 : 0.6, border: musOpen ? '1px solid #f7c81e' : glass.border }}>♪</button>
                 </div>
             ) : (
                 <div {...rvMenu.props} style={{ position: 'fixed', top: 14, left: 14, zIndex: 10, display: 'flex', ...rvMenu.style }}>
@@ -1603,8 +1655,12 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                         <button onClick={() => setGfxOpen((v) => !v)} title="Bildqualität"
                                 style={{ ...btn, marginLeft: 8, border: gfxOpen ? '1px solid #f7c81e' : btn.border }}>Grafik {gfx.tier}</button>
                     )}
+                    <button onClick={() => { setMusOpen((v) => !v); setGfxOpen(false); }} title="Musik"
+                            style={{ ...btn, marginLeft: 8, opacity: mus.on ? 1 : 0.6, border: musOpen ? '1px solid #f7c81e' : btn.border }}>Musik</button>
                 </div>
             )}
+
+            {musOpen && !skiing && !gfxOpen && <MusicPanel compact={compact} onClose={() => setMusOpen(false)} />}
 
             {gfxOpen && gfx && !skiing && <GfxPanel gfx={gfx} compact={compact}
                 onSet={(n) => apiRef.current?.setQualityFix?.(n)} onClose={() => setGfxOpen(false)} />}

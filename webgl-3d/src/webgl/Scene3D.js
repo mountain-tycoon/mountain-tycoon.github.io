@@ -5752,7 +5752,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (ev.left <= 0) { const d = ev.def; ev0rank = ev.rank || 0; ev = null; d.end(); evWait = 210 + Math.random() * 120; if (onEvent) onEvent(null); return; }
             // nur melden, wenn die Sekunde umspringt – sonst zeichnet das HUD in jedem Bild neu und verschluckt Klicks
             const sec = Math.ceil(ev.left);
-            if (sec !== ev.shown) { ev.shown = sec; if (onEvent) onEvent({ name: ev.def.name, goal: ev.def.goal, left: sec }); }
+            if (sec !== ev.shown) { ev.shown = sec; if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.def.goal, left: sec }); }
             return;
         }
         evWait -= dt;
@@ -5763,9 +5763,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const key = keys[Math.floor(Math.random() * keys.length)];
         if (!key) { evWait = 30; return; }
         lastEvent = key;
-        ev = { def: EVENTS[key], left: EVENTS[key].secs, secs: EVENTS[key].secs };
+        ev = { def: EVENTS[key], key, left: EVENTS[key].secs, secs: EVENTS[key].secs };
         ev.def.start();
-        if (onEvent) onEvent({ name: ev.def.name, goal: ev.def.goal, left: ev.secs });
+        if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.def.goal, left: ev.secs });
     }
     let lastEvent = '', ev0rank = 0;
     /** Alle Pisten- und Loipenbänder im Umkreis (Rasterkoordinaten) frisch walzen; liefert die Zahl der Abschnitte. */
@@ -11448,6 +11448,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setOnRadio(cb){ onRadio = cb; },
         setOnEvent(cb){ onEvent = cb; },
         // Bildqualität: fix = -1 regelt sich selbst, sonst feste Stufe 0…Q_MAX.
+        /** Stimmung für die Musik: Tageslicht 0…1 und Schneefall 0…1. */
+        getMood(){ return { day: dayNow, fall: weather.fall || 0 }; },
         setOnQuality(cb){ onQuality = cb; if (cb) cb({ tier: qTier, fix: qFix, max: Q_MAX }); },
         setQualityFix(n){
             qFix = (n >= 0 && n <= Q_MAX) ? (n | 0) : -1;

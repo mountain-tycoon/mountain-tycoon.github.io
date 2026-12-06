@@ -566,6 +566,7 @@ export function createSkiRun(deps) {
                 side: race.next < race.gates.length ? Math.sign(race.gates[race.next].across - (curRun ? curRun.across : 0)) : 0 } : null,
             score,
             sound: sound.wanted(), cam: CAM_NAMES[camMode],
+            air: !!(air || (drive && drive.air)), crash: crashT > 0 || tumble.active,     // für die Musik
             hint: hintT > 0 ? hint : ''
         } : null);
     };
