@@ -74,6 +74,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (die verschmolzenen Kisten haben keine brauchbaren UVs). Deshalb nur für Dinge, die stehen – nie für Fahrzeuge oder
   Figuren. Das Muster blendet aus, sobald es kleiner als ein Bildpunkt wird (`sPx`; feines Korn zuerst – ohne das
   flimmerten Putz und Mauern aus mittlerer Entfernung). `SURF.uSurf` schaltet es auf den Stufen 0–2 ab.
+  Auch Baumkronen (`needles`: Büschel und Lücken), Rinde (`bark`) und Felsblöcke (`rock`: Bruchkanten als Zellmuster,
+  Bankung) tragen so ein Nahmuster – die Dreieckszahl der Bäume bleibt dabei unverändert. Drei Fallstricke, alle
+  ausprobiert: die Zufallsfunktion darf keinen Sinus nehmen (verliert bei großen Weltkoordinaten die Genauigkeit),
+  die Musterrichtung an Wänden wird in festen 45°-Stufen gewählt (aus der Flächenrichtung je Bildpunkt gerechnet gab es
+  gepunktete Flächen), und die Prägung ist in der Neigung begrenzt (sonst dunkle Punkte an scharfen Kanten).
 - **Talnebel und Schneefahnen** (`Atmo3D.js`, `updateAtmo` in der Szene): der Talnebel ist KEIN eigener Bilddurchgang –
   das Modul ersetzt beim Laden die Nebel-Bausteine von three.js (`fog_pars_*`, `fog_vertex`, `fog_fragment`) und hängt
   eine Dunstschicht an, die am Talboden am dichtesten ist (Dunstmenge entlang des Sehstrahls, geschlossene Formel).

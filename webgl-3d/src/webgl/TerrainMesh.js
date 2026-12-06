@@ -4,6 +4,7 @@
 // Landcover: 0 Schnee 1 Nadelwald 2 Wasser 3 Fels 4 Asphalt
 //            5 Mischwald 6 Winterwald 7 Wiese 8 Gletscher
 // ============================================================
+import { surface } from './Surface3D.js';
 import * as THREE from 'three';
 import { waterBedColor } from './Water3D.js';
 import { makeSnowMaterial, groundColor, groundNoise, groundPalette } from './SnowSurface.js';
@@ -315,6 +316,7 @@ export function buildForest(world, gridSize, opts = {}) {
     const trunkMat = new THREE.MeshStandardMaterial({
         color: 0x6b4a30, roughness: 0.95, emissive: 0x2a1c12, emissiveIntensity: 0.7
     });
+    surface(mat, 'needles'); surface(trunkMat, 'bark');   // Büschel und Rinde aus der Nähe (Surface3D.js)
 
     // Bäume auf die Typen verteilen
     const pick = (idx) => {
@@ -818,6 +820,7 @@ export function buildRocks(world, gridSize, opts = {}) {
                 // glühen die Steine von selbst.
                 emissive: 0x2e2a26, emissiveIntensity: 0.55
             });
+            surface(mat, 'rock');
             const inst = new THREE.InstancedMesh(geos[bi], mat, list.length);
             inst.castShadow = true; inst.receiveShadow = true;
             list.forEach((sp, i) => { sp._mesh = inst; sp._i = i; setInstance(inst, sp, i, false, bi); });
@@ -838,6 +841,7 @@ export function buildRocks(world, gridSize, opts = {}) {
             vertexColors: true, roughness: roughF, metalness: 0.04, flatShading: false,
             emissive: 0x2e2a26, emissiveIntensity: 0.55
         });
+        surface(mat, 'rock');
         const inst = new THREE.InstancedMesh(geo, mat, spikes.length);
         inst.castShadow = true; inst.receiveShadow = true;
         spikes.forEach((s, i) => { s._mesh = inst; s._i = i; setInstance(inst, s, i, true); });

@@ -1,4 +1,4 @@
-// Oberflächen ohne Texturdateien: Holz, Putz, Mauerwerk, Dachschindeln, Beton und Asphalt bekommen ihr Muster je Bildpunkt
+// Oberflächen ohne Texturdateien: Holz, Putz, Mauerwerk, Dachschindeln, Beton, Asphalt, Baumkronen, Rinde und Fels bekommen ihr Muster je Bildpunkt
 // aus dem Weltpunkt gerechnet (Farbe, Rauheit und eine leichte Prägung der Normalen). Das braucht keine UV-Koordinaten –
 // die Modelle bestehen aus verschmolzenen Kisten, deren UVs je Fläche von 0 bis 1 laufen und jedes Bild verzerren würden.
 // Das Muster hängt am WELTPUNKT: nur für Dinge verwenden, die stehen (Gebäude, Mauern, Straßen), nicht für Fahrzeuge.
@@ -10,7 +10,19 @@ const HEAD = /* glsl */`
 uniform float uSurf;
 varying vec3 vSurfP;
 float sFine = 1.0;
-float sHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 sP3 = vec3(0.0);
+// ohne Sinus: der verlor bei großen Weltkoordinaten die Genauigkeit und ergab gepunktete Flecken
+float sHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Zellmuster: x = Abstand zur Zellgrenze (0 an der Kante), y = Zufallswert der Zelle
+vec2 sCells(vec2 p) {
+    vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 o = vec2(float(x), float(y)), c = i + o;
+        vec2 q = o + vec2(sHash(c), sHash(c + 17.3)) - f; float d = dot(q, q);
+        if (d < d1) { d2 = d1; d1 = d; id = sHash(c + 5.1); } else if (d < d2) d2 = d;
+    }
+    return vec2(sqrt(d2) - sqrt(d1), id);
+}
 float sNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), f.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -61,8 +73,26 @@ const BODY = {
     asphalt: `
         float g = sGrain(uv * 30.0), c = sNoise(uv * 0.7), sp = step(0.93, sHash(floor(uv * 55.0)));
         tone = 0.90 + 0.12 * g + 0.10 * (c - 0.5) + 0.16 * sp * sFine; rough = 0.05 * g; return g;`,
+    // Nadeln und Laub: Büschel als helle und dunkle Flecken, dazwischen dunkle Lücken (unabhängig von der Flächenrichtung)
+    needles: `
+        float n = sNoise(vec2(sP3.x * 5.0 + sP3.z * 3.1, sP3.y * 4.2 + sP3.z * 2.3));
+        float g = sGrain(vec2((sP3.x - sP3.z) * 15.0 + sP3.y * 7.0, sP3.y * 13.0 + (sP3.x + sP3.z) * 6.0));
+        tone = (0.84 + 0.28 * n) * mix(0.74, 1.05, smoothstep(0.25, 0.65, g));
+        rough = 0.0; return g * 0.7 + n * 0.3;`,
+    // Rinde: Furchen längs des Stamms
+    bark: `
+        float f = sGrain(vec2(uv.x * 24.0, uv.y * 2.4)), c = sNoise(uv * vec2(5.0, 1.2));
+        tone = (0.68 + 0.5 * f) * (0.9 + 0.2 * c); rough = 0.0; return f;`,
+    // Fels: Bankung, Bruchkanten zwischen Blöcken (Zellmuster), Korn
+    rock: `
+        float st = sNoise(vec2(sP3.y * 3.6 + sNoise(sP3.xz * 0.7) * 2.2, 3.0));
+        vec2 ce = sCells(uv * vec2(1.3, 2.1) + sNoise(uv * 2.0) * 0.35);
+        float crack = smoothstep(0.0, 0.11, ce.x);
+        float g = sGrain(uv * 13.0);
+        tone = (0.86 + 0.18 * st) * (0.88 + 0.22 * ce.y) * mix(0.66, 1.0, crack) * (0.93 + 0.14 * g); rough = 0.05 * g;
+        return crack * 0.75 + ce.y * 0.1 + g * 0.15;`,
 };
-const BUMP = { planks: 0.05, boards: 0.05, plaster: 0.012, stone: 0.06, roof: 0.05, concrete: 0.02, asphalt: 0.012 };
+const BUMP = { planks: 0.05, boards: 0.05, plaster: 0.012, stone: 0.06, roof: 0.05, concrete: 0.02, asphalt: 0.012, needles: 0.06, bark: 0.06, rock: 0.045 };
 
 /** Gibt einem MeshStandardMaterial das Muster `kind` (siehe BODY). Liefert das Material zurück. */
 export function surface(mat, kind) {
@@ -88,14 +118,20 @@ export function surface(mat, kind) {
             float sH = 0.0, sRough = 0.0, sFade = 0.0;
             if (uSurf > 0.5) {
                 vec3 sN = normalize(cross(dFdx(vSurfP), dFdy(vSurfP)));
-                vec2 sT = vec2(sN.z, -sN.x); float sTl = length(sT);
-                vec2 sUV = abs(sN.y) > 0.8 || sTl < 1e-3 ? vSurfP.xz : vec2(dot(vSurfP.xz, sT / sTl), vSurfP.y);
+                // Richtung des Musters in FESTEN Stufen (alle 45°): aus der Flächenrichtung selbst gerechnet, verstärkten
+                // große Weltkoordinaten deren Rauschen zu gepunkteten Flächen.
+                vec2 sA = abs(sN.xz);
+                float sU = sA.x > 2.414 * sA.y ? vSurfP.z : sA.y > 2.414 * sA.x ? vSurfP.x
+                    : (sN.x * sN.z > 0.0 ? vSurfP.x - vSurfP.z : vSurfP.x + vSurfP.z) * 0.7071;
+                vec2 sUV = abs(sN.y) > 0.92 ? vSurfP.xz : vec2(sU, vSurfP.y);
                 float sPx = max(length(dFdx(sUV)), length(dFdy(sUV)));
                 sFade = 1.0 - smoothstep(0.03, 0.10, sPx);
                 sFine = 1.0 - smoothstep(0.006, 0.022, sPx);
-                float sTone = 1.0;
-                sH = surfPattern(sUV, sTone, sRough);
-                diffuseColor.rgb *= mix(1.0, sTone, sFade);
+                if (sFade > 0.0) {       // in der Ferne wird gar nicht erst gerechnet
+                    float sTone = 1.0; sP3 = vSurfP;
+                    sH = surfPattern(sUV, sTone, sRough);
+                    diffuseColor.rgb *= mix(1.0, sTone, sFade);
+                }
             }`)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + sRough * sFade, 0.0, 1.0);')
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -103,7 +139,9 @@ export function surface(mat, kind) {
                 vec3 sSx = dFdx(-vViewPosition), sSy = dFdy(-vViewPosition);
                 vec3 sR1 = cross(sSy, normal), sR2 = cross(normal, sSx); float sDet = dot(sSx, sR1);
                 vec3 sG = sign(sDet) * (dFdx(sH) * sR1 + dFdy(sH) * sR2);
-                normal = normalize(abs(sDet) * normal - sG * ${BUMP[kind].toFixed(3)} * sFade);
+                // Neigung begrenzen: an scharfen Kanten kippte die Normale sonst um und ergab dunkle Punkte
+                vec3 sB = sG * ${BUMP[kind].toFixed(3)} * sFade; sB *= min(1.0, abs(sDet) * 0.8 / max(length(sB), 1e-6));
+                normal = normalize(abs(sDet) * normal - sB);
             }`);
     };
     const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
