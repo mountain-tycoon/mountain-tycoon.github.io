@@ -64,6 +64,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   die Sitzung gesperrt – jeder Wechsel ruckelt selbst. Neue teure Effekte an eine Stufe hängen.
   Gemessen (Nov. 2026): die Spiellogik braucht unter 2 ms je Bild; Ruckeln kommt von der Grafikseite.
   Messen: `__mtCam.noRender(true)` lässt das Zeichnen aus, dann zeigt ein CPU-Profil die reine Rechenzeit.
+- **Umgebungsverdeckung** (`aoPass`, three `GTAOPass`, nur Stufen mit `ao: true` = 5 und 6): dunkelt Ecken, Dachüberstände und
+  den Fuß von Gebäuden, Bäumen und Figuren ab. Sie rechnet NUR aus der Tiefe des Szenenbilds (die Zwischenbilder des
+  Composers tragen eine Tiefentextur) – kein zweiter Szenendurchgang; durchsichtige Dinge ohne Tiefe (Wolken, Wasser)
+  stören deshalb nicht. Radius in Welteinheiten, in der Ferne verschwindet die Wirkung von selbst.
+  Reine Schattierung ansehen: `__mtCam.ao().output = 5` (0 = normal).
+- **Schatten in der Übersicht:** `focusShadow(punkt, halbe Breite)` zieht die Schattenkarte auch ohne Selbstfahren um den
+  Blickpunkt zusammen, in festen Stufen (×1,3) je nach Kameraabstand – nah am Dorf sind die Schatten scharf, weit
+  herausgezoomt gilt die ganze Karte. `normalBias` schrumpft mit dem Ausschnitt.
 - **Schatten beim Selbstfahren:** `focusShadow` legt die Schattenkarte eng um die Figur (`SHADOW_NEAR`), der
   Ausschnitt springt in groben Schritten mit. Gleiche Auflösung auf kleiner Fläche = scharfe Schatten von Figur
   und Bäumen aus der Nähe; in der Übersicht gilt wieder die ganze Karte.

@@ -29,6 +29,7 @@ import { makeRailway } from './Rail3D.js';
 // Hebt die Bildqualität deutlich: weiches Glühen an hellen Kanten (Schnee,
 // Sonne, Lichter), Kantenglättung und ein abschließendes Color-Grading.
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -2598,16 +2599,22 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const sunDir = new THREE.Vector3(-0.35, 0.8, 0.28).normalize();
     const SHADOW_NEAR = 85;
     let shadowTight = false;
-    const focusShadow = (p) => {
-        const want = !!p;
-        if (want !== shadowTight) {
-            shadowTight = want;
-            const h = want ? SHADOW_NEAR : worldSpan * 0.46;
+    // In der Übersicht gilt dasselbe in Stufen: je näher die Kamera am Boden ist, desto kleiner der Ausschnitt
+    // (`half`, in festen Stufen ×1,3) – wer an ein Dorf heranzoomt, bekommt scharfe Schatten statt eines Schleiers.
+    let shadowHalf = worldSpan * 0.46;
+    const SHADOW_FULL = worldSpan * 0.46;
+    const focusShadow = (p, half) => {
+        let h = SHADOW_FULL;
+        if (p) { h = SHADOW_NEAR; while (h < (half || 0)) h *= 1.3; if (h >= SHADOW_FULL * 0.85) { h = SHADOW_FULL; p = null; } }
+        shadowTight = !!p;
+        if (h !== shadowHalf) {
+            shadowHalf = h;
             sc.left = -h; sc.right = h; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix();
-            if (!want) sun.target.position.set(0, 0, 0);
+            sun.shadow.normalBias = Math.max(0.08, 0.35 * h / SHADOW_FULL);   // kleiner Ausschnitt = feinere Karte = weniger Abstand nötig
+            if (!p) sun.target.position.set(0, 0, 0);
         }
-        if (!want) return;
-        const step = 12;
+        if (!p) return;
+        const step = h / 7;
         sun.target.position.set(Math.round(p.x / step) * step, 0, Math.round(p.z / step) * step);
         sun.position.copy(sun.target.position).addScaledVector(sunDir, worldSpan * 0.9);
     };
@@ -4112,11 +4119,34 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Reihenfolge: Szene rendern -> Glühen auf hellen Flächen -> Color-Grading
     // -> Kantenglättung. Fällt der Composer aus (alte GPU), rendert das Spiel
     // ganz normal weiter.
-    let composer = null, bloomPass = null, gradePass = null, smaaPass = null;
+    let composer = null, bloomPass = null, gradePass = null, smaaPass = null, aoPass = null;
     try {
-        composer = new EffectComposer(renderer);
+        // Die Zwischenbilder tragen ihre Tiefe als Textur: daraus rechnet die Umgebungsverdeckung, ohne die Szene
+        // ein zweites Mal zu zeichnen.
+        const rt0 = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight) });
+        composer = new EffectComposer(renderer, rt0);
         composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
         composer.addPass(new RenderPass(scene, camera));
+        // Umgebungsverdeckung (obere Qualitätsstufen): dunkelt Ecken, Dachüberstände, Fugen und den Fuß von
+        // Gebäuden, Bäumen und Figuren leicht ab – das gibt allem Halt am Boden. Der Radius zählt in Welteinheiten,
+        // in der Ferne wird die Wirkung deshalb von selbst kleiner als ein Bildpunkt.
+        try {
+            aoPass = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+            // Nur aus der Tiefe rechnen (Normalen daraus abgeleitet) – der eigene Normalen-Durchgang der Stufe entfällt.
+            // (`setGBuffer` mit fremder Tiefe stolpert in dieser three-Fassung, deshalb von Hand.)
+            aoPass._renderGBuffer = false;
+            for (const m of [aoPass.gtaoMaterial, aoPass.pdMaterial]) { m.defines.NORMAL_VECTOR_TYPE = 0; m.defines.DEPTH_SWIZZLING = 'x'; m.uniforms.tNormal.value = null; m.needsUpdate = true; }
+            aoPass.updateGtaoMaterial({ radius: 2.4, distanceExponent: 1.2, thickness: 1.4, scale: 1.9, samples: 12, screenSpaceRadius: false });
+            aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
+            aoPass.blendIntensity = 1;
+            const aoRender = aoPass.render.bind(aoPass);
+            aoPass.render = (r, wb, rb, dt, m) => {          // die Tiefe liegt an dem Bild, in das die Szene eben gezeichnet wurde
+                aoPass.gtaoMaterial.uniforms.tDepth.value = rb.depthTexture; aoPass.pdMaterial.uniforms.tDepth.value = rb.depthTexture;
+                aoRender(r, wb, rb, dt, m);
+            };
+            aoPass.enabled = false;
+            composer.addPass(aoPass);
+        } catch { aoPass = null; }
         // Bloom: nur wirklich helle Stellen (Schnee im Gegenlicht, Sonne,
         // Fenster, Neon) glühen weich aus.
         bloomPass = new UnrealBloomPass(
@@ -4204,8 +4234,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         { px: 1.0,  shadow: 1024, shEvery: 1, bloom: false, smaa: false, sharp: 0 },
         { px: 1.25, shadow: 2048, shEvery: 1, bloom: false, smaa: true,  sharp: 0.30 },
         { px: 1.5,  shadow: 2048, shEvery: 1, bloom: true,  smaa: true,  sharp: 0.30 },
-        { px: 1.75, shadow: smallTouch ? 2048 : 4096, shEvery: 1, bloom: true, smaa: true, sharp: 0.28 },
-        { px: 2.0,  shadow: smallTouch ? 2048 : 4096, shEvery: 1, bloom: true, smaa: true, sharp: 0.25 }
+        { px: 1.75, shadow: smallTouch ? 2048 : 4096, shEvery: 1, bloom: true, smaa: true, sharp: 0.28, ao: true },
+        { px: 2.0,  shadow: smallTouch ? 2048 : 4096, shEvery: 1, bloom: true, smaa: true, sharp: 0.25, ao: true }
     ];
     const Q_MAX = QUALITY.length - 1;
     let qTier = smallTouch ? 4 : 5;              // Startstufe: Handy vorsichtiger als Rechner
@@ -4242,6 +4272,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const q = QUALITY[qTier];
         if (bloomPass) bloomPass.enabled = q.bloom;
         if (smaaPass) smaaPass.enabled = q.smaa;
+        if (aoPass) aoPass.enabled = !!q.ao;
         snowU.uDetail.value = qTier <= 2 ? 0 : 1;           // Windrippen und Glitzern: auf den kleinen Stufen aus
         sun.castShadow = q.shadow > 0;
         sun.shadow.autoUpdate = false;                       // neu gerechnet wird im Bildtakt, siehe animate (shEvery)
@@ -4323,7 +4354,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         scene.fog.near = near; scene.fog.far = near + FOG_DEPTH;
     };
     updateFog();
-    if (import.meta.env.DEV) window.__mtCam = { orbit, camera, surfaceAt, solidAt, terrain, surround, snowU, rocks, forest, scene, sun, renderer, THREE, half, world, heightmap, hScale, gridSize, weather };   // nur beim Entwickeln: Kamera und Szene prüfen
+    if (import.meta.env.DEV) window.__mtCam = { ao: () => aoPass, orbit, camera, surfaceAt, solidAt, terrain, surround, snowU, rocks, forest, scene, sun, renderer, THREE, half, world, heightmap, hScale, gridSize, weather };   // nur beim Entwickeln: Kamera und Szene prüfen
 
     // Schnee-Partikel
     const snow = (() => {
@@ -7529,7 +7560,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Der Spieler fährt selbst: Kamera hängt an der Figur. Erst NACH den Anlagen – in der Kabine
         // zählt deren Lage in diesem Bild, sonst hinge man eine Bildlänge hinterher.
         if (skiRun && skiRun.active()) skiRun.step(dt, t);
-        focusShadow(skiRun && skiRun.active() && !(import.meta.env.DEV && window.__mtCam?.wideShadow) ? skiRun.where() : null);
+        if (skiRun && skiRun.active()) focusShadow(!(import.meta.env.DEV && window.__mtCam?.wideShadow) ? skiRun.where() : null, 0);
+        else { const os = orbit.getState(); focusShadow(os, os.eff * 2.1); }
         if (water) water.userData.update(dt);     // Wellen und Strömung
         // ===== WIND: Böen treiben Schnee, Fahnen und Wipfel =====
         updateWind(t, dt);
