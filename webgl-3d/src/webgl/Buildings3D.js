@@ -5,6 +5,7 @@
 // Alle Höhen in WELT-Einheiten des 3D-Terrains (y = height * hScale).
 // ============================================================
 import * as THREE from 'three';
+import { surface } from './Surface3D.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ===== WIND FÜR DIE ANLAGEN =====
@@ -45,6 +46,7 @@ export const MATS = {
     concrete: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.95 })
 };
 const M = MATS;
+surface(M.stone, 'stone'); surface(M.wood, 'planks'); surface(M.woodDark, 'planks'); surface(M.roof, 'roof'); surface(M.concrete, 'concrete');
 
 /**
  * ===== NACHTBELEUCHTUNG VON ANLAGEN =====
@@ -149,6 +151,7 @@ const DRESS = {
     shutter: new THREE.MeshStandardMaterial({ color: 0x2f5d43, roughness: 0.85 }),
     beam: new THREE.MeshStandardMaterial({ color: 0x3f2c1e, roughness: 0.9 }),
 };
+surface(DRESS.plaster, 'plaster');
 /**
  * Fassaden-Ausstattung für Hütten, Hotels und Gasthäuser, die sonst nur vorn gestaltet sind: Seiten und Rückwand
  * bekommen ein verputztes Erdgeschoss, Eckbalken und Fenster mit Rahmen, Läden und verschneitem Sims.
@@ -5105,6 +5108,7 @@ export function makeVillage(opts = {}) {
     // verschmolzen (bakeHouses) – deshalb nur wenige, geteilte Materialien und keine Farbe je Haus.
     const woodMat = new THREE.MeshStandardMaterial({ color: S.wood ?? S.trim, roughness: 0.92 });
     const wall2Mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(S.wall).multiplyScalar(0.9).offsetHSL(0.02, 0.03, 0), roughness: 0.88 });
+    surface(wallMat, S.plain ? 'boards' : 'plaster'); surface(wall2Mat, S.plain ? 'boards' : 'plaster'); surface(woodMat, 'planks'); surface(roofMat, 'roof');
     const frameMat = new THREE.MeshStandardMaterial({ color: S.frame ?? 0xf3efe6, roughness: 0.8 });
     const shutMat = new THREE.MeshStandardMaterial({ color: S.shutter ?? 0x3f6b4a, roughness: 0.85 });
     const bloomMat = new THREE.MeshStandardMaterial({ color: S.flower ?? 0xd8343c, roughness: 0.8 });

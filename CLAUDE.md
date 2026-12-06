@@ -69,6 +69,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Composers tragen eine Tiefentextur) – kein zweiter Szenendurchgang; durchsichtige Dinge ohne Tiefe (Wolken, Wasser)
   stören deshalb nicht. Radius in Welteinheiten, in der Ferne verschwindet die Wirkung von selbst.
   Reine Schattierung ansehen: `__mtCam.ao().output = 5` (0 = normal).
+- **Oberflächen ohne Texturdateien** (`Surface3D.js`, `surface(material, art)`): Holz (`planks`, `boards`), Putz, Mauerwerk,
+  Schindeln, Beton und Asphalt bekommen Muster, Rauheit und eine leichte Prägung je Bildpunkt aus dem WELTPUNKT gerechnet
+  (die verschmolzenen Kisten haben keine brauchbaren UVs). Deshalb nur für Dinge, die stehen – nie für Fahrzeuge oder
+  Figuren. Das Muster blendet aus, sobald es kleiner als ein Bildpunkt wird (`sPx`; feines Korn zuerst – ohne das
+  flimmerten Putz und Mauern aus mittlerer Entfernung). `SURF.uSurf` schaltet es auf den Stufen 0–2 ab.
 - **Schatten in der Übersicht:** `focusShadow(punkt, halbe Breite)` zieht die Schattenkarte auch ohne Selbstfahren um den
   Blickpunkt zusammen, in festen Stufen (×1,3) je nach Kameraabstand – nah am Dorf sind die Schatten scharf, weit
   herausgezoomt gilt die ganze Karte. `normalBias` schrumpft mit dem Ausschnitt.

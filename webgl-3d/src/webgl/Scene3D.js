@@ -30,6 +30,7 @@ import { makeRailway } from './Rail3D.js';
 // Sonne, Lichter), Kantenglättung und ein abschließendes Color-Grading.
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { surface, SURF } from './Surface3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -807,7 +808,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (parcelGrid) parcelGrid.visible = !!on;
         if (!on) showParcel(null, false);
     };
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x737a85, roughness: 0.9, metalness: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roadMat = surface(new THREE.MeshStandardMaterial({ color: 0x737a85, roughness: 0.9, metalness: 0.05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'asphalt');
     const roadLineMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     // GERENDERTE Steigung entlang einer Strecke (das, was der Spieler sieht):
     // Δ(Welt-Höhe) / Δ(Welt-Horizontal). Ablehnen ab 15 %.
@@ -4273,6 +4274,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (bloomPass) bloomPass.enabled = q.bloom;
         if (smaaPass) smaaPass.enabled = q.smaa;
         if (aoPass) aoPass.enabled = !!q.ao;
+        SURF.uSurf.value = qTier <= 2 ? 0 : 1;              // Oberflächenmuster (Holz, Putz, Mauerwerk …)
         snowU.uDetail.value = qTier <= 2 ? 0 : 1;           // Windrippen und Glitzern: auf den kleinen Stufen aus
         sun.castShadow = q.shadow > 0;
         sun.shadow.autoUpdate = false;                       // neu gerechnet wird im Bildtakt, siehe animate (shEvery)

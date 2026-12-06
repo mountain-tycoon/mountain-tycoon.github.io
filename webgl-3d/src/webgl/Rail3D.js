@@ -8,6 +8,7 @@
 // Alles Feste wird je Material zu einem Netz verschmolzen.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { surface } from './Surface3D.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
 const MATS = {
@@ -20,6 +21,7 @@ const MATS = {
     brass: std(0xc9a24a, { roughness: 0.35, metalness: 0.7 }), roofDk: std(0x4a4f57, { roughness: 0.7 }), amber: std(0xffb020, { emissive: 0xff9a10, emissiveIntensity: 0.8 }),
     yellow: std(0xf2c21c), glass: std(0x1d2b3a, { roughness: 0.15, metalness: 0.6 }), red: std(0xd4362c), sign: std(0x1d4ed8, { emissive: 0x12318c, emissiveIntensity: 0.4 }),
 };
+surface(MATS.stone, 'stone'); surface(MATS.stoneDk, 'stone'); surface(MATS.wall, 'plaster'); surface(MATS.ballast, 'asphalt'); surface(MATS.plat, 'concrete');
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
 /**
