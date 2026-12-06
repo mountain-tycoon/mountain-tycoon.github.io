@@ -1169,8 +1169,6 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         }, 9000);
         return () => clearInterval(iv);
     }, [level]);           // kurze Meldung (Diagnose), verschwindet nach 25 s
-    const rvMenu = useReveal(false);
-    const rvBuild = useReveal(!!openCat || !!active);
     const rvGoals = useReveal(false);
     // Aufgaben starten eingeklappt — sie öffnen sich nur per Klick aufs Symbol
     const [goalsOpen, setGoalsOpen] = useState(false); // Aufgaben-Panel auf/zu
@@ -1385,14 +1383,17 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             ) : compact ? (
                 <div style={{ position: 'fixed', top: `calc(8px + ${SAFE_T})`, left: `calc(8px + ${SAFE_L})`, zIndex: 10, display: 'flex' }}>
                     <button onClick={onExit} title="Zurück zum Hauptmenü"
-                            style={{ ...glass, width: 40, height: 40, borderRadius: 13, padding: 0, cursor: 'pointer', color: '#e8eaed',
-                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            style={{ width: 42, height: 42, borderRadius: 21, padding: 0, cursor: 'pointer', color: '#fff', border: 'none', background: '#000',
+                                     boxShadow: '0 6px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Ico name="back" size={16} />
                     </button>
                 </div>
             ) : (
-                <div {...rvMenu.props} style={{ position: 'fixed', top: 14, left: 14, zIndex: 10, display: 'flex', ...rvMenu.style }}>
-                    <button onClick={onExit} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 6 }} title="Zurück zum Hauptmenü">
+                <div style={{ position: 'fixed', top: 12, left: 14, zIndex: 10, display: 'flex' }}>
+                    <button onClick={onExit} title="Zurück zum Hauptmenü"
+                            style={{ display: 'flex', alignItems: 'center', gap: 6, height: 42, width: 64, justifyContent: 'center', padding: 0, borderRadius: 21, border: 'none', cursor: 'pointer', color: '#fff',
+                                     fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', background: '#000',
+                                     boxShadow: '0 6px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08)' }}>
                         <Ico name="back" size={12} /> Menü
                     </button>
                 </div>
@@ -1407,23 +1408,20 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {skiing ? null : compact ? (
                 /* Handy: Werkzeugleiste unten – alle Kategorien nebeneinander, mit dem Daumen erreichbar */
                 <div className="mt-noscrollbar" style={{
-                    position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 11, boxSizing: 'border-box',
-                    height: `calc(${BAR_H}px + ${SAFE_B})`,
-                    padding: `6px calc(6px + ${SAFE_R}) calc(6px + ${SAFE_B}) calc(6px + ${SAFE_L})`,
-                    display: 'flex', alignItems: 'stretch', gap: 4, overflowX: 'auto', touchAction: 'pan-x',
-                    background: 'rgba(16,20,27,0.72)', backdropFilter: glass.backdropFilter, WebkitBackdropFilter: glass.WebkitBackdropFilter,
-                    borderTop: '1px solid rgba(255,255,255,0.14)', boxShadow: '0 -6px 24px rgba(0,0,0,0.35)'
+                    position: 'fixed', left: `calc(8px + ${SAFE_L})`, right: `calc(8px + ${SAFE_R})`, bottom: `calc(6px + ${SAFE_B})`, zIndex: 11, boxSizing: 'border-box',
+                    height: BAR_H - 8, padding: 5, borderRadius: 24,
+                    display: 'flex', alignItems: 'stretch', gap: 3, overflowX: 'auto', touchAction: 'pan-x', background: '#000', boxShadow: '0 6px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08)'
                 }}>
                     {CATEGORIES.map(cat => {
                         const isOpen = openCat === cat.key;
                         const inUse = activeCat?.key === cat.key;      // hier steckt das aktive Werkzeug
                         return (
                             <button key={cat.key} title={cat.label} onClick={() => toggleCat(cat.key)} style={{
-                                flex: '1 0 40px', minWidth: 40, padding: '2px 1px', borderRadius: 10, cursor: 'pointer',
+                                flex: '1 0 40px', minWidth: 40, padding: '2px 1px', borderRadius: 19, cursor: 'pointer',
                                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
-                                border: isOpen ? '1px solid rgba(255,255,255,0.85)' : inUse ? '1px solid rgba(252,211,77,0.85)' : '1px solid transparent',
-                                background: isOpen ? 'rgba(255,255,255,0.16)' : inUse ? 'rgba(252,211,77,0.16)' : 'rgba(255,255,255,0.05)',
-                                color: '#e8eaed'
+                                border: 'none', boxShadow: inUse && !isOpen ? 'inset 0 0 0 1.5px #f7c81e' : 'none',
+                                background: isOpen ? 'rgba(255,255,255,0.18)' : inUse ? 'rgba(247,200,30,0.14)' : 'transparent',
+                                color: '#fff', transition: 'background .2s'
                             }}>
                                 <BuildIcon itemKey={'cat_' + cat.key} emoji={cat.icon} size={19} />
                                 <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'uppercase', opacity: .85,
@@ -1432,18 +1430,18 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                         );
                     })}
                     <button title="Selbst durchs Skigebiet fahren" onClick={startSki} style={{
-                        flex: '1 0 40px', minWidth: 40, padding: '2px 1px', borderRadius: 10, cursor: 'pointer',
+                        flex: '1 0 40px', minWidth: 40, padding: '2px 1px', borderRadius: 19, cursor: 'pointer',
                         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
-                        border: '1px solid transparent', background: 'rgba(255,255,255,0.05)', color: '#e8eaed'
+                        border: 'none', background: 'transparent', color: '#fff'
                     }}>
                         <span style={{ fontSize: 19, lineHeight: '19px' }}>⛷️</span>
                         <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'uppercase', opacity: .85 }}>Fahren</span>
                     </button>
                     <button title="Abriss" onClick={toggleDemolish} style={{
-                        flex: '1 0 40px', minWidth: 40, padding: '2px 1px', borderRadius: 10, cursor: 'pointer',
+                        flex: '1 0 40px', minWidth: 40, padding: '2px 1px', borderRadius: 19, cursor: 'pointer',
                         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
-                        border: active === 'demolish' ? '1px solid #f87171' : '1px solid transparent',
-                        background: active === 'demolish' ? 'rgba(220,38,38,0.35)' : 'rgba(255,255,255,0.05)', color: '#e8eaed'
+                        border: 'none', boxShadow: active === 'demolish' ? 'inset 0 0 0 1.5px #f87171' : 'none',
+                        background: active === 'demolish' ? 'rgba(220,38,38,0.4)' : 'transparent', color: '#fff'
                     }}>
                         <BuildIcon itemKey="demolish" emoji="🗑️" size={19} />
                         <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'uppercase', opacity: .85 }}>Abriss</span>
@@ -1451,42 +1449,41 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 </div>
             ) : (
             /* Bau-Seitenleiste links: Kategorien untereinander, Varianten als Untergruppe */
-            <div {...rvBuild.props} style={{
-                position: 'fixed', top: 66, left: 14, bottom: 16, zIndex: 11, width: 74,
-                display: 'flex', flexDirection: 'column', gap: 6, padding: 7, borderRadius: 18, ...glass, ...rvBuild.style
+            <div className="mt-noscrollbar" style={{
+                position: 'fixed', top: 64, left: 14, zIndex: 11, width: 64, maxHeight: 'calc(100vh - 80px)', overflowY: 'auto', boxSizing: 'border-box',
+                display: 'flex', flexDirection: 'column', gap: 2, padding: 5, borderRadius: 26, background: '#000', boxShadow: '0 6px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08)'
             }}>
                 {CATEGORIES.map(cat => {
-                    const isOpen = openCat === cat.key;
+                    const isOpen = openCat === cat.key, inUse = activeCat?.key === cat.key;      // inUse: hier steckt das aktive Werkzeug
                     return (
-                        <button key={cat.key} title={cat.label} onClick={() => toggleCat(cat.key)} style={{
-                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
-                            padding: '9px 4px', borderRadius: 3, cursor: 'pointer',
-                            border: isOpen ? '1px solid rgba(255,255,255,0.85)' : '1px solid transparent',
-                            background: isOpen ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)',
-                            color: '#e8eaed', transition: 'all .12s'
+                        <button key={cat.key} className="mt-dock" title={cat.label} onClick={() => toggleCat(cat.key)} style={{
+                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, flex: 'none',
+                            padding: '7px 2px 6px', borderRadius: 21, cursor: 'pointer', border: 'none',
+                            boxShadow: inUse && !isOpen ? 'inset 0 0 0 1.5px #f7c81e' : 'none',
+                            background: isOpen ? 'rgba(255,255,255,0.18)' : inUse ? 'rgba(247,200,30,0.14)' : undefined,
+                            color: '#fff', transition: 'background .2s'
                         }}>
-                            <BuildIcon itemKey={'cat_' + cat.key} emoji={cat.icon} size={26} />
+                            <BuildIcon itemKey={'cat_' + cat.key} emoji={cat.icon} size={24} />
                             <span style={{ fontSize: 7, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', opacity: .8,
-                                width: '100%', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat.label.split(' ')[0]}</span>
+                                width: '100%', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat.short || cat.label.split(' ')[0]}</span>
                         </button>
                     );
                 })}
-                <div style={{ flex: 1 }} />
-                <button title="Selbst durchs Skigebiet fahren – Start oben an der Piste, die dem Blick am nächsten liegt" onClick={startSki} style={{
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
-                    padding: '9px 4px', borderRadius: 3, cursor: 'pointer',
-                    border: '1px solid transparent', background: 'rgba(255,255,255,0.05)', color: '#e8eaed'
+                <div style={{ flex: 'none', height: 1, margin: '4px 10px', background: 'rgba(255,255,255,0.14)' }} />
+                <button className="mt-dock" title="Selbst durchs Skigebiet fahren – Start oben an der Piste, die dem Blick am nächsten liegt" onClick={startSki} style={{
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, flex: 'none',
+                    padding: '7px 2px 6px', borderRadius: 21, cursor: 'pointer', border: 'none', color: '#fff'
                 }}>
-                    <span style={{ fontSize: 26, lineHeight: '26px' }}>⛷️</span>
+                    <span style={{ fontSize: 24, lineHeight: '24px' }}>⛷️</span>
                     <span style={{ fontSize: 7.5, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: .8 }}>Fahren</span>
                 </button>
-                <button title="Abriss" onClick={toggleDemolish} style={{
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
-                    padding: '9px 4px', borderRadius: 3, cursor: 'pointer',
-                    border: active === 'demolish' ? '1px solid #f87171' : '1px solid transparent',
-                    background: active === 'demolish' ? 'rgba(220,38,38,0.35)' : 'rgba(255,255,255,0.05)', color: '#e8eaed'
+                <button className="mt-dock" title="Abriss" onClick={toggleDemolish} style={{
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, flex: 'none',
+                    padding: '7px 2px 6px', borderRadius: 21, cursor: 'pointer', border: 'none',
+                    boxShadow: active === 'demolish' ? 'inset 0 0 0 1.5px #f87171' : 'none',
+                    background: active === 'demolish' ? 'rgba(220,38,38,0.4)' : undefined, color: '#fff'
                 }}>
-                    <BuildIcon itemKey="demolish" emoji="🗑️" size={26} />
+                    <BuildIcon itemKey="demolish" emoji="🗑️" size={24} />
                     <span style={{ fontSize: 7.5, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: .8 }}>Abriss</span>
                 </button>
             </div>
@@ -1498,11 +1495,11 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                     position: 'fixed', zIndex: 12, left: `calc(8px + ${SAFE_L})`, bottom: aboveBar,
                     ...(narrow ? { right: `calc(8px + ${SAFE_R})` } : { width: 340 }),
                     maxHeight: sheetMaxH, overflowY: 'auto', touchAction: 'pan-y', overscrollBehavior: 'contain',
-                    boxSizing: 'border-box', padding: 12, borderRadius: 18, ...glass, background: 'rgba(16,20,27,0.82)'
+                    boxSizing: 'border-box', padding: 12, borderRadius: 24, color: '#fff', background: '#000', boxShadow: '0 6px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08)', animation: 'mtIslIn 0.32s cubic-bezier(.3,1.25,.4,1)'
                 } : {
-                    position: 'fixed', top: 66, left: 96, zIndex: 11, width: 244,
+                    position: 'fixed', top: 64, left: 86, zIndex: 11, width: 256,
                     maxHeight: 'calc(100vh - 96px)', overflowY: 'auto',
-                    padding: 12, borderRadius: 18, ...glass
+                    padding: 12, borderRadius: 24, color: '#fff', background: '#000', boxShadow: '0 6px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08)', animation: 'mtIslIn 0.32s cubic-bezier(.3,1.25,.4,1)'
                 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                         <div style={{ fontSize: 10.5, fontWeight: 700, color: '#e8eaed', letterSpacing: '0.18em', textTransform: 'uppercase' }}>
@@ -1528,10 +1525,10 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                                 return (
                                     <button key={it.key} onClick={() => selectItem(it)} disabled={!affordable}
                                             title={lock >= 0 ? `Freigeschaltet ab ${CAMPAIGN_LEVELS[lock]?.name || 'einem späteren Level'}` : undefined} style={{
-                                        display: 'flex', alignItems: 'center', gap: 9, width: '100%', marginBottom: 6,
-                                        padding: '8px 10px', borderRadius: 3, cursor: affordable ? 'pointer' : 'not-allowed',
-                                        border: sel ? '1px solid rgba(255,255,255,0.85)' : '1px solid rgba(255,255,255,0.1)',
-                                        background: sel ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)',
+                                        display: 'flex', alignItems: 'center', gap: 9, width: '100%', marginBottom: 5,
+                                        padding: '8px 12px 8px 9px', borderRadius: 16, cursor: affordable ? 'pointer' : 'not-allowed',
+                                        border: 'none', boxShadow: sel ? 'inset 0 0 0 1.5px #f7c81e' : 'none',
+                                        background: sel ? 'rgba(247,200,30,0.16)' : 'rgba(255,255,255,0.08)',
                                         color: '#e8eaed', opacity: affordable ? 1 : 0.4, textAlign: 'left', transition: 'all .12s'
                                     }}>
                                         <BuildIcon itemKey={it.key} emoji={it.icon} size={25} />
@@ -1542,7 +1539,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                             }
                             // Gruppe mit Größenvarianten
                             return (
-                                <div key={'g' + bi} style={{ marginBottom: 8, padding: '7px 8px', borderRadius: 3, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <div key={'g' + bi} style={{ marginBottom: 6, padding: '8px 9px', borderRadius: 16, background: 'rgba(255,255,255,0.06)' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
                                         <BuildIcon itemKey={b.items[0].key} emoji={b.items[0].icon} size={23} />
                                         <span style={{ fontSize: 12, fontWeight: 700, color: '#d4d8dd' }}>{b.group}</span>
@@ -1557,9 +1554,9 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                                                 <button key={it.key} onClick={() => selectItem(it)} disabled={!affordable}
                                                         title={lock >= 0 ? `Freigeschaltet ab ${CAMPAIGN_LEVELS[lock]?.name || 'einem späteren Level'}` : undefined} style={{
                                                     flex: compact && b.items.length > 3 ? '1 0 30%' : 1,
-                                                    padding: compact ? '10px 3px' : '6px 3px', borderRadius: 2, cursor: affordable ? 'pointer' : 'not-allowed',
-                                                    border: sel ? '1px solid rgba(255,255,255,0.85)' : '1px solid rgba(255,255,255,0.1)',
-                                                    background: sel ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.05)',
+                                                    padding: compact ? '10px 3px' : '6px 3px', borderRadius: 11, cursor: affordable ? 'pointer' : 'not-allowed',
+                                                    border: 'none', boxShadow: sel ? 'inset 0 0 0 1.5px #f7c81e' : 'none',
+                                                    background: sel ? 'rgba(247,200,30,0.18)' : 'rgba(255,255,255,0.1)',
                                                     color: '#e8eaed', opacity: affordable ? 1 : 0.4, transition: 'all .12s'
                                                 }}>
                                                     <div style={{ fontSize: 10.5, fontWeight: 700 }}>{it.variant}</div>

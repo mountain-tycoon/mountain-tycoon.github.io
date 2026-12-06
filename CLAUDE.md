@@ -548,6 +548,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Neue Anzeigen für oben als weiteren Punkt (`Seg`) samt Feld bauen, nicht als eigene Karte daneben.
   Der Punkt „•••" (Prop `more`) trägt, was früher als Knöpfe „Land" und „Grafik" in der Kopfleiste saß: Land dazukaufen
   (öffnet `LandPanel`) und die Bildqualität (`GFX_CHOICES`). Links oben bleibt nur „Menü".
+- Bau-Leiste im selben Stil (`World3D.jsx`, Dez. 2026): am Rechner ein schmales schwarzes Dock links (Klasse `mt-dock`,
+  Kategorien mit Kurzname `short`, gelber Ring = gewählt, Trennlinie vor Fahren/Abriss), am Handy eine schwebende
+  schwarze Pille unten. Das Ausklapp-Feld daneben bzw. darüber ist dieselbe schwarze Fläche mit runden Einträgen.
+  „Menü" ist eine kleine Pille links oben. Neue Kategorien bekommen ein `short` (sonst wird der Name abgeschnitten).
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 

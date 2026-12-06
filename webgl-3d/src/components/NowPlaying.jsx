@@ -44,6 +44,7 @@ const CSS = `
 @keyframes mtIslIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
 .mt-isl-panel { animation: mtIslIn 0.32s cubic-bezier(.3,1.25,.4,1); border-top: 1px solid rgba(255,255,255,0.1); margin-top: 4px; }
 .mt-noscrollbar::-webkit-scrollbar { display: none; }
+.mt-dock { background: transparent; } .mt-dock:hover { background: rgba(255,255,255,0.1); }
 `;
 
 /** Zustand der Insel: laufender Titel, Ansicht (mini | peek = kurz aufgeklappt | open = mit Bedienung), Musik an/aus. */
