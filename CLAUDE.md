@@ -195,6 +195,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   dafür ausgeblendet). Die Verfolgerkamera schwebt leicht wie von Hand geführt.
 - Fahrhaltung mit kleinen Unsicherheiten (`un`, `w1…w3` in `poseSkier`): Arme rudern leicht, Knie und Oberkörper
   gleichen aus – mit Tempo, Kurve und Tiefschnee mehr, in der Hocke weniger. Reine Darstellung, die Physik bleibt.
+- Fahrhaltung (Dez. 2026 neu, Block „FAHREN" in `poseSkier`, Zustand `dyn`): die Haltung folgt dem, was der Körper
+  erlebt – Schwungdruck `gF` (Tempo × Kurve), kurzes Innenbein/langes Außenbein, Innenski läuft vor (`swingL/R`),
+  Beine federn Bodenwellen ab (`bump`), Bremsen/Antritt kippen den Oberkörper (`acc`), Rumpf und Arme schwingen als
+  Federn nach, beim Umkanten setzt die Innenhand den Stock (`plant`; dafür `armXR`, `elbowR`, `poleR` in `setPose`),
+  der Kopf schaut in die Kurve (`look`). Im Stand steht die Figur locker. INNEN ist bei Schräglage > 0 das Bein bei −x
+  (`L`) – der alte Code beugte das falsche. Die Kniebeuge ist gedeckelt (`cap`), sonst sitzt die Figur als Kugel da.
+- Stoff (`setWind(tempo, t, dyn)` in `SkiFigure.js`): Jacke und Hose blähen sich nach HINTEN (Maßstab + Versatz, vorn
+  bleibt der Stoff am Körper), flattern in Böen und mit dem Tempo schneller. Loses (`swing`: zweigliedriger Jackenschoß,
+  Kapuze, Pferdeschwanz, Zöpfe) sind gedämpfte Pendel – Wind legt sie nach hinten, in der Kurve schwingen sie aus.
+- Schneestaub (`stepDust`, `burstDust`): flach und seitlich aus der Kante, kaum nach oben, kleinere Punkte – der Nutzer
+  fand die alte Fahne zu hoch. Nicht wieder anheben.
 - Wer steht, bleibt stehen (auch am Hang) – los geht es erst mit „vorwärts".
 - Fahrgefühl: Schräglage und Kniebeuge wachsen mit dem Tempo, beim Kantenwechsel entlastet die Figur kurz
   (`hop`), nach Sprüngen federt sie ab und wirft eine Schneewolke (`burstDust`). Die Kamera weitet mit dem Tempo
@@ -552,6 +563,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Kategorien mit Kurzname `short`, gelber Ring = gewählt, Trennlinie vor Fahren/Abriss), am Handy eine schwebende
   schwarze Pille unten. Das Ausklapp-Feld daneben bzw. darüber ist dieselbe schwarze Fläche mit runden Einträgen.
   „Menü" ist eine kleine Pille links oben. Neue Kategorien bekommen ein `short` (sonst wird der Name abgeschnitten).
+- Stücke im Aufbau: `tense` gilt nur noch bei Sturm, Lawine, Unfall (Schneefall allein schaltete die Stücke ab), und
+  komponierte Stücke behalten nachts ihre Melodie (leiser) – vorher hörte man sie fast nur beim Fahren.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 

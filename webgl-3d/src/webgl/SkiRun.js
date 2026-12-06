@@ -1533,7 +1533,7 @@ export function createSkiRun(deps) {
             // Boden: wie schnell hebt/senkt er sich unter den Füßen → Beine als Feder
             const gy = pos.y, gv = air ? D.gv : clamp((gy - D.gy) / e, -12, 12), ga = air ? 0 : clamp((gv - D.gv) / e, -60, 60);
             D.gy = gy; D.gv = gv;
-            D.bumpV += (ga * 0.012 - D.bump * 70 - D.bumpV * 9) * dt; D.bump = clamp(D.bump + D.bumpV * dt, -0.2, 0.42);
+            D.bumpV += (ga * 0.012 - D.bump * 70 - D.bumpV * 9) * dt; D.bump = clamp(D.bump + D.bumpV * dt, -0.15, 0.28);
             // Längsbeschleunigung (geglättet): Bremsen wirft nach vorn, Antritt lässt zurückhängen
             const acc = clamp((v - D.v) / e, -14, 14); D.v = v; D.acc += (acc - D.acc) * ease(7, dt);
             D.dSteer += ((steerS - D.steer) / e - D.dSteer) * ease(9, dt); D.steer = steerS;
@@ -1549,13 +1549,15 @@ export function createSkiRun(deps) {
         const pl = D.plant > 0 ? Math.sin(Math.min(1, (1 - D.plant) * 1.6) * Math.PI) : 0;       // Stock vor … setzen … zurück
         // Kniebeuge: Grundstellung + Hocke + Schwungdruck + Bodenwelle − Entlasten beim Umkanten
         const airB = air ? (vy > 0 ? 0.42 : clamp(0.42 + vy * 0.035, 0.12, 0.42)) : 0;            // im Steigen angezogen, im Fallen streckt sie sich dem Boden entgegen
-        const bend = (0.1 + 0.26 * go) + tuckS * 0.55 + spd * 0.1 + airB + gF * 0.3 + Math.abs(lean) * 0.22 - hop * 0.24 * go + squat * 0.5 + D.bump + brakeS * 0.12;
-        const edge = Math.abs(lean) * (0.62 + 0.3 * gF);                        // langes Außenbein, kurzes Innenbein
+        const bend = (0.1 + 0.26 * go) + tuckS * 0.55 + spd * 0.1 + airB + gF * 0.13 + Math.abs(lean) * 0.08 - hop * 0.2 * go + squat * 0.5 + D.bump + brakeS * 0.06;
+        const edge = Math.abs(lean) * (0.5 + 0.2 * gF);                        // langes Außenbein, kurzes Innenbein
         const lead = Math.abs(lean) * 0.2 * go;                                 // Innenski läuft vor
         const un = air ? 0.35 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3, 0, 1.6) * (1 - tuckS * 0.5) * go;
         const w1 = Math.sin(t * 6.1) * 0.6 + Math.sin(t * 9.7 + 1.3) * 0.4, w2 = Math.sin(t * 4.3 + 2.1) * 0.6 + Math.sin(t * 11.9) * 0.4, w3 = Math.sin(t * 7.7 + 0.6);
         const breath = Math.sin(t * 1.6) * (1 - go);                            // im Stand: ruhig atmen, Gewicht verlagern
-        const bIn = Math.max(0.02, bend + edge * 0.6 + w2 * 0.035 * un), bOut = Math.max(0.02, bend - edge * 0.4 - w2 * 0.03 * un + w3 * 0.02 * un);
+        // nie tiefer als eine echte Hocke – ungedeckelt saß die Figur in der Kurve als Kugel auf den Skiern
+        const cap = 0.95 + tuckS * 0.2 + squat * 0.25;
+        const bIn = clamp(bend + edge * 0.55 + w2 * 0.035 * un, 0.02, cap), bOut = clamp(bend - edge * 0.45 - w2 * 0.03 * un + w3 * 0.02 * un, 0.02, cap - 0.2);
         // Arme: vorn und breit, die Außenhand führt vor, die Innenhand tief am Schnee; in der Luft rudern sie
         const armBase = -0.22 - 0.3 * go - tuckS * 0.75 + (air ? 0.3 : 0) - brakeS * 0.2 + D.arm;
         const reach = Math.abs(lean) * 0.35 * (1 - tuckS);
@@ -1568,7 +1570,7 @@ export function createSkiRun(deps) {
             else { armR -= pl * 0.55; elbR += pl * 0.3; poleR = poleR * (1 - pl) + 0.05 * pl; }
         }
         const outIn = Math.abs(lean) * 0.55 * (1 - tuckS), outOut = Math.abs(lean) * 0.2;
-        const leanT = (0.06 + 0.24 * go) + tuckS * 0.75 + spd * 0.12 + gF * 0.1 - D.acc * 0.012 + D.bump * 0.5 + w3 * 0.025 * un + breath * 0.012 + (air ? -0.08 : 0);
+        const leanT = (0.06 + 0.24 * go) + tuckS * 0.75 + spd * 0.08 + gF * 0.05 - clamp(D.acc * 0.012, -0.12, 0.12) + D.bump * 0.3 + w3 * 0.025 * un + breath * 0.012 + (air ? -0.08 : 0);
         ud.setPose({
             bendL: inL ? bIn : bOut, bendR: inL ? bOut : bIn, plough: brakeS,
             swingL: (inL ? -lead : lead * 0.6), swingR: (inL ? lead * 0.6 : -lead),
