@@ -41,3 +41,4 @@ radio_anden_tech
 radio_japan_boss
 radio_japan_rescue
 radio_japan_piste
+radio_japan_tech
