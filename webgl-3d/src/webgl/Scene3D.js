@@ -12,7 +12,7 @@ import { prepareWater, buildWater } from './Water3D.js';
 import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
     makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
-    setLevelCountry, setWindGust } from './Buildings3D.js';
+    setLevelCountry, setWindGust, bakeBuilding } from './Buildings3D.js';
 import { PEAK_NAMES } from './PeakNames.js';
 import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
 import { makeClouds, makeSkyDome, makeMoon } from './Sky3D.js';
@@ -2910,7 +2910,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                    gustT: 12, gust: 0, gustAge: 0, gustPeak: 1.2, gustPos: 0, gustF: 0,
                    // Flauten: `lull` 1 solange eine läuft
                    lullT: 30, lull: 0, lullAge: 0, lullLen: 20 };
-    const flags = [];        // wehende Fahnen/Wimpel (werden beim Bau gesammelt)
+    const flags = [];
+    let flagTurn = 0;        // wehende Fahnen/Wimpel (werden beim Bau gesammelt)
     const updateWind = (t, dt) => {
         // Richtung dreht sich sehr langsam, Stärke pulsiert in Böen
         wind.dir += dt * 0.05 * Math.sin(t * 0.07);
@@ -2970,6 +2971,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // wird von einer wandernden Welle verformt (siehe makeFlagCloth).
         // Die Drehung enthält ein leichtes Gieren, damit nicht alle Fahnen
         // exakt parallel stehen — echte Fahnen pendeln um die Windrichtung.
+        flagTurn = (flagTurn + 1) % 3;
+        let flagI = 0;
         for (const f of flags) {
             const yaw2 = Math.sin(t * (0.9 + wind.strength * 1.4) + f.phase) * (0.05 + wind.strength * 0.22);
             // Das Tuch hängt oft in einer schon gedrehten Gruppe (Station,
@@ -2977,7 +2980,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // die echte Windrichtung.
             f.mesh.rotation.y = -wind.dir - f.parentYaw + yaw2;
             if (f.wave) {
-                f.wave(t, wind.strength);
+                // Die Tuchwelle rechnet jede Fahne neu (samt Normalen) – bei vielen Stationen ein Fünftel der Rechenzeit
+                // je Bild. Deshalb reihum: jede Fahne nur in jedem dritten Bild.
+                if (flagI++ % 3 === flagTurn) f.wave(t, wind.strength);
                 f.mesh.rotation.z = Math.sin(t * 1.7 + f.phase) * 0.04 * wind.strength;
             } else {
                 // Fallback für einfache Brett-Fahnen ohne Tuchgeometrie
@@ -10278,6 +10283,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!tileBuildable(xx, yy)) { tilesOK2 = false; break; }
         if (!DIRECTED[type] && (!par.free || !tilesOK2 || money < def.cost || st.slope > slopeLimit(def))) return false;
         const g = def.make();
+        // Einzelteile zusammenfassen: ein volles Gebiet zeichnete sonst über zehntausend Teile je Bild (Dez. 2026).
+        // Durchfahrtsanlagen setzen ihre Teile einzeln aufs Gelände und bleiben, wie sie sind.
+        if (!DIRECTED[type] && type !== 'road') bakeBuilding(g);
         // ===== STANDFLÄCHE =====
         // Eine flache, leicht überstehende Platte unter dem Gebäude. Sie fängt
         // Restunebenheiten ab, sodass nie eine Ecke im Schnee verschwindet.

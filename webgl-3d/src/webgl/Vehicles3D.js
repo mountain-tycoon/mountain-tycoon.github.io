@@ -27,6 +27,68 @@ function wheels(g, w, l, y) {
     }
 }
 
+// ============================================================
+// ZUSAMMENFASSEN – jedes Einzelteil kostet einen Zeichenaufruf. Bei einem vollen Gebiet (Hunderte Gäste, Dutzende
+// Autos) waren das Tausende je Bild, und das Spiel stockte auch auf der niedrigsten Qualitätsstufe (Dez. 2026).
+// ============================================================
+/** Feste Teile einer Gruppe mit GLEICHEM Material zu je einem Netz verschmelzen (nur direkte Kinder ohne eigene Kinder). */
+export function mergeByMaterial(g) {
+    const groups = new Map();
+    for (const o of g.children.slice()) {
+        if (!o.isMesh || o.children.length || Array.isArray(o.material) || o.userData.keep) continue;
+        if (o.material.blending === THREE.AdditiveBlending) continue;
+        o.updateMatrix();
+        let e = groups.get(o.material);
+        if (!e) groups.set(o.material, e = { geos: [], shadow: false, meshes: [] });
+        const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+        for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+        e.geos.push(geo); e.shadow = e.shadow || o.castShadow; e.meshes.push(o);
+    }
+    for (const [material, e] of groups) {
+        if (e.meshes.length < 2) continue;
+        const merged = mergeGeometries(e.geos, false);
+        if (!merged) continue;
+        for (const o of e.meshes) g.remove(o);
+        const m = new THREE.Mesh(merged, material);
+        m.castShadow = e.shadow;
+        g.add(m);
+    }
+    return g;
+}
+// Figuren: ALLE Teile eines starren Körperteils (Gruppe) werden EIN Netz; die Farbe steckt als Eckfarbe im Netz, und
+// sämtliche Figuren teilen sich dieses eine Material. Gruppen (Beine, Arme, Rumpf, Ausrüstung) bleiben beweglich.
+const FIGURE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
+const _bakeCol = new THREE.Color();
+export function bakeFigure(g, skip = null) {
+    const own = [];
+    for (const o of g.children.slice()) {
+        if (o.isGroup) { bakeFigure(o, skip); continue; }
+        if (!o.isMesh || o.children.length || Array.isArray(o.material) || (skip && skip.has(o))) continue;
+        own.push(o);
+    }
+    if (!own.length) return g;
+    const geos = []; let shadow = false;
+    for (const o of own) {
+        o.updateMatrix();
+        const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+        for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
+        const n = geo.attributes.position.count, col = new Float32Array(n * 3);
+        _bakeCol.copy(o.material.color);
+        if (o.material.emissive && o.material.emissiveIntensity > 0) _bakeCol.lerp(o.material.emissive, 0.25);
+        for (let i = 0; i < n; i++) { col[i * 3] = _bakeCol.r; col[i * 3 + 1] = _bakeCol.g; col[i * 3 + 2] = _bakeCol.b; }
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geos.push(geo); shadow = shadow || o.castShadow;
+    }
+    const merged = mergeGeometries(geos, false);
+    if (!merged) return g;
+    for (const o of own) { g.remove(o); if (!o.geometry.userData.shared) o.geometry.dispose(); o.material.dispose(); }
+    const m = new THREE.Mesh(merged, FIGURE_MAT);
+    m.castShadow = shadow;
+    g.add(m);
+    return g;
+}
+
+
 export function makeCar(colorIdx = 0) {
     // Drei Bauformen (Kombi, Geländewagen, Limousine), dazu je nach Wagen Dachbox, Skiträger oder Schnee auf dem Dach.
     // `userData.setBrake(an)` lässt die Rücklichter beim Bremsen aufleuchten.
@@ -72,7 +134,7 @@ export function makeCar(colorIdx = 0) {
         for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(0.07, 0.025, roofL * 1.15), new THREE.MeshStandardMaterial({ color: skiCols[(colorIdx + k) % 4], roughness: 0.5 }), (k - 1) * 0.13, roofTop + 0.08, roofZ);
     } else if (extra === 2) add(new THREE.BoxGeometry(w * 0.78, 0.07, roofL * 0.92), new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.95 }), 0, roofTop + 0.035, roofZ);
     wheels(g, w, l, 0.19 + lift * 0.4);
-    return g;
+    return mergeByMaterial(g);
 }
 
 export function makeBus() {
@@ -89,7 +151,7 @@ export function makeBus() {
     const front = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.4, 0.02), glassMat);
     front.position.set(0, 0.78, l * 0.5); g.add(front);
     wheels(g, w, l, 0.2);
-    return g;
+    return mergeByMaterial(g);
 }
 
 /** Pistenraupe (Snowcat): Kettenfahrzeug mit Räumschild & Fräse. */
@@ -492,6 +554,7 @@ const GUEST_GEO = {
     arm: new THREE.CapsuleGeometry(0.038, 0.23, 2, 6),
     boot: new THREE.CapsuleGeometry(0.05, 0.08, 2, 6).rotateX(Math.PI / 2).scale(1, 0.8, 1)
 };
+for (const k of Object.keys(GUEST_GEO)) GUEST_GEO[k].userData.shared = true;      // bakeFigure räumt sie nicht weg
 export function makeSkier(colorIdx = 0) {
     const g = new THREE.Group();
     // Deterministisch, aber je Gast anders: aus dem Index werden mehrere
@@ -652,7 +715,7 @@ export function makeSkier(colorIdx = 0) {
         g.userData.carrying = on;
     };
     g.scale.setScalar(1.3);
-    return g;
+    return bakeFigure(g);
 }
 
 // Pistenrand-Stange (dünner Stab mit oranger Spitze)
@@ -694,7 +757,7 @@ export function makeWalker(colorIdx = 0) {
     bommel.position.y = 0.9; g.add(bommel);
     g.scale.setScalar(1.25);
     g.userData.legL = legL; g.userData.legR = legR;
-    return g;
+    return bakeFigure(g, new Set([legL, legR]));
 }
 
 /**

@@ -92,6 +92,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Schneefall, nachts wenig (sonst verschluckt er die Lichter). Schneefahnen (`makeSnowPlumes`, ab Stufe 3): weiche
   Punkte, die bei Wind von den vier höchsten Gipfeln wegziehen; dicht vor der Kamera blenden sie aus. Ausprobieren:
   `__mtCam.plume(0…1)` (feste Stärke, `null` = wieder nach Wind), `__mtCam.wind`.
+- **Zeichenaufrufe** (Dez. 2026 – „viel gebaut, dann stockt es, auch auf niedrigster Stufe"): die Qualitätsstufen
+  sparen Bildpunkte, aber nicht die ANZAHL der Einzelteile, und die war das Problem (gemessen: 14 Bahnen, 26 Gebäude,
+  600 Gäste = 5.200 Aufrufe je Bild statt 450 im leeren Gebiet; ein Hotel 250 Teile, ein Gast 25, eine Station 60).
+  Deshalb wird zusammengefasst: Gebäude beim Platzieren (`bakeBuilding` in `Buildings3D.js`, von `placeBuildingAt`
+  für alles außer Durchfahrtsanlagen – erst je Material, dann einfarbige Reste als Eckfarbe in wenige Materialien
+  `TINT`; was sich bei einer PROBE von `update`/`setNight`/`setOccupancy` bewegt oder ändert, unsichtbar ist oder
+  `userData` trägt, bleibt einzeln; selten Bewegtes braucht `userData.keep = true`), Stationen ebenso, Gäste und
+  Fußgänger je Körperteil ein Netz mit EINEM geteilten Material (`bakeFigure` in `Vehicles3D.js`, 25 → 7), Autos und
+  Busse je Material (`mergeByMaterial`). Fahnen rechnen ihre Welle reihum nur jedes dritte Bild. Stand danach: 2.400.
+  Wer neue Modelle baut: geteilte Materialien nehmen, Bewegliches in Gruppen. Nachmessen: `renderer.info.autoReset =
+  false`, `info.reset()`, ein Bild abwarten, `info.render.calls` lesen. Größter Rest: Gäste (7 je Figur), Stationshauben.
 - **Schatten in der Übersicht:** `focusShadow(punkt, halbe Breite)` zieht die Schattenkarte auch ohne Selbstfahren um den
   Blickpunkt zusammen, in festen Stufen (×1,3) je nach Kameraabstand – nah am Dorf sind die Schatten scharf, weit
   herausgezoomt gilt die ganze Karte. `normalBias` schrumpft mit dem Ausschnitt.

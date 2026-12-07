@@ -1297,6 +1297,7 @@ function stationHouse(w, d, wallH, yaw = 0, seed = 0) {
             lamp.position.set(sx, 0.5 + wallH * 0.8, zz); g.add(lamp);
         }
     }
+    bakeGroup(g); bakeTint(g);          // rund 60 Einzelteile → eine Handvoll Netze
     g.rotation.y = yaw;
     g.userData.topY = topY;
     return g;
@@ -2964,6 +2965,78 @@ function makeSignHut(w, d, signColor, awning = false) {
  * Alle direkten Netze einer Gruppe je Material zu einem verschmelzen (weniger Zeichenaufrufe). Was sich bewegt,
  * leuchtet umschaltbar ist oder eine eigene Textur trägt, vorher mit `userData.keep = true` kennzeichnen.
  */
+// Wie bakeGroup, aber auch für Teile mit EIGENEM schlichtem Material (eine Farbe, kein Muster, kein Leuchten): ihre Farbe
+// wandert als Eckfarbe ins Netz, und alle teilen sich wenige Materialien (`TINT`). Eine Station bestand aus rund 60
+// Einzelteilen mit fast ebenso vielen Materialien – bei vielen Bahnen stockte das Spiel (Dez. 2026). Unberührt bleibt,
+// was Textur, Muster (`surface`), eigenen Shader, Leuchten, Durchsicht, Kinder oder `userData` hat.
+const TINT = {};
+const tintMat = (m) => {
+    const key = (m.metalness > 0.3 ? 'm' : 'd') + (m.roughness < 0.45 ? 'g' : 'r') + (m.flatShading ? 'f' : '');
+    return TINT[key] || (TINT[key] = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: !!m.flatShading,
+        metalness: m.metalness > 0.3 ? 0.5 : 0, roughness: m.roughness < 0.45 ? 0.35 : 0.8 }));
+};
+const _plainHook = THREE.Material.prototype.onBeforeCompile;
+function bakeTint(g) {
+    const by = new Map(), gone = [], c = new THREE.Color();
+    for (const o of g.children) {
+        const m = o.material;
+        if (!o.isMesh || o.children.length || Array.isArray(m) || !m.isMeshStandardMaterial || Object.keys(o.userData).length) continue;
+        if (m.map || m.transparent || m.vertexColors || m.userData.surface || m.onBeforeCompile !== _plainHook || m.side !== THREE.FrontSide) continue;
+        if (m.emissiveIntensity > 0 && m.emissive.r + m.emissive.g + m.emissive.b > 0.02) continue;
+        if (!o.geometry.attributes.position || !o.geometry.attributes.normal) continue;
+        o.updateMatrix();
+        const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+        for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+        const n = geo.attributes.position.count, col = new Float32Array(n * 3); c.copy(m.color);
+        for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const tm = tintMat(m);
+        if (!by.has(tm)) by.set(tm, { geos: [], shadow: false });
+        const e = by.get(tm); e.geos.push(geo); e.shadow = e.shadow || o.castShadow;
+        gone.push(o);
+    }
+    if (gone.length < 2) return g;
+    for (const o of gone) g.remove(o);
+    for (const [mat, e] of by) {
+        const mm = new THREE.Mesh(mergeGeometries(e.geos), mat);
+        mm.castShadow = e.shadow; mm.receiveShadow = true; g.add(mm);
+        for (const q of e.geos) q.dispose();
+    }
+    return g;
+}
+/**
+ * Ein fertiges Gebäude zusammenfassen (die Szene ruft das beim Platzieren für alle gewöhnlichen Gebäude auf): erst je
+ * Material (`bakeGroup`), dann die einfarbigen Reste (`bakeTint`), in jeder Untergruppe für sich – Gruppen bleiben also
+ * beweglich. Was sich bewegt, ein-/ausgeblendet wird oder sein Material ändert, darf nicht verschmelzen: das wird
+ * AUSPROBIERT – `update`, `setNight` und `setOccupancy` laufen einmal zur Probe, und jedes Netz, dessen Lage,
+ * Sichtbarkeit oder Material sich dabei ändert, bleibt einzeln. Ebenso alles Unsichtbare und alles mit `userData`.
+ * Wer ein Teil nur selten bewegt (das die Probe nicht erwischt), gibt ihm `userData.keep = true`.
+ */
+export function bakeBuilding(g) {
+    const meshes = [], groups = [g];
+    g.traverse((o) => { if (o.isMesh) meshes.push(o); else if (o.isGroup && o !== g) groups.push(o); });
+    if (meshes.length < 6) return g;
+    const sig = (o) => { const m = Array.isArray(o.material) ? null : o.material, p = o.position, r = o.rotation, q = o.scale;
+        return [p.x, p.y, p.z, r.x, r.y, r.z, q.x, q.y, q.z, o.visible ? 1 : 0, m && m.color ? m.color.getHex() : 0,
+            m && m.emissive ? m.emissive.getHex() : 0, m ? m.emissiveIntensity || 0 : 0, m ? m.opacity : 1].join(','); };
+    const before = meshes.map(sig), fixed = new Set();
+    const probe = () => meshes.forEach((o, i) => { if (sig(o) !== before[i]) fixed.add(o); });
+    const ud = g.userData;
+    for (const run of [() => ud.update && ud.update(3.7, 0.016), () => ud.update && ud.update(61.3, 0.016),
+        () => ud.setNight && ud.setNight(true), () => ud.setNight && ud.setNight(false),
+        () => ud.setOccupancy && ud.setOccupancy(1), () => ud.setOccupancy && ud.setOccupancy(0)]) {
+        try { run(); } catch { /* Probe ohne Szene: darf scheitern */ }
+        probe();
+    }
+    const tagged = [];
+    for (const o of meshes) {
+        if (!(fixed.has(o) || !o.visible || Object.keys(o.userData).length)) continue;
+        if (!o.userData.keep) { o.userData.keep = true; tagged.push(o); }
+    }
+    for (const gr of groups) { if (!gr.visible) continue; bakeGroup(gr); bakeTint(gr); }
+    for (const o of tagged) delete o.userData.keep;
+    return g;
+}
 function bakeGroup(g) {
     const by = new Map(), gone = [];
     for (const o of g.children) {
