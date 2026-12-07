@@ -42,3 +42,4 @@ fix_garage.py
 # Liegt nur zufällig im selben Ordner und gehört nicht zum Spiel
 /flair-mri-analyzer/
 /Manuscript_Figures/
+__pycache__/
