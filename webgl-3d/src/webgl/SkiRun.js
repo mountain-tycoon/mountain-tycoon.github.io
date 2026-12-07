@@ -8,6 +8,7 @@
 // Tempo, Kurvenradius und Bremsweg hier ausgerichtet.
 // ============================================================
 import * as THREE from 'three';
+import { HILL, inrunY, inrunSlope, landY, jumpMeters } from './SkiJump3D.js';
 import { makePlayerSkier, PLAYER_SCALE } from './SkiFigure.js';
 import { selectionKey, composeOutfit, getSkiType } from './SkiOutfits.js';
 import { createSkiSound } from './SkiSound.js';
@@ -328,6 +329,8 @@ export function createSkiRun(deps) {
     let autoSk = false, autoFlip = false, autoCool = 0, power = 0, spent = false, spentAcc = 0, powerTip = false;
     // Gleitschirm: Startplatz in Reichweite, laufender Flug, die Kappe über der Figur
     let launchOffer = null, glide = null, canopy = null;
+    // Skisprungschanze: Schanze in Reichweite, laufender Sprung (Phasen gate → in → fly → out), beste Weite der Sitzung
+    let jumpOffer = null, hill = null, jumpBest = 0;
     // Tiefschnee abseits der Piste (0…1 ≙ bis rund 60 cm, je nach Wetter): bremst, macht träge, staubt
     let deepS = 0;
     // Fahrzeuge selbst fahren: Pistenraupe (Garage), Skidoo (Sanitätsstation), Rettungsheli (Klinik).
@@ -429,6 +432,7 @@ export function createSkiRun(deps) {
     const sound = createSkiSound();
     const runAt = deps.runAt || (() => null);
     const fmtS = (t) => t.toFixed(1).replace('.', ',') + ' s';
+    const fmtM = (m) => m.toFixed(1).replace('.', ',') + ' m';
     let emitT = 0, bumpT = 0, hintT = 0, hint = '';
     const input = { left: false, right: false, brake: false, tuck: false, up: false, down: false };
     const keys = new Set();
@@ -555,7 +559,9 @@ export function createSkiRun(deps) {
             ice: ice && !ride && !rest,
             power: autoSk && !ride && !rest ? power : null,
             spent,
-            launch: !ride && !rest && !shoot && !glide && !!launchOffer,
+            launch: !ride && !rest && !shoot && !glide && !hill && !!launchOffer,
+            hillOffer: !ride && !rest && !shoot && !glide && !hill && !drive && !!jumpOffer,
+            jumping: hill ? { ph: hill.ph, best: jumpBest } : null,
             flying: glide ? { alt: Math.max(0, Math.round(glide.alt * 3.3)),
                 wind: glide.wind ? { kmh: Math.round(glide.wind.ws * KMH), gust: glide.wind.gust,
                     from: Math.abs(glide.wind.tail) > Math.abs(glide.wind.side) ? (glide.wind.tail > 0 ? 'Rückenwind' : 'Gegenwind') : (glide.wind.side > 0 ? 'Wind von links' : 'Wind von rechts') } : null } : null,
@@ -984,6 +990,11 @@ export function createSkiRun(deps) {
             let bd = 9;
             for (const r of deps.launches()) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (d < bd) { bd = d; launchOffer = r; } }
         }
+        jumpOffer = null;
+        if (v < 5.5 && deps.jumps) {
+            let bd = HILL.r + 4;
+            for (const r of deps.jumps()) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (d < bd) { bd = d; jumpOffer = r; } }
+        }
         // Schießstand in Reichweite? (Der Stand selbst ist Baufläche – man steht davor.)
         rangeOffer = null;
         if (v < 5.5 && deps.ranges) {             // auch aus dem Skatingschritt heraus: man läuft an den Stand heran
@@ -1335,6 +1346,71 @@ export function createSkiRun(deps) {
         if (d.alt < 3 && hasSnowAt(toG(pos.x), toG(pos.z))) burstDust(2);
         stepDust(dt, 0, 0);
     };
+    /**
+     * Skisprung: die Figur fährt den Anlauf allein hinunter. An der Tischkante „vorwärts" = Absprung (je genauer,
+     * desto mehr Höhe), im Flug „vorwärts" halten = Vorlage (trägt weiter), links/rechts hält die Balance,
+     * kurz vor dem Aufsprung „bremsen" = Telemark. Profil und Maße kommen aus `SkiJump3D.js`.
+     */
+    const stepHill = (dt, inp) => {
+        const q = hill, J = q.J; q.t += dt;
+        const press = inp.tuck && !q.held; q.held = inp.tuck;
+        const brakeP = inp.brake && !q.bHeld; q.bHeld = inp.brake;
+        const touch = !!deps.touch?.();
+        if (q.ph === 'gate') {
+            v = 0;
+            if (press && q.t > 0.5) { q.ph = 'in'; q.t = 0; sound.thump(0.12); say(touch ? 'An der roten Kante: Bild antippen = Absprung' : 'An der roten Kante: W = Absprung', 3); }
+        } else if (q.ph === 'in') {
+            const sl = inrunSlope(q.z), n = Math.hypot(1, sl);
+            v += 9 * (-sl / n) * dt; q.z += v / n * dt; q.y = inrunY(q.z);
+            if (press) q.pressT = q.t;
+            if (q.z >= HILL.table) {
+                const early = q.t - q.pressT;                                 // so lange vor der Kante gedrückt
+                q.pop = clamp(1 - early / 0.3, 0, 1);
+                q.ph = 'fly'; q.tf = 0; q.z = HILL.table; q.y = HILL.tableY;
+                q.vz = v * 0.98; q.vy = v * HILL.s1 + q.pop * 2.7;
+                air = true; trGap = true; sound.thump(0.25);
+                if (q.pop > 0) say(q.pop > 0.8 ? 'Absprung perfekt!' : q.pop > 0.45 ? 'Absprung gut' : 'Absprung zu früh', 1.6);
+            }
+        } else if (q.ph === 'fly') {
+            const d2 = dt * 0.7; q.tf += d2;                                  // der Flug läuft leicht gedehnt – er wäre sonst in einer Sekunde vorbei
+            if (press && q.pop === 0 && q.tf < 0.18) { q.pop = 0.4; q.vy += 1.1; say('Absprung zu spät', 1.6); }
+            const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+            q.aero += ((inp.tuck ? 1 : 0.2) - q.aero) * ease(5, d2);
+            q.roll += (Math.sin(q.seed + q.tf * 3.4) * 0.42 + steer * 1.7) * d2;
+            const stab = clamp(1 - Math.abs(q.roll) * 2.4, 0, 1);
+            if (brakeP) q.tele = q.tf;
+            q.vy -= 9 * (1 - 0.42 * q.aero * stab) * d2; q.z += q.vz * d2; q.y += q.vy * d2;
+            if (q.y <= landY(q.z)) {
+                q.y = landY(q.z);
+                const m = Math.round(jumpMeters(q.z) * 2) / 2, tele = q.tele !== null && q.tf - q.tele < 0.45;
+                const fall = q.z > HILL.end - 0.3 || Math.abs(q.roll) > 0.45;
+                v = Math.hypot(q.vz, q.vy) * (fall ? 0.6 : 0.9); air = false; q.ph = 'out'; q.fall = fall; q.t = 0;
+                squat = 0.7; burstDust(fall ? 60 : 24); sound.thump(fall ? 0.8 : 0.4); camKick = Math.max(camKick, fall ? 0.8 : 0.25);
+                if (fall) say(q.z > HILL.end - 0.3 ? `Zu weit – im Flachen gelandet und gestürzt (${fmtM(m)})` : `Verkantet – Sturz bei ${fmtM(m)}`, 4);
+                else {
+                    const kM = jumpMeters(HILL.k), pts = Math.round(m * 1.5 + (tele ? 30 : 0) + Math.max(0, m - kM) * 4);
+                    const rec = m > jumpBest; if (rec) jumpBest = m;
+                    score += pts; achieve('aJump', m, true);
+                    say(`${fmtM(m)}${tele ? ' · Telemark' : ''}${rec ? ' · Bestweite' : ''} · +${pts} Punkte`, 4.5);
+                }
+            }
+        } else {
+            // Auslauf: den Hang hinunter, im Flachen ausgleiten, durch die Lücke in der Bande hinaus
+            const sl = (landY(q.z + 0.1) - landY(q.z - 0.1)) / 0.2, n = Math.hypot(1, sl);
+            v += (9 * (-sl / n) - (q.z > HILL.end ? 3.2 : 0.6) - (q.fall ? 2.5 : 0)) * dt;
+            v = clamp(v, 2.4, 14); q.z += v / n * dt; q.y = landY(q.z);
+            q.roll *= 1 - ease(4, dt);
+            if (q.z >= HILL.out + 2.6) {
+                hill = null; v = Math.min(v, 3); vy = 0; air = false; jump = null;
+                pos.x = J.x + Math.sin(J.yaw) * (HILL.out + 2.6); pos.z = J.z + Math.cos(J.yaw) * (HILL.out + 2.6);
+                pos.y = surfaceAt(pos.x, pos.z); lastGround = pos.y; th = J.yaw;
+                mesh.userData.setPoles(true); trGap = true; emitT = 0;
+                return;
+            }
+        }
+        pos.x = J.x + Math.sin(J.yaw) * q.z; pos.z = J.z + Math.cos(J.yaw) * q.z; pos.y = J.y + q.y + 0.03; th = J.yaw;
+        stepDust(dt, 0, 0);
+    };
     /** Gleitschirm: gemächlich ins Tal. Links/rechts lenkt, „vorwärts" = schneller und steiler, Bremsen = langsamer. */
     const stepGlide = (dt, inp) => {
         const q = glide; q.t += dt;
@@ -1477,6 +1553,31 @@ export function createSkiRun(deps) {
             ud.setPose({ bendL: 0.5, bendR: 0.4, lean: -0.08, armX: -2.5 + steerS * 0.35, armXR: -2.5 - steerS * 0.35, elbow: -0.45, armOut: 0.3 });
             canopy.position.copy(pos); canopy.rotation.order = 'YXZ';
             canopy.rotation.set(Math.sin(t * 0.9) * 0.03 - loopA, th, glide.roll * 1.15);
+            return;
+        }
+        if (hill) {
+            const q = hill;
+            mesh.position.copy(pos);
+            if (q.ph === 'gate' || q.ph === 'in') {
+                // Anfahrtshocke: tief, Oberkörper flach, Arme nach hinten
+                mesh.rotation.set(Math.atan(-inrunSlope(q.z)), th, 0);
+                ud.setPose({ bendL: 1.15, bendR: 1.15, lean: 1.0, armX: 0.75, elbow: -0.1, armOut: 0.08, nod: 0.3 });
+            } else if (q.ph === 'fly') {
+                // Flug: gestreckt nach vorn über die Ski gelegt, Ski im V, Arme am Körper
+                const k = Math.min(1, q.tf * 5), a = q.aero;
+                const fwd = (0.4 + 0.7 * a) * k;                    // so weit liegt der Körper nach vorn (mit Vorlage fast flach)
+                mesh.rotation.set(fwd, th, q.roll);
+                ud.setPose({ bendL: 0.1 * (1 - k), bendR: 0.1 * (1 - k), lean: 0.12, skiTilt: fwd + 0.1 * k, armX: 0.25, elbow: -0.05, armOut: 0.2 + 0.2 * Math.abs(q.roll), splay: 1.1 * k, nod: 0.5 * k });
+            } else if (q.fall) {
+                const k = Math.min(1, q.t * 3);
+                mesh.rotation.set(1.35 * k, th, 0.5 * k);
+                ud.setPose({ bendL: 0.5, bendR: 0.2, lean: 0.1, armX: -1.4 * k, elbow: -0.3, armOut: 0.6 });
+            } else {
+                // Aufsprung im Telemark (ein Bein vor), dann aufrichten
+                const k = Math.max(0, 1 - q.t * 1.1), sl = (landY(q.z + 0.1) - landY(q.z - 0.1)) / 0.2;
+                mesh.rotation.set(Math.atan(-sl) * 0.8, th, 0);
+                ud.setPose({ bendL: 0.3 + 0.55 * k, bendR: 0.3 + 0.2 * k, swingL: 0.45 * k, swingR: -0.4 * k, lean: 0.12 + 0.1 * k, armX: -0.2, elbow: -0.2, armOut: 0.3 + 0.7 * k });
+            }
             return;
         }
         if (tumble.active) return;                          // der Sturz stellt Figur und Haltung selbst
@@ -1702,6 +1803,25 @@ export function createSkiRun(deps) {
             if (Math.abs(fov0 - camera.fov) > 0.05) { camera.fov += (fov0 - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
             return;
         }
+        if (hill) {
+            // Schanze: schräg von hinten über die Schulter (gerade dahinter stünde die Kamera im Starthaus),
+            // im Flug tiefer und weiter zur Seite, damit man Haltung und Hang sieht
+            const q = hill, fx = Math.sin(th), fz = Math.cos(th), sx = Math.cos(th), sz = -Math.sin(th);
+            const fly = q.ph === 'fly', out = q.ph === 'out';
+            if (first) {
+                camPos.set(pos.x + fx * 0.15, pos.y + 0.8, pos.z + fz * 0.15);
+                camLook.lerp(_a.set(pos.x + fx * 8, pos.y - (fly ? 2.6 : 3.4), pos.z + fz * 8), ease(6, dt));
+            } else {
+                const back = fly ? 4.6 : out ? 6.5 : 1.8, side = fly ? 3.6 : out ? 2.4 : 2.7, up = fly ? 1.0 : out ? 2.2 : 2.1;
+                camPos.lerp(_a.set(pos.x - fx * back + sx * side, pos.y + up, pos.z - fz * back + sz * side), ease(fly ? 3.5 : 5, dt));
+                const ah = fly || out ? 1.6 : 3.2;
+                camLook.lerp(_a.set(pos.x + fx * ah, pos.y + (fly || out ? 0.5 : -0.4), pos.z + fz * ah), ease(9, dt));
+            }
+            camera.position.copy(camPos); camera.lookAt(camLook); camTh = th;
+            const fovH = fov0 + (fly ? 8 : 0);
+            if (Math.abs(fovH - camera.fov) > 0.05) { camera.fov += (fovH - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
+            return;
+        }
         if (glide) {
             // Flug: die Kamera hängt weiter hinten und höher, damit die Kappe im Bild ist
             let d = th - camTh; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -1903,7 +2023,7 @@ export function createSkiRun(deps) {
             }
             scene.remove(catTrail); ctPts.length = 0; ctPos.fill(-1e5); ctLast = null; ctGap = true;
             if (canopy) scene.remove(canopy);
-            glide = null; mesh.userData.setPoles(true);
+            glide = null; hill = null; mesh.userData.setPoles(true);
             on = false; ride = null; offer = null; rest = null; race = null; if (ghostMesh) ghostMesh.visible = false;
             sound.stop();
             ac?.abort(); ac = null; keys.clear();
@@ -2025,6 +2145,23 @@ export function createSkiRun(deps) {
             emitT = 0;
             return true;
         },
+        /** An der Schanze in Reichweite: hinauf an den Startbalken. */
+        startJump() {
+            if (!on || ride || rest || shoot || glide || hill || drive || !jumpOffer) return false;
+            const J = jumpOffer;
+            sport = 'alpin'; sportT = 0; dress(sport);
+            walking = false; striding = false; skating = false; autoSk = false; ice = false; race = null; crashT = 0; steerS = 0; jump = null;
+            mesh.userData.setCarry(false); mesh.userData.setIce(false); mesh.userData.setPoles(false);
+            hill = { J, ph: 'gate', t: 0, z: HILL.top, y: inrunY(HILL.top), held: true, bHeld: false, pressT: -9, pop: 0, tf: 0, vz: 0, vy: 0, aero: 0, roll: 0, tele: null, fall: false, seed: Math.random() * 6.28 };
+            v = 0; vy = 0; air = false; th = camTh = J.yaw;
+            pos.x = J.x + Math.sin(J.yaw) * HILL.top; pos.z = J.z + Math.cos(J.yaw) * HILL.top; pos.y = J.y + hill.y;
+            camPos.set(pos.x - Math.sin(th) * 6, pos.y + 3, pos.z - Math.cos(th) * 6); camLook.set(pos.x, pos.y + 1, pos.z);
+            jumpOffer = null; launchOffer = null; offer = null; hutOffer = null; rangeOffer = null; catOffer = null; trGap = true; clearDust();
+            say(deps.touch?.() ? 'Schanze: Bild antippen = losfahren · an der Kante noch einmal = Absprung · im Flug halten = Vorlage · beide Tasten vor der Landung = Telemark'
+                : 'Schanze: W = losfahren · an der Kante W = Absprung · im Flug W halten = Vorlage, A / D Balance · S vor der Landung = Telemark', 7);
+            emitT = 0;
+            return true;
+        },
         /** In den angebotenen Lift steigen und nach oben fahren. */
         takeLift() {
             if (!on || ride || rest || !offer) return false;
@@ -2051,6 +2188,7 @@ export function createSkiRun(deps) {
             }
             else if (drive) (isHeli(drive.kind) ? stepHeli : drive.kind === 'car' ? stepCar : stepCat)(dt, readInput(), t);
             else if (glide) stepGlide(dt, readInput());
+            else if (hill) stepHill(dt, readInput());
             else if (ride) stepRide(dt); else s = stepSki(dt, readInput());
             if (wrecks.length) stepWrecks(dt);
             const inM = drive ? readInput() : null;
@@ -2076,6 +2214,8 @@ export function createSkiRun(deps) {
         __crash: (v0 = 9) => { const u = Math.max(v, v0); crashT = 1.7; v *= 0.12; return wipe(u); },
         __throw: (v0 = 9) => { if (drive && drive.kind === 'sled') throwRider(v0, 'wall', -Math.sin(th), -Math.cos(th)); return !!wrecks.length; },
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
+        __mesh: () => mesh,
+        __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
         __state: () => ({ deep: deepS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,

@@ -54,7 +54,7 @@ const glass = {
 const UNLOCK = {
     // ab dem 2. Level
     chair6: 1, lift4: 1, lift: 1, piste_xw: 1, piste_lit: 1, bergrest: 1, apres: 1, hotel: 1, chalet_l: 1,
-    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, biathlon: 1, paraglide: 1,
+    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, biathlon: 1, paraglide: 1, skijump: 3,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
@@ -189,6 +189,7 @@ const CATEGORIES = [
             { key: 'biathlon',   tool: 'build', icon: '🎯', name: 'Biathlon-Schießstand', cost: 160000 },
             { key: 'paraglide',  tool: 'build', icon: '🪂', name: 'Gleitschirm-Startplatz', cost: 68000 },
             { key: 'heliport',   tool: 'build', icon: '🚁', name: 'Heliport (Rundflüge)', cost: 260000 },
+            { key: 'skijump',    tool: 'build', icon: '🎿', name: 'Skisprungschanze', cost: 620000 },
             { key: 'skischool', tool: 'build', icon: '🎿', name: 'Skischule',  cost: 45000 },
             { key: 'skirental', tool: 'build', icon: '⛷️', name: 'Skiverleih', cost: 38000 },
             { key: 'shop',      tool: 'build', icon: '🛍️', name: 'Sport-Shop', cost: 52000 },
@@ -987,6 +988,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                 {(ski.cat || ski.driving) && (
                     <button onClick={onCat} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
                         {ski.driving ? 'Aussteigen' : ski.cat === 'tour' ? 'Rundflug fliegen' : ski.cat === 'heli' ? 'Rettungsheli fliegen' : ski.cat === 'sled' ? 'Skidoo fahren' : ski.cat === 'car' ? 'Auto fahren' : 'Pistenraupe fahren'}{touch ? '' : ' (P)'}
+                    </button>
+                )}
+                {ski.hillOffer && !ski.launch && (
+                    <button onClick={onGlide} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
+                        Auf die Schanze{touch ? '' : ' (G)'}
                     </button>
                 )}
                 {ski.launch && (

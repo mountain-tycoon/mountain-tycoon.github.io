@@ -607,6 +607,8 @@ export function makePlayerSkier(o = composeOutfit()) {
             // (Das linke Bein sitzt bei −x: positive Drehung um y führt seine Spitze nach innen.)
             const tips = (p.plough ?? 0) - (p.splay ?? 0);
             L.ankle.rotation.y = tips * 0.3; R.ankle.rotation.y = -tips * 0.3;
+            // Skisprung: Ski gegen den nach vorn gelegten Körper anstellen (Spitzen hoch)
+            if (p.skiTilt) { L.ankle.rotation.x -= p.skiTilt; R.ankle.rotation.x -= p.skiTilt; }
             body.position.y = -Math.min(dl, dr);
         }
         const lean = p.lean ?? 0;

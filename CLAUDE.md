@@ -451,6 +451,22 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   je Umdrehung. **Wingover** – im Takt links/rechts umlenken (`wing`, `swing`), Punkte je Wechsel. **Looping** – mit
   viel Fahrt („vorwärts") kräftig anbremsen, nur mit genug Höhe; Figur und Kappe drehen einmal über Kopf.
 
+## Skisprungschanze (Dez. 2026)
+- `SkiJump3D.js` (`makeSkiJump`, Gebäude `skijump`, Menü „Extras", ab dem 4. Level, 620.000 €, Bauplatz `HILL.r` = 14): steht
+  als Ganzes auf ebenem Grund – Anlaufturm aus Fachwerk mit Starthaus, Tisch, AUFGESCHÜTTETER Aufsprunghang, Auslauf mit
+  Bande, Kampfrichterturm. Alles Feste ist EIN Netz mit Eckfarben (`keep`, `bakeBuilding` lässt es in Ruhe); zwei kleine
+  Springer zeigen in `userData.update(t)` reihum Sprünge. Das Seitenprofil (`HILL`, `inrunY`, `inrunSlope`, `landY`,
+  `jumpMeters`; lokal +z = Sprungrichtung) gilt für Modell UND Spielfigur – nur dort ändern. Die Schanze ist verkleinert
+  gebaut, die Weite wird mit `HILL.m` Metern je Einheit angezeigt (K-Punkt rund 60 m). Wirkung: Laune und Attraktivität.
+- Selbst springen (`hill`, `startJump`, `stepHill` in `SkiRun.js`; HUD „Auf die Schanze", Taste G wie der Gleitschirm –
+  `skiGlide` versucht erst den Schirm, dann die Schanze): Phasen `gate` → `in` → `fly` → `out`. „Vorwärts" fährt los, an
+  der roten Kante noch einmal = Absprung (`pop`: je genauer, desto mehr Höhe), im Flug halten = Vorlage (`aero`, trägt
+  weiter), links/rechts hält die Balance (`roll`), „bremsen" kurz vor der Landung = Telemark. Im Flachen gelandet oder
+  verkantet = Sturz ohne Wertung. Der Flug läuft leicht gedehnt (×0,7). Beste Weite: `sim.aJump` (Spielstand).
+  Haltung: Körper liegt über `mesh.rotation.x` nach vorn, `setPose({ skiTilt })` stellt die Ski dagegen an. Eigene
+  Kamera (Zweig `hill` in `stepCamera`): schräg neben der Figur – gerade dahinter stünde sie im Starthaus.
+  Prüfen: `ski().__hill()` zeigt Phase, Ort, Absprung, Balance.
+
 ## Kollisionsmodell beim Selbstfahren (Dez. 2026)
 - `solidHit(x, z, r, ohneBäume)` in `Scene3D.js` (an `createSkiRun` als `deps.solidHit`): feste Hindernisse als Kreise –
   jeder Baumstamm (`forest.userData.spots` + `posOf`, gerodete zählen nicht; Zugriff über eine Karte je Kachel) und jede

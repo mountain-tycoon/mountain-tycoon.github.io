@@ -21,6 +21,7 @@ import { createSkiRun } from './SkiRun.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
+import { makeSkiJump, HILL } from './SkiJump3D.js';
 import { makeGliderLaunch, LAUNCH_R } from './Paraglider3D.js';
 import { createAirTraffic } from './AirTraffic3D.js';
 import { makeAirport } from './Airport3D.js';
@@ -1377,7 +1378,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, hotel_mega: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
-        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0 };
+        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0, skijump: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
     // ===== BETTEN =====
     // Jede Unterkunft hat eine echte Kapazität statt der pauschalen 40 Betten
@@ -1906,6 +1907,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             terra:      { icon: '⛏️', name: 'Gelände', desc: '' },
             train:      { icon: '🚆', name: 'Talbahn', desc: 'Verbindet zwei Orte im Tal – mit Tunneln und Brücken, wo das Gelände es verlangt. Bringt zusätzliche Tagesgäste und hebt die Attraktivität; Skifahrer befördert sie nicht.' },
             heliport:   { icon: '🚁', name: 'Heliport (Rundflüge)', desc: 'Landeplatz mit eigenem Heli: fliegt Gäste in einer Schleife um den Gipfel. Jeder Rundflug bringt Geld und hebt die Attraktivität.' },
+            skijump:    { icon: '🎿', name: 'Skisprungschanze', desc: 'Anlaufturm, Schanzentisch und Aufsprunghang: Springer zeigen ihre Flüge, das hebt Laune und Attraktivität. Beim Selbstfahren springst du hier selbst – auf Weite und mit Telemark.' },
             paraglide:  { icon: '🪂', name: 'Gleitschirm-Startplatz', desc: 'Startrampe mit Windsack – beim Selbstfahren hebst du hier mit Ski und Schirm ab und gleitest ins Tal.' },
             biathlon:   { icon: '🎯', name: 'Biathlon-Schießstand', desc: 'Drei Stände, fünf Scheiben – beim Selbstfahren kannst du hier schießen. Hoher Puls lässt das Visier wackeln.' }
         }[t] || { icon: '📍', name: t, desc: '' };
@@ -2110,7 +2112,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const attract = built.lift * 9 + funparkPts + built.ticket * 3
             + totalGastro() * 4 + totalHotels() * 5 + totalNight() * 6 + totalWell() * 7
             + built.skischool * 5 + built.skirental * 4 + built.shop * 3 + built.souvenir * 2
-            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70 + built.train * 22
+            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70 + built.train * 22 + built.skijump * 14
             + (built.cannon_s + built.snowcannon + built.cannon_l) * 3 * snowmakingRatio();
         // ===== ATTRAKTIVITÄT ALS KENNZAHL =====
         // 0..100, aus dem Angebot, dem Pistenzustand, der Laune und der
@@ -2256,7 +2258,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Funpark hebt die Laune — je größer, desto stärker; Toiletten ebenfalls
         const funMood = built.funpark_s * 4 + built.funpark * 9 + built.funpark_l * 16
             + built.kicker * 3 + built.halfpipe * 20 + built.racecourse * 26
-            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + Math.min(12, loipen.list().length * 4);
+            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + built.skijump * 16 + Math.min(12, loipen.list().length * 4);
         const target = Math.max(20, Math.min(98, 55 + totalGastro() * 5 + funMood + totalHotels() * 2 + totalNight() * 4 + totalWell() * 5 + built.toilet * 3 + built.medical * 2 + built.hospital * 4 - overcrowd * 60 - groomPenalty));
         sim.satisfaction += (target - sim.satisfaction) * Math.min(1, dt * 0.3);
         // Lift-Auslastung -> besetzte Sessel/Bügel (nur wenn wirklich Gäste da sind)
@@ -7753,6 +7755,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         biathlon:     { cost: 160000, r: BIATHLON_R, make: () => makeBiathlonRange() },
         paraglide:    { cost: 68000, r: LAUNCH_R, make: () => makeGliderLaunch() },
         heliport:     { cost: 260000, r: 4.6, make: () => makeHeliport() },
+        skijump:      { cost: 620000, r: HILL.r, make: () => makeSkiJump() },
         // Flugplatz: sehr groß und nur auf fast ebenem Grund (`flat`) – notfalls vorher mit den Gelände-Werkzeugen einebnen
         airport:      { cost: 4800000, r: 17, flat: true, make: () => makeAirport() }
     };
@@ -11108,6 +11111,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             drop: (g) => { g.carried = false; g.mesh.visible = true; if (g.state === 'down' && !injured.includes(g)) injured.push(g); }
         },
         launches: () => placedBuildings.filter(b => b.type === 'paraglide').map(b => ({ x: b.rec.x, z: b.rec.z })),
+        jumps: () => placedBuildings.filter(b => b.type === 'skijump').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y, yaw: b.mesh.rotation.y })),
         loipeDir: (wx, wz) => loipen.dirAt((wx + half) / tile, (wz + half) / tile),
         ranges: () => placedBuildings.filter(b => b.type === 'biathlon' && b.mesh.userData.shoot).map(b => ({ x: b.rec.x, z: b.rec.z, obj: b.mesh })),
         touch: () => lastPointerType !== 'mouse',
@@ -11141,7 +11145,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const SIM_KEYS = ['served', 'revenue', 'satisfaction', 'dayProfit', 'bestDayProfit', 'dayAcc', 'dayRevenue',
                       'dayCost', 'groom', 'reput', 'attract', 'mood', 'carGuestsToday',
                       // eigene Einsätze des Spielers (Levelziele)
-                      'aSki', 'aLoipe', 'aGroom', 'aRescue', 'aBiath', 'aGoals', 'aFlights', 'aLoops', 'aTricks', 'aRace'];
+                      'aSki', 'aLoipe', 'aGroom', 'aRescue', 'aBiath', 'aGoals', 'aFlights', 'aLoops', 'aTricks', 'aRace', 'aJump'];
     /** Aktueller Spielstand als schlichtes Objekt (JSON-tauglich). */
     /**
      * ===== GRUNDSTÜCKE =====
@@ -11416,7 +11420,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiCatCtl(what){ return skiRun.catCtl(what); },
         skiToggleShoot(){ return skiRun.toggleShoot(); },
         skiFire(){ return skiRun.fire(); },
-        skiGlide(){ return skiRun.launchGlider(); },
+        skiGlide(){ return skiRun.launchGlider() || skiRun.startJump(); },
         skiCat(){ return skiRun.toggleCat(); },
         setOnSki(cb){ onSki = cb; },
         dispose(){ cancelAnimationFrame(raf); skiRun.dispose(); orbit.dispose(); window.removeEventListener('resize',onResize); window.visualViewport?.removeEventListener('resize',onResize); canvas.removeEventListener('pointermove',onHover); canvas.removeEventListener('pointerdown',onDown); canvas.removeEventListener('pointerup',onUp); canvas.removeEventListener('pointerup',onDemolish); canvas.removeEventListener('pointerup',onPick); canvas.removeEventListener('pointerup',onTouchEnd); canvas.removeEventListener('pointercancel',onTouchEnd); canvas.removeEventListener('dblclick',onDblClick); renderer.dispose(); scene.traverse(o=>{o.geometry?.dispose?.(); if(o.material&&!Array.isArray(o.material))o.material.dispose?.();}); },
