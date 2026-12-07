@@ -627,8 +627,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `Music.js` (`in` = Lagen, `night`); hat eine Lage Stücke, spielt `createMusic` sie über EIN `<audio>`, das durch den
   AudioContext geführt wird (`tapeTick`; am iPhone lässt sich die Lautstärke nur so regeln), und die Engine ruht
   (`st.rest`). Bei `tense`, für die Einwürfe und wenn eine Datei nicht lädt, spielt weiter die erzeugte Musik; Lagen
-  ohne Stück (derzeit Fahren und Hütte) ebenso. Cover: `TapeCover` in `NowPlaying.jsx` – immer dieselbe Kassette,
-  Farbe und Bergkamm aus dem Titel. Die Stücke hat hier niemand gehört – Urteil des Nutzers einholen.
+  ohne Stück (derzeit nur die Hütte) ebenso. Cover: `TapeCover` in `NowPlaying.jsx` – immer dieselbe Kassette,
+  Farbe und Bergkamm aus dem Titel. Zweiter Generator ohne Tageskontingent: der CPU-Space `werecooking-ace-step-cpu` (rund 10 Minuten Rechenzeit je 40 s Musik, länger als 40 s läuft in dessen Zeitgrenze) – daher sind `gletscher`, `jodeltape`, `kantenstrom`, `neonjodler` nur 40 s lang. Die Stücke hat hier niemand gehört – Urteil des Nutzers einholen.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 

@@ -203,6 +203,10 @@ const TAPES = [
     { id: 'almtape', title: 'Alm-Tape Nr. 1', artist: 'DJ Almöhi', in: ['build', 'menu'] },
     { id: 'sennerin', title: 'Quetschn im Sampler', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'hackbrett', title: 'Hackbrett & Rhodes', artist: 'Gamsbart Crew', in: ['build', 'menu'] },
+    { id: 'gletscher', title: 'Gletscherstrom', artist: 'Kurbelkabine', in: ['build', 'menu'] },
+    { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'] },
+    { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },
+    { id: 'neonjodler', title: 'Neonjodler', artist: 'DJ Almöhi', in: ['ski'] },
 ];
 const TAPE_GAIN = 0.85;
 export const MUSIC_TAPE_COUNT = TAPES.length;
