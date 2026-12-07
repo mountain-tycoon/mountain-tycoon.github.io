@@ -60,6 +60,62 @@ const LEG_PROF = [[0, 0.001], [-0.008, 0.03], [-0.025, 0.05], [-0.05, 0.062, 0.0
 const ARM_PROF = [[0, 0.001], [-0.006, 0.022], [-0.02, 0.037], [-0.04, 0.045], [-0.085, 0.0455], [-0.125, 0.042], [-0.155, 0.0395], [-0.18, 0.0385],
     [-0.205, 0.039], [-0.235, 0.04], [-0.28, 0.0365], [-0.325, 0.0325], [-0.35, 0.031]];
 
+/**
+ * Kopf als EIN modelliertes Netz: Schädel mit Kieferlinie und Kinn, Brauenwulst, Augenhöhlen, Nase mit Rücken, Spitze
+ * und Flügeln, Lippen, Wangenknochen. Aus einer feinen Kugel geformt (Verschiebungen als weiche Buckel auf der
+ * Vorderseite); Lippen, Wangenröte, Schatten der Augenhöhlen und Bartschatten liegen als Eckfarben darauf.
+ * Die Hülle bleibt die der alten Kugel (Helm, Mütze, Brille und Frisuren passen weiter).
+ */
+const headGeo = (stubble) => {
+    const geo = new THREE.SphereGeometry(1, 112, 96), P = geo.attributes.position, n = P.count;
+    const col = new Float32Array(n * 3);
+    const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const G = (dx, sx, dy, sy) => Math.exp(-(dx / sx) * (dx / sx) - (dy / sy) * (dy / sy));
+    for (let i = 0; i < n; i++) {
+        const dx = P.getX(i), dy = P.getY(i), dz = P.getZ(i);
+        let x = dx * 0.0651, y = dy * 0.0742, z = dz * (dz < 0 ? 0.074 : 0.068);
+        const f = ss(0.05, 0.55, dz), ax = Math.abs(x);
+        let d = 0;
+        d += 0.0032 * Math.exp(-(((y - 0.0195) / 0.0065) ** 2)) * (1 - ss(0.034, 0.05, ax));           // Brauenwulst
+        const sock = G(ax - 0.0235, 0.0125, y - 0.0055, 0.0085); d -= 0.0078 * sock;                    // Augenhöhlen
+        const t = Math.max(0, Math.min(1, (0.016 - y) / 0.036));                                       // Nasenrücken bis Spitze
+        const nh = y > -0.02 ? 0.0035 + 0.012 * Math.pow(t, 1.35) : 0.0155 * Math.exp(-(((y + 0.02) / 0.0085) ** 2));
+        const nose = (y < 0.019 ? 1 : 0) * Math.exp(-((x / (0.0052 + 0.0042 * t)) ** 2)); d += nh * nose;
+        d += 0.0058 * G(ax - 0.0095, 0.0048, y + 0.0215, 0.0048);                                      // Nasenflügel
+        const lipU = G(x, 0.0155, y + 0.0372, 0.0034), lipL = G(x, 0.0125, y + 0.0458, 0.004);
+        const crease = G(x, 0.0175, y + 0.0414, 0.0017);
+        d += 0.0042 * lipU + 0.0048 * lipL - 0.0034 * crease;                                          // Lippen und Mundspalte
+        d -= 0.0022 * G(x, 0.012, y + 0.054, 0.004);                                                   // Kerbe unter der Lippe
+        d += 0.0045 * G(x, 0.017, y + 0.066, 0.008);                                                    // Kinn
+        d += 0.003 * G(ax - 0.037, 0.013, y + 0.01, 0.011);                                           // Wangenknochen
+        d -= 0.0022 * G(ax - 0.034, 0.012, y + 0.04, 0.014);                                          // Wangen leicht eingefallen
+        z += d * f;
+        const j = ss(-0.018, -0.074, y);                                                               // Kiefer: schmaler, Kinn nach vorn
+        x *= 1 - 0.2 * j * (0.55 + 0.45 * f); z += 0.017 * j * j; y -= 0.004 * j;
+        x *= 1 - 0.07 * ss(0.01, 0.05, y) * ss(0.2, 0.9, dz);                                          // Schläfen
+        P.setXYZ(i, x, y, z);
+        let r = 1, g = 1, b = 1;
+        const mix = (k, cr, cg, cb) => { r += (cr - r) * k; g += (cg - g) * k; b += (cb - b) * k; };
+        mix(0.3 * sock * f, 0.78, 0.7, 0.7);
+        mix(0.3 * G(ax - 0.034, 0.014, y + 0.02, 0.012) * f, 1, 0.82, 0.8);                           // Wangenröte
+        mix(0.25 * G(x, 0.006, y + 0.019, 0.005) * f, 1, 0.84, 0.82);                                  // Nasenspitze
+        const lips = Math.min(1, (lipU + lipL) * 1.5) * f;
+        if (stubble) mix(0.5 * f * ss(-0.02, -0.036, y) * (1 - lips) * (1 - ss(-0.026, -0.018, y) * Math.exp(-((x / 0.012) ** 2))), stubble.r, stubble.g, stubble.b);
+        mix(0.85 * lips, 0.8, 0.5, 0.48);
+        mix(0.8 * crease * f, 0.42, 0.22, 0.22);
+        mix(0.3 * G(ax - 0.0058, 0.0022, y + 0.0268, 0.0016) * f, 0.5, 0.3, 0.28);                     // Nasenlöcher
+        col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const N = geo.attributes.normal, W = 113;                                                          // Naht der Kugel glätten
+    for (let r = 0; r <= 96; r++) {
+        const a = r * W, b = a + 112, nx = N.getX(a) + N.getX(b), ny = N.getY(a) + N.getY(b), nz = N.getZ(a) + N.getZ(b), l = Math.hypot(nx, ny, nz) || 1;
+        N.setXYZ(a, nx / l, ny / l, nz / l); N.setXYZ(b, nx / l, ny / l, nz / l);
+    }
+    return geo;
+};
+
 /** Stoffstruktur als Normalenkarte: feines Gewebe und ein paar schräge Falten – einmal erzeugt, von allen Figuren geteilt. */
 let fabricTex = null;
 const fabricNormal = () => {
@@ -299,19 +355,37 @@ export function makePlayerSkier(o = composeOutfit()) {
         }
     }
     const head = new THREE.Group(); head.position.y = 0.413; head.scale.setScalar(0.9); torso.add(head);       // Kopf im Verhältnis eines Erwachsenen
-    const face = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 14), M.skin); face.scale.set(0.93, 1.06, 1); head.add(face);
-    // Gesicht: Kinnpartie, Nase, Mund, Ohren – und Augen, wo keine Brille davor sitzt
+    // Gesicht: modellierter Kopf (headGeo), Ohren mit Muschel – und Augen mit Lid, Iris und Glanzpunkt, wo keine Brille davor sitzt
     {
-        const dark = mat(0x2a1c16, 0.8), white = mat(0xf2f2ee, 0.4), lip = mat(0xa85a4c, 0.7);
-        const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), M.skin); jaw.scale.set(0.95, 0.8, 0.95); jaw.position.set(0, -0.034, 0.012); head.add(jaw);
-        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.03, 6), M.skin); nose.rotation.x = Math.PI / 2 - 0.5; nose.position.set(0, -0.008, 0.07); head.add(nose);
-        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.006), lip); mouth.position.set(0, -0.036, 0.062); head.add(mouth);
+        const skinC = new THREE.Color(o.skin ?? 0xe2b594), hairC = new THREE.Color(o.hair ?? 0x3b2a1e);
+        const stub = (o.beard || 'none') === 'stubble' ? skinC.clone().lerp(hairC, 0.5) : null;
+        if (stub) { stub.r /= Math.max(0.05, skinC.r); stub.g /= Math.max(0.05, skinC.g); stub.b /= Math.max(0.05, skinC.b); }
+        const faceM = new THREE.MeshStandardMaterial({ color: skinC, roughness: 0.58, vertexColors: true });
+        const face = new THREE.Mesh(headGeo(stub), faceM); face.castShadow = true; head.add(face);
+        const lum = skinC.r * 0.3 + skinC.g * 0.59 + skinC.b * 0.11;
+        const irisC = lum < 0.45 ? 0x2e1c12 : [0x4a6f8c, 0x5a4226, 0x4d6a48, 0x3c2a1a][((o.hair ?? 0) ^ (o.jacket ?? 0)) & 3];
+        const dark = mat(0x0c0a0a, 0.3), white = mat(0xeeeae4, 0.35), iris = mat(irisC, 0.35), inner = mat(skinC.clone().multiplyScalar(0.72), 0.7);
+        const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
         for (const sx of [-1, 1]) {
-            const ear = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), M.skin); ear.scale.set(0.5, 1, 0.8); ear.position.set(sx * 0.066, -0.004, -0.004); head.add(ear);
+            const ear = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 12, 10), M.skin); ear.scale.set(0.3, 1, 0.62);
+            ear.position.set(sx * 0.0635, -0.003, -0.006); ear.rotation.set(0.12, -sx * 0.42, sx * 0.08); head.add(ear);
+            const concha = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 8), inner); concha.scale.set(0.3, 1.05, 0.6);
+            concha.position.set(sx * 0.0672, -0.002, -0.0035); concha.rotation.copy(ear.rotation); head.add(concha);
             if (o.eyes === 'none' || o.eyes === 'cage') {
-                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 6), white); eye.position.set(sx * 0.026, 0.012, 0.061); head.add(eye);
-                const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0052, 6, 5), dark); pupil.position.set(sx * 0.026, 0.012, 0.0685); head.add(pupil);
-                const brow = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.005, 0.006), M.hair); brow.position.set(sx * 0.026, 0.028, 0.064); brow.rotation.z = -sx * 0.12; head.add(brow);
+                const eye = new THREE.Group(); eye.position.set(sx * 0.0235, 0.0055, 0.0488); eye.scale.setScalar(1.18); head.add(eye);
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0088, 14, 12), white); ball.scale.x = 1.12; eye.add(ball);
+                const ir = new THREE.Mesh(new THREE.SphereGeometry(0.0049, 12, 8), iris); ir.scale.z = 0.3; ir.position.z = 0.0077; eye.add(ir);
+                const pu = new THREE.Mesh(new THREE.SphereGeometry(0.0023, 8, 6), dark); pu.scale.z = 0.4; pu.position.z = 0.0087; eye.add(pu);
+                const hl = new THREE.Mesh(new THREE.SphereGeometry(0.0007, 6, 4), shine); hl.position.set(-0.0014, 0.0015, 0.0094); eye.add(hl);
+                const lidU = new THREE.Mesh(new THREE.SphereGeometry(0.0097, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.37), M.skin); lidU.scale.x = 1.12; lidU.rotation.x = 0.12; eye.add(lidU);
+                const lidL = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 14, 6, 0, Math.PI * 2, Math.PI * 0.76, Math.PI * 0.24), M.skin); lidL.scale.x = 1.12; lidL.rotation.x = 0.12; eye.add(lidL);
+                const lash = new THREE.Mesh(new THREE.TorusGeometry(0.0098, 0.0005, 4, 14, Math.PI * 0.8), dark);                // Lidstrich
+                lash.scale.x = 1.12; lash.rotation.set(-1.08, 0, Math.PI * 0.1); eye.add(lash);
+                for (let k = 0; k < 4; k++) {                                                              // Braue: Bogen aus kurzen Stücken, außen dünner
+                    const u = k / 3 - 0.5, seg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0031 - Math.abs(u + 0.15) * 0.0018, 0.0075, 3, 6), M.hair);
+                    seg.position.set(sx * (0.0245 + u * 0.022), 0.0195 - u * u * 0.008 - (u > 0 ? u * 0.004 : 0), 0.0635 - Math.abs(u + 0.1) * 0.006 - (u > 0 ? u * 0.012 : 0));
+                    seg.rotation.set(0, sx * (0.25 + u * 0.9), Math.PI / 2 - sx * (0.1 + u * 0.35)); head.add(seg);
+                }
             }
         }
     }
@@ -354,7 +428,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         if (style !== 'bald') {
             if (!helm) {                                                    // Deckhaar (unter Mütze oder Stirnband schaut es hervor)
                 const r = style === 'buzz' ? 0.0725 : 0.076;
-                hm(new THREE.SphereGeometry(r, 16, 12, 0, Math.PI * 2, 0, Math.PI * (style === 'buzz' ? 0.5 : 0.56)), 0, 0.004, style === 'buzz' ? -0.002 : -0.008);
+                hm(new THREE.SphereGeometry(r, 20, 14, 0, Math.PI * 2, 0, Math.PI * (style === 'buzz' ? 0.5 : 0.56)), 0, 0.004, style === 'buzz' ? -0.002 : -0.008).rotation.x = -0.5;   // nach hinten gekippt: Haaransatz über der Stirn, Nacken bedeckt
                 if (style !== 'buzz' && !hat) hm(new THREE.SphereGeometry(0.03, 10, 8), 0.022, 0.066, 0.036, 1.5, 0.55, 1);    // Tolle über der Stirn
             }
             if (style === 'bob' || style === 'long') {
@@ -377,7 +451,7 @@ export function makePlayerSkier(o = composeOutfit()) {
             } else if (style === 'curly') {
                 const n = 11;
                 for (let i = 0; i < n; i++) {
-                    const a = (i / n) * Math.PI * 1.5 + Math.PI * 0.75, lo = i % 2;
+                    const a = (i / (n - 1)) * Math.PI * 1.3 + Math.PI * 0.35, lo = i % 2;      // Bogen um den Hinterkopf, Gesicht frei
                     hm(new THREE.SphereGeometry(0.026, 8, 6), Math.sin(a) * 0.07, (helm || hat ? -0.045 : 0.0) - lo * 0.03, Math.cos(a) * 0.066 - 0.008);
                 }
                 if (!helm && !hat) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; hm(new THREE.SphereGeometry(0.03, 8, 6), Math.sin(a) * 0.042, 0.066, Math.cos(a) * 0.042 - 0.008); }
@@ -387,14 +461,12 @@ export function makePlayerSkier(o = composeOutfit()) {
         }
         const beard = o.beard || 'none';
         if (beard === 'stubble') {
-            const shade = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.skin ?? 0xe2b594).lerp(new THREE.Color(o.hair), 0.45), roughness: 0.9 });
-            const m = new THREE.Mesh(new THREE.SphereGeometry(0.0535, 12, 10, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58), shade);
-            m.scale.set(0.96, 0.82, 0.96); m.position.set(0, -0.034, 0.012); head.add(m);
+            // Bartschatten: als Eckfarbe im Kopfnetz (headGeo)
         } else if (beard === 'full') {
-            hm(new THREE.SphereGeometry(0.056, 12, 10, 0, Math.PI * 2, Math.PI * 0.4, Math.PI * 0.6), 0, -0.036, 0.012, 1.0, 1.05, 1.0);
-            hm(new THREE.BoxGeometry(0.036, 0.008, 0.008), 0, -0.027, 0.064);
+            hm(new THREE.SphereGeometry(0.056, 16, 12, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), 0, -0.04, 0.012, 0.98, 1.05, 0.95);     // die Lippen schauen heraus
+            for (const sx of [-1, 1]) { const m = hm(new THREE.CapsuleGeometry(0.0055, 0.018, 3, 6), sx * 0.012, -0.0335, 0.0665); m.rotation.z = Math.PI / 2 + sx * 0.3; }
         } else if (beard === 'mustache') {
-            for (const sx of [-1, 1]) { const m = hm(new THREE.CapsuleGeometry(0.006, 0.02, 3, 6), sx * 0.013, -0.027, 0.066); m.rotation.z = Math.PI / 2 + sx * 0.3; }
+            for (const sx of [-1, 1]) { const m = hm(new THREE.CapsuleGeometry(0.006, 0.02, 3, 6), sx * 0.013, -0.0335, 0.067); m.rotation.z = Math.PI / 2 + sx * 0.3; }
         }
     }
     if (o.eyes === 'goggles') {

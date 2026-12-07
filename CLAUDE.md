@@ -163,6 +163,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `sh`/`elbow`), `setPose` blieb unverändert. Gebunden wird am Ende von `makePlayerSkier` in der Ruhehaltung (`skins`),
   also VOR der ersten Haltung. Das Flattern der Hose dehnt die Knochen (`cloth` mit festem `r`), nicht die Gruppen –
   sonst würden Schuhe und Ski mitgedehnt. Rumpf, Kopf, Schuhe und Hände sind weiter eigene Teile.
+- Kopf (Dez. 2026, `headGeo` in `SkiFigure.js`, Wunsch „richtig menschlich"): EIN modelliertes Netz statt Kugel mit
+  Kegelnase – aus einer feinen Kugel geformt (Kiefer und Kinn, Brauenwulst, Augenhöhlen, Nase mit Rücken, Spitze und
+  Flügeln, Lippen, Wangenknochen als weiche Buckel), Lippen, Wangenröte und Bartschatten als Eckfarben (eigenes Material
+  mit `vertexColors`). Augen: Augapfel in der Höhle, Iris (Farbe aus Haut/Haar), Pupille, Glanzpunkt, Ober- und
+  Unterlid, Lidstrich; Brauen als Bogen aus kurzen Stücken; Ohren mit Muschel. Die Hülle ist die der alten Kugel –
+  Helm, Mütze, Brille passen weiter. Die Haarkappe ist nach hinten gekippt (Haaransatz über der Stirn; gerade
+  aufgesetzt verdeckte sie die Augen). Nase nicht steiler bauen: die Unterseite wirkt sonst wie ein grauer Fleck.
 - Gäste (`makeSkier` in `Vehicles3D.js`): Oberschenkel, Rumpf, Arme und Schuhe sind geteilte Kapseln (`GUEST_GEO`)
   statt Kisten – gleiche Zahl an Netzen, nur runder.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/
