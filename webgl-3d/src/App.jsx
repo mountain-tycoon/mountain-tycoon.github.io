@@ -12,6 +12,8 @@ import { checkForNewBuild } from './buildInfo';
 import { CAMPAIGN_LEVELS } from './constants/campaign';
 import { music } from './webgl/Music.js';
 import NowPlaying from './components/NowPlaying.jsx';
+import Intro from './components/menu/Intro.jsx';
+import { introDue } from './components/menu/introSeen.js';
 
 // ============================================================
 // APP ROOT — Anmeldung → Hauptmenü ↔ Spiel
@@ -26,6 +28,8 @@ const App = () => {
   const [menuKey, setMenuKey] = useState(0);
   // Spielstand des gestarteten Levels (3D): wird während des Ladebildschirms geholt
   const [activeSave, setActiveSave] = useState(null);
+  // Vorspann: von selbst höchstens einmal am Tag ('auto'), aus dem Menü jederzeit ('replay')
+  const [intro, setIntro] = useState(() => (introDue() && !(import.meta.env.DEV && new URLSearchParams(window.location.search).get('level')) ? 'auto' : null));
 
   // Beim Seitenstart: neue Fassung online? Dann einmal frisch laden.
   useEffect(() => { checkForNewBuild(); }, []);
@@ -108,8 +112,9 @@ const App = () => {
   if (!activeLevel) {
     return (
       <>
-        <MainMenu key={menuKey} onStartLevel={handleStartLevel} />
+        <MainMenu key={menuKey} onStartLevel={handleStartLevel} onIntro={() => setIntro('replay')} />
         <NowPlaying />
+        {intro && <Intro auto={intro === 'auto'} onDone={() => setIntro(null)} />}
         {authEnabled() && account && <AccountBar session={account} onLogout={handleLogout} />}
       </>
     );

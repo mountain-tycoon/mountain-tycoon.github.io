@@ -629,6 +629,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`st.rest`). Bei `tense`, für die Einwürfe und wenn eine Datei nicht lädt, spielt weiter die erzeugte Musik; Lagen
   ohne Stück (derzeit nur die Hütte) ebenso. Cover: `TapeCover` in `NowPlaying.jsx` – immer dieselbe Kassette,
   Farbe und Bergkamm aus dem Titel. Zweiter Generator ohne Tageskontingent: der CPU-Space `werecooking-ace-step-cpu` (rund 10 Minuten Rechenzeit je 40 s Musik, länger als 40 s läuft in dessen Zeitgrenze) – daher sind `gletscher`, `jodeltape`, `kantenstrom`, `neonjodler` nur 40 s lang. Die Stücke hat hier niemand gehört – Urteil des Nutzers einholen.
+- Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
+  Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
+  (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
+  geschwenkt, Breitbild-Balken, je eine Textzeile, am Ende das Logo – nur CSS, keine Videodatei. Er läuft von selbst
+  höchstens einmal am Tag (`introSeen.js`, `localStorage['mt.introDay']`) und beginnt mit „Antippen" (Ton darf erst nach
+  einer Eingabe laufen); jede weitere Eingabe überspringt ihn. Im Menü: Knopf „Vorspann" (am Handy „▶").
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 

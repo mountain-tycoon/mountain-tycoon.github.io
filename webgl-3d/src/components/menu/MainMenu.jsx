@@ -144,7 +144,7 @@ const LevelArt = ({ level, height = 96 }) => {
  * Hauptmenü: Kampagnen-Levelauswahl (9 Länder) + Sandbox-Modus
  * mit frei einstellbarem Landschaftsgenerator.
  */
-const MainMenu = ({ onStartLevel }) => {
+const MainMenu = ({ onStartLevel, onIntro }) => {
     // Wer zum ersten Mal hier ist, kleidet zuerst seinen Fahrer ein
     const [firstVisit, setFirstVisit] = useState(() => !hasChosenOutfit());
     // … und noch davor steht einmalig die Anleitung
@@ -264,6 +264,7 @@ const MainMenu = ({ onStartLevel }) => {
                 <button className={`mm-mode ${tab === 'sandbox' ? 'on' : ''}`} onClick={() => setTab('sandbox')}>Sandbox</button>
                 <button className={`mm-mode ${tab === 'rider' ? 'on' : ''}`} onClick={() => setTab('rider')}>Fahrer</button>
                 <button className={`mm-mode ${tab === 'guide' ? 'on' : ''}`} onClick={() => setTab('guide')} aria-label="Anleitung"><span className="mm-mode-long">Anleitung</span><span className="mm-mode-short">?</span></button>
+                {onIntro && <button className="mm-mode" onClick={onIntro} aria-label="Vorspann ansehen"><span className="mm-mode-long">Vorspann</span><span className="mm-mode-short">▶</span></button>}
             </div>
             )}
 

@@ -204,7 +204,7 @@ const TAPES = [
     { id: 'sennerin', title: 'Quetschn im Sampler', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'hackbrett', title: 'Hackbrett & Rhodes', artist: 'Gamsbart Crew', in: ['build', 'menu'] },
     { id: 'gletscher', title: 'Gletscherstrom', artist: 'Kurbelkabine', in: ['build', 'menu'] },
-    { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'] },
+    { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'], sig: true },      // Erkennungsstück: eröffnet jede Sitzung und den Vorspann
     { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },
     { id: 'neonjodler', title: 'Neonjodler', artist: 'DJ Almöhi', in: ['ski'] },
 ];
@@ -832,7 +832,7 @@ function createMusic() {
     const listeners = new Set(), tell = () => { for (const f of listeners) f({ on, vol }); };
 
     // ---------- aufgenommene Stücke: ein <audio>, durch den AudioContext geführt (am iPhone lässt sich nur so die Lautstärke regeln) ----------
-    let el = null, tapeG = null, tape = null, tapeN = (Math.random() * 97) | 0, swapT = 0, tapeSkip = false;
+    let el = null, tapeG = null, tape = null, tapeN = (Math.random() * 97) | 0, swapT = 0, tapeSkip = false, tapeWant = null, tapeFirst = true;
     const bad = new Set();
     const tapesFor = (mode) => (pending.tense ? [] : TAPES.filter((x) => x.in.includes(mode) && !bad.has(x.id)));
     const tapeLevel = () => { if (tapeG) tapeG.gain.setTargetAtTime(tape && !swapT ? vol * TAPE_GAIN * (pending.crash ? 0.35 : 1) : 0, ctx.currentTime, 0.12); };
@@ -854,7 +854,9 @@ function createMusic() {
             swapT = 0; tapeSkip = false; el.pause();
             if (list.length) {
                 const dark = pending.mode === 'build' && pending.day < 0.3, pool = dark && list.some((x) => x.night) ? list.filter((x) => x.night) : list;
-                let nx = pool[++tapeN % pool.length]; if (nx === tape && pool.length > 1) nx = pool[++tapeN % pool.length];
+                let nx = (tapeWant && list.find((x) => x.id === tapeWant)) || (tapeFirst && list.find((x) => x.sig)) || null;
+                if (!nx) { nx = pool[++tapeN % pool.length]; if (nx === tape && pool.length > 1) nx = pool[++tapeN % pool.length]; }
+                tapeWant = null; tapeFirst = false;
                 tape = nx; el.src = import.meta.env.BASE_URL + 'music/' + tape.id + '.mp3'; el.play().catch(() => {});
                 track = { title: tape.title, artist: tape.artist, kind: 'tape', n: tapeN, level: pending.level, seed: hashStr(tape.id) };
                 for (const f of trackL) f(track);
@@ -894,6 +896,8 @@ function createMusic() {
         set(o) { hook(); Object.assign(pending, o); if (eng) eng.set(o); },
         stinger(kind) { if (eng && on && ctx.state === 'running') eng.stinger(kind); },
         next() { if (tape) tapeSkip = true; else if (eng) eng.next(); },
+        /** Ein bestimmtes aufgenommenes Stück als Nächstes spielen (Vorspann). */
+        play(id) { hook(); if (tape && tape.id === id) return; tapeWant = id; if (tape) tapeSkip = true; },
         on: () => on, vol: () => vol,
         setOn(v) { on = !!v; try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch { /* egal */ } if (on) { hook(); start(); if (track) for (const f of trackL) f(track); } else stop(); tell(); },
         setVol(v) { vol = clamp(v, 0, 1); try { localStorage.setItem(KEY_VOL, String(vol)); } catch { /* egal */ } if (eng) eng.setVolume(vol); if (ctx) tapeLevel(); tell(); },
