@@ -191,6 +191,22 @@ const SONGS = [
 FORMS.waltz = FORMS.build;
 export const MUSIC_SONG_COUNT = SONGS.length;
 
+// ============================================================
+// AUFGENOMMENE STÜCKE („Almrausch Tapes") – Tondateien in public/music, erzeugt mit dem freien Musikmodell
+// ACE-Step (tools/gen-music.py). Ein Stil mit Wiedererkennung: Lo-fi-Beat mit Zither, mal elektronischer, mal mit
+// Jodler. Wo eine Lage (`in`) Stücke hat, laufen sie statt der erzeugten Musik; diese bleibt für Sturm/Lawine
+// (`tense`), die Einwürfe und als Ersatz, falls eine Datei nicht lädt. `night` = bevorzugt bei Dunkelheit.
+// Ein neues Stück: Datei erzeugen, hier eintragen. Cover: Kassette, Farbe aus dem Titel (`NowPlaying.jsx`).
+// ============================================================
+const TAPES = [
+    { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
+    { id: 'almtape', title: 'Alm-Tape Nr. 1', artist: 'DJ Almöhi', in: ['build', 'menu'] },
+    { id: 'sennerin', title: 'Quetschn im Sampler', artist: 'Sennerin Beats', in: ['build', 'menu'] },
+    { id: 'hackbrett', title: 'Hackbrett & Rhodes', artist: 'Gamsbart Crew', in: ['build', 'menu'] },
+];
+const TAPE_GAIN = 0.85;
+export const MUSIC_TAPE_COUNT = TAPES.length;
+
 export function createMusicEngine(ctx, dest, onTrack = null) {
     const sr = ctx.sampleRate;
 
@@ -524,7 +540,7 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
     // ---------- Ablauf ----------
     const st = { mode: 'menu', level: 'menu', day: 1, intensity: 0, air: 0, crash: 0, tense: false };   // gewünscht
     let cur = null;                // was gerade läuft: { mode, style, level, reg, spb, swing, seed }
-    let trackN = 0, skip = false;
+    let trackN = 0, skip = false, restT = 0;
     const songOff = (Math.random() * 97) | 0;        // jede Sitzung beginnt mit einem anderen Stück
     let sec = null, secN = 0, bar = 0, beat = 0, nextT = 0, I = 0, airS = 0, crashT = 0, crashWas = false, started = false;
     const setLayer = (l, v, t, tc = 0.35) => l.g.gain.setTargetAtTime(v, t, tc);
@@ -769,6 +785,9 @@ export function createMusicEngine(ctx, dest, onTrack = null) {
         /** Alles bis `until` (Zeit des AudioContext) einplanen. `dt` = seit dem letzten Aufruf vergangen. */
         schedule(until, dt = 0.06) {
             const now = ctx.currentTime;
+            // Ruhe: ein aufgenommenes Stück läuft (TAPES). Erst ausblenden, dann die Summe wieder öffnen – Einwürfe (stinger) bleiben hörbar.
+            if (st.rest) { started = false; restT += dt; bus.gain.setTargetAtTime(restT < 2.5 ? 0 : 0.72, now, 0.15); return; }
+            restT = 0;
             if (!started || nextT < now - 0.5) { nextT = now + 0.08; started = true; begin(nextT); }
             mix(now, dt);
             let guard = 0;
@@ -808,9 +827,43 @@ function createMusic() {
     const pending = { mode: 'menu', level: 'menu' };
     const listeners = new Set(), tell = () => { for (const f of listeners) f({ on, vol }); };
 
+    // ---------- aufgenommene Stücke: ein <audio>, durch den AudioContext geführt (am iPhone lässt sich nur so die Lautstärke regeln) ----------
+    let el = null, tapeG = null, tape = null, tapeN = (Math.random() * 97) | 0, swapT = 0, tapeSkip = false;
+    const bad = new Set();
+    const tapesFor = (mode) => (pending.tense ? [] : TAPES.filter((x) => x.in.includes(mode) && !bad.has(x.id)));
+    const tapeLevel = () => { if (tapeG) tapeG.gain.setTargetAtTime(tape && !swapT ? vol * TAPE_GAIN * (pending.crash ? 0.35 : 1) : 0, ctx.currentTime, 0.12); };
+    const tapeTick = (now) => {
+        const list = tapesFor(pending.mode);
+        eng.set({ rest: list.length > 0 });
+        if (!el) {
+            if (!list.length) return;
+            el = new Audio(); el.preload = 'auto';
+            el.addEventListener('ended', () => { tapeSkip = true; });
+            el.addEventListener('error', () => { if (tape) { bad.add(tape.id); tape = null; } });
+            tapeG = ctx.createGain(); tapeG.gain.value = 0;
+            ctx.createMediaElementSource(el).connect(tapeG); tapeG.connect(ctx.destination);
+        }
+        const fits = tape && list.includes(tape);
+        if ((tape && !fits) || (fits && tapeSkip)) { if (!swapT) swapT = now + (el.ended ? 0 : 450); }      // erst ausblenden …
+        else if (!tape && list.length && !swapT) swapT = now;
+        if (swapT && now >= swapT) {                                                                          // … dann das nächste Stück
+            swapT = 0; tapeSkip = false; el.pause();
+            if (list.length) {
+                const dark = pending.mode === 'build' && pending.day < 0.3, pool = dark && list.some((x) => x.night) ? list.filter((x) => x.night) : list;
+                let nx = pool[++tapeN % pool.length]; if (nx === tape && pool.length > 1) nx = pool[++tapeN % pool.length];
+                tape = nx; el.src = import.meta.env.BASE_URL + 'music/' + tape.id + '.mp3'; el.play().catch(() => {});
+                track = { title: tape.title, artist: tape.artist, kind: 'tape', n: tapeN, level: pending.level, seed: hashStr(tape.id) };
+                for (const f of trackL) f(track);
+            } else tape = null;
+        }
+        if (tape && !swapT && el.paused && !el.ended) el.play().catch(() => {});
+        tapeLevel();
+    };
+
     const tick = () => {
         if (!ctx || ctx.state !== 'running') return;
         const now = performance.now(), dt = Math.min(0.5, (now - last) / 1000); last = now;
+        tapeTick(now);
         eng.schedule(ctx.currentTime + 0.3, dt);
     };
     const start = () => {
@@ -824,7 +877,7 @@ function createMusic() {
         if (ctx.state !== 'running' && !document.hidden) ctx.resume().then(() => { if (track) for (const f of trackL) f(track); }).catch(() => {});
         if (!timer) { last = performance.now(); timer = setInterval(tick, 60); }
     };
-    const stop = () => { if (timer) { clearInterval(timer); timer = 0; } if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); };
+    const stop = () => { if (timer) { clearInterval(timer); timer = 0; } if (el) el.pause(); if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); };
     const hook = () => {
         if (hooked || typeof window === 'undefined') return; hooked = true;
         const go = () => start();
@@ -836,10 +889,10 @@ function createMusic() {
         /** Zustand melden: { mode, level, day, intensity, air, crash, tense } – nur Genanntes ändert sich. */
         set(o) { hook(); Object.assign(pending, o); if (eng) eng.set(o); },
         stinger(kind) { if (eng && on && ctx.state === 'running') eng.stinger(kind); },
-        next() { if (eng) eng.next(); },
+        next() { if (tape) tapeSkip = true; else if (eng) eng.next(); },
         on: () => on, vol: () => vol,
         setOn(v) { on = !!v; try { localStorage.setItem(KEY_ON, on ? '1' : '0'); } catch { /* egal */ } if (on) { hook(); start(); if (track) for (const f of trackL) f(track); } else stop(); tell(); },
-        setVol(v) { vol = clamp(v, 0, 1); try { localStorage.setItem(KEY_VOL, String(vol)); } catch { /* egal */ } if (eng) eng.setVolume(vol); tell(); },
+        setVol(v) { vol = clamp(v, 0, 1); try { localStorage.setItem(KEY_VOL, String(vol)); } catch { /* egal */ } if (eng) eng.setVolume(vol); if (ctx) tapeLevel(); tell(); },
         subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
         /** Meldet jeden neuen Titel: { title, artist, kind, level, seed }. */
         onTrack(f) { trackL.add(f); return () => trackL.delete(f); },

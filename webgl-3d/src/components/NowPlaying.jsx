@@ -9,7 +9,28 @@ const rngOf = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 const HUES = { ski: [265, 320], trap: [350, 280], hop: [35, 15], hut: [18, 40], tense: [215, 235], night: [225, 255], menu: [200, 215], build: [185, 30] };
 const DARK = { night: 1, tense: 1, ski: 1, trap: 1 };
 
-const Cover = ({ track, size }) => {
+// Cover der aufgenommenen Stücke („Almrausch Tapes"): immer dieselbe Kassette mit Berg auf dem Etikett – daran erkennt
+// man die Reihe; Farbe und Bergkamm kommen aus dem Titel.
+const TapeCover = ({ track, size }) => {
+    const r = rngOf(track.seed), h = Math.floor(r() * 360), h2 = (h + 40 + r() * 60) % 360;
+    let ridge = 'M9 31 L9 26'; for (let i = 1; i <= 6; i++) ridge += ` L${(9 + 46 * i / 6).toFixed(1)} ${(27 - (i === 6 ? 1 : 2 + r() * 9)).toFixed(1)}`; ridge += ' L55 31 Z';
+    return (
+        <svg width={size} height={size} viewBox="0 0 64 64" style={{ borderRadius: size * 0.24, flex: 'none', display: 'block', transition: 'width 0.45s cubic-bezier(.3,1.3,.5,1), height 0.45s cubic-bezier(.3,1.3,.5,1)' }}>
+            <rect width="64" height="64" fill={`hsl(${h} 42% 30%)`} />
+            <rect x="4" y="11" width="56" height="42" rx="4" fill="#16181d" />
+            <rect x="7" y="14" width="50" height="19" rx="2" fill="#efe6d2" />
+            <rect x="7" y="14" width="50" height="4" fill={`hsl(${h2} 70% 58%)`} />
+            <circle cx={16 + r() * 30} cy="22.5" r="2.6" fill={`hsl(${h2} 80% 62%)`} />
+            <path d={ridge} fill={`hsl(${h} 38% 34%)`} />
+            <rect x="15" y="36" width="34" height="11" rx="5.5" fill="#2b2f37" />
+            {[22, 42].map((x) => <g key={x}><circle cx={x} cy="41.5" r="4" fill="#efe6d2" /><circle cx={x} cy="41.5" r="1.5" fill="#16181d" /></g>)}
+            <rect x="27" y="39.5" width="10" height="4" fill="#4a3a2c" />
+        </svg>
+    );
+};
+
+const Cover = ({ track, size }) => (track.kind === 'tape' ? <TapeCover track={track} size={size} /> : <CoverAny track={track} size={size} />);
+const CoverAny = ({ track, size }) => {
     const r = rngOf(track.seed), [h0, h1] = HUES[track.kind] || HUES.build, dark = !!DARK[track.kind], neon = track.kind === 'ski' || track.kind === 'trap';
     const ridge = (base, amp, n) => { let d = `M0 64 L0 ${base}`; for (let i = 1; i <= n; i++) d += ` L${(64 * i / n).toFixed(1)} ${(base - amp * (i === n ? 0.3 : r())).toFixed(1)}`; return d + ' L64 64 Z'; };
     const sx = 14 + r() * 36, sy = 12 + r() * 14, id = 'np' + track.seed;

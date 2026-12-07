@@ -592,6 +592,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   „Menü" ist eine kleine Pille links oben. Neue Kategorien bekommen ein `short` (sonst wird der Name abgeschnitten).
 - Stücke im Aufbau: `tense` gilt nur noch bei Sturm, Lawine, Unfall (Schneefall allein schaltete die Stücke ab), und
   komponierte Stücke behalten nachts ihre Melodie (leiser) – vorher hörte man sie fast nur beim Fahren.
+- Aufgenommene Stücke („Almrausch Tapes", Dez. 2026 – Wunsch des Nutzers: Lo-fi-Beat mit Zither, mal elektronischer, mal
+  ein Jodler, eigener erkennbarer Stil): Tondateien `public/music/<id>.mp3`, erzeugt mit dem freien Modell ACE-Step
+  (MIT) über Hugging Face – `python3 tools/gen-music.py` (in `webgl-3d/`) erzeugt die noch fehlenden aus der Liste `T`;
+  das kostenlose Tageskontingent reicht für rund sechs Stücke, der Schlüssel kommt nur über den Netz-Proxy bzw.
+  `HF_TOKEN`, nie ins Repo. Alle Texte dort beginnen mit derselben Klangsignatur `SIG`. Im Spiel: Liste `TAPES` in
+  `Music.js` (`in` = Lagen, `night`); hat eine Lage Stücke, spielt `createMusic` sie über EIN `<audio>`, das durch den
+  AudioContext geführt wird (`tapeTick`; am iPhone lässt sich die Lautstärke nur so regeln), und die Engine ruht
+  (`st.rest`). Bei `tense`, für die Einwürfe und wenn eine Datei nicht lädt, spielt weiter die erzeugte Musik; Lagen
+  ohne Stück (derzeit Fahren und Hütte) ebenso. Cover: `TapeCover` in `NowPlaying.jsx` – immer dieselbe Kassette,
+  Farbe und Bergkamm aus dem Titel. Die Stücke hat hier niemand gehört – Urteil des Nutzers einholen.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
