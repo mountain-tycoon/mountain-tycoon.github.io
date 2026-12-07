@@ -1102,6 +1102,48 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
 };
 
 /** Bildqualität wählen: selbst regelnd oder eine feste Stufe. Zeigt, was die aktuelle Stufe mitbringt. */
+/**
+ * Kamerafahrt: Breitbild-Balken, Textzeile der Einstellung, kurzer Schwarzschnitt bei jedem Wechsel. Das übrige HUD
+ * blendet die Klasse `mt-cine` an der Wurzel aus. Antippen oder Esc überspringt.
+ */
+const CINE_CSS = `
+.mt-cine > *:not(canvas):not(.mt-cine-ui){opacity:0 !important;pointer-events:none !important}
+.mt-cine-ui{position:fixed;inset:0;z-index:400;cursor:pointer;color:#e8eef6;-webkit-tap-highlight-color:transparent}
+.mt-cine-bar{position:absolute;left:0;right:0;height:11vh;background:#000;animation:mt-cine-bar .7s ease both}
+.mt-cine-bar.t{top:0;transform-origin:top}.mt-cine-bar.b{bottom:0;transform-origin:bottom}
+@keyframes mt-cine-bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.mt-cine-vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(0,0,0,0.42) 100%)}
+.mt-cine-cut{position:absolute;inset:0;background:#000;animation:mt-cine-cut .9s ease both}
+@keyframes mt-cine-cut{0%{opacity:1}100%{opacity:0}}
+.mt-cine-txt{position:absolute;left:0;right:0;bottom:16vh;text-align:center;padding:0 24px;text-shadow:0 2px 18px rgba(0,0,0,0.95);animation:mt-cine-txt var(--secs) ease both}
+@keyframes mt-cine-txt{0%{opacity:0;transform:translateY(8px)}16%{opacity:1;transform:none}84%{opacity:1}100%{opacity:0}}
+.mt-cine-h{font-size:clamp(16px,2.4vw,28px);font-weight:300;letter-spacing:0.16em}
+.mt-cine-s{margin-top:8px;font-size:11px;font-weight:700;letter-spacing:0.3em;text-transform:uppercase;color:#c8d2de}
+.mt-cine-skip{position:absolute;right:20px;bottom:calc(3.4vh + env(safe-area-inset-bottom,0px));font-size:10px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:rgba(232,238,246,0.6)}
+`;
+function CineOverlay({ cine, onSkip }) {
+    useEffect(() => {
+        const key = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') onSkip(); };
+        window.addEventListener('keydown', key);
+        return () => window.removeEventListener('keydown', key);
+    }, [onSkip]);
+    return (
+        <div className="mt-cine-ui" onClick={onSkip} role="presentation">
+            <style>{CINE_CSS}</style>
+            <div className="mt-cine-vig" />
+            <div key={'c' + cine.i} className="mt-cine-cut" />
+            <div className="mt-cine-bar t" /><div className="mt-cine-bar b" />
+            {cine.text && (
+                <div key={'t' + cine.i} className="mt-cine-txt" style={{ '--secs': cine.secs + 's' }}>
+                    <div className="mt-cine-h">{cine.text}</div>
+                    {cine.sub && <div className="mt-cine-s">{cine.sub}</div>}
+                </div>
+            )}
+            <div className="mt-cine-skip">Überspringen</div>
+        </div>
+    );
+}
+
 const GFX_CHOICES = [
     { n: -1, name: 'Automatisch', sub: 'passt sich der Bildrate an' },
     { n: 1, name: 'Sparsam', sub: 'grob, einfache Schatten' },
@@ -1138,6 +1180,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [active, setActive] = useState(null);      // aktives Item-key
     const [openCat, setOpenCat] = useState(null);    // geöffnete Kategorie
     const [stats, setStats] = useState(null);
+    const bornRef = useRef(0);
+    const [cine, setCine] = useState(null);       // laufende Kamerafahrt: { kind, i, n, text, sub, secs }
     const [won, setWon] = useState(false);
     const [wonDismissed, setWonDismissed] = useState(false);
     const [selInfo, setSelInfo] = useState(null);   // Infofeld für angeklicktes Objekt
@@ -1196,6 +1240,10 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         apiRef.current = api;
         // Zwei Bilder abwarten, dann steht die Welt wirklich im Bild – erst dann geht der Ladebildschirm weg.
         if (onReady) requestAnimationFrame(() => requestAnimationFrame(() => onReady()));
+        // Ankunft: ein neu begonnenes Gebiet stellt sich mit einer Kamerafahrt vor (nicht beim Fortsetzen)
+        const direct = import.meta.env.DEV && new URLSearchParams(window.location.search).get('level') && !new URLSearchParams(window.location.search).get('cine');
+        bornRef.current = performance.now();
+        const cineT = !initialSave && !direct ? setTimeout(() => apiRef.current?.playCine?.('arrival'), 1400) : 0;
         if (import.meta.env.DEV) window.__mtApi = api;      // nur beim Entwickeln: Szene von der Konsole aus prüfen
         setMoney(api.getMoney());
         api.setOnMoney((m) => setMoney(m));
@@ -1204,18 +1252,21 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnEvent?.((e) => setGameEvent(e));
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
+        api.setOnCine?.((c) => { setCine(c); if (c && c.i === 0 && c.tape) music.play(c.tape); });
         api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 11000); });
         api.setOnToast?.((m) => { setToast(m); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setToast(''), 25000); });
         api.setOnSelect?.((info) => setSelInfo(info));
         api.setOnPending?.((p) => setPendingAct(p));
         api.setOnSki?.((info) => setSki(info));
         api.setOnStats((st) => {
+            // die erste Bahn dieses Gebiets bekommt ihre Kamerafahrt (nur wenn sie jetzt gebaut wurde, nicht beim Laden)
+            if (statsRef.current && (statsRef.current.liftCount || 0) === 0 && (st.liftCount || 0) === 1 && performance.now() - bornRef.current > 6000) setTimeout(() => apiRef.current?.playCine?.('firstLift'), 900);
             statsRef.current = st;
             setStats(st);
             if ((level?.objectives?.length > 0) && level.objectives.every(o => evaluateObjective(o, st).done)) {
                 wonRef.current = true;
                 setWon(prev => {
-                    if (!prev) setTimeout(() => music.stinger('win'), 200);
+                    if (!prev) { setTimeout(() => music.stinger('win'), 200); setTimeout(() => apiRef.current?.playCine?.('victory'), 1600); }
                     if (!prev && level?.id && !level.isSandbox) {
                         const before = loadProgress().completed.length;
                         markLevelCompleted(level.id);
@@ -1244,7 +1295,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         setStats(api.getStats());
         return () => {
             if (saver) { saver.flush(true); saver.dispose(); }
-            api.dispose(); apiRef.current = null;
+            clearTimeout(cineT); api.dispose(); apiRef.current = null;
         };
     }, [level, initialSave]);
 
@@ -1374,11 +1425,12 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const sheetMaxH = Math.max(150, Math.round(narrow ? vp.h * 0.46 : vp.h - BAR_H - 96));
 
     return (
-        <div style={{ position: 'fixed', inset: 0, background: '#0b1a30', overflow: 'hidden',
+        <div className={cine ? 'mt-cine' : undefined} style={{ position: 'fixed', inset: 0, background: '#0b1a30', overflow: 'hidden',
                       // Die Seite selbst soll weder zoomen noch scrollen noch Text markieren – nur das Spiel reagiert.
                       touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none',
                       WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent' }}>
             <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', cursor: active || picking ? 'crosshair' : 'grab' }} />
+            {cine && <CineOverlay cine={cine} onSkip={() => apiRef.current?.stopCine?.()} />}
 
             {/* Kopfzeile: nur der Rückweg ins Menü; alle Zahlen sitzen zentriert oben */}
             {skiing ? (
@@ -1818,7 +1870,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
             <GameIsland compact={compact} event={gameEvent} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
-                        more={skiing ? null : { land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
+                        more={skiing ? null : { onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
                         pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }

@@ -7299,6 +7299,96 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const moonSun = new THREE.Color(0xbfd3f2);     // kühles Mondlicht für die Nacht
     // Sekunden pro voller Zyklus (Tag->Abend->Nacht->Tag). Früher 110 s: da dämmerte es
     // gefühlt ununterbrochen. Jetzt dauert ein Spieltag fünf Minuten, gut die Hälfte davon ist heller Tag.
+    // ===== KAMERAFAHRTEN (Dez. 2026) =====
+    // Kurze Filme im ECHTEN Gebiet: die Kamera fährt vorgegebene Einstellungen ab (Drehpunkt, Richtung, Neigung,
+    // Abstand – jeweils Anfang und Ende), dazwischen wird hart geschnitten. Das HUD legt Breitbild-Balken und die
+    // Textzeile darüber (`setOnCine`), die Simulation läuft weiter. `CINE` baut die Einstellungen aus dem, was im
+    // Gebiet steht – eine neue Szene ist ein weiterer Eintrag dort. Bausteine für eine spätere Spielgeschichte.
+    let cine = null, onCine = null;
+    const cineCtx = () => {
+        const sm = worldPosSmooth(RSX, RSY), bs = worldPosSmooth(BASE_GX, BASE_GY);
+        return { sm, bs, az: Math.atan2(bs.x - sm.x, bs.z - sm.z), d: Math.hypot(bs.x - sm.x, bs.z - sm.z), S: worldSpan,
+            lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ name: r.name, a: worldPosSmooth(r.bottom.gx, r.bottom.gy), b: worldPosSmooth(r.top.gx, r.top.gy) })),
+            name: (level && level.name) || 'Das Gebiet' };
+    };
+    const mixP = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u });
+    const CINE = {
+        /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
+        arrival: (c) => ({ tape: 'gletscher', shots: [
+            { secs: 7.5, text: c.name, sub: 'Ein Berg, noch unberührt.',
+                from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
+            { secs: 7.5, text: 'Kein Lift. Keine Piste. Nur Schnee.',
+                // Talflug: die Kamera steht BERGSEITIG und schaut hinunter (talseitig füllte die Felswand das ganze Bild)
+                from: { ...mixP(c.sm, c.bs, 0.4), az: c.az + Math.PI - 0.35, pol: 1.18, dist: 84 }, to: { ...mixP(c.sm, c.bs, 0.8), az: c.az + Math.PI + 0.1, pol: 1.3, dist: 62 } },
+            { secs: 8, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
+                from: { ...c.bs, az: c.az + 1.0, pol: 1.44, dist: 56 }, to: { ...c.bs, az: c.az + 0.35, pol: 1.47, dist: 38 } },
+        ] }),
+        /** Die erste Bahn steht: an der Talstation, dann die Trasse hinauf. */
+        firstLift: (c) => {
+            const L = c.lifts[c.lifts.length - 1]; if (!L) return null;
+            const az = Math.atan2(L.a.x - L.b.x, L.a.z - L.b.z), len = Math.hypot(L.b.x - L.a.x, L.b.z - L.a.z);
+            return { tape: 'kantenstrom', shots: [
+                { secs: 7, text: L.name || 'Die erste Bahn', sub: 'Deine erste Bahn.',
+                    from: { ...L.a, az: az + 1.3, pol: 1.38, dist: 44 }, to: { ...L.a, az: az + 0.5, pol: 1.42, dist: 30 } },
+                { secs: 8, text: 'Jetzt geht es hinauf.',
+                    from: { ...mixP(L.a, L.b, 0.15), az: az + 0.35, pol: 1.25, dist: Math.max(40, len * 0.5) }, to: { ...mixP(L.a, L.b, 0.85), az: az - 0.2, pol: 1.3, dist: Math.max(34, len * 0.38) } },
+                { secs: 7, text: 'Die Gäste werden kommen.',
+                    from: { ...L.b, az: az + Math.PI - 0.5, pol: 1.3, dist: Math.max(50, len * 0.6) }, to: { ...L.b, az: az + Math.PI + 0.1, pol: 1.36, dist: Math.max(40, len * 0.45) } },
+            ] };
+        },
+        /** Gebiet geschafft: am Ort vorbei, dann der Blick hinauf zum Gipfel. */
+        victory: (c) => ({ tape: 'jodeltape', shots: [
+            { secs: 7, text: 'Geschafft.',
+                from: { ...c.bs, az: c.az - 0.9, pol: 1.46, dist: 44 }, to: { ...c.bs, az: c.az - 0.2, pol: 1.42, dist: 64 } },
+            { secs: 9, text: c.name, sub: 'Dein Berg. Dein Gebiet.',
+                from: { ...mixP(c.sm, c.bs, 0.7), az: c.az + 0.5, pol: 1.4, dist: 90 }, to: { ...mixP(c.sm, c.bs, 0.5), az: c.az - 0.1, pol: 1.3, dist: 150 } },
+        ] }),
+        /** Rundflug über das, was der Spieler gebaut hat (Knopf „Kamerafahrt"). */
+        tour: (c) => {
+            const shots = [{ secs: 6.5, text: c.name,
+                from: { ...mixP(c.sm, c.bs, 0.6), az: c.az + 0.7, pol: 1.36, dist: 150 }, to: { ...mixP(c.sm, c.bs, 0.65), az: c.az + 0.2, pol: 1.4, dist: 110 } }];
+            const big = placedBuildings.filter(b => b.type !== 'lift' && b.rec && BUILD_DEFS[b.type]).sort((p, q) => (q.cost || 0) - (p.cost || 0)).slice(0, 2);
+            c.lifts.slice(-3).forEach((L, i) => {
+                const az = Math.atan2(L.a.x - L.b.x, L.a.z - L.b.z), len = Math.hypot(L.b.x - L.a.x, L.b.z - L.a.z), sg = i % 2 ? -1 : 1;
+                shots.push({ secs: 6.5, text: L.name || 'Bahn',
+                    from: { ...mixP(L.a, L.b, 0.1), az: az + sg * 0.9, pol: 1.36, dist: Math.max(34, len * 0.3) }, to: { ...mixP(L.a, L.b, 0.6), az: az + sg * 0.3, pol: 1.3, dist: Math.max(40, len * 0.42) } });
+            });
+            big.forEach((b, i) => {
+                const sg = i % 2 ? -1 : 1, P = { x: b.rec.x, z: b.rec.z };
+                let nm = null; try { const sel = selectables.find(q => Math.hypot(q.x - P.x, q.z - P.z) < 1.2); nm = sel ? infoFor(sel) : null; } catch { nm = null; }
+                shots.push({ secs: 6, text: (nm && nm.name) || '',
+                    from: { ...P, az: c.az + sg * 1.2, pol: 1.4, dist: 26 + (b.rec.r || 3) * 3 }, to: { ...P, az: c.az + sg * 0.4, pol: 1.34, dist: 20 + (b.rec.r || 3) * 3 } });
+            });
+            shots.push({ secs: 7, text: 'Dein Berg. Dein Gebiet.',
+                from: { ...c.bs, az: c.az + 0.3, pol: 1.45, dist: 46 }, to: { ...mixP(c.sm, c.bs, 0.8), az: c.az - 0.3, pol: 1.34, dist: 120 } });
+            return { tape: 'gletscher', shots };
+        },
+    };
+    let cineBack = null;
+    const cineTell = () => { if (onCine) { const sh = cine && cine.shots[cine.i]; onCine(cine ? { kind: cine.kind, tape: cine.tape, i: cine.i, n: cine.shots.length, text: sh.text || '', sub: sh.sub || '', secs: sh.secs } : null); } };
+    const playCine = (kind) => {
+        if (cine || !CINE[kind] || (skiRun && skiRun.active())) return false;
+        const def = CINE[kind](cineCtx());
+        if (!def || !def.shots.length) return false;
+        cineBack = orbit.getState();
+        cine = { kind, tape: def.tape, shots: def.shots, i: 0, t: 0 };
+        orbit.setEnabled(false); cineTell();
+        return true;
+    };
+    function endCine() {
+        if (!cine) return;
+        cine = null; orbit.setEnabled(true);
+        if (cineBack) orbit.setState(cineBack);
+        cineBack = null; cineTell();
+    }
+    function cineStep(dt) {
+        const c = cine; c.t += Math.min(dt, 0.5);
+        if (c.t >= c.shots[c.i].secs) { c.i++; c.t = 0; if (c.i >= c.shots.length) { endCine(); return; } cineTell(); }
+        const sh = c.shots[c.i], u = c.t / sh.secs, e = u * (0.35 + 0.65 * u * (3 - 2 * u)), a = sh.from, b = sh.to;      // ruhige Fahrt, zum Ende leicht auslaufend
+        const k = Math.min(1, e);
+        orbit.setState({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, az: a.az + (b.az - a.az) * k, pol: a.pol + (b.pol - a.pol) * k, dist: a.dist + (b.dist - a.dist) * k });
+    }
+
     const CYCLE = 300;
     // Nicht jeder Abend wird ein Postkarten-Sonnenuntergang: pro Zyklus wird
     // gewürfelt, ob es einen gibt und wie kräftig er ausfällt.
@@ -7547,7 +7637,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let shadowTick = 0;
     let skipRender = false;   // nur beim Entwickeln: Bild auslassen, um die Rechenzeit je Bild zu messen
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
-        Object.assign(window.__mtCam, { wind, plume: (v) => { plumeTest = v; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
+        Object.assign(window.__mtCam, { cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
@@ -7593,7 +7683,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateBreakdowns(t, dt);
         updateAvalanche(t, dt);
         updateAir(t, dt);
-        if (!(skiRun && skiRun.active())) orbit.step();     // laufender Kameraflug
+        if (cine) cineStep(dt); else if (!(skiRun && skiRun.active())) orbit.step();     // Kamerafahrt bzw. laufender Kameraflug
         updateFog();           // Dunst an Kartengröße und Zoom anpassen
         updateConstructions(dt);
         updateQueue(t);
@@ -11459,6 +11549,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setOnBuildHint(cb){ onBuildHint = cb; },
         setOnToast(cb){ onToast = cb; },
         setOnRadio(cb){ onRadio = cb; },
+        setOnCine(cb){ onCine = cb; },
+        playCine(kind){ return playCine(kind); },
+        stopCine(){ endCine(); },
         setOnEvent(cb){ onEvent = cb; },
         // Bildqualität: fix = -1 regelt sich selbst, sonst feste Stufe 0…Q_MAX.
         /** Stimmung für die Musik: Tageslicht 0…1 und Schneefall 0…1. */

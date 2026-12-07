@@ -207,6 +207,7 @@ const TAPES = [
     { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'], sig: true },      // Erkennungsstück: eröffnet jede Sitzung und den Vorspann
     { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },
     { id: 'neonjodler', title: 'Neonjodler', artist: 'DJ Almöhi', in: ['ski'] },
+    { id: 'stubenbeat', title: 'Stubenbeat', artist: 'Gamsbart Crew', in: ['hut'] },
 ];
 const TAPE_GAIN = 0.85;
 export const MUSIC_TAPE_COUNT = TAPES.length;
@@ -832,31 +833,32 @@ function createMusic() {
     const listeners = new Set(), tell = () => { for (const f of listeners) f({ on, vol }); };
 
     // ---------- aufgenommene Stücke: ein <audio>, durch den AudioContext geführt (am iPhone lässt sich nur so die Lautstärke regeln) ----------
-    let el = null, tapeG = null, tape = null, tapeN = (Math.random() * 97) | 0, swapT = 0, tapeSkip = false, tapeWant = null, tapeFirst = true;
+    let el = null, tapeG = null, tape = null, tapeN = (Math.random() * 97) | 0, swapT = 0, tapeSkip = false, tapeWant = null, tapeFirst = true, tapeHold = null;
     const bad = new Set();
     const tapesFor = (mode) => (pending.tense ? [] : TAPES.filter((x) => x.in.includes(mode) && !bad.has(x.id)));
     const tapeLevel = () => { if (tapeG) tapeG.gain.setTargetAtTime(tape && !swapT ? vol * TAPE_GAIN * (pending.crash ? 0.35 : 1) : 0, ctx.currentTime, 0.12); };
     const tapeTick = (now) => {
         const list = tapesFor(pending.mode);
-        eng.set({ rest: list.length > 0 });
+        eng.set({ rest: list.length > 0 || !!tapeHold || !!tapeWant });
         if (!el) {
-            if (!list.length) return;
+            if (!list.length && !tapeWant) return;
             el = new Audio(); el.preload = 'auto';
             el.addEventListener('ended', () => { tapeSkip = true; });
             el.addEventListener('error', () => { if (tape) { bad.add(tape.id); tape = null; } });
             tapeG = ctx.createGain(); tapeG.gain.value = 0;
             ctx.createMediaElementSource(el).connect(tapeG); tapeG.connect(ctx.destination);
         }
-        const fits = tape && list.includes(tape);
+        const fits = tape && (list.includes(tape) || tape === tapeHold);      // ein gewünschtes Stück (Vorspann, Kamerafahrt) läuft auch in einer fremden Lage zu Ende
         if ((tape && !fits) || (fits && tapeSkip)) { if (!swapT) swapT = now + (el.ended ? 0 : 450); }      // erst ausblenden …
-        else if (!tape && list.length && !swapT) swapT = now;
+        else if (!tape && (list.length || tapeWant) && !swapT) swapT = now;
         if (swapT && now >= swapT) {                                                                          // … dann das nächste Stück
             swapT = 0; tapeSkip = false; el.pause();
-            if (list.length) {
-                const dark = pending.mode === 'build' && pending.day < 0.3, pool = dark && list.some((x) => x.night) ? list.filter((x) => x.night) : list;
-                let nx = (tapeWant && list.find((x) => x.id === tapeWant)) || (tapeFirst && list.find((x) => x.sig)) || null;
-                if (!nx) { nx = pool[++tapeN % pool.length]; if (nx === tape && pool.length > 1) nx = pool[++tapeN % pool.length]; }
-                tapeWant = null; tapeFirst = false;
+            const dark = pending.mode === 'build' && pending.day < 0.3, pool = dark && list.some((x) => x.night) ? list.filter((x) => x.night) : list;
+            let nx = (tapeWant && TAPES.find((x) => x.id === tapeWant && !bad.has(x.id))) || (tapeFirst && list.find((x) => x.sig)) || null;
+            if (!nx && pool.length) { nx = pool[++tapeN % pool.length]; if (nx === tape && pool.length > 1) nx = pool[++tapeN % pool.length]; }
+            tapeHold = tapeWant && nx ? nx : null; tapeWant = null;
+            if (nx) {
+                tapeFirst = false;
                 tape = nx; el.src = import.meta.env.BASE_URL + 'music/' + tape.id + '.mp3'; el.play().catch(() => {});
                 track = { title: tape.title, artist: tape.artist, kind: 'tape', n: tapeN, level: pending.level, seed: hashStr(tape.id) };
                 for (const f of trackL) f(track);

@@ -303,6 +303,11 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
                                         </button>
                                     </>
                                 )}
+                                {more.onCine && (
+                                    <button className="mt-isl-btn" onClick={() => { setSel(null); more.onCine(); }} style={{ width: '100%', textAlign: 'left', marginBottom: 12 }}>
+                                        Kamerafahrt durchs Gebiet
+                                    </button>
+                                )}
                                 {more.gfx && (
                                     <>
                                         <Head>Bildqualität · Stufe {more.gfx.tier} von {more.gfx.max}</Head>
