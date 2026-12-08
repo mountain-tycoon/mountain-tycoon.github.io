@@ -30,6 +30,8 @@ const CSS = `
 @keyframes mi-fade{0%{opacity:0}18%{opacity:1}80%{opacity:1}100%{opacity:0}}
 @keyframes mi-pan{from{transform:scale(var(--s0)) translate(var(--x0),var(--y0))}to{transform:scale(var(--s1)) translate(var(--x1),var(--y1))}}
 .mi-shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.mi-blur{display:none;position:absolute;inset:-8%;background-size:cover;background-position:center;filter:blur(22px) brightness(0.55)}
+@media (orientation: portrait){.mi-shot.mi-film{background-image:none !important}.mi-film .mi-blur{display:block}.mi-shot video{object-fit:contain;transform:scale(1.3)}}
 .mi-bar{position:absolute;left:0;right:0;height:11vh;background:#000;z-index:3}
 .mi-bar.t{top:0}.mi-bar.b{bottom:0}
 .mi-vig{position:absolute;inset:0;z-index:2;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,0.55) 100%)}
@@ -92,10 +94,11 @@ const Intro = ({ onDone, auto = true }) => {
             ) : (
                 <>
                     {SHOTS.map((s, i) => (
-                        <div key={s.img} className="mi-shot" style={{
+                        <div key={s.img} className={s.video ? 'mi-shot mi-film' : 'mi-shot'} style={{
                             backgroundImage: `url(${BASE}bg/${s.img})`, animationDelay: `${i * SHOT - 0.7}s`,
                             '--s0': s.from[0], '--x0': s.from[1] + '%', '--y0': s.from[2] + '%', '--s1': s.to[0], '--x1': s.to[1] + '%', '--y1': s.to[2] + '%',
                         }}>
+                            {s.video ? <div className="mi-blur" style={{ backgroundImage: `url(${BASE}bg/${s.img})` }} /> : null}
                             {s.video ? <video ref={(el) => { vids.current[i] = el; }} src={BASE + 'intro/' + s.video} poster={BASE + 'bg/' + s.img} muted playsInline preload="auto" /> : null}
                         </div>
                     ))}
