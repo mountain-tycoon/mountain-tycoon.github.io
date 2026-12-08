@@ -3,7 +3,8 @@
 // Ein kurzer Film vor dem Hauptmenü: fünf Bergbilder vom letzten Dunkel bis zum Sonnenaufgang, langsam
 // geschwenkt, im Breitbild mit Balken, dazu je eine Zeile Text – am Ende das Logo. Musik: das Erkennungsstück
 // (`music.play`). Ton darf erst nach einer Eingabe laufen, deshalb beginnt der Film mit einem Antippen.
-// Jede weitere Eingabe überspringt ihn. Nur CSS-Bewegung, keine Videodatei.
+// Jede weitere Eingabe überspringt ihn. Die Bilder bewegen sich nur per CSS; eine Einstellung ist ein kurzer
+// erzeugter Film (`video`, public/intro/ – Pistenraupen im Morgengrauen, ohne Ton), mit Standbild als Ersatz.
 // ============================================================
 import React, { useEffect, useRef, useState } from 'react';
 import { music } from '../../webgl/Music.js';
@@ -14,7 +15,8 @@ const SHOT = 4.6;            // Sekunden je Bild
 /** Bild, Textzeile, Schwenk (Anfang → Ende: Maßstab und Versatz in Prozent). */
 const SHOTS = [
     { img: 'bg2.jpg', text: 'Noch schläft der Berg.', from: [1.18, 3, 2], to: [1.06, -2, 0] },
-    { img: 'bg7.jpg', text: 'Die letzten Bahnen sind gewalzt.', from: [1.08, -3, 0], to: [1.2, 2, -2] },
+    { img: 'bg7.jpg', text: 'Im Osten wird es hell.', from: [1.08, -3, 0], to: [1.2, 2, -2] },
+    { img: 'bg1.jpg', video: 'raupen.mp4', text: 'Die Raupen ziehen ihre letzten Bahnen.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
     { img: 'bg6.jpg', text: 'Die ersten Sessel schweben hinauf.', from: [1.22, -2, 4], to: [1.08, 2, -1] },
     { img: 'bg9.jpg', text: 'In der Hütte brennt schon Licht.', from: [1.06, 2, -1], to: [1.24, -3, 1] },
     { img: 'bg3.jpg', text: 'Gleich gehört er dir.', from: [1.2, 0, 3], to: [1.05, 0, 0] },
@@ -27,6 +29,7 @@ const CSS = `
 .mi-play .mi-shot{animation:mi-fade ${SHOT + 1.4}s linear both, mi-pan ${SHOT + 1.4}s linear both}
 @keyframes mi-fade{0%{opacity:0}18%{opacity:1}80%{opacity:1}100%{opacity:0}}
 @keyframes mi-pan{from{transform:scale(var(--s0)) translate(var(--x0),var(--y0))}to{transform:scale(var(--s1)) translate(var(--x1),var(--y1))}}
+.mi-shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .mi-bar{position:absolute;left:0;right:0;height:11vh;background:#000;z-index:3}
 .mi-bar.t{top:0}.mi-bar.b{bottom:0}
 .mi-vig{position:absolute;inset:0;z-index:2;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,0.55) 100%)}
@@ -68,6 +71,13 @@ const Intro = ({ onDone, auto = true }) => {
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
     });
+    // Film-Einstellungen starten genau mit ihrer Einblendung
+    const vids = useRef({});
+    useEffect(() => {
+        if (phase !== 'play') return undefined;
+        const ts = SHOTS.map((s, i) => (s.video ? setTimeout(() => { const v = vids.current[i]; if (v) { try { v.currentTime = 0; } catch { /* noch nicht geladen */ } const p = v.play(); if (p && p.catch) p.catch(() => {}); } }, Math.max(0, i * SHOT - 0.5) * 1000) : 0));
+        return () => ts.forEach((t) => t && clearTimeout(t));
+    }, [phase]);
     // Bilder vorab laden, damit die Überblendungen nicht ins Leere laufen
     useEffect(() => { for (const s of SHOTS) { const im = new Image(); im.src = BASE + 'bg/' + s.img; } }, []);
 
@@ -85,7 +95,9 @@ const Intro = ({ onDone, auto = true }) => {
                         <div key={s.img} className="mi-shot" style={{
                             backgroundImage: `url(${BASE}bg/${s.img})`, animationDelay: `${i * SHOT - 0.7}s`,
                             '--s0': s.from[0], '--x0': s.from[1] + '%', '--y0': s.from[2] + '%', '--s1': s.to[0], '--x1': s.to[1] + '%', '--y1': s.to[2] + '%',
-                        }} />
+                        }}>
+                            {s.video ? <video ref={(el) => { vids.current[i] = el; }} src={BASE + 'intro/' + s.video} poster={BASE + 'bg/' + s.img} muted playsInline preload="auto" /> : null}
+                        </div>
                     ))}
                     <div className="mi-vig" />
                     {SHOTS.map((s, i) => <div key={s.text} className="mi-line" style={{ animationDelay: `${i * SHOT + 0.5}s` }}>{s.text}</div>)}
