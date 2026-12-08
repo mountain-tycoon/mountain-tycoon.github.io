@@ -17,8 +17,8 @@ const SHOTS = [
     { img: 'bg2.jpg', text: 'Noch schläft der Berg.', from: [1.18, 3, 2], to: [1.06, -2, 0] },
     { img: 'bg7.jpg', text: 'Im Osten wird es hell.', from: [1.08, -3, 0], to: [1.2, 2, -2] },
     { img: 'bg1.jpg', video: 'raupen.mp4', text: 'Die Raupen ziehen ihre letzten Bahnen.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
-    { img: 'bg6.jpg', text: 'Die ersten Sessel schweben hinauf.', from: [1.22, -2, 4], to: [1.08, 2, -1] },
-    { img: 'bg9.jpg', text: 'In der Hütte brennt schon Licht.', from: [1.06, 2, -1], to: [1.24, -3, 1] },
+    { img: 'bg6.jpg', video: 'sessel.mp4', text: 'Die ersten Sessel schweben hinauf.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
+    { img: 'bg9.jpg', video: 'huette.mp4', text: 'In der Hütte brennt schon Licht.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
     { img: 'bg3.jpg', text: 'Gleich gehört er dir.', from: [1.2, 0, 3], to: [1.05, 0, 0] },
 ];
 const END = SHOTS.length * SHOT;      // danach das Logo

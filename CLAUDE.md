@@ -632,10 +632,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
-  geschwenkt, Breitbild-Balken, je eine Textzeile, am Ende das Logo – Bewegung per CSS. Eine Einstellung ist ein erzeugter Film (`video` in `SHOTS`,
-  `public/intro/raupen.mp4`: Pistenraupen im Morgengrauen, 6 s, ohne Ton; mit Wan 2.2 Bild-zu-Video auf Hugging Face aus
-  `bg1.jpg` erzeugt, mit ffmpeg auf 27 Bilder/s zwischengerechnet – das Gratis-Kontingent teilt er sich mit der Musik,
-  rund zwei Clips am Tag). Weitere Filme ebenso: Datei nach `public/intro/`, Eintrag mit `video` und Standbild `img`. Er läuft von selbst
+  geschwenkt, Breitbild-Balken, je eine Textzeile, am Ende das Logo – Bewegung per CSS. Drei Einstellungen sind erzeugte Filme (`video` in `SHOTS`,
+  `public/intro/raupen.mp4`, `sessel.mp4`, `huette.mp4`: je 6 s, ohne Ton; mit Wan 2.2 Bild-zu-Video auf Hugging Face aus
+  den Menübildern erzeugt (Aufruf: Warteschlange des Space `zerogpu-aoti/wan2-2-fp8da-aoti-faster`, 5 s je Clip), mit ffmpeg auf 27 Bilder/s zwischengerechnet – das Gratis-Kontingent teilt er sich mit der Musik,
+  rund vier Clips am Tag, dann bleibt nichts für Musik). Weitere Filme ebenso: Datei nach `public/intro/`, Eintrag mit `video` und Standbild `img`. Er läuft von selbst
   höchstens einmal am Tag (`introSeen.js`, `localStorage['mt.introDay']`) und beginnt mit „Antippen" (Ton darf erst nach
   einer Eingabe laufen); jede weitere Eingabe überspringt ihn. Im Menü: Knopf „Vorspann" (am Handy „▶").
 - Kamerafahrten im Spiel (Dez. 2026, Block „KAMERAFAHRTEN" in `Scene3D.js`; Wunsch: echte Spielszenen filmisch, als
