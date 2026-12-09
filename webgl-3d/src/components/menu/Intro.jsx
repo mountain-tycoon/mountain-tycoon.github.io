@@ -14,12 +14,12 @@ const BASE = import.meta.env.BASE_URL;
 const SHOT = 4.6;            // Sekunden je Bild
 /** Bild, Textzeile, Schwenk (Anfang → Ende: Maßstab und Versatz in Prozent). */
 const SHOTS = [
-    { img: 'bg2.jpg', text: 'Noch schläft der Berg.', from: [1.18, 3, 2], to: [1.06, -2, 0] },
+    { img: 'bg2.jpg', video: 'gipfel.mp4', text: 'Noch schläft der Berg.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
     { img: 'bg7.jpg', text: 'Im Osten wird es hell.', from: [1.08, -3, 0], to: [1.2, 2, -2] },
     { img: 'bg1.jpg', video: 'raupen.mp4', text: 'Die Raupen ziehen ihre letzten Bahnen.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
     { img: 'bg6.jpg', video: 'sessel.mp4', text: 'Die ersten Sessel schweben hinauf.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
     { img: 'bg9.jpg', video: 'huette.mp4', text: 'In der Hütte brennt schon Licht.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
-    { img: 'bg3.jpg', text: 'Gleich gehört er dir.', from: [1.2, 0, 3], to: [1.05, 0, 0] },
+    { img: 'bg3.jpg', video: 'sonne.mp4', text: 'Gleich gehört er dir.', from: [1.03, 0, 0], to: [1.03, 0, 0] },
 ];
 const END = SHOTS.length * SHOT;      // danach das Logo
 const TOTAL = END + 5.2;

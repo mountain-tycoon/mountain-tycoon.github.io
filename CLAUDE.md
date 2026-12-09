@@ -632,8 +632,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
-  geschwenkt, Breitbild-Balken, je eine Textzeile, am Ende das Logo – Bewegung per CSS. Drei Einstellungen sind erzeugte Filme (`video` in `SHOTS`,
-  `public/intro/raupen.mp4`, `sessel.mp4`, `huette.mp4`: je 6 s, ohne Ton; mit Wan 2.2 Bild-zu-Video auf Hugging Face aus
+  geschwenkt, Breitbild-Balken, je eine Textzeile, am Ende das Logo – Bewegung per CSS. Fünf der sechs Einstellungen sind erzeugte Filme (`video` in `SHOTS`,
+  `public/intro/gipfel.mp4`, `raupen.mp4`, `sessel.mp4`, `huette.mp4`, `sonne.mp4`; nur „Im Osten wird es hell" ist noch ein Foto: je 6 s, ohne Ton; mit Wan 2.2 Bild-zu-Video auf Hugging Face aus
   den Menübildern erzeugt (Aufruf: Warteschlange des Space `zerogpu-aoti/wan2-2-fp8da-aoti-faster`, 5 s je Clip), mit ffmpeg auf 27 Bilder/s zwischengerechnet – das Gratis-Kontingent teilt er sich mit der Musik,
   rund vier Clips am Tag, dann bleibt nichts für Musik). Weitere Filme ebenso: Datei nach `public/intro/`, Eintrag mit `video` und Standbild `img`. Im Hochformat (Handy) füllt das Bild
   nicht den Schirm (das schnitt fast alles weg): ALLE Einstellungen, Foto wie Film, liegen als gleich großes Feld in voller
