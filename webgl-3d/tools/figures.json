@@ -1,7 +1,216 @@
 {
+ "boss_mittelgebirge": {
+  "macro": {
+   "gender": 1,
+   "age": 0.72,
+   "muscle": 0.5,
+   "weight": 0.62,
+   "height": 0.5
+  },
+  "skin": "old_caucasian_male",
+  "hair": "short01",
+  "hairCol": [
+   0.62,
+   0.62,
+   0.62
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.185,
+    0.439,
+    0.312
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  },
+  "beard": "full",
+  "beardK": 0.6
+ },
+ "boss_vorland": {
+  "macro": {
+   "gender": 0,
+   "age": 0.45,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5
+  },
+  "skin": "young_caucasian_female",
+  "hair": "bob02",
+  "hairCol": [
+   0.3,
+   0.2,
+   0.12
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.233,
+    0.424,
+    0.667
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  }
+ },
+ "boss_schweiz": {
+  "macro": {
+   "gender": 1,
+   "age": 0.8,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5
+  },
+  "skin": "old_caucasian_male",
+  "hair": "short04",
+  "hairCol": [
+   1.1,
+   1.1,
+   1.08
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.794,
+    0.201,
+    0.175
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  },
+  "beard": "mustache",
+  "beardK": 0.75
+ },
+ "boss_frankreich": {
+  "macro": {
+   "gender": 0,
+   "age": 0.5,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5
+  },
+  "skin": "middleage_caucasian_female",
+  "hair": "bob01",
+  "hairCol": [
+   0.18,
+   0.12,
+   0.08
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.169,
+    0.312,
+    0.614
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  }
+ },
+ "boss_alpen": {
+  "macro": {
+   "gender": 1,
+   "age": 0.58,
+   "muscle": 0.6,
+   "weight": 0.6,
+   "height": 0.5
+  },
+  "skin": "middleage_caucasian_male",
+  "hair": "short02",
+  "hairCol": [
+   0.3,
+   0.2,
+   0.12
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.667,
+    0.201,
+    0.175
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  },
+  "beard": "full",
+  "beardK": 0.7
+ },
+ "boss_italien": {
+  "macro": {
+   "gender": 0,
+   "age": 0.48,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5
+  },
+  "skin": "young_caucasian_female2",
+  "hair": "long01",
+  "hairCol": [
+   0.07,
+   0.07,
+   0.08
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.185,
+    0.487,
+    0.36
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  }
+ },
+ "boss_norwegen": {
+  "macro": {
+   "gender": 0,
+   "age": 0.47,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.62
+  },
+  "skin": "young_caucasian_female",
+  "hair": "ponytail01",
+  "hairCol": [
+   0.82,
+   0.66,
+   0.4
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.143,
+    0.275,
+    0.439
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  }
+ },
  "boss_rockies": {
   "macro": {
-   "gender": 1.0,
+   "gender": 1,
    "age": 0.6,
    "muscle": 0.64,
    "weight": 0.5,
@@ -9,46 +218,128 @@
   },
   "skin": "middleage_caucasian_male",
   "hair": "short02",
-  "stubble": 0.42,
-  "clothes": [
-   "male_casualsuit05",
-   "shoes03"
+  "hairCol": [
+   0.3,
+   0.2,
+   0.12
   ],
-  "recolor": {
-   "male_casualsuit05_diffuse": [
-    [
-     "any",
-     [
-      0.19,
-      0.2,
-      0.23
-     ],
-     0.75,
-     [
-      0,
-      0.53,
-      0.6,
-      1
-     ]
-    ],
-    [
-     "nearred",
-     [
-      0.2,
-      0.2,
-      0.22
-     ],
-     0.9
-    ],
-    [
-     "any",
-     [
-      1.0,
-      0.52,
-      0.12
-     ],
-     2.6
-    ]
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.93,
+    0.42,
+    0.1
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  },
+  "beard": "stubble",
+  "beardK": 0.5
+ },
+ "boss_kanada": {
+  "macro": {
+   "gender": 0,
+   "age": 0.5,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5
+  },
+  "skin": "middleage_caucasian_female",
+  "hair": "long01",
+  "hairCol": [
+   0.5,
+   0.19,
+   0.09
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.699,
+    0.169,
+    0.191
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  }
+ },
+ "boss_anden": {
+  "macro": {
+   "gender": 1,
+   "age": 0.58,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5,
+   "race": {
+    "asian": 0.45,
+    "caucasian": 0.4,
+    "african": 0.15
+   }
+  },
+  "skin": "middleage_asian_male",
+  "hair": "short04",
+  "hairCol": [
+   0.07,
+   0.07,
+   0.08
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.487,
+    0.249,
+    0.614
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
+   ]
+  },
+  "beard": "mustache",
+  "beardK": 0.8,
+  "skinTint": [
+   0.86,
+   0.76,
+   0.68
+  ]
+ },
+ "boss_japan": {
+  "macro": {
+   "gender": 1,
+   "age": 0.55,
+   "muscle": 0.5,
+   "weight": 0.5,
+   "height": 0.5,
+   "race": {
+    "asian": 1.0,
+    "caucasian": 0.0,
+    "african": 0.0
+   }
+  },
+  "skin": "middleage_asian_male",
+  "hair": "short01",
+  "hairCol": [
+   0.07,
+   0.07,
+   0.08
+  ],
+  "brows": "eyebrow001",
+  "ski": {
+   "jacket": [
+    0.169,
+    0.424,
+    0.551
+   ],
+   "band": [
+    0.13,
+    0.14,
+    0.16
    ]
   }
  }

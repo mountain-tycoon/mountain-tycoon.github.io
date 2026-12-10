@@ -18,7 +18,7 @@ import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructo
 import { makeClouds, makeSkyDome, makeMoon } from './Sky3D.js';
 import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
-import { makeBoss } from './Boss3D.js';
+import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
@@ -7317,28 +7317,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ name: r.name, a: worldPosSmooth(r.bottom.gx, r.bottom.gy), b: worldPosSmooth(r.top.gx, r.top.gy) })),
             name: (level && level.name) || 'Das Gebiet', boss: bossSpot(sm, bs) };
     };
-    // Standplatz der Betriebsleitung: freie Stelle am Ortsrand, Blick talwärts vom Berg weg (die Kamera steht talseitig,
-    // der Berg liegt hinter der Figur)
-    let bossFig = null, cineFov = 0;
-    const bossSpot = (sm, bs) => {
-        const up = Math.atan2(sm.x - bs.x, sm.z - bs.z);
-        // Die Figur schaut zur Sonne (leicht schräg), die Kamera steht davor – sonst ist das Gesicht im Gegenlicht schwarz
-        const az = Math.atan2(sunDir.x, sunDir.z) + 0.45;
-        const free = (x, z, r) => {
-            const g = worldToGrid(x, z), gx = Math.round(g.gx), gy = Math.round(g.gy);
-            if (gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3) return false;
-            return !(occAt(gx, gy) || world.landcover[gy * gridSize + gx] === 2 || solidHit(x, z, r, false, true));
-        };
-        for (const r of [7, 10, 5, 13, 16, 20]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
-            const x = bs.x + Math.sin(up + da) * r, z = bs.z + Math.cos(up + da) * r;
-            if (!free(x, z, 1.4)) continue;
-            // auch der Weg zur Kamera muss frei sein und darf nicht steil ansteigen (sonst stünde sie im Hang)
-            let ok = true; const y0 = surfaceAt(x, z);
-            for (const d of [1.5, 3, 4.5, 6]) { const cx = x + Math.sin(az) * d, cz = z + Math.cos(az) * d; if (!free(cx, cz, 0.9) || Math.abs(surfaceAt(cx, cz) - y0) > 0.9) { ok = false; break; } }
-            if (ok) return { x, z, az };
-        }
-        return null;
-    };
+    // Die Betriebsleitung steht in ihrem BÜRO (Dez. 2026, Wunsch: keine Leute im Hintergrund): eine Kulisse hoch über dem
+    // Ort – niemand läuft durchs Bild, durchs Fenster sieht man das Gebiet. Die Figur schaut zur Sonne (leicht schräg),
+    // sonst ist das Gesicht im Gegenlicht schwarz. Büro und Figur sind nur in dieser einen Einstellung sichtbar.
+    let bossFig = null, bossRoom = null, cineFov = 0;
+    const BOSS_UP = 16;
+    const bossSpot = (sm, bs) => ({ x: bs.x, z: bs.z, az: Math.atan2(sunDir.x, sunDir.z) + 0.3 });
     const mixP = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u });
     const CINE = {
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
@@ -7406,8 +7390,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         cine = { kind, tape: def.tape, shots: def.shots, i: 0, t: 0, T: 0 };
         if (def.boss) {
             try {
-                if (!bossFig) { bossFig = makeBoss(level && level.id); scene.add(bossFig); }
-                bossFig.position.set(def.boss.x, surfaceAt(def.boss.x, def.boss.z), def.boss.z); bossFig.rotation.y = def.boss.az; bossFig.visible = true;
+                if (!bossFig) { bossFig = makeBoss(level && level.id); scene.add(bossFig); bossRoom = makeOffice(); scene.add(bossRoom); }
+                bossFig.position.set(def.boss.x, surfaceAt(def.boss.x, def.boss.z) + BOSS_UP, def.boss.z); bossFig.rotation.y = def.boss.az; bossFig.visible = true;
+                bossRoom.position.copy(bossFig.position); bossRoom.rotation.y = def.boss.az; bossRoom.visible = true;
             } catch (e) { console.warn('[Kamerafahrt] Figur der Betriebsleitung fehlt', e); }
         }
         cineFov = camera.fov;
@@ -7418,6 +7403,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!cine) return;
         cine = null; orbit.setEnabled(true);
         if (bossFig) bossFig.visible = false;
+        if (bossRoom) bossRoom.visible = false;
         if (cineFov && camera.fov !== cineFov) { camera.fov = cineFov; camera.updateProjectionMatrix(); }
         if (cineBack) orbit.setState(cineBack);
         cineBack = null; cineTell();
@@ -7426,7 +7412,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const c = cine; c.t += Math.min(dt, 0.5);
         if (c.t >= c.shots[c.i].secs) { c.i++; c.t = 0; if (c.i >= c.shots.length) { endCine(); return; } cineTell(); }
         c.T += Math.min(dt, 0.5);
-        if (bossFig && bossFig.visible) bossFig.userData.wave(c.T);
+        if (bossFig) { bossFig.visible = !!c.shots[c.i].boss; if (bossRoom) bossRoom.visible = bossFig.visible; if (bossFig.visible) bossFig.userData.wave(c.T); }
         { const f = c.shots[c.i].fov || cineFov; if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }
         const sh = c.shots[c.i], u = c.t / sh.secs, e = u * (0.35 + 0.65 * u * (3 - 2 * u)), a = sh.from, b = sh.to;      // ruhige Fahrt, zum Ende leicht auslaufend
         const k = Math.min(1, e);
@@ -7434,10 +7420,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (sh.boss && bossFig) {
             // Nahaufnahme: die Kamera steht direkt vor der Figur (näher, als die Orbit-Steuerung es zulässt). Der Blick zielt
             // auf Hüfthöhe, damit die Figur über der Sprecherkarte steht.
-            const az = a.az + (b.az - a.az) * k, d = 4.7 - 0.7 * k, p = bossFig.position;
+            const az = a.az + (b.az - a.az) * k, d = 3.9 - 0.6 * k, p = bossFig.position;
             const cx = p.x + Math.sin(az) * d, cz = p.z + Math.cos(az) * d;
-            camera.position.set(cx, Math.max(p.y + 1.0, surfaceAt(cx, cz) + 0.7), cz);
-            camera.lookAt(p.x, p.y + 0.5, p.z);
+            camera.position.set(cx, p.y + 0.95, cz);
+            camera.lookAt(p.x, p.y + 0.56, p.z);
         }
     }
 

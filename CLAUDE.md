@@ -696,6 +696,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`upperarm_r`, `lowerarm_r` …: Drehung um die lokale z-Achse, negativ = heben). Texturen kommen aus der Bildaufbereitung
   dunkler heraus, deshalb `color × 1,5` und etwas Eigenlicht. Bisher nur `rockies` (Probe) – weitere Gebiete: Eintrag in
   `figures.json`, bauen, in `MODELS` eintragen. Scheitert das Laden, bleibt die Formelfigur.
+- Skikleidung, Büro, alle Gebiete (Dez. 2026): alle elf Betriebsleitungen haben ein Modell (`MODELS` = alle Level-Ids,
+  `tools/figures.json` je Figur: Körper `macro`, `skin`, `hair` + `hairCol`, `beard` stubble/full/mustache, `ski`).
+  Skikleidung gibt es im Paket nicht – `ski_wear` in `make-figures.py` baut sie aus dem Körpernetz: Flächen nach dem
+  stärksten Knochen wählen (Jacke: Rumpf, Arme, Kragen; Hose; Handschuhe; Stiefel als Hülle je Fuß), aufblasen, glätten,
+  Steppwülste (`roll`), Reißverschluss/Bund als zweites Material; der Körper darunter wird gelöscht. Einfarbige
+  Materialien hellt `loadModel` anders auf als Texturen. Bauen: `python tools/make-figures.py -- <paket> public/figures
+  [name …]` (ohne Namen alle, je Figur ein Prozess, rund 30 s). Je Datei rund 2,3 MB, geladen wird nur die des Gebiets.
+  Die Betriebsleitung steht in einem BÜRO (`makeOffice` in `Boss3D.js`: Rückwand mit Fenster, Pistenplan, Schreibtisch,
+  Regal; nichts wirft Schatten), das die Szene `BOSS_UP` über den Ort hängt – so läuft niemand durchs Bild (Wunsch des
+  Nutzers) und durchs Fenster sieht man das Gebiet. Büro und Figur sind nur in der Einstellung `boss: true` sichtbar;
+  `bossSpot` findet deshalb immer einen Platz. Offen: alle Gesichter haben dieselbe Grundform.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
@@ -983,6 +994,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   lag immer in Weltrichtung), Rollenwippen, Wartungssteg. Sessel kommen aus `makeChairKit` (Form einmal je Bahn,
   drei Netze je Sessel: Rahmen, Schale, Polster; Sitzfläche bei y ≈ −0,72 passend zu `seatInfo`). Freigestellt
   ansehen: Modul laden und `makeChairlift(a, b, null, {})` usw. mit zwei `Vector3` aufrufen (`.group`).
+- Fußwege im Ort (Dez. 2026, Block „FUSSWEGE, ZÄUNE, BÄNKE" in `makeVillage`): von jeder Haustür (`doors`) ein Kiesweg zur
+  Ortsmitte (Platz, Dorfstraße, Brunnen), Nachbarn untereinander verbunden; die Wege weichen Häusern aus und sind EIN
+  Netz. Dazu Gartenzäune an jedem zweiten Haus und Bänke – in den verschmolzenen Häusern. Ohne `vr()`, damit die
+  Würfelfolge des Ortes bleibt.
 - `makePrismRoof` (Satteldach vieler Betriebsgebäude) trägt jetzt eine Schneedecke je Dachseite. Garage, Werkstatt,
   Sanitätsstation, WC und Bushaltestelle haben Sockel, Fenster ringsum, Schnee, Schilder und Beiwerk bekommen.
 - Modelle freigestellt ansehen: im Dev-Server lässt sich ein Modul direkt laden

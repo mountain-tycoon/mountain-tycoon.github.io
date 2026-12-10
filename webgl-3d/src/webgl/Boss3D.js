@@ -23,8 +23,9 @@ const LOOK = {
 
 // Modellierte Figuren (GLB mit Texturen und Skelett, gebaut mit tools/make-figures.py). Gibt es für ein Gebiet eine, ersetzt
 // sie nach dem Laden die aus Formeln gebaute Figur; bis dahin – und wenn das Laden scheitert – bleibt die alte stehen.
-const MODELS = { rockies: 'figures/boss_rockies.glb' };
+const MODELS = Object.fromEntries(['mittelgebirge', 'vorland', 'schweiz', 'frankreich', 'alpen', 'italien', 'norwegen', 'rockies', 'kanada', 'anden', 'japan'].map(id => [id, 'figures/boss_' + id + '.glb']));
 const MODEL_H = 1.8, FIG_H = 0.98;                         // Höhe des Modells in Metern, Höhe der Spielfigur in Einheiten
+const WHITE = new THREE.Color(0xffffff);
 const HEADSET = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.5, emissive: 0x0b0d10 });
 function loadModel(g, url) {
     const ud = g.userData;
@@ -36,7 +37,9 @@ function loadModel(g, url) {
             if (n.isMesh) {
                 n.frustumCulled = false; n.castShadow = true;         // Hülle des Skeletts stimmt nach dem Stellen der Arme nicht mehr
                 const mt = n.material;
-                if (mt && mt.isMeshStandardMaterial) { mt.color.setScalar(1.5); mt.emissive.setScalar(0.2); mt.emissiveMap = mt.map;   // die Bildaufbereitung gibt Texturen dunkler aus als gemalt
+                if (mt && mt.isMeshStandardMaterial) {
+                    if (mt.map) { mt.color.setScalar(1.7); mt.emissive.setScalar(0.34); mt.emissiveMap = mt.map; }
+                    else { mt.color.lerp(WHITE, 0.14); mt.emissive.copy(mt.color).multiplyScalar(0.5); }       // einfarbige Skikleidung   // die Bildaufbereitung gibt Texturen dunkler aus als gemalt
                     mt.roughness = Math.max(mt.roughness, 0.7); mt.metalness = 0; }
             }
         });
@@ -94,5 +97,63 @@ export function makeBoss(levelId) {
     });
     ud.wave(0);
     if (MODELS[levelId] && typeof document !== 'undefined') loadModel(g, (import.meta.env.BASE_URL || '/') + MODELS[levelId]);
+    return g;
+}
+
+/**
+ * Büro der Betriebsleitung – Kulisse für die Nahaufnahme der Ankunft. Die Figur steht im Ursprung und schaut nach +z
+ * (dort steht die Kamera); hinter ihr die Rückwand mit großem Fenster ins Gebiet, Pistenplan, Schreibtisch und Regal.
+ * Die Szene hängt das Büro hoch über den Ort: so läuft niemand durchs Bild, und durchs Fenster sieht man die Berge.
+ * Nichts wirft Schatten (sonst stünde die Figur unter der Decke im Dunkeln). Maße passend zur Figur (0,98 hoch).
+ */
+export function makeOffice() {
+    const g = new THREE.Group();
+    const M = (color, rough = 0.85, em = 0.42) => { const m = new THREE.MeshStandardMaterial({ color, roughness: rough }); m.emissive.set(color).multiplyScalar(em); return m; };
+    const wood = M(0xdcbf94), dark = M(0x8a623c), floorM = M(0xb08a5e, 0.7), white = M(0xe9e4d8), steel = M(0x3a4048, 0.5), paper = M(0xf2efe6);
+    const box = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+    const ZB = -1.7, W = 11, H = 2.7;
+    box(W, 0.1, 9, 0, -0.05, 1.2, floorM).receiveShadow = true;
+    // Rückwand um das Fenster herum (Öffnung x 0,25…3,45, y 0,42…1,3)
+    const X0 = 0.25, X1 = 3.45, Y0 = 0.42, Y1 = 1.3;
+    box(X0 + W / 2, H, 0.12, (X0 - W / 2) / 2, H / 2, ZB, wood); box(W / 2 - X1, H, 0.12, (X1 + W / 2) / 2, H / 2, ZB, wood);
+    box(X1 - X0, Y0, 0.12, (X0 + X1) / 2, Y0 / 2, ZB, wood); box(X1 - X0, H - Y1, 0.12, (X0 + X1) / 2, (H + Y1) / 2, ZB, wood);
+    for (let x = -W / 2 + 0.3; x < W / 2; x += 0.42) if (x < X0 - 0.1 || x > X1 + 0.1) box(0.02, H, 0.02, x, H / 2, ZB + 0.065, dark);       // Bretterfugen
+    box(W, 0.16, 0.05, 0, 0.08, ZB + 0.08, dark);                                                                                         // Sockelleiste
+    // Fensterrahmen, Sprossen, Fensterbank
+    const fr = 0.06;
+    box(X1 - X0 + fr * 2, fr, 0.16, (X0 + X1) / 2, Y1 + fr / 2, ZB, white); box(X1 - X0 + fr * 2, fr, 0.16, (X0 + X1) / 2, Y0 - fr / 2, ZB, white);
+    box(fr, Y1 - Y0, 0.16, X0 - fr / 2, (Y0 + Y1) / 2, ZB, white); box(fr, Y1 - Y0, 0.16, X1 + fr / 2, (Y0 + Y1) / 2, ZB, white);
+    for (const u of [1 / 3, 2 / 3]) box(0.035, Y1 - Y0, 0.05, X0 + (X1 - X0) * u, (Y0 + Y1) / 2, ZB, white);
+    box(X1 - X0 + 0.3, 0.035, 0.26, (X0 + X1) / 2, Y0 - fr, ZB + 0.1, white);
+    box(0.1, 0.13, 0.1, X0 + 0.5, Y0 + 0.03, ZB + 0.1, M(0xa5512e)); box(0.16, 0.12, 0.12, X0 + 0.5, Y0 + 0.14, ZB + 0.1, M(0x3f7a3c));          // Topfpflanze
+    for (const sx of [-1, 1]) { box(4.5, H, 0.12, sx * (W / 2), H / 2, ZB + 2.2, wood).rotation.y = Math.PI / 2; }
+    // Pistenplan an der Wand (gezeichnet)
+    if (typeof document !== 'undefined') {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 320; const k = c.getContext('2d');
+        k.fillStyle = '#cfe0ee'; k.fillRect(0, 0, 512, 320);
+        k.fillStyle = '#f6f8fb'; k.beginPath(); k.moveTo(0, 320); k.lineTo(0, 210); k.lineTo(90, 120); k.lineTo(150, 170); k.lineTo(250, 50); k.lineTo(330, 150); k.lineTo(400, 95); k.lineTo(512, 220); k.lineTo(512, 320); k.fill();
+        k.fillStyle = '#9db7a2'; k.beginPath(); k.moveTo(0, 320); k.lineTo(0, 275); k.quadraticCurveTo(250, 235, 512, 280); k.lineTo(512, 320); k.fill();
+        k.lineWidth = 5; k.lineCap = 'round';
+        const run = (col, p) => { k.strokeStyle = col; k.beginPath(); k.moveTo(p[0], p[1]); k.bezierCurveTo(p[2], p[3], p[4], p[5], p[6], p[7]); k.stroke(); };
+        run('#2f6fd0', [250, 70, 200, 150, 260, 200, 210, 270]); run('#d03a35', [250, 70, 300, 140, 280, 200, 320, 268]); run('#1b1e24', [400, 110, 380, 170, 420, 210, 400, 270]); run('#2f6fd0', [92, 135, 120, 190, 80, 230, 120, 272]);
+        k.lineWidth = 2; k.strokeStyle = '#30343b'; for (const p of [[210, 270, 250, 70], [320, 268, 400, 110], [120, 272, 92, 135]]) { k.beginPath(); k.moveTo(p[0], p[1]); k.lineTo(p[2], p[3]); k.stroke(); }
+        k.fillStyle = '#243044'; k.fillRect(0, 0, 512, 34); k.fillStyle = '#eef3f9'; k.font = 'bold 20px sans-serif'; k.fillText('PISTENPLAN', 14, 24);
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+        const pm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.5 });
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), pm); pl.position.set(-1.25, 1.02, ZB + 0.09); g.add(pl);
+        box(1.58, 1.02, 0.03, -1.25, 1.02, ZB + 0.06, dark);
+    }
+    // Schreibtisch mit Bildschirm, Funkgerät und Becher (links, halb im Bild), Regal mit Ordnern rechts außen
+    const dx = -1.55, dz = -0.75;
+    box(1.5, 0.045, 0.7, dx, 0.47, dz, dark); for (const a of [-0.68, 0.68]) for (const b of [-0.28, 0.28]) box(0.05, 0.45, 0.05, dx + a, 0.225, dz + b, steel);
+    box(0.5, 0.3, 0.03, dx - 0.2, 0.72, dz - 0.15, steel); box(0.06, 0.1, 0.06, dx - 0.2, 0.53, dz - 0.15, steel);
+    const scr = new THREE.MeshStandardMaterial({ color: 0x14202c, emissive: 0x3d78a8, emissiveIntensity: 0.9, roughness: 0.4 });
+    box(0.46, 0.26, 0.01, dx - 0.2, 0.72, dz - 0.13, scr);
+    box(0.16, 0.11, 0.12, dx + 0.42, 0.55, dz - 0.05, steel); box(0.012, 0.2, 0.012, dx + 0.48, 0.7, dz - 0.05, steel);                     // Funkgerät mit Antenne
+    box(0.3, 0.012, 0.21, dx + 0.1, 0.5, dz + 0.14, paper); box(0.06, 0.08, 0.06, dx + 0.5, 0.535, dz + 0.2, M(0xc23b2e));
+    const sx = 4.3;
+    box(1.1, 1.5, 0.3, sx, 0.75, ZB + 0.22, dark);
+    const cols = [0xc23b2e, 0x2c507e, 0x3f7a3c, 0xd8a13a, 0x6a6f78];
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) box(0.085, 0.3, 0.2, sx - 0.42 + i * 0.105, 0.33 + r * 0.42, ZB + 0.3, M(cols[(i * 3 + r * 2) % 5]));
     return g;
 }

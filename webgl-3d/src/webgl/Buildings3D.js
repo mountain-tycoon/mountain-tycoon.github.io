@@ -5244,8 +5244,10 @@ export function makeVillage(opts = {}) {
      * Wohnhaus: Steinsockel, verputztes Erdgeschoss, bei höheren Häusern ein Obergeschoss aus Holz, Giebel in
      * Holz, Fenster mit Läden, Haustür mit Vordach, Balkon mit Geländer und Blumen, Kamin, manchmal ein Holzstoß.
      */
+    const doors = [];           // Haustüren (Ortskoordinaten) – von dort führen die Fußwege zur Mitte
     const house = (x, z, rot, w, d, h) => {
         const hs = new THREE.Group();
+        doors.push({ x: x + Math.sin(rot) * (d / 2 + 0.2), z: z + Math.cos(rot) * (d / 2 + 0.2), nx: Math.sin(rot), nz: Math.cos(rot), hx: x, hz: z, r: Math.hypot(w, d) / 2 + 0.35, w, d, rot });
         const jap = S.tower === 'pagode', plain = jap || S.plain;
         const two = h > 1.75, hg = two ? h * 0.52 : h;
         const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.24, d + 0.1), M.stone);
@@ -5409,12 +5411,14 @@ export function makeVillage(opts = {}) {
     const nHouse = Math.max(3, Math.round(2 + size * 4.2 + vjit * 3));
     const baseA = vjit * Math.PI * 2;
     let extent = 8;                       // grösster Abstand vom Ortsmittelpunkt
+    let streetDir = null;
     if (layout === 'strasse') {
         // ===== STRASSENDORF =====
         // Häuser stehen in zwei Reihen links und rechts einer Dorfstraße,
         // die Ortslänge wächst mit der Einwohnerzahl.
         const dirA = baseA;
         const ux = Math.cos(dirA), uz = Math.sin(dirA);
+        streetDir = { ux, uz };
         const px = -uz, pz = ux;
         const spacing = 3.0 + vr() * 0.9;
         const rows = Math.ceil(nHouse / 2);
@@ -5495,6 +5499,80 @@ export function makeVillage(opts = {}) {
             const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0), trimMat);
             p.position.set(sx, 0.85, -3.4); g.add(p);
         }
+    }
+    // ===== FUSSWEGE, ZÄUNE, BÄNKE (Dez. 2026, Wunsch: „kleine Wege und so") =====
+    // Von jeder Haustür führt ein schmaler Kiesweg zur Ortsmitte (Platz, Dorfstraße bzw. Brunnen), Nachbarn sind
+    // untereinander verbunden. Die Wege weichen Häusern aus und sind EIN Netz; Zäune und Bänke wandern in die
+    // verschmolzenen Häuser. Bewusst ohne `vr()` – die Würfelfolge des Ortes bleibt, wie sie war.
+    {
+        const hub = { x: 0, z: -3.4 }, hubR = layout === 'platz' ? 2.4 + size * 0.55 - 0.15 : 0.95;
+        const pos = [], idx = [];
+        const ribbon = (pts, wd) => {
+            const n = pts.length, b0 = pos.length / 3;
+            for (let i = 0; i < n; i++) {
+                const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+                let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+                const hw = wd * 0.5 * (1 + 0.14 * Math.sin(i * 1.7 + pts[0].x));
+                pos.push(pts[i].x - tz * hw, 0.085, pts[i].z + tx * hw, pts[i].x + tz * hw, 0.085, pts[i].z - tx * hw);
+                if (i) { const k = b0 + i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
+            }
+        };
+        const route = (a, b, bend, skip) => {
+            const mx = (a.x + b.x) / 2 - (b.z - a.z) * bend, mz = (a.z + b.z) / 2 + (b.x - a.x) * bend, N = Math.max(6, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.55));
+            const pts = [];
+            for (let i = 0; i <= N; i++) {
+                const u = i / N, v = 1 - u; let x = v * v * a.x + 2 * v * u * mx + u * u * b.x, z = v * v * a.z + 2 * v * u * mz + u * u * b.z;
+                if (i > 0 && i < N) for (const h of doors) { if (h === skip) continue; const dx = x - h.hx, dz = z - h.hz, dd = Math.hypot(dx, dz); if (dd < h.r + 0.3 && dd > 0.01) { x = h.hx + dx / dd * (h.r + 0.3); z = h.hz + dz / dd * (h.r + 0.3); } }
+                pts.push({ x, z });
+            }
+            for (let k = 0; k < 2; k++) for (let i = 1; i < pts.length - 1; i++) { pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) / 4; pts[i].z = (pts[i - 1].z + pts[i].z * 2 + pts[i + 1].z) / 4; }
+            return pts;
+        };
+        doors.forEach((h, i) => {
+            const st = { x: h.x + h.nx * 0.7, z: h.z + h.nz * 0.7 };
+            ribbon([{ x: h.x, z: h.z }, st], 0.46);
+            let end;
+            if (streetDir) { const t = st.x * streetDir.ux + st.z * streetDir.uz, o = -st.x * streetDir.uz + st.z * streetDir.ux, e = Math.sign(o || 1) * 1.15; end = { x: streetDir.ux * t - streetDir.uz * e, z: streetDir.uz * t + streetDir.ux * e }; }
+            else { const dx = st.x - hub.x, dz = st.z - hub.z, l = Math.hypot(dx, dz) || 1; end = { x: hub.x + dx / l * hubR, z: hub.z + dz / l * hubR }; }
+            if (Math.hypot(end.x - st.x, end.z - st.z) > 0.5) ribbon(route(st, end, ((i * 37) % 7 - 3) * 0.035, h), 0.42);
+            // Nachbarschaftsweg zur nächsten Haustür
+            let best = null, bd = 6.5;
+            doors.forEach((o, j) => { if (j <= i) return; const dd = Math.hypot(o.x - h.x, o.z - h.z); if (dd < bd && dd > 1.6) { bd = dd; best = o; } });
+            if (best && !streetDir) ribbon(route(st, { x: best.x + best.nx * 0.7, z: best.z + best.nz * 0.7 }, 0.12, h), 0.34);
+        });
+        if (layout !== 'platz' && !streetDir) {            // Weiler: gekiester Fleck um den Brunnen
+            const c0 = pos.length / 3; pos.push(hub.x, 0.085, hub.z);
+            for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI * 2; pos.push(hub.x + Math.cos(a) * 1.25, 0.085, hub.z + Math.sin(a) * 1.25); if (i) idx.push(c0, c0 + i + 1, c0 + i); }
+        }
+        if (idx.length) {
+            const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setIndex(idx); pg.computeVertexNormals();
+            const pm = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: 0xb4ab9a, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+            pm.receiveShadow = true; g.add(pm);
+        }
+        // Gartenzaun an jedem zweiten Haus (seitlich und hinten herum), Bänke an der Ortsmitte
+        const deco = new THREE.Group();
+        const bx = (w, h, d, x, y, z, ry, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.y = ry; deco.add(o); return o; };
+        doors.forEach((h, i) => {
+            if (i % 2) return;
+            const c = Math.cos(h.rot), sn = Math.sin(h.rot), side = (i % 4) ? 1 : -1;
+            const loc = (lx, lz) => ({ x: h.hx + lx * c + lz * sn, z: h.hz - lx * sn + lz * c });
+            const fx = side * (h.w / 2 + 1.0), z0 = -h.d / 2 - 0.5, z1 = h.d / 2 + 0.3;
+            const run = (ax, az, bx2, bz2) => {
+                const A = loc(ax, az), B = loc(bx2, bz2), L = Math.hypot(B.x - A.x, B.z - A.z), ry = Math.atan2(-(B.z - A.z), B.x - A.x);
+                for (const y of [0.2, 0.36]) bx(L, 0.04, 0.03, (A.x + B.x) / 2, y, (A.z + B.z) / 2, ry, woodMat);
+                const n = Math.max(2, Math.round(L / 0.55));
+                for (let k = 0; k <= n; k++) bx(0.05, 0.46, 0.05, A.x + (B.x - A.x) * k / n, 0.23, A.z + (B.z - A.z) * k / n, ry, woodMat);
+                bx(L, 0.03, 0.06, (A.x + B.x) / 2, 0.395, (A.z + B.z) / 2, ry, M.snow);
+            };
+            run(fx, z0, fx, z1); run(fx, z0, side * (h.w / 2 - 0.2), z0);
+        });
+        const nb = layout === 'weiler' ? 1 : 3;
+        for (let i = 0; i < nb; i++) {
+            const a = i / nb * Math.PI * 2 + 0.9, r = layout === 'platz' ? hubR - 0.35 : 1.55, x = hub.x + Math.cos(a) * r, z = hub.z + Math.sin(a) * r, ry = -a + Math.PI / 2;
+            bx(0.8, 0.05, 0.26, x, 0.3, z, ry, woodMat); bx(0.8, 0.22, 0.04, x + Math.cos(a) * 0.13, 0.46, z + Math.sin(a) * 0.13, ry, woodMat);
+            for (const e of [-0.33, 0.33]) bx(0.05, 0.3, 0.24, x + Math.sin(a) * e, 0.15, z - Math.cos(a) * e, ry, M.stone);
+        }
+        g.add(deco); baked.push(deco);
     }
     // Straßenlaternen: je grösser der Ort, desto mehr
     const nLamp = Math.max(2, Math.round(1.5 + size * 1.8));
