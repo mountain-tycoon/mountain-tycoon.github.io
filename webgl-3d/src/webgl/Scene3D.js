@@ -1759,11 +1759,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const eff = Math.max(0.3, Math.min(1.3, 1 - (ratio - 1) * sens));
         return { icon: c.icon, name: c.name, color: c.color, pct: Math.round(Math.min(1, 0.8 * eff) * 100) };
     });
+    const LIFT_SEATS = { carpet: 1, platter: 1, tbar: 2, chair2: 2, chair: 4, chair6: 6, gondola4: 4, gondola: 6, gondola8: 8, mega: 10, tram: 12, tramxl: 20, rack: 32, rack2: 48 };
     function getStats() {
         return {
             money,
             liftCount: built.lift,
-            maxLiftCapacity: built.lift > 0 ? 8 : 0,
+            // größte gebaute Bahn nach Plätzen je Fahrzeug, so wie das Baumenü sie nennt (stand früher fest auf 8:
+            // das Ziel „Lift mit 12+ Personen" war damit unerfüllbar)
+            maxLiftCapacity: guestRoutes.reduce((m, r) => (r.kind === 'lift' ? Math.max(m, LIFT_SEATS[r.liftKind] || r.cap || 1) : m), 0),
             gastroCount: totalGastro(),
             hotelBeds: Math.round(sim.beds || totalBeds()),
             bedsUsed: Math.round(sim.bedsUsed || 0),

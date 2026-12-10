@@ -712,7 +712,7 @@ export const CAMPAIGN_LEVELS = [
             { type: 'piste_km_total', target: 18 },
             { type: 'piste_km_black', target: 4 },
             { type: 'lift_count', target: 6 },
-            { type: 'lift_capacity', target: 50 },
+            { type: 'lift_capacity', target: 40 },
             { type: 'guests_total', target: 1500 },
             { type: 'satisfaction', target: 78, minGuests: 35 },
             { type: 'revenue_total', target: 1000000 },

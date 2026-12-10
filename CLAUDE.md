@@ -697,6 +697,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Zieltypen dazu in `constants/campaign.js` (`self_ski_km`, `self_loipe_km`, `self_groom_m`, `self_rescues`,
   `biathlon_hits`, `hockey_goals`, `glider_flights`, `glider_loops`, `trick_points`); jedes Level hat ein bis zwei.
   Wer ein solches Ziel vergibt, prüft, dass das nötige Gebäude in dem Level freigeschaltet ist (`UNLOCK`).
+- Ziel „Lift mit N+ Personen" (`lift_capacity`): `maxLiftCapacity` in `getStats` ist die größte gebaute Bahn nach Plätzen
+  je Fahrzeug, wie das Baumenü sie nennt (`LIFT_SEATS`: 12er-Pendelbahn = 12, Jumbo 20, Zahnradbahn 32/48). Der Wert stand
+  bis Dez. 2026 fest auf 8 – das 12er-Ziel im Wallis war unerfüllbar. Neue Bahn-Arten dort eintragen; ein Ziel darf nie
+  mehr verlangen, als im Level baubar ist.
 - **Belohnungen** (`SkiOutfits.js`): Outfits, Sport-Ausrüstungen und Schirmfarben (`CANOPIES`) mit `unlock` = Zahl
   geschaffter Level; `rewardsAt(n)` nennt, was beim n-ten Level dazukommt (Funkspruch beim Sieg), `isUnlocked` sperrt
   in der Garderobe. Beim Entwickeln und für Admins ist alles frei. Die Schirmfarbe liegt als `sport_canopy` im
