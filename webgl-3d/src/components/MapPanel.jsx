@@ -49,9 +49,10 @@ const relief = (map) => {
     return cv;
 };
 
-const draw = (cv, map, sel) => {
+const draw = (cv, map, sel, zoom = 1) => {
     const ctx = cv.getContext('2d'), S = cv.width;
-    const u = Math.max(1, Math.min(2.6, S / Math.max(1, cv.clientWidth) / 1.25));   // klein dargestellt (Handy) = größer zeichnen
+    // klein dargestellt (Handy) = größer zeichnen; hineingezoomt = feiner, damit Schrift und Linien am Schirm gleich groß bleiben
+    const u = Math.max(0.55, Math.min(2.6, S / Math.max(1, cv.clientWidth) / 1.25 / zoom));
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     if (!map._relief) map._relief = relief(map);          // einmal je Momentaufnahme rechnen
     ctx.drawImage(map._relief, 0, 0, S, S);
@@ -130,7 +131,8 @@ export default function MapPanel({ map, title, money, fmt, onClose, onPick, onBu
     const [sel, setSel] = useState(-1);
     const [view, setView] = useState({ z: 1, x: 0, y: 0 });          // Zoom und Verschiebung (Bildpunkte der Kartenfläche)
     const ptr = useRef({ pts: new Map(), moved: false, pinch: 0 });
-    useEffect(() => { if (ref.current && map) draw(ref.current, map, sel); }, [map, sel]);
+    const zq = Math.round(view.z * 4) / 4;
+    useEffect(() => { if (ref.current && map) draw(ref.current, map, sel, zq); }, [map, sel, zq]);
     useEffect(() => {
         const key = (e) => { if (e.key === 'Escape') onClose(); };
         window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
