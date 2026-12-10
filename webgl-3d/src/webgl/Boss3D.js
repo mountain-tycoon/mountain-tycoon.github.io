@@ -36,6 +36,15 @@ export function makeBoss(levelId) {
             armX: 0.08, elbow: -0.12, armXR: -2.55 + b * 0.05, elbowR: -0.55 + w * 0.3, armOutR: 0.25 + w * 0.22 });
         ud.setLoose?.(true);
     };
+    // Eigenlicht: die Figur steht nah vor der Kamera und soll auch bei Dunst, Schneefall und Dämmerung erkennbar bleiben
+    // (ohne das wirkten Jacke und Gesicht fast schwarz). Die Materialien gehören nur dieser Figur.
+    const lit = new Set();
+    g.traverse((n) => {
+        for (const m of (Array.isArray(n.material) ? n.material : n.material ? [n.material] : [])) {
+            if (!m.isMeshStandardMaterial || lit.has(m)) continue;
+            lit.add(m); m.emissive.copy(m.color).multiplyScalar(0.34); m.emissiveIntensity = 1;
+        }
+    });
     ud.wave(0);
     return g;
 }

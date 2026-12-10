@@ -7322,12 +7322,20 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let bossFig = null, cineFov = 0;
     const bossSpot = (sm, bs) => {
         const up = Math.atan2(sm.x - bs.x, sm.z - bs.z);
-        for (const r of [7, 10, 5, 13, 16]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
-            const x = bs.x + Math.sin(up + da) * r, z = bs.z + Math.cos(up + da) * r, g = worldToGrid(x, z);
-            const gx = Math.round(g.gx), gy = Math.round(g.gy);
-            if (gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3) continue;
-            if (occAt(gx, gy) || world.landcover[gy * gridSize + gx] === 2 || solidHit(x, z, 1.4, false, true)) continue;
-            return { x, z, az: up + da + Math.PI };
+        // Die Figur schaut zur Sonne (leicht schräg), die Kamera steht davor – sonst ist das Gesicht im Gegenlicht schwarz
+        const az = Math.atan2(sunDir.x, sunDir.z) + 0.45;
+        const free = (x, z, r) => {
+            const g = worldToGrid(x, z), gx = Math.round(g.gx), gy = Math.round(g.gy);
+            if (gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3) return false;
+            return !(occAt(gx, gy) || world.landcover[gy * gridSize + gx] === 2 || solidHit(x, z, r, false, true));
+        };
+        for (const r of [7, 10, 5, 13, 16, 20]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+            const x = bs.x + Math.sin(up + da) * r, z = bs.z + Math.cos(up + da) * r;
+            if (!free(x, z, 1.4)) continue;
+            // auch der Weg zur Kamera muss frei sein und darf nicht steil ansteigen (sonst stünde sie im Hang)
+            let ok = true; const y0 = surfaceAt(x, z);
+            for (const d of [1.5, 3, 4.5, 6]) { const cx = x + Math.sin(az) * d, cz = z + Math.cos(az) * d; if (!free(cx, cz, 0.9) || Math.abs(surfaceAt(cx, cz) - y0) > 0.9) { ok = false; break; } }
+            if (ok) return { x, z, az };
         }
         return null;
     };
@@ -7337,8 +7345,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Die Einstellungen sind lang genug, dass die Betriebsleitung dazu spricht (Texte: `arrivalBrief` in World3D.jsx).
         // Zuerst die Betriebsleitung selbst im Ort, mit langer Brennweite (`fov`) – näher als `minDist` kommt die Kamera nicht.
         arrival: (c) => ({ tape: 'gletscher', boss: c.boss, shots: [
-            ...(c.boss ? [{ secs: 8, text: c.name, fov: 10.5,
-                from: { x: c.boss.x, z: c.boss.z, az: c.boss.az + 0.3, pol: 1.5, dist: 16 }, to: { x: c.boss.x, z: c.boss.z, az: c.boss.az - 0.12, pol: 1.5, dist: 13.5 } }] : []),
+            ...(c.boss ? [{ secs: 8, text: c.name, fov: 27, boss: true,
+                from: { x: c.boss.x, z: c.boss.z, az: c.boss.az + 0.28, pol: 1.45, dist: 14 }, to: { x: c.boss.x, z: c.boss.z, az: c.boss.az - 0.1, pol: 1.45, dist: 14 } }] : []),
             { secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
                 from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
             { secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
@@ -7423,6 +7431,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const sh = c.shots[c.i], u = c.t / sh.secs, e = u * (0.35 + 0.65 * u * (3 - 2 * u)), a = sh.from, b = sh.to;      // ruhige Fahrt, zum Ende leicht auslaufend
         const k = Math.min(1, e);
         orbit.setState({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, az: a.az + (b.az - a.az) * k, pol: a.pol + (b.pol - a.pol) * k, dist: a.dist + (b.dist - a.dist) * k });
+        if (sh.boss && bossFig) {
+            // Nahaufnahme: die Kamera steht direkt vor der Figur (näher, als die Orbit-Steuerung es zulässt). Der Blick zielt
+            // auf Hüfthöhe, damit die Figur über der Sprecherkarte steht.
+            const az = a.az + (b.az - a.az) * k, d = 4.7 - 0.7 * k, p = bossFig.position;
+            const cx = p.x + Math.sin(az) * d, cz = p.z + Math.cos(az) * d;
+            camera.position.set(cx, Math.max(p.y + 1.0, surfaceAt(cx, cz) + 0.7), cz);
+            camera.lookAt(p.x, p.y + 0.5, p.z);
+        }
     }
 
     const CYCLE = 300;

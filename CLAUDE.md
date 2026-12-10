@@ -668,14 +668,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`arrivalBrief(level, map)` in `World3D.jsx`: Funk-Porträt und Name aus `radioPerson(level, 'boss')`, Gruß je Gebiet
   `HELLO`) – je Einstellung ein Absatz: (1) Gruß und Motto des Levels, (2) Fakten (höchster Gipfel und Ortshöhe aus
   `getMap`, erster Satz der Beschreibung), (3) „Neu in diesem Gebiet" – alles, was `UNLOCK` genau bei diesem Level
-  freigibt, als Kacheln mit den Bildern des Baumenüs (`mt-cine-new`; im ersten Level stattdessen Geländehinweise),
+  freigibt, als Kacheln mit den Bildern des Baumenüs (`mt-cine-new`); gibt ein Level nichts Neues frei, zeigt es
+  stattdessen „Darauf kommt es hier an" – die Werkzeuge aus `FOCUS` (je Level-Id, passend zu den Aufgaben dort),
   (4) Aufgaben (`objectiveLabel` der ersten vier Ziele). `CineOverlay` zeigt die Sprecherkarte (`mt-cine-say`) statt
   des mittigen Textes. Ein neues Level bekommt einen Gruß in `HELLO`.
 - Betriebsleitung als Figur (`Boss3D.js`, `makeBoss(levelId)`): dieselbe Person wie auf dem Funk-Porträt (Tabelle `LOOK`
   = die „boss"-Zeilen aus `tools/make-radio-faces.cjs`: Haut, Haar, Frisur, Bart, Jacke), gebaut aus der Spielfigur
   ohne Ski und Stöcke, mit Stirnband als Headset; `userData.wave(t)` winkt. Sie steht in der ERSTEN Einstellung der
   Ankunft am Ortsrand (`bossSpot`: freie Stelle, Berg im Rücken). Weil die Kamera nicht näher als `minDist` kommt, hat
-  die Einstellung eine lange Brennweite (`fov` an der Einstellung; `cineStep` stellt sie, `endCine` setzt sie zurück).
+  die Einstellung `boss: true`: `cineStep` stellt die Kamera dort selbst rund 4,5 Einheiten vor die Figur (Blick auf Hüfthöhe,
+  damit sie über der Sprecherkarte steht; `fov` an der Einstellung, `endCine` setzt ihn zurück). Eine reine Tele-Aufnahme
+  aus 14 Einheiten holte Passanten riesig in den Vordergrund. Die Figur schaut zur Sonne (im Gegenlicht war sie schwarz),
+  und der Streifen bis zur Kamera muss frei und eben sein.
   Findet sich kein Platz, entfällt die Einstellung (dann drei Absätze, `lines3`). Standbild samt HUD-Text:
   `__mtCam.cineAt(art, nr, 0…1)`, Ende `__mtCam.cineEnd()`. Wer ein Porträt ändert, zieht `LOOK` nach.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
@@ -930,6 +934,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Spielstand: Aktion `ld` (Nummer des Stücks), der Stand trägt `land: 3`. Ältere Stände: `land: 2` (Ring 64, 4 × 4-Raster)
   werden um `IN0 − 64` verschoben und ihre gekauften Felder auf das heutige Stück an derselben Stelle umgelegt; Stände
   ohne Angabe um `IN0` (`shifted` in `loadSave`: Gebäude, Pisten, Straßen, Gelände-Aktionen, Parkplatzpreise).
+- Ausbreitung der Stücke (Dez. 2026 behoben – „Schweiz bleibt am Ladebildschirm hängen"): die Kosten standen in einem
+  Float32-Feld, verglichen wurde mit voller Genauigkeit – Kacheln wurden deshalb millionenfach neu eingereiht (Schweiz
+  29 Mio. Schritte, Savoyen stürzte ab). Jetzt Float64 und ein Heap in festen Feldern; das Ergebnis ist Kachel für
+  Kachel dasselbe (`__mtCam.landHash()` vergleicht). Bei langen Ladezeiten: `[Welt]`-Zeiten in der Konsole ansehen.
 - Grenze: gelbe Pfähle als Instanzen entlang der Außengrenze des eigenen Landes (`rebuildLandStakes`, rund jede dritte
   Randkachel, nicht im Wasser). HUD: Knopf „Land" öffnet `LandPanel` in `World3D.jsx` – eine kleine Karte
   (`landState().map`, `mapN`), Antippen wählt ein Stück und zeigt seinen Umriss im Gelände (`showLand`). Schnittstelle:

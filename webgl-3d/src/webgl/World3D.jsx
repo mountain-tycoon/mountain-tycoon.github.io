@@ -1129,6 +1129,7 @@ const CINE_CSS = `
 @keyframes mt-cine-tile{from{opacity:0;transform:translateY(14px) scale(0.92)}to{opacity:1;transform:none}}
 .mt-cine-new{position:absolute;left:0;right:0;top:15vh;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:0 14px;animation:mt-cine-say var(--secs) ease both}
 .mt-cine-tile{position:relative;width:clamp(86px,12vw,118px);padding:10px 8px 9px;border-radius:16px;background:rgba(8,12,20,0.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;animation:mt-cine-tile 0.6s ease forwards}
+.mt-cine-newh{flex:0 0 100%;text-align:center;font-size:10px;font-weight:800;letter-spacing:0.3em;text-transform:uppercase;color:#f7c81e;text-shadow:0 1px 6px rgba(0,0,0,0.7)}
 .mt-cine-tile span{display:none;font-size:34px;line-height:1.5}
 .mt-cine-tile img{position:relative;width:clamp(48px,7vw,68px);height:clamp(48px,7vw,68px);object-fit:contain}
 .mt-cine-tile b{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;text-align:center;line-height:1.25}
@@ -1140,6 +1141,15 @@ const HELLO = { mittelgebirge: 'Grüß dich', vorland: 'Servus', schweiz: 'Grüe
  * Was die Betriebsleitung bei der Ankunft sagt – je Einstellung ein Absatz: Begrüßung mit Fakten zum Gebiet (Gipfel und
  * Höhen aus der Szene, Text des Levels), dann Gelände, zuletzt die Aufgaben. `map` = api.getMap().
  */
+// Gebiete, in denen nichts Neues freigeschaltet wird: Werkzeuge, die für die Aufgaben dort zählen (Schlüssel aus dem Baumenü)
+const FOCUS = {
+    mittelgebirge: ['tbar', 'piste', 'ticket', 'huette'],
+    alpen: ['medical', 'biathlon', 'bergrest', 'liftmega'],
+    rockies: ['liftmega', 'funpark', 'medical', 'piste_xw'],
+    kanada: ['paraglide', 'eisbahn', 'racecourse', 'hotel_resort'],
+    anden: ['liftrack2', 'lifttramxl', 'paraglide', 'hotel_lux'],
+    japan: ['hotel_mega', 'hospital', 'halfpipe', 'therme']
+};
 const arrivalBrief = (level, map) => {
     const who = radioPerson(level, 'boss'), pk = map?.peaks?.[0], vil = map?.villages?.find(v => v.main) || map?.villages?.[0];
     const base = level?.terrain?.baseAltitude, objs = level?.objectives || [];
@@ -1159,18 +1169,26 @@ const arrivalBrief = (level, map) => {
         const nm = it.group || it.name; if (!nm || seen.has(nm)) continue;
         seen.add(nm); fresh.push({ key: it.key, name: nm, icon: it.icon });
     }
+    // Gebiete ohne eigene Neuheiten zeigen stattdessen, worauf es dort ankommt (`FOCUS`)
+    const isNew = fresh.length > 0;
+    if (!isNew && !level?.isSandbox) for (const cat of CATEGORIES) for (const it of (cat.items || [])) {
+        if (!(FOCUS[level?.id] || []).includes(it.key)) continue;
+        const nm = it.group || it.name; if (!nm || seen.has(nm)) continue;
+        seen.add(nm); fresh.push({ key: it.key, name: nm, icon: it.icon });
+    }
     const names = fresh.slice(0, 5).map(f => f.name);
     const hello = `${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung. Willkommen in ${level?.name || 'unserem Gebiet'}${level?.country ? ', ' + level.country : ''}.`
         + (level?.tagline ? ` ${level.tagline}` : '');
     const facts = (pk ? `Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m. ` : '. ') : '')
         + (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + (fresh.length ? land[0] || '' : '');
-    const news = fresh.length
+    const news = isNew
         ? `Neu in diesem Gebiet: ${names.join(', ')}${fresh.length > names.length ? ` und ${fresh.length - names.length} weitere` : ''}. Du findest alles im Baumenü.`
+        : fresh.length ? `Darauf kommt es hier an: ${names.join(', ')}. ${land.slice(1, 3).join(' ')}`.trim()
         : land.slice(0, 3).join(' ') || 'Schau dir das Gelände in Ruhe an, bevor du baust.';
     const tasks = objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
         : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.';
     // Reihenfolge wie die Einstellungen der Szene `arrival`; ohne Figur im Bild (n = 3) rücken Gruß und Fakten zusammen
-    return { who, fresh: fresh.slice(0, 6), lines4: [hello, facts, news, tasks], lines3: [hello + ' ' + facts, news, tasks] };
+    return { who, fresh: fresh.slice(0, 6), head: isNew ? 'Neu in diesem Gebiet' : 'Darauf kommt es hier an', lines4: [hello, facts, news, tasks], lines3: [hello + ' ' + facts, news, tasks] };
 };
 function CineOverlay({ cine, onSkip, brief }) {
     const say = brief ? ((cine.n === 4 ? brief.lines4 : brief.lines3)[cine.i] || null) : null;
@@ -1187,6 +1205,7 @@ function CineOverlay({ cine, onSkip, brief }) {
             <div className="mt-cine-bar t" /><div className="mt-cine-bar b" />
             {say && brief.fresh.length > 0 && cine.i === cine.n - 2 && (
                 <div key="new" className="mt-cine-new" style={{ '--secs': cine.secs + 's' }}>
+                    <div className="mt-cine-newh">{brief.head}</div>
                     {brief.fresh.map((f, k) => (
                         <div key={f.key} className="mt-cine-tile" style={{ animationDelay: (0.5 + k * 0.35) + 's' }}>
                             <span>{f.icon}</span>

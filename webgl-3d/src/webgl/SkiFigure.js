@@ -410,8 +410,9 @@ export function makePlayerSkier(o = composeOutfit()) {
                 pom.position.y = 0.118; head.add(pom);
             }
         } else if (o.head === 'headband') {
-            const band = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.04, 16), M.helmet);
-            band.position.y = 0.03; head.add(band);
+            // über der Stirn, nach hinten gekippt – gerade aufgesetzt lag es ohne Brille über den Augen
+            const band = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.032, 16), M.helmet);
+            band.position.y = 0.044; band.rotation.x = -0.3; head.add(band);
         } else {
             // Schirmmütze mit Ohrenklappen
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), M.helmet);
