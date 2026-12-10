@@ -11,7 +11,6 @@ import { canSave, loadBestSave, discardSave } from './savegames';
 import { checkForNewBuild } from './buildInfo';
 import { CAMPAIGN_LEVELS } from './constants/campaign';
 import { music } from './webgl/Music.js';
-import NowPlaying from './components/NowPlaying.jsx';
 import Intro from './components/menu/Intro.jsx';
 import { introDue } from './components/menu/introSeen.js';
 
@@ -113,7 +112,6 @@ const App = () => {
     return (
       <>
         <MainMenu key={menuKey} onStartLevel={handleStartLevel} onIntro={() => setIntro('replay')} />
-        <NowPlaying />
         {intro && <Intro auto={intro === 'auto'} onDone={() => setIntro(null)} />}
         {authEnabled() && account && <AccountBar session={account} onLogout={handleLogout} />}
       </>

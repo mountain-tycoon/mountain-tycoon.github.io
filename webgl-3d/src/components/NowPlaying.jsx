@@ -76,9 +76,7 @@ const useIsland = () => {
     const timer = useRef(0);
     useEffect(() => {
         const off = music.onTrack((tr) => {
-            setTrack(tr);
-            setMode((cur) => (cur === 'open' ? cur : 'peek'));
-            clearTimeout(timer.current); timer.current = setTimeout(() => setMode((cur) => (cur === 'peek' ? 'mini' : cur)), 6000);
+            setTrack(tr);                              // der Titel wird NICHT mehr von selbst eingeblendet (Wunsch des Nutzers) – er steht im Punkt „Musik"
         });
         const off2 = music.subscribe(setM);
         return () => { off(); off2(); clearTimeout(timer.current); };
@@ -295,6 +293,11 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
                         )}
                         {view === 'more' && (
                             <>
+                                {more.onMap && (
+                                    <button className="mt-isl-btn" onClick={() => { setSel(null); more.onMap(); }} style={{ width: '100%', textAlign: 'left', marginBottom: 12 }}>
+                                        Pistenplan
+                                    </button>
+                                )}
                                 {more.land && (
                                     <>
                                         <Head>Gebiet</Head>

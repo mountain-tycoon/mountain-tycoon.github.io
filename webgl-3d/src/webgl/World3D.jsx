@@ -5,6 +5,7 @@ import { evaluateObjective, objectiveLabel, formatObjectiveValue, markLevelCompl
 import { rewardsAt } from './SkiOutfits.js';
 import { music } from './Music.js';
 import { GameIsland } from '../components/NowPlaying.jsx';
+import MapPanel from '../components/MapPanel.jsx';
 import { canSave, createAutosave } from '../savegames';
 
 // ===== BILDSCHIRM UND EINGABEART =====
@@ -1188,6 +1189,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [buildHint, setBuildHint] = useState('');  // Grund, warum es gerade nicht baubar ist
     const [land, setLand] = useState(null);             // Grundstücke { n, owned[], buyable[], price, all }
     const [landOpen, setLandOpen] = useState(false);
+    const [mapData, setMapData] = useState(null);    // geöffneter Pistenplan (Momentaufnahme aus getMap)
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
@@ -1459,6 +1461,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             )}
 
 
+            {mapData && !skiing && <MapPanel map={mapData} title={level?.name} onClose={() => setMapData(null)}
+                onPick={(x, z) => { setMapData(null); apiRef.current?.focusAt?.(x, z); }} />}
             {landOpen && !skiing && <LandPanel land={land} money={money} fmt={fmt} compact={compact}
                 onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}
 
@@ -1870,7 +1874,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
             <GameIsland compact={compact} event={gameEvent} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
-                        more={skiing ? null : { onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
+                        more={skiing ? null : { onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
                         pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }

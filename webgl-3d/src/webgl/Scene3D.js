@@ -1311,6 +1311,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     const baseAltitude = (level && level.terrain && level.terrain.baseAltitude) || 0;
     const guestRoutes = []; // {top:{gx,gy}, bottom:{gx,gy}} — früh deklariert (TDZ-fix)
+    const mapPeaks = [];    // Gipfel mit Namen für den Pistenplan (getMap)
     // base/per = Baukosten. cap = Personen je Fahrzeug, gap = Sekunden bis das
     // nächste Fahrzeug einfahrbereit ist, speed = Fahrtdauer-Faktor.
     const LIFT_PARAMS = {
@@ -4084,6 +4085,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             scene.add(cross);
             // Namensschild darüber (echte Meereshöhe)
             const sign = makeTextSprite(names[i] || ('Gipfel ' + (i+1)), Math.round(baseAltitude + pk.h) + ' m');
+            mapPeaks.push({ gx: pk.x, gy: pk.y, name: names[i] || ('Gipfel ' + (i + 1)), alt: Math.round(baseAltitude + pk.h) });
             const cp = worldPos(pk.x, pk.y); // genau auf dem Gipfelpunkt
             sign.position.set(cp.x, cp.y + 3.1, cp.z); // knapp über dem Kreuz
             scene.add(sign);
@@ -11572,6 +11574,30 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
          */
         /** Kamera zu einem Weltpunkt führen (Funkspruch angeklickt). Beim Selbstfahren bleibt die Kamera bei der Figur. */
         /** Grundstücke: Stand abfragen, kaufen, im Gelände zeigen (Kamera fliegt hin). */
+        /**
+         * Pistenplan fürs HUD: grobes Raster (Höhe, Bodenart, eigener Grund) und alles Gebaute als Linien und Punkte.
+         * Orte sind 0…1 über das Spielfeld (x nach rechts, y nach unten); `half`/`span` rechnen zurück in Weltpunkte.
+         */
+        getMap() {
+            const N = 240, G = gridSize - 1;
+            const h = new Float32Array(N * N), lc = new Uint8Array(N * N), own = new Uint8Array(N * N);
+            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+                const i = Math.round(y / (N - 1) * G) * gridSize + Math.round(x / (N - 1) * G);
+                h[y * N + x] = heightmap[i] * hScale; lc[y * N + x] = world.landcover[i]; own[y * N + x] = landOwned[landMap[i]] ? 1 : 0;
+            }
+            const n = (p) => [p.gx / G, p.gy / G];
+            const thin = (pts, k) => { const out = []; for (let i = 0; i < pts.length; i += k) out.push(n(pts[i])); out.push(n(pts[pts.length - 1])); return out; };
+            return {
+                N, h, lc, own, cell: G / (N - 1) * tile, half, span: G * tile,
+                lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ a: n(r.bottom), b: n(r.top), name: r.name || '', k: r.liftKind, broken: !!r.broken })),
+                pistes: guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length > 1).map(r => ({ pts: thin(r.path, 2), diff: r.diff || pisteDifficulty(r.path) })),
+                loipen: loipen.list().map(r => thin(r.mid, 3)),
+                roads: roadLines.filter(l => l.samples && l.samples.length > 1).map(l => thin(l.samples, 3)),
+                villages: villages.map(v => ({ p: n(v), name: v.name, main: !!v.main })),
+                peaks: mapPeaks.map(p => ({ p: n(p), name: p.name, alt: p.alt })),
+                houses: placedBuildings.filter(b => b.type !== 'lift' && b.type !== 'village' && b.rec).map(b => n(worldToTile(b.rec.x, b.rec.z)))
+            };
+        },
         getLand: () => landState(),
         setOnLand(cb) { onLand = cb; if (cb) cb(landState()); },
         buyLand: (i) => buyLand(i),

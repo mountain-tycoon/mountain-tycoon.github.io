@@ -613,6 +613,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Neue Anzeigen für oben als weiteren Punkt (`Seg`) samt Feld bauen, nicht als eigene Karte daneben.
   Der Punkt „•••" (Prop `more`) trägt, was früher als Knöpfe „Land" und „Grafik" in der Kopfleiste saß: Land dazukaufen
   (öffnet `LandPanel`) und die Bildqualität (`GFX_CHOICES`). Links oben bleibt nur „Menü".
+- Titel und Menü (Dez. 2026, Wunsch des Nutzers): ein neuer Titel wird NICHT mehr von selbst eingeblendet (kein „peek" –
+  er steht im Punkt „Musik"), und im Hauptmenü gibt es keine Insel mehr (`NowPlaying` wird nicht mehr eingebunden; die
+  Musik bedient man im Spiel). Nicht wieder einführen.
+- Pistenplan (`components/MapPanel.jsx`, Punkt „•••" → „Pistenplan"): gezeichnete Karte des Gebiets aus `api.getMap()`
+  (Szene: Raster 240² mit Höhe, Bodenart, eigenem Grund; dazu Bahnen mit Namen, Pisten mit Schwierigkeit, Loipen,
+  Straßen, Orte, Gipfel, Gebäude – alles in 0…1 über das Spielfeld). Relief mit Schummerung und Höhenlinien, fremder
+  Grund gedämpft, Grundgrenze gelb. Antippen führt die Kamera hin (`focusAt`). Was neu gebaut werden kann und auf die
+  Karte gehört (z. B. die Talbahn fehlt noch), in `getMap` und `draw` ergänzen. Am Handy wird größer gezeichnet (`u`).
 - Bau-Leiste im selben Stil (`World3D.jsx`, Dez. 2026): am Rechner ein schmales schwarzes Dock links (Klasse `mt-dock`,
   Kategorien mit Kurzname `short`, gelber Ring = gewählt, Trennlinie vor Fahren/Abriss), am Handy eine schwebende
   schwarze Pille unten. Das Ausklapp-Feld daneben bzw. darüber ist dieselbe schwarze Fläche mit runden Einträgen.
