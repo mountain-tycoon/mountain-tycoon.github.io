@@ -207,6 +207,8 @@ const TAPES = [
     { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'], sig: true },      // Erkennungsstück: eröffnet jede Sitzung und den Vorspann
     { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },
     { id: 'neonjodler', title: 'Neonjodler', artist: 'DJ Almöhi', in: ['ski'] },
+    { id: 'pulver', title: 'Pulverrausch', artist: 'Kurbelkabine', in: ['ski'] },
+    { id: 'nacht', title: 'Nachtschicht am Berg', artist: 'Sennerin Beats', in: ['build'], night: true },   // läuft nur bei Dunkelheit
     { id: 'stubenbeat', title: 'Stubenbeat', artist: 'Gamsbart Crew', in: ['hut'] },
 ];
 const TAPE_GAIN = 0.85;
