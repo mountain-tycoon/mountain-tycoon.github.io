@@ -7319,13 +7319,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const mixP = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u });
     const CINE = {
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
+        // Die Einstellungen sind lang genug, dass die Betriebsleitung dazu spricht (Texte: `arrivalBrief` in World3D.jsx).
         arrival: (c) => ({ tape: 'gletscher', shots: [
-            { secs: 7.5, text: c.name, sub: 'Ein Berg, noch unberührt.',
+            { secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
                 from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
-            { secs: 7.5, text: 'Kein Lift. Keine Piste. Nur Schnee.',
+            { secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
                 // Talflug: die Kamera steht BERGSEITIG und schaut hinunter (talseitig füllte die Felswand das ganze Bild)
                 from: { ...mixP(c.sm, c.bs, 0.4), az: c.az + Math.PI - 0.35, pol: 1.18, dist: 84 }, to: { ...mixP(c.sm, c.bs, 0.8), az: c.az + Math.PI + 0.1, pol: 1.3, dist: 62 } },
-            { secs: 8, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
+            { secs: 12, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
                 from: { ...c.bs, az: c.az + 1.0, pol: 1.44, dist: 56 }, to: { ...c.bs, az: c.az + 0.35, pol: 1.47, dist: 38 } },
         ] }),
         /** Die erste Bahn steht: an der Talstation, dann die Trasse hinauf. */
@@ -11583,15 +11584,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
          */
         getMap() {
             const N = 240, G = gridSize - 1;
-            const h = new Float32Array(N * N), lc = new Uint8Array(N * N), own = new Uint8Array(N * N);
+            const h = new Float32Array(N * N), lc = new Uint8Array(N * N), own = new Uint8Array(N * N), par = new Uint8Array(N * N);
             for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
                 const i = Math.round(y / (N - 1) * G) * gridSize + Math.round(x / (N - 1) * G);
-                h[y * N + x] = heightmap[i] * hScale; lc[y * N + x] = world.landcover[i]; own[y * N + x] = landOwned[landMap[i]] ? 1 : 0;
+                h[y * N + x] = heightmap[i] * hScale; lc[y * N + x] = world.landcover[i]; own[y * N + x] = landOwned[landMap[i]] ? 1 : 0; par[y * N + x] = landMap[i];
             }
             const n = (p) => [p.gx / G, p.gy / G];
             const thin = (pts, k) => { const out = []; for (let i = 0; i < pts.length; i += k) out.push(n(pts[i])); out.push(n(pts[pts.length - 1])); return out; };
             return {
-                N, h, lc, own, cell: G / (N - 1) * tile, half, span: G * tile,
+                N, h, lc, own, par, land: landState(), cell: G / (N - 1) * tile, half, span: G * tile,
                 lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ a: n(r.bottom), b: n(r.top), name: r.name || '', k: r.liftKind, broken: !!r.broken })),
                 pistes: guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length > 1).map(r => ({ pts: thin(r.path, 2), diff: r.diff || pisteDifficulty(r.path) })),
                 loipen: loipen.list().map(r => thin(r.mid, 3)),

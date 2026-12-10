@@ -1120,9 +1120,41 @@ const CINE_CSS = `
 @keyframes mt-cine-txt{0%{opacity:0;transform:translateY(8px)}16%{opacity:1;transform:none}84%{opacity:1}100%{opacity:0}}
 .mt-cine-h{font-size:clamp(16px,2.4vw,28px);font-weight:300;letter-spacing:0.16em}
 .mt-cine-s{margin-top:8px;font-size:11px;font-weight:700;letter-spacing:0.3em;text-transform:uppercase;color:#c8d2de}
+@keyframes mt-cine-say{0%{opacity:0;transform:translateY(10px)}8%{opacity:1;transform:none}92%{opacity:1}100%{opacity:0}}
+.mt-cine-say{position:absolute;left:50%;bottom:14vh;width:min(720px,calc(100vw - 28px));margin-left:calc(min(720px,calc(100vw - 28px)) / -2);box-sizing:border-box;display:flex;align-items:center;gap:14px;
+ padding:12px 16px 12px 12px;border-radius:20px;background:rgba(8,12,20,0.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);text-align:left;animation:mt-cine-say var(--secs) ease both}
+.mt-cine-say img{flex:none;width:clamp(64px,11vw,96px);height:clamp(64px,11vw,96px);border-radius:50%;object-fit:cover;background:rgba(255,255,255,0.12);box-shadow:0 0 0 2px #f7c81e}
+.mt-cine-who{font-size:10px;font-weight:800;letter-spacing:0.2em;text-transform:uppercase;color:#f7c81e;margin-bottom:5px}
+.mt-cine-line{font-size:clamp(13px,1.6vw,16px);line-height:1.45}
 .mt-cine-skip{position:absolute;right:20px;bottom:calc(3.4vh + env(safe-area-inset-bottom,0px));font-size:10px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:rgba(232,238,246,0.6)}
 `;
-function CineOverlay({ cine, onSkip }) {
+const HELLO = { mittelgebirge: 'Grüß dich', vorland: 'Servus', schweiz: 'Grüezi', frankreich: 'Salut', alpen: 'Servus', italien: 'Ciao', norwegen: 'Hei', rockies: 'Howdy',
+    kanada: 'Hey', anden: 'Hola', japan: 'Konnichiwa' };
+/**
+ * Was die Betriebsleitung bei der Ankunft sagt – je Einstellung ein Absatz: Begrüßung mit Fakten zum Gebiet (Gipfel und
+ * Höhen aus der Szene, Text des Levels), dann Gelände, zuletzt die Aufgaben. `map` = api.getMap().
+ */
+const arrivalBrief = (level, map) => {
+    const who = radioPerson(level, 'boss'), pk = map?.peaks?.[0], vil = map?.villages?.find(v => v.main) || map?.villages?.[0];
+    const base = level?.terrain?.baseAltitude, objs = level?.objectives || [];
+    const first = objs.slice(0, 4).map(objectiveLabel);
+    const N = map ? map.lc.length : 0; let ice = 0, wood = 0;
+    for (let i = 0; i < N; i++) { const c = map.lc[i]; if (c === 8) ice++; else if (c === 1 || c === 5 || c === 6) wood++; }
+    const land = [];
+    if (pk && base) land.push(`Vom Ort bis zum Gipfel sind es rund ${Math.round((pk.alt - base) / 50) * 50} Höhenmeter.`);
+    if (N && ice / N > 0.04) land.push('Oben liegt ein Gletscher – dort hält der Schnee die ganze Saison.');
+    if (N && wood / N > 0.3) land.push('Viel Wald: für Pisten und Bodenlifte wird gerodet.');
+    else if (N && wood / N < 0.1) land.push('Kaum Wald, viel freies Gelände für breite Pisten.');
+    if (map?.villages?.length > 1) land.push(`${map.villages.length} Orte liegen im Gebiet – jeder braucht seine Kasse.`);
+    return { who, lines: [
+        `${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung. Willkommen in ${level?.name || 'unserem Gebiet'}${level?.country ? ', ' + level.country : ''}.`
+            + (pk ? ` Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m.` : '.') : ''),
+        (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + land.slice(0, 2).join(' '),
+        objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
+            : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.'
+    ] };
+};
+function CineOverlay({ cine, onSkip, brief }) {
     useEffect(() => {
         const key = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') onSkip(); };
         window.addEventListener('keydown', key);
@@ -1134,7 +1166,15 @@ function CineOverlay({ cine, onSkip }) {
             <div className="mt-cine-vig" />
             <div key={'c' + cine.i} className="mt-cine-cut" />
             <div className="mt-cine-bar t" /><div className="mt-cine-bar b" />
-            {cine.text && (
+            {brief && brief.lines[cine.i] ? (
+                <div key={'s' + cine.i} className="mt-cine-say" style={{ '--secs': cine.secs + 's' }}>
+                    <img src={`${import.meta.env.BASE_URL || '/'}icons/${brief.who.icon}.png`} alt="" draggable={false} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                    <div style={{ minWidth: 0 }}>
+                        <div className="mt-cine-who">{brief.who.name} · {brief.who.role}</div>
+                        <div className="mt-cine-line">{brief.lines[cine.i]}</div>
+                    </div>
+                </div>
+            ) : cine.text && (
                 <div key={'t' + cine.i} className="mt-cine-txt" style={{ '--secs': cine.secs + 's' }}>
                     <div className="mt-cine-h">{cine.text}</div>
                     {cine.sub && <div className="mt-cine-s">{cine.sub}</div>}
@@ -1189,6 +1229,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [buildHint, setBuildHint] = useState('');  // Grund, warum es gerade nicht baubar ist
     const [land, setLand] = useState(null);             // Grundstücke { n, owned[], buyable[], price, all }
     const [landOpen, setLandOpen] = useState(false);
+    const [brief, setBrief] = useState(null);        // Ansprache der Betriebsleitung zur Ankunftsfahrt
     const [mapData, setMapData] = useState(null);    // geöffneter Pistenplan (Momentaufnahme aus getMap)
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
@@ -1254,7 +1295,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnEvent?.((e) => setGameEvent(e));
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
-        api.setOnCine?.((c) => { setCine(c); if (c && c.i === 0 && c.tape) music.play(c.tape); });
+        api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c && c.i === 0 && c.tape) music.play(c.tape); });
         api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 11000); });
         api.setOnToast?.((m) => { setToast(m); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setToast(''), 25000); });
         api.setOnSelect?.((info) => setSelInfo(info));
@@ -1432,7 +1473,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                       touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none',
                       WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent' }}>
             <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', cursor: active || picking ? 'crosshair' : 'grab' }} />
-            {cine && <CineOverlay cine={cine} onSkip={() => apiRef.current?.stopCine?.()} />}
+            {cine && <CineOverlay cine={cine} brief={cine.kind === 'arrival' ? brief : null} onSkip={() => apiRef.current?.stopCine?.()} />}
 
             {/* Kopfzeile: nur der Rückweg ins Menü; alle Zahlen sitzen zentriert oben */}
             {skiing ? (
@@ -1461,7 +1502,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             )}
 
 
-            {mapData && !skiing && <MapPanel map={mapData} title={level?.name} onClose={() => setMapData(null)}
+            {mapData && !skiing && <MapPanel map={mapData} title={level?.name} money={money} fmt={fmt} onClose={() => setMapData(null)}
+                onBuy={(i) => { const ok = apiRef.current?.buyLand?.(i); if (ok) setMapData(apiRef.current.getMap()); return ok; }}
                 onPick={(x, z) => { setMapData(null); apiRef.current?.focusAt?.(x, z); }} />}
             {landOpen && !skiing && <LandPanel land={land} money={money} fmt={fmt} compact={compact}
                 onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}

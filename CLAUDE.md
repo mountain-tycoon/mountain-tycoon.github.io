@@ -621,6 +621,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Straßen, Orte, Gipfel, Gebäude – alles in 0…1 über das Spielfeld). Relief mit Schummerung und Höhenlinien, fremder
   Grund gedämpft, Grundgrenze gelb. Antippen führt die Kamera hin (`focusAt`). Was neu gebaut werden kann und auf die
   Karte gehört (z. B. die Talbahn fehlt noch), in `getMap` und `draw` ergänzen. Am Handy wird größer gezeichnet (`u`).
+  Zoomen (Dez. 2026): Mausrad, zwei Finger, Knöpfe + / − (bis `ZMAX`), Ziehen verschiebt; gezeichnet wird einmal groß
+  (`PX`), gezoomt wird per CSS. Land kaufen geht direkt dort: `getMap` liefert `par` (Stück je Rasterpunkt) und `land`
+  (`landState()`); fremden Grund antippen wählt das Stück (kaufbare sind gelb getönt), darunter Preis und „Kaufen"
+  (`onBuy` → `buyLand`, danach wird die Karte neu aufgenommen). Eigenen Grund antippen führt weiter die Kamera hin.
 - Bau-Leiste im selben Stil (`World3D.jsx`, Dez. 2026): am Rechner ein schmales schwarzes Dock links (Klasse `mt-dock`,
   Kategorien mit Kurzname `short`, gelber Ring = gewählt, Trennlinie vor Fahren/Abriss), am Handy eine schwebende
   schwarze Pille unten. Das Ausklapp-Feld daneben bzw. darüber ist dieselbe schwarze Fläche mit runden Einträgen.
@@ -660,6 +664,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   fremden Lage zu Ende (`tapeHold`). Einstellungen TIEF und NAH halten (`pol` 1,3…1,47, Abstand 40…150) – von weit oben
   wirkt es wie eine Karte; die Kamera nie talseitig vor eine Steilwand stellen. Standbild einer Einstellung:
   `__mtCam.cineShot(art, nr, 0…1)`. Im Direktstart (`?level=`) läuft die Ankunft nur mit `&cine=1`.
+- Begrüßung zur Ankunft (Dez. 2026, Wunsch des Nutzers): in der Szene `arrival` spricht die Betriebsleitung des Gebiets
+  (`arrivalBrief(level, map)` in `World3D.jsx`: Funk-Porträt und Name aus `radioPerson(level, 'boss')`, Gruß je Gebiet
+  `HELLO`) – je Einstellung ein Absatz: Fakten (höchster Gipfel und Ortshöhe aus `getMap`), Gelände (erster Satz der
+  Level-Beschreibung, Höhenmeter, Gletscher/Wald/Orte), Aufgaben (`objectiveLabel` der ersten vier Ziele). `CineOverlay`
+  zeigt dafür die Sprecherkarte (`mt-cine-say`) statt des mittigen Textes; die Einstellungen sind deshalb 10/10/12 s
+  lang. Ein neues Level bekommt einen Gruß in `HELLO`.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
