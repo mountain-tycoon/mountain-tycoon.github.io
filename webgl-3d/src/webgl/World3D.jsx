@@ -1182,8 +1182,8 @@ const arrivalBrief = (level, map) => {
     const facts = (pk ? `Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m. ` : '. ') : '')
         + (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + (fresh.length ? land[0] || '' : '');
     const news = isNew
-        ? `Neu in diesem Gebiet: ${names.join(', ')}${fresh.length > names.length ? ` und ${fresh.length - names.length} weitere` : ''}. Du findest alles im Baumenü.`
-        : fresh.length ? `Darauf kommt es hier an: ${names.join(', ')}. ${land.slice(1, 3).join(' ')}`.trim()
+        ? `So kann es hier bald aussehen. Neu in diesem Gebiet: ${names.join(', ')}${fresh.length > names.length ? ` und ${fresh.length - names.length} weitere` : ''}. Du findest alles im Baumenü.`
+        : fresh.length ? `So kann es hier bald aussehen. Darauf kommt es hier an: ${names.join(', ')}. ${land.slice(1, 3).join(' ')}`.trim()
         : land.slice(0, 3).join(' ') || 'Schau dir das Gelände in Ruhe an, bevor du baust.';
     const tasks = objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
         : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.';

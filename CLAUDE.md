@@ -672,6 +672,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   stattdessen „Darauf kommt es hier an" – die Werkzeuge aus `FOCUS` (je Level-Id, passend zu den Aufgaben dort),
   (4) Aufgaben (`objectiveLabel` der ersten vier Ziele). `CineOverlay` zeigt die Sprecherkarte (`mt-cine-say`) statt
   des mittigen Textes. Ein neues Level bekommt einen Gruß in `HELLO`.
+- Vorgeschmack in der Ankunft (Dez. 2026, Wunsch „eine fertige Bahn soll Lust machen"): die dritte Einstellung zeigt eine
+  fertige, laufende Bahn vom Ort Richtung Gipfel (`demoSpot`, `demoBuild`, `demoClear` in `Scene3D.js`; Einstellung mit
+  `demo: true`). Nur das Modell – keine Route, kein Bauplatz, nichts im Spielstand; `endCine` räumt sie weg. Art nach
+  Level-Index: 6er-Sessel, ab dem 3. Level 8er-Kabine, ab dem 6. die große Umlaufbahn.
 - Betriebsleitung als Figur (`Boss3D.js`, `makeBoss(levelId)`): dieselbe Person wie auf dem Funk-Porträt (Tabelle `LOOK`
   = die „boss"-Zeilen aus `tools/make-radio-faces.cjs`: Haut, Haar, Frisur, Bart, Jacke), gebaut aus der Spielfigur
   ohne Ski und Stöcke, mit Stirnband als Headset; `userData.wave(t)` winkt. Sie steht in der ERSTEN Einstellung der

@@ -7315,7 +7315,32 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const sm = worldPosSmooth(RSX, RSY), bs = worldPosSmooth(BASE_GX, BASE_GY);
         return { sm, bs, az: Math.atan2(bs.x - sm.x, bs.z - sm.z), d: Math.hypot(bs.x - sm.x, bs.z - sm.z), S: worldSpan,
             lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ name: r.name, a: worldPosSmooth(r.bottom.gx, r.bottom.gy), b: worldPosSmooth(r.top.gx, r.top.gy) })),
-            name: (level && level.name) || 'Das Gebiet', boss: bossSpot(sm, bs) };
+            name: (level && level.name) || 'Das Gebiet', boss: bossSpot(sm, bs), demo: demoSpot(sm, bs) };
+    };
+    // VORGESCHMACK (Dez. 2026, Wunsch: „eine fertige Bahn, das soll Lust machen"): in der Ankunft steht für EINE
+    // Einstellung eine fertige, laufende Bahn vom Ort Richtung Gipfel – nur das Modell, keine Route, kein Bauplatz,
+    // nichts im Spielstand. `endCine` räumt sie wieder weg. Art nach Level: 6er-Sessel, 8er-Kabine, große Umlaufbahn.
+    let demoLift = null;
+    const demoSpot = (sm, bs) => {
+        const li = level?.index ?? 0, kind = li >= 5 ? 'mega' : li >= 2 ? 'gondola8' : 'chair6';
+        const d = Math.hypot(sm.x - bs.x, sm.z - bs.z) || 1, ux = (sm.x - bs.x) / d, uz = (sm.z - bs.z) / d;
+        const len = Math.min(LIFT_PARAMS[kind].max * tile * 0.9, d * 0.82 - 14);
+        if (!(len > 36)) return null;
+        const a = { x: bs.x + ux * 14 - uz * 9, z: bs.z + uz * 14 + ux * 9 };
+        return { kind, a, b: { x: a.x + ux * len, z: a.z + uz * len } };
+    };
+    const demoBuild = (dm) => {
+        const g0 = worldToGrid(dm.a.x, dm.a.z), g1 = worldToGrid(dm.b.x, dm.b.z), samples = liftSamples(g0.gx, g0.gy, g1.gx, g1.gy);
+        const A = new THREE.Vector3(dm.a.x, surfaceAt(dm.a.x, dm.a.z), dm.a.z), B = new THREE.Vector3(dm.b.x, surfaceAt(dm.b.x, dm.b.z), dm.b.z);
+        const m = dm.kind === 'mega' ? makeMegaGondola(A, B, samples, { ...liftOpts }) : dm.kind === 'gondola8' ? makeGondola8(A, B, samples, liftOpts) : makeChairlift6(A, B, samples, liftOpts);
+        scene.add(m.group); applyGlassEnv(m.group); m.group.visible = false;
+        return m;
+    };
+    const demoClear = () => {
+        if (!demoLift) return;
+        scene.remove(demoLift.group);
+        demoLift.group.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
+        demoLift = null;
     };
     // Die Betriebsleitung steht in ihrem BÜRO (Dez. 2026, Wunsch: keine Leute im Hintergrund): eine Kulisse hoch über dem
     // Ort – niemand läuft durchs Bild, durchs Fenster sieht man das Gebiet. Die Figur schaut zur Sonne (leicht schräg),
@@ -7328,12 +7353,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
         // Die Einstellungen sind lang genug, dass die Betriebsleitung dazu spricht (Texte: `arrivalBrief` in World3D.jsx).
         // Zuerst die Betriebsleitung selbst im Ort, mit langer Brennweite (`fov`) – näher als `minDist` kommt die Kamera nicht.
-        arrival: (c) => ({ tape: 'gletscher', boss: c.boss, shots: [
+        arrival: (c) => ({ tape: 'gletscher', boss: c.boss, demo: c.demo, shots: [
             ...(c.boss ? [{ secs: 8, text: c.name, fov: 27, boss: true,
                 from: { x: c.boss.x, z: c.boss.z, az: c.boss.az + 0.28, pol: 1.45, dist: 14 }, to: { x: c.boss.x, z: c.boss.z, az: c.boss.az - 0.1, pol: 1.45, dist: 14 } }] : []),
             { secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
                 from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
-            { secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
+            c.demo ? ((dm) => { const az = Math.atan2(dm.a.x - dm.b.x, dm.a.z - dm.b.z), len = Math.hypot(dm.b.x - dm.a.x, dm.b.z - dm.a.z);
+                return { secs: 10, text: 'So kann es hier bald aussehen.', demo: true,
+                    from: { ...mixP(dm.a, dm.b, 0.04), az: az + 1.15, pol: 1.42, dist: 40 }, to: { ...mixP(dm.a, dm.b, Math.min(0.4, 70 / len)), az: az + 0.5, pol: 1.36, dist: 56 } }; })(c.demo)
+            : { secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
                 // Talflug: die Kamera steht BERGSEITIG und schaut hinunter (talseitig füllte die Felswand das ganze Bild)
                 from: { ...mixP(c.sm, c.bs, 0.4), az: c.az + Math.PI - 0.35, pol: 1.18, dist: 84 }, to: { ...mixP(c.sm, c.bs, 0.8), az: c.az + Math.PI + 0.1, pol: 1.3, dist: 62 } },
             { secs: 12, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
@@ -7395,6 +7423,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 bossRoom.position.copy(bossFig.position); bossRoom.rotation.y = def.boss.az; bossRoom.visible = true;
             } catch (e) { console.warn('[Kamerafahrt] Figur der Betriebsleitung fehlt', e); }
         }
+        if (def.demo) { try { demoLift = demoBuild(def.demo); } catch (e) { console.warn('[Kamerafahrt] Vorschau-Bahn fehlt', e); } }
         cineFov = camera.fov;
         orbit.setEnabled(false); cineTell();
         return true;
@@ -7404,6 +7433,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         cine = null; orbit.setEnabled(true);
         if (bossFig) bossFig.visible = false;
         if (bossRoom) bossRoom.visible = false;
+        demoClear();
         if (cineFov && camera.fov !== cineFov) { camera.fov = cineFov; camera.updateProjectionMatrix(); }
         if (cineBack) orbit.setState(cineBack);
         cineBack = null; cineTell();
@@ -7413,6 +7443,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (c.t >= c.shots[c.i].secs) { c.i++; c.t = 0; if (c.i >= c.shots.length) { endCine(); return; } cineTell(); }
         c.T += Math.min(dt, 0.5);
         if (bossFig) { bossFig.visible = !!c.shots[c.i].boss; if (bossRoom) bossRoom.visible = bossFig.visible; if (bossFig.visible) bossFig.userData.wave(c.T); }
+        if (demoLift) { demoLift.group.visible = !!c.shots[c.i].demo; if (demoLift.group.visible) demoLift.update(100 + c.T); }
         { const f = c.shots[c.i].fov || cineFov; if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }
         const sh = c.shots[c.i], u = c.t / sh.secs, e = u * (0.35 + 0.65 * u * (3 - 2 * u)), a = sh.from, b = sh.to;      // ruhige Fahrt, zum Ende leicht auslaufend
         const k = Math.min(1, e);
