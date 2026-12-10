@@ -539,7 +539,7 @@ const RADIO_TEAMS = {
     schweiz:       { boss: 'Urs', rescue: 'Reto', piste: 'Beat', tech: 'Heidi' },
     frankreich:    { boss: 'Élodie', rescue: 'Luc', piste: 'Mathieu', tech: 'Gaston' },
     alpen:         { boss: 'Franz', rescue: 'Anna', piste: 'Luis', tech: 'Burgl' },
-    italien:       { boss: 'Giulia', rescue: 'Marco', piste: 'Luca', tech: 'Enzo' },
+    italien:       { boss: 'Chiara', rescue: 'Marco', piste: 'Luca', tech: 'Enzo' },
     norwegen:      { boss: 'Ingrid', rescue: 'Lars', piste: 'Liv', tech: 'Sven' },
     rockies:       { boss: 'Jack', rescue: 'Kate', piste: 'Tyler', tech: 'Hank' },
     kanada:        { boss: 'Claire', rescue: 'Ben', piste: 'Maya', tech: 'Doug' },
