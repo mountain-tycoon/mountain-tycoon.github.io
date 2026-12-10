@@ -1,5 +1,6 @@
 // Die Betriebsleitung als Figur in der Szene: dieselbe Person wie auf dem Funk-Porträt (Haut, Haar, Frisur, Bart und
 // Jackenfarbe je Gebiet wie in tools/make-radio-faces.cjs, Rolle „boss"), gebaut aus der Spielfigur – ohne Ski und Stöcke.
+import * as THREE from 'three';
 import { makePlayerSkier } from './SkiFigure.js';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -19,6 +20,52 @@ const LOOK = {
     anden: ['m', 'braun', 'schwarz', 'short', 'mustache', 0x5c2f74],
     japan: ['m', 'mittel', 'schwarz', 'short', 'none', 0x205068]
 };
+
+// Modellierte Figuren (GLB mit Texturen und Skelett, gebaut mit tools/make-figures.py). Gibt es für ein Gebiet eine, ersetzt
+// sie nach dem Laden die aus Formeln gebaute Figur; bis dahin – und wenn das Laden scheitert – bleibt die alte stehen.
+const MODELS = { rockies: 'figures/boss_rockies.glb' };
+const MODEL_H = 1.8, FIG_H = 0.98;                         // Höhe des Modells in Metern, Höhe der Spielfigur in Einheiten
+const HEADSET = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.5, emissive: 0x0b0d10 });
+function loadModel(g, url) {
+    const ud = g.userData;
+    import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().loadAsync(url)).then((gltf) => {
+        const m = gltf.scene, bones = {};
+        m.scale.setScalar(FIG_H / MODEL_H);
+        m.traverse((n) => {
+            if (n.isBone) { bones[n.name] = n; n.userData.rest = n.quaternion.clone(); }
+            if (n.isMesh) {
+                n.frustumCulled = false; n.castShadow = true;         // Hülle des Skeletts stimmt nach dem Stellen der Arme nicht mehr
+                const mt = n.material;
+                if (mt && mt.isMeshStandardMaterial) { mt.color.setScalar(1.5); mt.emissive.setScalar(0.2); mt.emissiveMap = mt.map;   // die Bildaufbereitung gibt Texturen dunkler aus als gemalt
+                    mt.roughness = Math.max(mt.roughness, 0.7); mt.metalness = 0; }
+            }
+        });
+        // Headset wie auf dem Funk-Porträt: Bügel, zwei Muscheln, Mikrofonarm – hängt am Kopfknochen
+        if (bones.head) {
+            m.updateMatrixWorld(true);
+            const hs = new THREE.Group();
+            const band = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.007, 6, 20, Math.PI), HEADSET); band.position.y = 0.075; hs.add(band);
+            for (const sx of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.022, 14), HEADSET); cup.rotation.z = Math.PI / 2; cup.position.set(sx * 0.086, 0.07, 0); hs.add(cup); }
+            const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.1, 6), HEADSET); boom.rotation.x = Math.PI / 2 - 0.5; boom.position.set(0.086, 0.035, 0.045); hs.add(boom);
+            const mic = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), HEADSET); mic.position.set(0.08, 0.012, 0.09); hs.add(mic);
+            // in Modellrichtung bauen, dann an den Knochen hängen (dessen eigene Achsen sind verdreht)
+            const hw = bones.head.getWorldPosition(new THREE.Vector3()); m.worldToLocal(hw);
+            hs.position.copy(hw); m.add(hs); m.updateMatrixWorld(true); bones.head.attach(hs);
+        }
+        const rot = (name, x, y, z) => { const b = bones[name]; if (b) b.quaternion.copy(b.userData.rest).multiply(_q.setFromEuler(_e.set(x, y, z))); };
+        for (const c of [...g.children]) c.visible = false;     // die Formelfigur weicht
+        g.add(m);
+        ud.wave = (t) => {
+            const w = Math.sin(t * 5.2), b = Math.sin(t * 1.3);
+            rot('upperarm_l', 0, 0, -0.74 + b * 0.02); rot('lowerarm_l', 0.08, 0, -0.1);
+            rot('upperarm_r', 0, 0, -1.0 + b * 0.04); rot('lowerarm_r', 0, 0, -1.05 + w * 0.3); rot('hand_r', 0, 0, w * 0.2);
+            rot('spine_02', 0, b * 0.03, 0); rot('head', 0.04, b * 0.1, 0);
+        };
+        ud.wave(0); ud.model = true;
+        if (typeof window !== 'undefined') window.__mtBossModel = true;
+    }).catch((e) => { console.warn('[Figur] Modell fehlt, es bleibt die einfache Figur', e); });
+}
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 /** Figur der Betriebsleitung für das Gebiet `levelId`. `userData.wave(t)` lässt sie winken und leicht wippen. */
 export function makeBoss(levelId) {
@@ -46,5 +93,6 @@ export function makeBoss(levelId) {
         }
     });
     ud.wave(0);
+    if (MODELS[levelId] && typeof document !== 'undefined') loadModel(g, (import.meta.env.BASE_URL || '/') + MODELS[levelId]);
     return g;
 }

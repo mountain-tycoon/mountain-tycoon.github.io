@@ -1,0 +1,55 @@
+{
+ "boss_rockies": {
+  "macro": {
+   "gender": 1.0,
+   "age": 0.6,
+   "muscle": 0.64,
+   "weight": 0.5,
+   "height": 0.6
+  },
+  "skin": "middleage_caucasian_male",
+  "hair": "short02",
+  "stubble": 0.42,
+  "clothes": [
+   "male_casualsuit05",
+   "shoes03"
+  ],
+  "recolor": {
+   "male_casualsuit05_diffuse": [
+    [
+     "any",
+     [
+      0.19,
+      0.2,
+      0.23
+     ],
+     0.75,
+     [
+      0,
+      0.53,
+      0.6,
+      1
+     ]
+    ],
+    [
+     "nearred",
+     [
+      0.2,
+      0.2,
+      0.22
+     ],
+     0.9
+    ],
+    [
+     "any",
+     [
+      1.0,
+      0.52,
+      0.12
+     ],
+     2.6
+    ]
+   ]
+  }
+ }
+}

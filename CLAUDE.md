@@ -682,6 +682,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   und der Streifen bis zur Kamera muss frei und eben sein.
   Findet sich kein Platz, entfällt die Einstellung (dann drei Absätze, `lines3`). Standbild samt HUD-Text:
   `__mtCam.cineAt(art, nr, 0…1)`, Ende `__mtCam.cineEnd()`. Wer ein Porträt ändert, zieht `LOOK` nach.
+- Modellierte Figuren (Dez. 2026, Wunsch „aufwändiger, wie GTA"): die Formelfigur ist am Ende ihrer Möglichkeiten. Für die
+  Kamerafahrten gibt es deshalb echte Modelle als GLB (`public/figures/boss_<level>.glb`: Hauttextur, Haare, Kleidung mit
+  Falten, Skelett, rund 1,8 MB, 36.000 Dreiecke). Gebaut mit `tools/make-figures.py` (Einstellungen `tools/figures.json`):
+  Blender als Python-Modul (`pip install bpy`) + Erweiterung MPFB (von extensions.blender.org, mit
+  `bpy.ops.extensions.package_install_files` installiert) + Paket `makehuman_system_assets_cc0.zip` von
+  files.makehumancommunity.org (CC0 – Figuren daraus sind frei verwendbar). Das Skript setzt Körper (`macro`), Haut, Haare
+  und Kleidung zusammen, färbt die Kleidungstextur um (`recolor`: Regeln der Reihe nach, Masken aus dem Original), malt
+  Bartschatten in die Hauttextur (`stubble`) und stellt im GLB die Materialien richtig (alles kam als durchsichtig heraus:
+  Körper/Kleidung OPAQUE, Haare/Brauen/Wimpern MASK). Skikleidung gibt es im Paket nicht – die Jacke ist ein umgefärbtes
+  Freizeitsakko. `Boss3D.js`: `MODELS` nennt je Level-Id die Datei; `loadModel` lädt sie nach (GLTFLoader als eigener
+  Brocken), blendet die Formelfigur aus, hängt ein Headset an den Kopfknochen und stellt Arme/Winken über die Knochen
+  (`upperarm_r`, `lowerarm_r` …: Drehung um die lokale z-Achse, negativ = heben). Texturen kommen aus der Bildaufbereitung
+  dunkler heraus, deshalb `color × 1,5` und etwas Eigenlicht. Bisher nur `rockies` (Probe) – weitere Gebiete: Eintrag in
+  `figures.json`, bauen, in `MODELS` eintragen. Scheitert das Laden, bleibt die Formelfigur.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
