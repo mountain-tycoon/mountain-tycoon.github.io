@@ -342,5 +342,49 @@
     0.16
    ]
   }
+ },
+ "skier": {
+  "macro": {
+   "gender": 0.62,
+   "age": 0.42,
+   "muscle": 0.3,
+   "weight": 0.4,
+   "height": 0.5
+  },
+  "skin": "young_caucasian_male",
+  "brows": "eyebrow001",
+  "hairCol": [
+   0.8,
+   0.8,
+   0.8
+  ],
+  "ski": {
+   "jacket": [
+    1,
+    1,
+    1
+   ],
+   "band": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "trim": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "pants": [
+    0.8,
+    0.8,
+    0.8
+   ],
+   "strip": [
+    "glove",
+    "boot"
+   ],
+   "smooth": 45,
+   "quilt": 0.7
+  }
  }
 }

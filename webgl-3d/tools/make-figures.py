@@ -170,9 +170,10 @@ def ski_wear(S):
             for f in bm.faces: f.material_index = facemat(f, dom2)
         for f in bm.faces: f.smooth = not hull
         bm.to_mesh(ob.data); bm.free()
+        if name[4:] in S.get('strip', []): bpy.data.objects.remove(ob, do_unlink=True); return None      # nur den Körper darunter entfernen (Spielfigur: Handschuhe und Schuhe kommen aus dem Spiel)
         return ob
     # Steppwülste: Wulst je `per` Meter, scharfe Naht dazwischen. An den Armen zählt die Strecke längs des Arms.
-    def roll(t, per, amp): return amp * (abs(math.sin(math.pi * t / per)) ** 0.6 - 0.5)
+    def roll(t, per, amp): return S.get('quilt', 1.0) * amp * (abs(math.sin(math.pi * t / per)) ** 0.6 - 0.5)
     def arm_t(d, co):
         a = bones['upperarm_' + d[-1]]; b = bones['hand_' + d[-1]]; ax = (b - a).normalized(); return (co - a).dot(ax)
     def j_puff(d, co):

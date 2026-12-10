@@ -75,7 +75,7 @@ export function makeBoss(levelId) {
     const [sex, skin, hair, style, beard, jacket] = LOOK[levelId] || LOOK.mittelgebirge;
     const base = composeOutfit({ head: 'modern', top: 'modern', pants: 'modern', boots: 'modern', ski: 'modern' }, 'alpin', null,
         { height: sex === 'f' ? 's' : 'm', build: 'normal', skin: 1, hairStyle: style, hairCol: HAIR[hair], beard });
-    const g = makePlayerSkier({ ...base, head: 'headband', headCol: 0x2b2f38, headTrim: 0x2b2f38, eyes: 'none', skin: SKIN[skin], hair: HAIR[hair],
+    const g = makePlayerSkier({ ...base, model: false, head: 'headband', headCol: 0x2b2f38, headTrim: 0x2b2f38, eyes: 'none', skin: SKIN[skin], hair: HAIR[hair],
         torso: 'jacket', jacket, panel: jacket, trim: 0xe8edf2, bands: 1, pack: false, glove: 0x23272e, pants: 0x262b33, knee: 0x262b33,
         topFit: 'normal', pantsFit: 'normal' });
     const ud = g.userData;

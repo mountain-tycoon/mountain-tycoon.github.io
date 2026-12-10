@@ -181,6 +181,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Unterlid, Lidstrich; Brauen als Bogen aus kurzen Stücken; Ohren mit Muschel. Die Hülle ist die der alten Kugel –
   Helm, Mütze, Brille passen weiter. Die Haarkappe ist nach hinten gekippt (Haaransatz über der Stirn; gerade
   aufgesetzt verdeckte sie die Augen). Nase nicht steiler bauen: die Unterseite wirkt sonst wie ein grauer Fleck.
+- Körper als Modell (Dez. 2026, Wunsch: Skifahrer „im neuen Design" wie die Betriebsleitung; `SkiBody.js`): die Figur
+  bleibt, wie sie ist (Gelenkgruppen, `setPose`, Ski, Stöcke, Schuhe, Handschuhe, Helm, Brille, Frisur). Dazu lädt
+  `attachBody` EIN Körpermodell nach (`public/figures/skier.glb`, Eintrag `skier` in `tools/figures.json`: Kopf mit
+  Hauttextur, Steppjacke, Hose; ohne Haare, Hände und Füße – `strip`) und führt dessen Skelett bei jedem `setPose` den
+  Gelenkgruppen nach (`ud.syncBody`): je Knochen `M = M_Gelenk · C`, wobei `C` in der Ruhehaltung den Knochenanfang auf
+  den Gelenkpunkt legt, die Knochenrichtung auf die Gelenkachse dreht (Modell in A-Haltung) und längs auf die Länge der
+  Formelfigur streckt; Knochenmatrizen werden direkt gesetzt. Der Kopf wird an den AUGEN ausgerichtet (Formelfigur:
+  Augen knapp vor dem Ursprung der Kopfgruppe) und um `headK` vergrößert, damit Helm und Mütze passen. Die ersetzten
+  Formelteile stehen in `form` (Rumpf in Jackenfarbe, Ärmel, Hosenbeine, Gesicht, Bart) und werden ausgeblendet; die
+  Schultern rücken auf Menschenmaß (`shW`). Farben kommen aus dem Outfit (Jacke, Besatz, Hose, Hautton, Brauen).
+  Noch offen: Bart, Statur (`build`), Pullover/Rennanzug sehen alle wie die Steppjacke aus. Abschalten:
+  `localStorage['mt.figModel'] = '0'`; die Betriebsleitungs-Formelfigur ruft mit `model: false`. Lädt das Modell
+  nicht, bleibt die Formelfigur. Freigestellt ansehen: mehrere `makePlayerSkier` mit Haltungen in eigener Szene.
 - Gäste (`makeSkier` in `Vehicles3D.js`): Oberschenkel, Rumpf, Arme und Schuhe sind geteilte Kapseln (`GUEST_GEO`)
   statt Kisten – gleiche Zahl an Netzen, nur runder.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/

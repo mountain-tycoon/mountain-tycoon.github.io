@@ -7,6 +7,7 @@
 // Gelenke stehen in userData; setPose() stellt Beine so, dass die Ski
 // flach bleiben und die Füße unter der Hüfte stehen.
 // ============================================================
+import { attachBody, bodyModelOn } from './SkiBody.js';
 import * as THREE from 'three';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -231,6 +232,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     const flapTop = o.torso === 'suit' ? 0 : o.torso === 'sweater' ? Math.min(0.3, FLAP[o.topFit] ?? 0.4) : (FLAP[o.topFit] ?? 0.4);
     const cloth = [];           // Stoffteile, die flattern: { mesh, sx, sz, amp, phase }
     const skins = [];           // durchgehende Glieder (skinTube): { mesh, bones } – gebunden am Ende
+    const form = [];            // Formelteile, die das Körpermodell ersetzt (SkiBody.js)
     const swing = [];           // was lose hängt und nachschwingt (Jackenschoß, Zopf, Kapuze): { g, rx, rz, back, side, flut, k, d }
 
     // ----- Beine: Hüfte -> Knie -> Knöchel (Schuh + Ski) -----
@@ -246,10 +248,10 @@ export function makePlayerSkier(o = composeOutfit()) {
         body.add(legM); skins.push({ mesh: legM, bones: [thigh, shin] });
         // Hosensaum, der über dem Schuh aufliegt
         const cuffP = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * fat, 0.06 * fat, 0.05, 12), M.pants);
-        cuffP.position.y = -SHIN + 0.115; knee.add(cuffP);
+        cuffP.position.y = -SHIN + 0.115; knee.add(cuffP); form.push(legM, cuffP);
         cloth.push({ mesh: shin, sx: 1, sz: 1, amp: flapPants * 0.22, phase: x * 40 + 1.7, r: 0.057 * fat });
         const pad = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), M.knee);                   // Kniepartie: flach aufgesetzt, kein Ball
-        pad.scale.set(0.95 * fat, 1.15, 0.34); pad.position.set(0, -0.012, 0.036 * fat); knee.add(pad);
+        pad.scale.set(0.95 * fat, 1.15, 0.34); pad.position.set(0, -0.012, 0.036 * fat); knee.add(pad); form.push(pad);
         const ankle = new THREE.Group(); ankle.position.y = -SHIN + 0.075; knee.add(ankle);
         // Skischuh: heller Schaft mit dunkler Manschette, kräftige Schale, zwei Schnallen
         const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.054, 0.035, 12), M.bootDark);
@@ -288,7 +290,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     // ----- Rumpf (beugt sich aus der Hüfte) mit Kopf und Armen -----
     const torso = new THREE.Group(); torso.position.y = HIP_Y - 0.02; body.add(torso);
     const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.066, 4, 10), M.pants);
-    hips.rotation.z = Math.PI / 2; hips.position.y = 0.01; hips.scale.set(bw, bw, 0.92 * bw); torso.add(hips);
+    hips.rotation.z = Math.PI / 2; hips.position.y = 0.01; hips.scale.set(bw, bw, 0.92 * bw); torso.add(hips); form.push(hips);
     // Alles am Rumpf (Jacke, Saum, Streifen, Rucksack …) hängt in `trunk` und wird mit der Statur breiter – Kopf und Hals nicht
     const trunk = new THREE.Group(); trunk.scale.set(bw, 1, bw * (bw > 1.15 ? 1.1 : 1)); torso.add(trunk);
     // Jacke: Drehkörper mit Taille, Brust und Schulterpartie – breiter als tief
@@ -336,7 +338,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         pack.scale.set(1.2, 1, 0.55); pack.position.set(0, 0.21, -0.096); pack.castShadow = true; trunk.add(pack);
         for (const sx of [-1, 1]) {
             const strapP = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.2, 0.012), M.pack);
-            strapP.position.set(sx * 0.07, 0.25, 0.076); strapP.rotation.x = -0.12; trunk.add(strapP);
+            strapP.position.set(sx * 0.07, 0.25, 0.076); strapP.rotation.x = -0.12; trunk.add(strapP); form.push(strapP);
         }
     }
     // Schultern (auch ohne Polster rund), Hals und – bei Jacken – eine Kapuze im Nacken
@@ -344,7 +346,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         const delt = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), M.jacket);
         delt.scale.set(1.0, 0.8, 0.95); delt.position.set(sx * 0.158, 0.288, 0); trunk.add(delt);
     }
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.07, 10), M.skin); neck.position.y = 0.368; torso.add(neck);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.07, 10), M.skin); neck.position.y = 0.368; torso.add(neck); form.push(neck);
     if (o.torso === 'jacket' && !o.gear) {
         const hood = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), M.jacket);
         hood.scale.set(1.1, 0.55, 0.8); hood.rotation.x = -1.9; hood.position.set(0, 0.315, -0.075); trunk.add(hood);
@@ -356,6 +358,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     }
     const head = new THREE.Group(); head.position.y = 0.413; head.scale.setScalar(0.9); torso.add(head);       // Kopf im Verhältnis eines Erwachsenen
     // Gesicht: modellierter Kopf (headGeo), Ohren mit Muschel – und Augen mit Lid, Iris und Glanzpunkt, wo keine Brille davor sitzt
+    const face0 = head.children.length;
     {
         const skinC = new THREE.Color(o.skin ?? 0xe2b594), hairC = new THREE.Color(o.hair ?? 0x3b2a1e);
         const stub = (o.beard || 'none') === 'stubble' ? skinC.clone().lerp(hairC, 0.5) : null;
@@ -389,6 +392,7 @@ export function makePlayerSkier(o = composeOutfit()) {
             }
         }
     }
+    form.push(...head.children.slice(face0));
     if (o.head === 'helmet') {
         // Helm: Schale bis über die Ohren, vorn offen fürs Gesicht; Zierstreifen und Kinnriemen
         const shell = new THREE.Mesh(new THREE.SphereGeometry(0.086, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), M.helmet);
@@ -460,7 +464,7 @@ export function makePlayerSkier(o = composeOutfit()) {
                 for (const sx of [-1, 1]) hm(new THREE.BoxGeometry(0.008, 0.03, 0.02), sx * 0.066, -0.012, 0.022);              // Koteletten
             }
         }
-        const beard = o.beard || 'none';
+        const beard = o.beard || 'none', beard0 = head.children.length;
         if (beard === 'stubble') {
             // Bartschatten: als Eckfarbe im Kopfnetz (headGeo)
         } else if (beard === 'full') {
@@ -469,6 +473,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         } else if (beard === 'mustache') {
             for (const sx of [-1, 1]) { const m = hm(new THREE.CapsuleGeometry(0.006, 0.02, 3, 6), sx * 0.013, -0.0335, 0.067); m.rotation.z = Math.PI / 2 + sx * 0.3; }
         }
+        form.push(...head.children.slice(beard0));
     }
     if (o.eyes === 'goggles') {
         const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.0875, 0.0875, 0.03, 20), M.strap);
@@ -505,7 +510,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         const elbow = new THREE.Group(); elbow.position.y = -0.18; sh.add(elbow);
         const bU = new THREE.Bone(), bF = new THREE.Bone(); sh.add(bU); elbow.add(bF);               // Ärmel aus einem Stück, biegt am Ellbogen
         const armM = skinTube(ARM_PROF.map(([dy, r]) => [dy, r * limbW]), x, 0.285, M.jacket, { joint: -0.18, soft: 0.045, seg: 12 });
-        torso.add(armM); skins.push({ mesh: armM, bones: [bU, bF] });
+        torso.add(armM); skins.push({ mesh: armM, bones: [bU, bF] }); form.push(armM);
         const cuffA = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.04, 0.05, 10), M.glove);
         cuffA.position.y = -0.145; elbow.add(cuffA);
         const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.03, 4, 10), M.glove);         // Handschuh: schmale Faust um den Stockgriff
@@ -559,6 +564,8 @@ export function makePlayerSkier(o = composeOutfit()) {
 
     const ud = g.userData;
     ud.torso = torso; ud.head = head;
+    // Rumpfteile in Jackenfarbe (Jacke, Saum, Streifen, Kragen, Kapuze, Schoß) ersetzt das Körpermodell – Rucksack, Gurtzeug, Gewehr bleiben
+    for (const c of trunk.children) if (c === tail || (c.isMesh && (c.material === M.jacket || c.material === M.panel || c.material === M.trim))) form.push(c);
     ud.carrying = false;
     /** Ski schultern (zu Fuß) oder wieder anschnallen. */
     ud.setCarry = (on) => {
@@ -619,6 +626,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         head.rotation.set(-lean * 0.75 + (p.nod ?? 0), -(p.twist ?? 0) * 0.5 + (p.look ?? 0), -(p.roll ?? 0) * 0.6);
         setArm(AL, p.armX ?? 0, p.elbow ?? 0, (p.armOut ?? 0.12) + (p.armOutL ?? 0), -1, p.pole ?? 0.5, lean);
         setArm(AR, p.armXR ?? p.armX ?? 0, p.elbowR ?? p.elbow ?? 0, (p.armOut ?? 0.12) + (p.armOutR ?? 0), 1, p.poleR ?? p.pole ?? 0.5, lean);
+        if (ud.syncBody) ud.syncBody();
     };
     // Eisbahn: Schlittschuhe statt Ski, ein Hockeyschläger statt der Stöcke
     {
@@ -683,5 +691,8 @@ export function makePlayerSkier(o = composeOutfit()) {
     for (const k of skins) k.mesh.bind(new THREE.Skeleton(k.bones));
     ud.setPose({});
     g.scale.setScalar(PLAYER_SCALE * (o.height ?? 1));
+    // Körper als Modell (Kopf mit Hauttextur, Skijacke, Hose) – wird nachgeladen und ersetzt dann die Formelteile in `form`
+    if (o.model !== false && bodyModelOn()) attachBody(g, { torso, head, legs: [L, R], arms: [AL, AR], thigh: THIGH, shin: SHIN + 0.035, upper: 0.18, fore: 0.15,
+        trunkLen: 0.265, limbW: limbW, headK: 1.28, shW: 0.132 * bw }, form, o);
     return g;
 }
