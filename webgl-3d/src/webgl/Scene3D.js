@@ -7648,7 +7648,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let df = 0; const l2 = window.__lm2; for (let i = 0; i < landMap.length; i++) if (l2[i] !== landMap[i]) df++; return 'diff ' + df + ' von ' + landMap.length + ' pops ' + landPops; }, landHash0: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h + ' pops ' + landPops; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -11255,7 +11255,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // hängen statt schnurgerade zu laufen, und die Stücke fallen verschieden groß aus (jeder Keim startet mit eigenem
     // Vorsprung). `landMap` nennt je Kachel das Stück: 0 = Startgebiet, 1…LAND_K = kaufbar.
     const LAND_K = 8;
-    let landPops = 0;                                   // nur zum Nachmessen (`__mtCam.landHash()`)
     const landMap = new Uint8Array(gridSize * gridSize);
     const landArea = new Float64Array(LAND_K + 1), landCx = new Float64Array(LAND_K + 1), landCy = new Float64Array(LAND_K + 1);
     const landAdj = Array.from({ length: LAND_K + 1 }, () => new Set());
@@ -11266,10 +11265,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
             // Keime: auf der Mittellinie des Rings verteilt, dann auf die höchste bzw. tiefste Stelle der Umgebung gezogen
             const c = (G - 1) / 2, hs = INS / 2 + IN0 / 2, per = hs * 8, off0 = rnd();
-            const cost = new Float32Array(G * G).fill(Infinity);
             const heap = [];                                       // [Kosten, Kachel, Stück]
             const push = (k, i, id) => { heap.push([k, i, id]); let n = heap.length - 1; while (n > 0) { const m = (n - 1) >> 1; if (heap[m][0] <= heap[n][0]) break; [heap[m], heap[n]] = [heap[n], heap[m]]; n = m; } };
-            const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let n = 0; for (;;) { let m = n * 2 + 1; if (m >= heap.length) break; if (m + 1 < heap.length && heap[m + 1][0] < heap[m][0]) m++; if (heap[n][0] <= heap[m][0]) break; [heap[m], heap[n]] = [heap[n], heap[m]]; n = m; } } return top; };
             for (let k = 0; k < LAND_K; k++) {
                 const u = (((k + off0 + (rnd() - 0.5) * 0.55) / LAND_K) % 1 + 1) % 1 * per;
                 let x, y;
@@ -11285,9 +11282,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 }
                 push(rnd() * IN0 * 0.9, by * G + bx, k + 1);
             }
-            // Zum Vergleich: saubere Fassung (Kosten doppelt genau, je Kachel fest beim Eintragen)
-            const seeds = heap.map(e => e.slice());
-            const lm2 = new Uint8Array(G * G);
+            // Ausbreitung von den Keimen: Kosten doppelt genau, je Kachel beim Eintragen festgelegt, Warteschlange in
+            // festen Zahlenfeldern. Die frühere Fassung (Kosten halb genau gespeichert, Einträge als kleine Felder) rechnete
+            // in steilen Gebieten dieselben Kacheln immer wieder neu: Wallis 15 Mio. Schritte, Savoyen lief der Speicher
+            // über – das Level blieb am Ladebildschirm hängen (Dez. 2026). Das Ergebnis ist Kachel für Kachel dasselbe.
+            const seeds = heap;
+            const lm2 = landMap;
             {
                 const c2 = new Float64Array(G * G).fill(Infinity), cap = G * G * 4 + 64;
                 const hk = new Float64Array(cap), hi = new Int32Array(cap), DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
@@ -11305,20 +11305,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         const j = ny * G + nx, nk = kst + 1 + Math.abs(heightmap[j] - h) * 1.1;
                         if (nk < c2[j]) { c2[j] = nk; lm2[j] = id; put(nk, j); }
                     }
-                }
-            }
-            window.__lm2 = lm2;
-            while (heap.length) {
-                const [kst, i, id] = pop();
-                landPops++;
-                if (cost[i] <= kst) continue;
-                cost[i] = kst; landMap[i] = id;
-                const x = i % G, y = (i / G) | 0, h = heightmap[i];
-                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                    const nx = x + dx, ny = y + dy;
-                    if (nx < 0 || ny < 0 || nx >= G || ny >= G || inIn(nx, ny)) continue;
-                    const j = ny * G + nx, nk = kst + 1 + Math.abs(heightmap[j] - h) * 1.1;
-                    if (nk < cost[j]) push(nk, j, id);
                 }
             }
         }
