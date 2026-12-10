@@ -666,10 +666,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `__mtCam.cineShot(art, nr, 0…1)`. Im Direktstart (`?level=`) läuft die Ankunft nur mit `&cine=1`.
 - Begrüßung zur Ankunft (Dez. 2026, Wunsch des Nutzers): in der Szene `arrival` spricht die Betriebsleitung des Gebiets
   (`arrivalBrief(level, map)` in `World3D.jsx`: Funk-Porträt und Name aus `radioPerson(level, 'boss')`, Gruß je Gebiet
-  `HELLO`) – je Einstellung ein Absatz: Fakten (höchster Gipfel und Ortshöhe aus `getMap`), Gelände (erster Satz der
-  Level-Beschreibung, Höhenmeter, Gletscher/Wald/Orte), Aufgaben (`objectiveLabel` der ersten vier Ziele). `CineOverlay`
-  zeigt dafür die Sprecherkarte (`mt-cine-say`) statt des mittigen Textes; die Einstellungen sind deshalb 10/10/12 s
-  lang. Ein neues Level bekommt einen Gruß in `HELLO`.
+  `HELLO`) – je Einstellung ein Absatz: (1) Gruß und Motto des Levels, (2) Fakten (höchster Gipfel und Ortshöhe aus
+  `getMap`, erster Satz der Beschreibung), (3) „Neu in diesem Gebiet" – alles, was `UNLOCK` genau bei diesem Level
+  freigibt, als Kacheln mit den Bildern des Baumenüs (`mt-cine-new`; im ersten Level stattdessen Geländehinweise),
+  (4) Aufgaben (`objectiveLabel` der ersten vier Ziele). `CineOverlay` zeigt die Sprecherkarte (`mt-cine-say`) statt
+  des mittigen Textes. Ein neues Level bekommt einen Gruß in `HELLO`.
+- Betriebsleitung als Figur (`Boss3D.js`, `makeBoss(levelId)`): dieselbe Person wie auf dem Funk-Porträt (Tabelle `LOOK`
+  = die „boss"-Zeilen aus `tools/make-radio-faces.cjs`: Haut, Haar, Frisur, Bart, Jacke), gebaut aus der Spielfigur
+  ohne Ski und Stöcke, mit Stirnband als Headset; `userData.wave(t)` winkt. Sie steht in der ERSTEN Einstellung der
+  Ankunft am Ortsrand (`bossSpot`: freie Stelle, Berg im Rücken). Weil die Kamera nicht näher als `minDist` kommt, hat
+  die Einstellung eine lange Brennweite (`fov` an der Einstellung; `cineStep` stellt sie, `endCine` setzt sie zurück).
+  Findet sich kein Platz, entfällt die Einstellung (dann drei Absätze, `lines3`). Standbild samt HUD-Text:
+  `__mtCam.cineAt(art, nr, 0…1)`, Ende `__mtCam.cineEnd()`. Wer ein Porträt ändert, zieht `LOOK` nach.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 

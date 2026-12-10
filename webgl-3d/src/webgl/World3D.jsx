@@ -1126,6 +1126,12 @@ const CINE_CSS = `
 .mt-cine-say img{flex:none;width:clamp(64px,11vw,96px);height:clamp(64px,11vw,96px);border-radius:50%;object-fit:cover;background:rgba(255,255,255,0.12);box-shadow:0 0 0 2px #f7c81e}
 .mt-cine-who{font-size:10px;font-weight:800;letter-spacing:0.2em;text-transform:uppercase;color:#f7c81e;margin-bottom:5px}
 .mt-cine-line{font-size:clamp(13px,1.6vw,16px);line-height:1.45}
+@keyframes mt-cine-tile{from{opacity:0;transform:translateY(14px) scale(0.92)}to{opacity:1;transform:none}}
+.mt-cine-new{position:absolute;left:0;right:0;top:15vh;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:0 14px;animation:mt-cine-say var(--secs) ease both}
+.mt-cine-tile{position:relative;width:clamp(86px,12vw,118px);padding:10px 8px 9px;border-radius:16px;background:rgba(8,12,20,0.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;animation:mt-cine-tile 0.6s ease forwards}
+.mt-cine-tile span{display:none;font-size:34px;line-height:1.5}
+.mt-cine-tile img{position:relative;width:clamp(48px,7vw,68px);height:clamp(48px,7vw,68px);object-fit:contain}
+.mt-cine-tile b{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;text-align:center;line-height:1.25}
 .mt-cine-skip{position:absolute;right:20px;bottom:calc(3.4vh + env(safe-area-inset-bottom,0px));font-size:10px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:rgba(232,238,246,0.6)}
 `;
 const HELLO = { mittelgebirge: 'Grüß dich', vorland: 'Servus', schweiz: 'Grüezi', frankreich: 'Salut', alpen: 'Servus', italien: 'Ciao', norwegen: 'Hei', rockies: 'Howdy',
@@ -1146,15 +1152,28 @@ const arrivalBrief = (level, map) => {
     if (N && wood / N > 0.3) land.push('Viel Wald: für Pisten und Bodenlifte wird gerodet.');
     else if (N && wood / N < 0.1) land.push('Kaum Wald, viel freies Gelände für breite Pisten.');
     if (map?.villages?.length > 1) land.push(`${map.villages.length} Orte liegen im Gebiet – jeder braucht seine Kasse.`);
-    return { who, lines: [
-        `${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung. Willkommen in ${level?.name || 'unserem Gebiet'}${level?.country ? ', ' + level.country : ''}.`
-            + (pk ? ` Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m.` : '.') : ''),
-        (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + land.slice(0, 2).join(' '),
-        objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
-            : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.'
-    ] };
+    // Was in diesem Gebiet zum ersten Mal gebaut werden kann (je Gruppe nur ein Eintrag), mit Bild aus dem Baumenü
+    const fresh = [], seen = new Set();
+    if (Number.isInteger(level?.index) && level.index > 0 && !level.isSandbox) for (const cat of CATEGORIES) for (const it of (cat.items || [])) {
+        if ((UNLOCK[it.key] || 0) !== level.index) continue;
+        const nm = it.group || it.name; if (!nm || seen.has(nm)) continue;
+        seen.add(nm); fresh.push({ key: it.key, name: nm, icon: it.icon });
+    }
+    const names = fresh.slice(0, 5).map(f => f.name);
+    const hello = `${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung. Willkommen in ${level?.name || 'unserem Gebiet'}${level?.country ? ', ' + level.country : ''}.`
+        + (level?.tagline ? ` ${level.tagline}` : '');
+    const facts = (pk ? `Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m. ` : '. ') : '')
+        + (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + (fresh.length ? land[0] || '' : '');
+    const news = fresh.length
+        ? `Neu in diesem Gebiet: ${names.join(', ')}${fresh.length > names.length ? ` und ${fresh.length - names.length} weitere` : ''}. Du findest alles im Baumenü.`
+        : land.slice(0, 3).join(' ') || 'Schau dir das Gelände in Ruhe an, bevor du baust.';
+    const tasks = objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
+        : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.';
+    // Reihenfolge wie die Einstellungen der Szene `arrival`; ohne Figur im Bild (n = 3) rücken Gruß und Fakten zusammen
+    return { who, fresh: fresh.slice(0, 6), lines4: [hello, facts, news, tasks], lines3: [hello + ' ' + facts, news, tasks] };
 };
 function CineOverlay({ cine, onSkip, brief }) {
+    const say = brief ? ((cine.n === 4 ? brief.lines4 : brief.lines3)[cine.i] || null) : null;
     useEffect(() => {
         const key = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') onSkip(); };
         window.addEventListener('keydown', key);
@@ -1166,12 +1185,23 @@ function CineOverlay({ cine, onSkip, brief }) {
             <div className="mt-cine-vig" />
             <div key={'c' + cine.i} className="mt-cine-cut" />
             <div className="mt-cine-bar t" /><div className="mt-cine-bar b" />
-            {brief && brief.lines[cine.i] ? (
+            {say && brief.fresh.length > 0 && cine.i === cine.n - 2 && (
+                <div key="new" className="mt-cine-new" style={{ '--secs': cine.secs + 's' }}>
+                    {brief.fresh.map((f, k) => (
+                        <div key={f.key} className="mt-cine-tile" style={{ animationDelay: (0.5 + k * 0.35) + 's' }}>
+                            <span>{f.icon}</span>
+                            <img src={`${import.meta.env.BASE_URL || '/'}icons/${f.key}.png`} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.previousSibling.style.display = 'block'; }} />
+                            <b>{f.name}</b>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {say ? (
                 <div key={'s' + cine.i} className="mt-cine-say" style={{ '--secs': cine.secs + 's' }}>
                     <img src={`${import.meta.env.BASE_URL || '/'}icons/${brief.who.icon}.png`} alt="" draggable={false} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
                     <div style={{ minWidth: 0 }}>
                         <div className="mt-cine-who">{brief.who.name} · {brief.who.role}</div>
-                        <div className="mt-cine-line">{brief.lines[cine.i]}</div>
+                        <div className="mt-cine-line">{say}</div>
                     </div>
                 </div>
             ) : cine.text && (

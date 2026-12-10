@@ -18,6 +18,7 @@ import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructo
 import { makeClouds, makeSkyDome, makeMoon } from './Sky3D.js';
 import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
+import { makeBoss } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
@@ -7314,13 +7315,30 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const sm = worldPosSmooth(RSX, RSY), bs = worldPosSmooth(BASE_GX, BASE_GY);
         return { sm, bs, az: Math.atan2(bs.x - sm.x, bs.z - sm.z), d: Math.hypot(bs.x - sm.x, bs.z - sm.z), S: worldSpan,
             lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ name: r.name, a: worldPosSmooth(r.bottom.gx, r.bottom.gy), b: worldPosSmooth(r.top.gx, r.top.gy) })),
-            name: (level && level.name) || 'Das Gebiet' };
+            name: (level && level.name) || 'Das Gebiet', boss: bossSpot(sm, bs) };
+    };
+    // Standplatz der Betriebsleitung: freie Stelle am Ortsrand, Blick talwärts vom Berg weg (die Kamera steht talseitig,
+    // der Berg liegt hinter der Figur)
+    let bossFig = null, cineFov = 0;
+    const bossSpot = (sm, bs) => {
+        const up = Math.atan2(sm.x - bs.x, sm.z - bs.z);
+        for (const r of [7, 10, 5, 13, 16]) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+            const x = bs.x + Math.sin(up + da) * r, z = bs.z + Math.cos(up + da) * r, g = worldToGrid(x, z);
+            const gx = Math.round(g.gx), gy = Math.round(g.gy);
+            if (gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3) continue;
+            if (occAt(gx, gy) || landcover[gy * gridSize + gx] === 2 || solidHit(x, z, 1.4, false, true)) continue;
+            return { x, z, az: up + da + Math.PI };
+        }
+        return null;
     };
     const mixP = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u });
     const CINE = {
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
         // Die Einstellungen sind lang genug, dass die Betriebsleitung dazu spricht (Texte: `arrivalBrief` in World3D.jsx).
-        arrival: (c) => ({ tape: 'gletscher', shots: [
+        // Zuerst die Betriebsleitung selbst im Ort, mit langer Brennweite (`fov`) – näher als `minDist` kommt die Kamera nicht.
+        arrival: (c) => ({ tape: 'gletscher', boss: c.boss, shots: [
+            ...(c.boss ? [{ secs: 8, text: c.name, fov: 10.5,
+                from: { x: c.boss.x, z: c.boss.z, az: c.boss.az + 0.3, pol: 1.5, dist: 16 }, to: { x: c.boss.x, z: c.boss.z, az: c.boss.az - 0.12, pol: 1.5, dist: 13.5 } }] : []),
             { secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
                 from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
             { secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
@@ -7377,19 +7395,31 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const def = CINE[kind](cineCtx());
         if (!def || !def.shots.length) return false;
         cineBack = orbit.getState();
-        cine = { kind, tape: def.tape, shots: def.shots, i: 0, t: 0 };
+        cine = { kind, tape: def.tape, shots: def.shots, i: 0, t: 0, T: 0 };
+        if (def.boss) {
+            try {
+                if (!bossFig) { bossFig = makeBoss(level && level.id); scene.add(bossFig); }
+                bossFig.position.set(def.boss.x, surfaceAt(def.boss.x, def.boss.z), def.boss.z); bossFig.rotation.y = def.boss.az; bossFig.visible = true;
+            } catch (e) { console.warn('[Kamerafahrt] Figur der Betriebsleitung fehlt', e); }
+        }
+        cineFov = camera.fov;
         orbit.setEnabled(false); cineTell();
         return true;
     };
     function endCine() {
         if (!cine) return;
         cine = null; orbit.setEnabled(true);
+        if (bossFig) bossFig.visible = false;
+        if (cineFov && camera.fov !== cineFov) { camera.fov = cineFov; camera.updateProjectionMatrix(); }
         if (cineBack) orbit.setState(cineBack);
         cineBack = null; cineTell();
     }
     function cineStep(dt) {
         const c = cine; c.t += Math.min(dt, 0.5);
         if (c.t >= c.shots[c.i].secs) { c.i++; c.t = 0; if (c.i >= c.shots.length) { endCine(); return; } cineTell(); }
+        c.T += Math.min(dt, 0.5);
+        if (bossFig && bossFig.visible) bossFig.userData.wave(c.T);
+        { const f = c.shots[c.i].fov || cineFov; if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }
         const sh = c.shots[c.i], u = c.t / sh.secs, e = u * (0.35 + 0.65 * u * (3 - 2 * u)), a = sh.from, b = sh.to;      // ruhige Fahrt, zum Ende leicht auslaufend
         const k = Math.min(1, e);
         orbit.setState({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, az: a.az + (b.az - a.az) * k, pol: a.pol + (b.pol - a.pol) * k, dist: a.dist + (b.dist - a.dist) * k });
@@ -7643,7 +7673,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let shadowTick = 0;
     let skipRender = false;   // nur beim Entwickeln: Bild auslassen, um die Rechenzeit je Bild zu messen
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
-        Object.assign(window.__mtCam, { cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
+        Object.assign(window.__mtCam, { cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
