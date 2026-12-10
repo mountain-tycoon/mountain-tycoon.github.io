@@ -7326,7 +7326,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const x = bs.x + Math.sin(up + da) * r, z = bs.z + Math.cos(up + da) * r, g = worldToGrid(x, z);
             const gx = Math.round(g.gx), gy = Math.round(g.gy);
             if (gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3) continue;
-            if (occAt(gx, gy) || landcover[gy * gridSize + gx] === 2 || solidHit(x, z, 1.4, false, true)) continue;
+            if (occAt(gx, gy) || world.landcover[gy * gridSize + gx] === 2 || solidHit(x, z, 1.4, false, true)) continue;
             return { x, z, az: up + da + Math.PI };
         }
         return null;
