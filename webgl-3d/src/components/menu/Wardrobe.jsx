@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { makePlayerSkier } from '../../webgl/SkiFigure.js';
 import { bodyModelOn } from '../../webgl/SkiBody.js';
-import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, SKI_TYPES, topModels, WAXES, getWax, setWax, getSkiType, setSkiType, getSelection, setSelection, presetSelection, composeOutfit,
+import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, SKI_TYPES, HATS, SPECS, topModels, WAXES, getWax, setWax, getSkiType, setSkiType, getSelection, setSelection, presetSelection, composeOutfit,
     outfitById, getSportChoice, setSportChoice, getCanopyChoice, isUnlocked, BODY, getBody, setBody } from '../../webgl/SkiOutfits.js';
 import { markPath } from '../../webgl/BrandMarks.js';
 import { loadProgress } from '../../constants/campaign';
@@ -15,7 +15,7 @@ const SWATCH = {
     boots: (o) => [o.boot, o.bootDark], ski: (o) => [o.ski, o.skiTop]
 };
 const FIT = { loose: 'weit', tight: 'eng' };
-const HEADS = { helmet: 'Helm', beanie: 'Mütze', bobble: 'Bommelmütze', headband: 'Stirnband', cap: 'Schirmmütze' };
+const HEADS = { helmet: 'Helm', beanie: 'Mütze', bobble: 'Bommelmütze', headband: 'Stirnband', cap: 'Schirmmütze', trucker: 'Kappe' };
 const EYES = { goggles: 'Skibrille', shades: 'Sonnenbrille', none: 'ohne Brille' };
 const TOPS = { jacket: 'Jacke', sweater: 'Pullover', suit: 'Rennanzug', vest: 'Steppweste über Pullover' };
 const SKI_STATS = [['turn', 'Wendigkeit'], ['speed', 'Tempo'], ['powder', 'Tiefschnee'], ['grip', 'Kantengriff']];
@@ -267,7 +267,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                 {open.filter(o => retro || !o.retro || sel[slotKey] === o.id).map(o => {
                     const [c1, c2] = SWATCH[slotKey](o);
                     return (
-                        <button key={o.id} className={`wd-card ${sel[slotKey] === o.id ? 'on' : ''}`} onClick={() => apply({ ...sel, [slotKey]: o.id })}>
+                        <button key={o.id} className={`wd-card ${sel[slotKey] === o.id && !(slotKey === 'head' && (sel.hat || sel.specs)) ? 'on' : ''}`} onClick={() => apply(slotKey === 'head' ? { ...sel, head: o.id, hat: null, specs: null } : { ...sel, [slotKey]: o.id })}>
                             <i style={{ background: `linear-gradient(135deg, ${hex(c1)} 0 58%, ${hex(c2)} 58% 100%)` }} />
                             <span><b>{text(o)}</b><small>{brandOf ? <><Mark name={brandOf(o)} />{brandOf(o)} · </> : null}{o.name} · {o.era}{sl.fit && FIT[o.fit] ? ' · ' + FIT[o.fit] : ''}</small></span>
                         </button>
@@ -359,6 +359,27 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                             <button className={`wd-chip ${body.hat === false ? 'on' : ''}`} onClick={() => applyBody({ hat: false })}>ohne – Haare zeigen</button>
                         </div>
                         <div className={body.hat === false ? 'wd-dim' : ''}>
+                            <h3>Mützen, Kappen, Helme</h3>
+                            <div className="wd-grid">
+                                {HATS.map(h => (
+                                    <button key={h.id} className={`wd-card ${sel.hat === h.id ? 'on' : ''}`} onClick={() => apply({ ...sel, hat: sel.hat === h.id ? null : h.id })}>
+                                        <i style={{ background: `linear-gradient(135deg, ${hex(h.headCol)} 0 58%, ${hex(h.headTrim)} 58% 100%)` }} />
+                                        <span><b>{h.name}</b><small><Mark name={h.brand} />{h.brand} · {h.kind}</small></span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <h3>Brillen</h3>
+                        <div className="wd-grid">
+                            {SPECS.map(h => (
+                                <button key={h.id} className={`wd-card ${sel.specs === h.id ? 'on' : ''}`} onClick={() => apply({ ...sel, specs: sel.specs === h.id ? null : h.id })}>
+                                    <i style={{ background: h.lens === undefined ? 'rgba(255,255,255,0.08)' : `linear-gradient(135deg, ${hex(h.lens)} 0 58%, ${hex(h.strap)} 58% 100%)` }} />
+                                    <span><b>{h.name}</b><small>{h.brand ? <><Mark name={h.brand} />{h.brand} · </> : null}{h.kind}</small></span>
+                                </button>
+                            ))}
+                        </div>
+                        <div className={body.hat === false ? 'wd-dim' : ''}>
+                            <h3>Im Set aus einem Outfit</h3>
                             {slotCards('head', headKind)}
                         </div>
                     </>)}

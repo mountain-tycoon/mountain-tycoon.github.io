@@ -56,18 +56,71 @@ function frontUV(geo, y0, y1, uPer) {
 }
 
 // je Geschlecht ein Körper (Dez. 2026): `skier.glb` = Mann, `skier_f.glb` = Frau – gleiche Kleidung, andere Proportionen
-const FILES = { m: 'figures/skier.glb?v=6', f: 'figures/skier_f.glb?v=6' };      // `v` hochzählen, wenn die Modelle neu gebaut sind – der Browser hielt sonst die alte Datei fest
+const FILES = { m: 'figures/skier.glb?v=7', f: 'figures/skier_f.glb?v=7' };      // `v` hochzählen, wenn die Modelle neu gebaut sind – der Browser hielt sonst die alte Datei fest
 const pend = {};
+/**
+ * Mundhöhle entfernen: der Sack reicht im Körpernetz bis in den Hals und stach – weil der Kopf größer ist als am Modell –
+ * als roter Fleck hinten aus dem Nacken. Seine Dreiecke liegen in der Hauttextur in einem eigenen Feld (unten rechts).
+ */
+function noMouth(scene) {
+    scene.traverse((n) => {
+        if (!n.isMesh || !/body/i.test(n.material.name || '')) return;
+        const g = n.geometry, uv = g.attributes.uv, ix = g.index; if (!uv || !ix) return;
+        const inside = (i) => { const u = uv.getX(i), v = uv.getY(i); return u > 0.72 && u < 0.95 && v > 0.8555; };
+        const keep = [];
+        for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); if (!(inside(a) || inside(b) || inside(c))) keep.push(a, b, c); }
+        g.setIndex(keep);
+    });
+    return scene;
+}
 // die Modelle sind gepackt (`tools/pack-figures.mjs`: Meshopt) – der Lader braucht dafür den Entpacker von three.js
 const gltfLoader = () => Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js')])
     .then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder));
 const load = (sex) => pend[sex] || (pend[sex] = Promise.all([gltfLoader(), import('three/examples/jsm/utils/SkeletonUtils.js')])
-    .then(([ld, SU]) => ld.loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
+    .then(([ld, SU]) => ld.loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: noMouth(gl.scene), clone: SU.clone }))));
 
 const hairFiles = new Map();
-const loadHair = (id, sex) => { id = (sex === 'f' ? 'hairf_' : 'hair_') + id; if (!hairFiles.has(id)) hairFiles.set(id, gltfLoader()
-    .then((ld) => ld.loadAsync((import.meta.env.BASE_URL || '/') + 'figures/' + id + '.glb?v=6')).then(gl => gl.scene)); return hairFiles.get(id); };
-/** Frisuren, für die es ein Haarmodell gibt (Id der Frisur → Datei `figures/hair_<id>.glb`). Gezeigt wird es ohne Kopfbedeckung. */
+/** Frisuren, die frei fallen – alle anderen werden im Nacken an den Hals gelegt (`napeTuck`). */
+const HAIR_FREE = new Set(['bob', 'bob2', 'long', 'pony', 'braids']);
+/**
+ * Nackenabschluss: die kurzen Frisuren des Pakets hängen hinten als Lappen vom Hals ab (Lücke zum Kragen). Unterhalb
+ * der Ohren werden die Ecken deshalb zur Halsachse hin eingezogen – das Haar läuft am Nacken aus. Dabei merkt sich
+ * jedes Netz seinen Scheitel (`userData.top`) und die Kopfmitte (`userData.zc`) für den Schnitt unter Mütze und Helm.
+ */
+function napeTuck(scene, tuck) {
+    scene.traverse((n) => {
+        if (!n.isMesh) return;
+        const g = n.geometry, a = g.attributes.position; g.computeBoundingBox();
+        const top = g.boundingBox.max.y, zc = g.boundingBox.max.z - 0.107;      // Kopfmitte: gut 10 cm hinter der Stirnlocke
+        n.userData.top = top; n.userData.zc = zc;
+        if (!tuck) return;
+        const cz = zc + 0.03;                                                  // Halsachse: der Hals sitzt weit vor dem Hinterkopf
+        for (let i = 0; i < a.count; i++) {
+            const d = top - a.getY(i), z = a.getZ(i); if (d < 0.12 || z > cz) continue;
+            const k = Math.min(1, (d - 0.12) / 0.07), kk = k * k * (3 - 2 * k) * Math.min(1, (cz - z) / 0.04);
+            const x = a.getX(i), dz = z - cz, r = Math.hypot(x, dz), r1 = Math.min(r, 0.04 + 0.045 * (1 - k));
+            const f = 1 + (r1 / Math.max(r, 1e-5) - 1) * kk;
+            a.setX(i, x * f); a.setZ(i, cz + dz * f);
+        }
+        a.needsUpdate = true;
+    });
+    return scene;
+}
+const loadHair = (style, sex) => { const id = (sex === 'f' ? 'hairf_' : 'hair_') + style; if (!hairFiles.has(id)) hairFiles.set(id, gltfLoader()
+    .then((ld) => ld.loadAsync((import.meta.env.BASE_URL || '/') + 'figures/' + id + '.glb?v=6')).then(gl => napeTuck(gl.scene, !HAIR_FREE.has(style)))); return hairFiles.get(id); };
+/** Wie weit unter dem Scheitel die Kopfbedeckung das Haar verdeckt (Meter am Modell; `tilt`: hinten tiefer). */
+const HAIR_CUT = { helmet: [0.142, 0.3], beanie: [0.098, 0.22], bobble: [0.098, 0.22], cap: [0.085, 0.2], trucker: [0.078, 0.12], fisher: [0.07, 0.1] };
+/** Haar unter Mütze und Helm: alles über dem Rand der Kopfbedeckung wird nicht gezeichnet – sie sitzt AUF dem Haar. */
+function hairCut(mt, top, zc, cut) {
+    mt.onBeforeCompile = (sh) => {
+        sh.uniforms.uHairCut = { value: new THREE.Vector4(top, zc, cut[0], cut[1]) };
+        sh.vertexShader = 'varying vec2 vHairYZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHairYZ = position.yz;');
+        sh.fragmentShader = 'varying vec2 vHairYZ;\nuniform vec4 uHairCut;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>',
+            '#include <clipping_planes_fragment>\n if (uHairCut.x - vHairYZ.x < uHairCut.z + uHairCut.w * (uHairCut.y - vHairYZ.y)) discard;');
+    };
+    mt.customProgramCacheKey = () => 'haircut';
+}
+/** Frisuren, für die es ein Haarmodell gibt (Id der Frisur → Datei `figures/hair_<id>.glb`). Unter Mütze und Helm wird es am Rand abgeschnitten. */
 export const HAIR_MODELS = { short: 'short', short2: 'short2', fringe: 'fringe', side: 'side', bob: 'bob', bob2: 'bob2', long: 'long', pony: 'pony', braids: 'braids', curly: 'curly' };
 
 // Bart: wird in die Hauttextur gemalt (wie `beard` in tools/make-figures.py). Das Gesicht liegt gedreht in der Textur:
@@ -93,6 +146,28 @@ function beardMap(map, kind, hair) {
         const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, n = 0.7 + 0.6 * rnd();
         if (m <= 0 || (r > g * 1.38 && X > 0.895 && X < 0.935)) continue;                              // Lippen bleiben frei
         const al = Math.min(1, k * m * n), lum = 0.35 + 0.9 * (r * 0.3 + g * 0.59 + b * 0.11);
+        a[i] = 255 * Math.min(1, r * (1 - al) + lum * cr * al); a[i + 1] = 255 * Math.min(1, g * (1 - al) + lum * cg * al); a[i + 2] = 255 * Math.min(1, b * (1 - al) + lum * cb * al);
+    }
+    cx.putImageData(d, x0, y0);
+    const t = new THREE.CanvasTexture(c); t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = 4;
+    beardTex.set(key, t); return t;
+}
+
+/**
+ * Stoppelfrisur: wird wie der Bart in die Hauttextur gemalt – Kopfhaut über der Stirn (u < 0,77), hinter den Ohren bis
+ * in den Nacken weiter herunter. Die Halbkugel der Formelfigur passte nicht auf den Schädel des Modells.
+ */
+function scalpMap(map, hair) {
+    const key = 'scalp' + hair + (map.uuid || ''); if (beardTex.has(key)) return beardTex.get(key);
+    const im = map.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+    const x0 = Math.floor(w * 0.61), y0 = Math.floor(h * 0.14), rw = Math.floor(w * 0.28), rh = Math.floor(h * 0.73), d = cx.getImageData(x0, y0, rw, rh), a = d.data;
+    const col = new THREE.Color(hair), cr = Math.pow(col.r, 1 / 2.2), cg = Math.pow(col.g, 1 / 2.2), cb = Math.pow(col.b, 1 / 2.2);
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const X = (x0 + x + 0.5) / w, dy = Math.abs((y0 + y + 0.5) / h - 0.5), i = (y * rw + x) * 4;
+        const lim = 0.772 + 0.085 * sm(0.1, 0.2, dy), m = 1 - sm(lim - 0.022, lim + 0.008, X); if (m <= 0) continue;
+        const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, al = Math.min(1, 0.7 * m * (0.75 + 0.5 * rnd())), lum = 0.4 + 0.75 * (r * 0.3 + g * 0.59 + b * 0.11);
         a[i] = 255 * Math.min(1, r * (1 - al) + lum * cr * al); a[i + 1] = 255 * Math.min(1, g * (1 - al) + lum * cg * al); a[i + 2] = 255 * Math.min(1, b * (1 - al) + lum * cb * al);
     }
     cx.putImageData(d, x0, y0);
@@ -270,6 +345,7 @@ export function attachBody(g, J, hide, o) {
         const part = (n) => { for (let q = n; q && q !== m; q = q.parent) if (/^ski_/.test(q.name)) return q.name.replace(/_\d+$/, ''); return ''; };
         const topMeshes = [], underMeshes = [];
         const hairC = new THREE.Color(o.hair ?? 0x3b2a1e), beard = o.beard && o.beard !== 'none' ? o.beard : null;
+        let buzz = o.hairStyle === 'buzz' && typeof document !== 'undefined';
         m.traverse((n) => {
             if (!n.isMesh) return;
             const pn = part(n);
@@ -287,6 +363,7 @@ export function attachBody(g, J, hide, o) {
             } else if (COL[nm] !== undefined) { mt.color.set(vest && pn === 'ski_sweater' ? mid : COL[nm]); mt.roughness = nm === 'ski_pants' || (vest && pn === 'ski_sweater') ? 0.82 : 0.62; }
             else if (/eyebrow|eyelash/.test(nm)) mt.color.set(o.hair ?? 0x3b2a1e).multiplyScalar(1.4);
             else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
+                if (buzz) { try { mt.map = scalpMap(mt.map, hairC.getHex()); } catch { /* Textur nicht lesbar: Formelhaare bleiben */ buzz = false; } }
                 mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
             else if (mt.map) { mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; }
         });
@@ -311,15 +388,18 @@ export function attachBody(g, J, hide, o) {
             const jc = new THREE.Color(o.jacket), dark = jc.r * 0.3 + jc.g * 0.59 + jc.b * 0.11 > 0.36, tex = labelMap(o.brand, dark), y0 = shM.y;      // shM stammt aus dem ungestreckten Modell
             for (const d of [decal(topMeshes, 0.066, y0 - 0.105, 0.052, 0.013, 1, tex), decal(topMeshes, 0, y0 - 0.1, 0.13, 0.0325, -1, tex)]) if (d) { d.castShadow = false; m.add(d); }
         }
-        // Frisur als Modell – ohne Kopfbedeckung; unter Helm und Mütze bleiben die einfachen Haare der Formelfigur
-        const hairId = o.head === 'none' ? HAIR_MODELS[o.hairStyle || 'short'] : null;
+        // Frisur als Modell – auch unter Helm und Mütze: dort wird sie am Rand der Kopfbedeckung abgeschnitten (`hairCut`)
+        const hairId = HAIR_MODELS[o.hairStyle || 'short'], cut = HAIR_CUT[o.hatStyle === 'fisher' ? 'fisher' : o.head];
         if (hairId) loadHair(hairId, sex).then((src) => {
             const h = src.clone(true);
-            h.traverse((n) => { if (n.isMesh) { const mt = n.material = n.material.clone(); mt.color.copy(hairC).multiplyScalar(1.7).addScalar(0.02); mt.emissive.copy(hairC).multiplyScalar(0.12); mt.emissiveMap = mt.map; mt.metalness = 0; mt.roughness = 0.55; n.castShadow = true; n.frustumCulled = false; } });
+            h.traverse((n) => { if (n.isMesh) { const mt = n.material = n.material.clone(); mt.color.copy(hairC).multiplyScalar(1.7).addScalar(0.02); mt.emissive.copy(hairC).multiplyScalar(0.12); mt.emissiveMap = mt.map; mt.metalness = 0; mt.roughness = 0.55; if (cut) hairCut(mt, n.userData.top, n.userData.zc, cut); n.castShadow = !cut; n.frustumCulled = false; } });
             h.matrixAutoUpdate = false; h.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S));
             bones.head.add(h); for (const f of J.hairForm || []) f.visible = false;
         }).catch(() => { /* Haarmodell fehlt: die Formelhaare bleiben */ });
         for (const h of hide) h.visible = false;
+        if (buzz) for (const f of J.hairForm || []) f.visible = false;                              // Stoppeln sind in die Kopfhaut gemalt
+        // Zähne und Zunge hängen an Knochen, die nicht mitgeführt werden – sie ragten als roter Fleck hinten aus dem Hals (der Mund ist zu)
+        m.traverse((n) => { if (n.isMesh && /teeth|tongue/i.test(n.name + ' ' + (n.material.name || ''))) n.visible = false; });
         for (const arm of J.arms) arm.sh.position.x = Math.sign(arm.sh.position.x) * J.shW;       // Schultern auf Menschenmaß (die Formelfigur ist dort breiter)
         g.add(m);
 

@@ -296,7 +296,8 @@ def ski_wear(S):
     shell('ski_glove', is_glove, lambda d, co: 0.0045, gm, cuts=0, smooth=1)
     # Körper unter der Kleidung entfernen (Hals und Kopf bleiben)
     bm = bmesh.new(); bm.from_mesh(base.data); bm.verts.ensure_lookup_table(); dom = dom_of(bm)
-    gone = {v.index for v in bm.verts if v.index in covered and not (dom[v.index] == 'neck_01')}
+    # der Nacken bleibt bis ein Stück unter den Kragenrand stehen – sonst sieht man von schräg oben zwischen Hals und Kragen ins Jackeninnere
+    gone = {v.index for v in bm.verts if v.index in covered and not (dom[v.index] == 'neck_01') and not (v.co.z > zn - 0.045 and abs(v.co.x) < 0.09)}
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.index in gone for v in f.verts)], context='FACES')
     bm.to_mesh(base.data); bm.free()
 if CFG.get('ski'): ski_wear(CFG['ski'])

@@ -192,6 +192,31 @@ for (const o of OUTFITS) o.rare = !TOP_CORE.includes(o.id);
 /** Alle wählbaren Oberteile (Modelle): die der Outfits und die Einzelstücke. */
 export const topModels = () => [...OUTFITS, ...EXTRA_TOPS];
 
+// ===== MÜTZEN UND BRILLEN ALS MODELLE =====
+// Wie die Oberteile: einzelne Stücke erfundener Hersteller in fester Farbstellung. Gewählt im Schritt „Kopf" – eine
+// Kopfbedeckung (`HATS`) bzw. Brille (`SPECS`) ersetzt die des gewählten Kopfteils; ohne Wahl (`null`) gilt das Outfit.
+// `hatStyle`: Form der Strickmütze (slouch, fisher, flap, rings), `head: 'trucker'` = Kappe; `shadeStyle`: Fassung.
+export const HATS = [
+    { id: 'hat_slouch', brand: 'Burten', name: 'Lawine', kind: 'Lange Mütze', head: 'beanie', hatStyle: 'slouch', headCol: 0x39424e, headTrim: 0xe9e4d8 },
+    { id: 'hat_fisher', brand: 'Nordwandl', name: 'Hafen', kind: 'Fischermütze', head: 'beanie', hatStyle: 'fisher', headCol: 0xc8612c, headTrim: 0xf1e9da },
+    { id: 'hat_ringel', brand: 'Kjuss', name: 'Ringel', kind: 'Bommelmütze', head: 'bobble', hatStyle: 'rings', headCol: 0x1f3a5f, headTrim: 0xf2efe6 },
+    { id: 'hat_inka', brand: 'Peak Pension', name: 'Anden', kind: 'Ohrenklappen', head: 'bobble', hatStyle: 'flap', headCol: 0x8c2f39, headTrim: 0xf0e6cf },
+    { id: 'hat_cap', brand: 'Fraktion', name: 'Parkrat', kind: 'Kappe', head: 'trucker', headCol: 0x20242b, headTrim: 0xf2f2f0 },
+    { id: 'hat_cap2', brand: 'Mammuth', name: 'Sonnseite', kind: 'Kappe', head: 'trucker', headCol: 0xe3b23c, headTrim: 0x20242b },
+    { id: 'hat_helm_w', brand: 'Hedd', name: 'Firn', kind: 'Helm', head: 'helmet', headCol: 0xf1f1ee, headTrim: 0x20242b },
+    { id: 'hat_helm_o', brand: 'Atomik', name: 'Granit', kind: 'Helm', head: 'helmet', headCol: 0x55603f, headTrim: 0xe8a23a }
+];
+export const SPECS = [
+    { id: 'sp_aviator', brand: 'Monclair', name: 'Pilot', kind: 'Pilotenbrille', eyes: 'shades', shadeStyle: 'aviator', lens: 0x3d5a45, strap: 0xc9a24a },
+    { id: 'sp_round', brand: 'Lodenfrei', name: 'Nickel', kind: 'Runde Brille', eyes: 'shades', shadeStyle: 'round', lens: 0x2a2f3a, strap: 0x7a5a3a },
+    { id: 'sp_shield', brand: 'Spyda', name: 'Visor', kind: 'Sportbrille', eyes: 'shades', shadeStyle: 'shield', lens: 0xff7a2a, strap: 0x15171b },
+    { id: 'sp_classic', brand: 'Ellessa', name: 'Hüttenwirt', kind: 'Sonnenbrille', eyes: 'shades', lens: 0x2b2f38, strap: 0x111318 },
+    { id: 'sp_white', brand: 'Ellessa', name: 'Après', kind: 'Sonnenbrille', eyes: 'shades', lens: 0x7b4aa8, strap: 0xf2f2f0 },
+    { id: 'sp_fire', brand: 'Hedd', name: 'Feuer', kind: 'Skibrille', eyes: 'goggles', lens: 0xff6a1f, strap: 0x16181d },
+    { id: 'sp_ice', brand: 'Atomik', name: 'Eis', kind: 'Skibrille', eyes: 'goggles', lens: 0x39b6ff, strap: 0xf1f1ee },
+    { id: 'sp_none', brand: '', name: 'Ohne Brille', kind: 'nichts im Gesicht', eyes: 'none' }
+];
+
 // ===== BEKLEIDUNGSMARKE =====
 // Schriftzug auf Brust und Rücken der Jacke (SkiBody.js). Ohne eigene Wahl gilt die Marke des gewählten Oberteils.
 // Wie bei den Ski: erfundene, nur angelehnte Namen – keine echten Marken, keine Logos.
@@ -298,6 +323,8 @@ export function getSelection() {
         const ok = OUTFITS.some(o => o.id === id) || (sl.key === 'ski' && SKI_BRANDS.some(b => b.id === id)) || (sl.key === 'top' && EXTRA_TOPS.some(t => t.id === id));
         sel[sl.key] = ok ? id : OUTFITS[0].id;
     }
+    sel.hat = data && HATS.some(h => h.id === data.hat) ? data.hat : null;                // einzelne Mütze / Brille statt der des Kopfteils
+    sel.specs = data && SPECS.some(h => h.id === data.specs) ? data.specs : null;
     return sel;
 }
 const readStore = () => {
@@ -322,7 +349,7 @@ export function setSportChoice(sport, id) {
     try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), ['sport_' + sport]: id })); } catch { /* privater Modus */ }
 }
 /** Auswahl für alle Teile aus einem Outfit. */
-export const presetSelection = (id) => Object.fromEntries(SLOTS.map(sl => [sl.key, id]));
+export const presetSelection = (id) => ({ ...Object.fromEntries(SLOTS.map(sl => [sl.key, id])), hat: null, specs: null });
 /** Aus der Auswahl das Outfit zusammensetzen, das SkiFigure baut. */
 export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = null, body = getBody()) {
     if (sport !== 'alpin' && SPORT_OUTFITS[sport]) {
@@ -335,13 +362,16 @@ export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = n
         for (const f of sl.fields) out[f] = src[f];
         if (sl.fit) out[sl.fit] = src.fit || 'normal';
     }
+    const hat = HATS.find(h => h.id === sel.hat), sp = SPECS.find(h => h.id === sel.specs);
+    if (hat) { out.head = hat.head; out.hatStyle = hat.hatStyle; out.headCol = hat.headCol; out.headTrim = hat.headTrim; }
+    if (sp) { out.eyes = sp.eyes; out.shadeStyle = sp.shadeStyle; if (sp.lens !== undefined) { out.lens = sp.lens; out.strap = sp.strap; } }
     const st = getSkiType(); out.skiLen = st.len; out.skiWide = st.wide;
     if (body.hat === false) { out.head = 'none'; if (out.eyes === 'goggles') out.eyes = 'none'; }
     if (body.hat === false && ['long', 'pony', 'braids'].includes(body.hairStyle)) out.pack = false;      // langes Haar läge sonst im Rucksack
     return Object.assign(out, bodyFields(body));
 }
 /** Kurzer Schlüssel der Auswahl (ändert er sich, wird die Figur neu gebaut). */
-export const selectionKey = (sel = getSelection(), sport = 'alpin', body = getBody()) => (sport !== 'alpin' && SPORT_OUTFITS[sport] ? getSportChoice(sport) : SLOTS.map(sl => sel[sl.key]).join('|') + '|' + getSkiType().id) + '#' + bodyKey(body);
+export const selectionKey = (sel = getSelection(), sport = 'alpin', body = getBody()) => (sport !== 'alpin' && SPORT_OUTFITS[sport] ? getSportChoice(sport) : SLOTS.map(sl => sel[sl.key]).join('|') + '|' + (sel.hat || '') + '|' + (sel.specs || '') + '|' + getSkiType().id) + '#' + bodyKey(body);
 
 /** Hat dieser Spieler seine Figur schon einmal eingekleidet? (Sonst zeigt das Spiel beim ersten Start die Garderobe.) */
 export function hasChosenOutfit() {

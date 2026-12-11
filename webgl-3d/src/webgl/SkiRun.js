@@ -284,6 +284,25 @@ export function createSkiRun(deps) {
         dust.material.size = 0.3 + deepS * 0.16; dust.material.opacity = 0.7 + deepS * 0.2;
         dustGeo.attributes.position.needsUpdate = true;
     };
+    /** Power Carve: die Innenhand schleift durch den Schnee – kleine, flache Fahne an der Hand. */
+    const _hand = new THREE.Vector3();
+    const handDust = (dt) => {
+        const hands = mesh.userData.hands; if (!hands || pcS < 0.35) { pcBend += (0.6 - pcBend) * Math.min(1, dt * 3); return; }
+        hands[steerS > 0 ? 0 : 1].getWorldPosition(_hand);
+        const gy = surfaceAt(_hand.x, _hand.z); pcGap = _hand.y - gy;
+        pcBend = clamp(pcBend + (0.05 - pcGap) * 12 * dt, 0, 1.5);                         // Ellbogen so weit beugen, dass die Hand den Schnee gerade streift
+        if (pcGap > 0.3) return;       // Hand noch zu hoch über dem Schnee
+        const dx = Math.sin(th), dz = Math.cos(th), sd = steerS > 0 ? 1 : -1;
+        pcAcc += dt * 70 * pcS;
+        while (pcAcc >= 1) {
+            pcAcc -= 1;
+            const i = dustNext; dustNext = (dustNext + 1) % DUST_N; const r = Math.random;
+            dustPos[i * 3] = _hand.x + (r() - 0.5) * 0.15; dustPos[i * 3 + 1] = gy + 0.03; dustPos[i * 3 + 2] = _hand.z + (r() - 0.5) * 0.15;
+            const fw = v * (0.35 + r() * 0.25), out = sd * (0.4 + r() * 1.1);
+            dustVel[i * 3] = dx * fw + dz * out; dustVel[i * 3 + 1] = 0.2 + r() * 0.55; dustVel[i * 3 + 2] = dz * fw - dx * out;
+            dustLife[i] = 0.35 + r() * 0.45;
+        }
+    };
     /** Schneewolke auf einen Schlag (Landung nach einem Sprung). */
     const burstDust = (n) => {
         for (let j = 0; j < n; j++) {
@@ -315,7 +334,7 @@ export function createSkiRun(deps) {
         return true;
     };
     const CRASH_V = 5.5;        // ab diesem Tempo auf einen Baum oder eine Stütze zu gibt es einen Sturz
-    let trickS = 0, trickHold = 0, trickSide = 1;      // Trick-Kamera: bei gedrehten Sprüngen schwenkt sie seitlich nah an die Figur (0…1)
+    let pcT = 0, pcS = 0, pcAcc = 0, pcM = 0, pcGap = 0, pcBend = 0;         // Power Carve: lange sauber auf der Kante → Innenhand in den Schnee (Zeit, Stärke 0…1, Staub, Meter)
     let camKick = 0;            // Ruck in der Kamera nach einem Aufprall (klingt ab)
     let score = 0, trickTips = 0;
     const SPIN_RATE = 8.6, FLIP_RATE = 7.6;      // Bogenmaß je Sekunde: eine Drehung in gut 0,7 s, ein Salto in gut 0,8 s
@@ -549,7 +568,7 @@ export function createSkiRun(deps) {
         if (!onState) return;
         onState(on ? {
             kmh: Math.round(v * KMH),
-            carve: ride || drive || glide || ice || nordic ? null : { ski: skiT.name, r0: skiT.r, r: Math.round(turnR), q: carveS, skid: skidS, flut: flutS },
+            carve: ride || drive || glide || ice || nordic ? null : { ski: skiT.name, r0: skiT.r, r: Math.round(turnR), q: carveS, skid: skidS, flut: flutS, power: pcS > 0.5 },
             riding: ride ? liftLabel(ride.route) : null,
             cabin: !!(ride && ride.inside),
             look: !!(ride && ride.car),
@@ -863,8 +882,14 @@ export function createSkiRun(deps) {
                 if (wax.wax) { waxM += v * dt * 3.3; if (waxM > 250) { addWaxWear(waxM); waxM = 0; wax = getWax(); } } }
             // Schneestaub: mit dem Tempo mehr, in der Kurve und beim Bremsen eine Fahne
             const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 * (0.3 + 2.4 * skidS + deepS) + brakeS * 18) * v) * (1 + 4.5 * deepS) : 0;       // geschnitten staubt es kaum, gerutscht kräftig
+            // POWER CARVE: gut eine Sekunde sauber und schnell auf der Kante → die Innenhand geht in den Schnee
+            const pc = snow && !air && !ice && !walking && !striding && !skating && !crashT && carveS > 0.55 && Math.abs(steerS) > 0.55 && v > 7.5 && tuckS < 0.3 && brakeS < 0.2;
+            pcT = pc ? pcT + dt : Math.max(0, pcT - dt * 4);
+            pcS += ((pcT > 1.1 ? 1 : 0) - pcS) * ease(pcT > 1.1 ? 3.2 : 7, dt);
+            if (pcS > 0.6) { pcM += v * dt * 3.3; if (pcM >= 25) { pcM -= 25; score += 10; } }       // je 25 m zehn Punkte
+            handDust(dt);
             stepDust(dt, Math.min(460, spray), steerS * Math.min(1, v / 6));
-        } else { stepDust(dt, 0, 0); skating = false; autoSk = false; }
+        } else { stepDust(dt, 0, 0); skating = false; autoSk = false; pcT = 0; pcS = 0; }
         bumpT -= dt; boardT -= dt; brakeHeld = inp.brake;
         if (mesh.userData.carrying !== walking) mesh.userData.setCarry(walking);
         if (mesh.userData.onIce !== ice) mesh.userData.setIce(ice);
@@ -1588,7 +1613,7 @@ export function createSkiRun(deps) {
         if (tumble.active) return;                          // der Sturz stellt Figur und Haltung selbst
         // im Tiefschnee sinkt die Figur ein – mit Tempo schwimmt sie auf
         mesh.position.set(pos.x, pos.y + 0.02 - (air ? 0 : deepS * 0.17 * (1 - 0.55 * Math.min(1, v / 9))), pos.z);
-        const lean = steerS * Math.min(0.68, 0.12 + v * 0.05) * (0.82 + 0.6 * carveS - 0.2 * skidS);      // auf der Kante liegt die Figur tief in der Kurve, gerutscht steht sie aufrechter
+        const lean = steerS * Math.min(0.68, 0.12 + v * 0.05) * (0.82 + 0.6 * carveS - 0.2 * skidS) * (1 + 0.2 * pcS);      // auf der Kante liegt die Figur tief in der Kurve, gerutscht steht sie aufrechter
         const pitch = ride || walking || striding ? 0 : -Math.atan(s) * (air ? 0.4 : 1);
         if (crashT > 0) {
             // liegt im Schnee und rappelt sich auf
@@ -1693,7 +1718,13 @@ export function createSkiRun(deps) {
             if (D.plantL) { armL -= pl * 0.55; elbL += pl * 0.3; poleL = poleL * (1 - pl) + 0.05 * pl; }
             else { armR -= pl * 0.55; elbR += pl * 0.3; poleR = poleR * (1 - pl) + 0.05 * pl; }
         }
-        const outIn = Math.abs(lean) * 0.55 * (1 - tuckS), outOut = Math.abs(lean) * 0.2;
+        let outIn = Math.abs(lean) * 0.55 * (1 - tuckS); const outOut = Math.abs(lean) * 0.2;
+        if (pcS > 0.01) {                                                       // Power Carve: Innenarm gestreckt seitlich hinunter, Hand im Schnee, Stock liegt nach hinten
+            const k = pcS * pcS * (3 - 2 * pcS);
+            if (inL) { armL += (0.1 - armL) * k; elbL += (-pcBend - elbL) * k; poleL += (1.75 - poleL) * k; }
+            else { armR += (0.1 - armR) * k; elbR += (-pcBend - elbR) * k; poleR += (1.75 - poleR) * k; }
+            outIn += (1.2 - outIn) * k;
+        }
         const leanT = (0.06 + 0.24 * go) + tuckS * 0.75 + spd * 0.08 + gF * 0.05 - clamp(D.acc * 0.012, -0.12, 0.12) + D.bump * 0.3 + w3 * 0.025 * un + breath * 0.012 + (air ? -0.08 : 0);
         ud.setPose({
             bendL: inL ? bIn : bOut, bendR: inL ? bOut : bIn, plough: brakeS,
@@ -1703,7 +1734,7 @@ export function createSkiRun(deps) {
             armOut: 0.14 + 0.08 * go + brakeS * 0.25 + (air ? 0.4 : 0) - tuckS * 0.12 + Math.abs(w1) * 0.06 * un + Math.abs(D.bumpV) * 0.05,
             armOutL: (inL ? outIn : outOut) + Math.max(0, w1) * 0.12 * un, armOutR: (inL ? outOut : outIn) + Math.max(0, -w1) * 0.12 * un,
             // Hüftknick: die Beine liegen in der Kurve, der Oberkörper bleibt aufrechter und schaut ins Tal
-            roll: D.roll + w1 * 0.035 * un + breath * 0.01, twist: lean * 0.45 + w2 * 0.03 * un - D.dSteer * 0.03,
+            roll: D.roll * (1 - 0.55 * pcS) + w1 * 0.035 * un + breath * 0.01, twist: lean * 0.45 + w2 * 0.03 * un - D.dSteer * 0.03,
             look: -steerS * 0.3 * go * (1 - tuckS * 0.6), nod: tuckS * 0.25 - spd * 0.05
         });
         // die Ski drehen dem Körper voraus in die neue Richtung (leichter Driftwinkel), die Figur federt in der Höhe mit
@@ -1915,16 +1946,6 @@ export function createSkiRun(deps) {
             wy = Math.max(pos.y + 1.5, surfaceAt(mx, mz) + 6.2 + (7 - backP) * 0.5);
             camTh = pipe.axis;
         }
-        // TRICK-KAMERA: wer in der Luft dreht, wird groß ins Bild geholt – seitlich vorn, nah, auf Hüfthöhe; nach der
-        // Landung bleibt sie einen Augenblick und fährt dann zurück hinter die Figur
-        const tricking = !ride && !pipe && air && jump && jump.tricks && airT > 0.12 && (Math.abs(jump.spin) > 0.5 || Math.abs(jump.flip) > 0.4);
-        if (tricking) { if (trickS < 0.02) trickSide = steerS < 0 ? -1 : 1; trickHold = 0.55; } else trickHold = Math.max(0, trickHold - dt);
-        trickS += ((tricking || (trickHold > 0 && !crashT) ? 1 : 0) - trickS) * ease(tricking ? 6 : 3.5, dt);
-        if (trickS > 0.01) {
-            const tx = pos.x + cz * 2.9 * trickSide + cx * 1.5, tz = pos.z - cx * 2.9 * trickSide + cz * 1.5;
-            const ty = Math.max(pos.y + 0.75, solidAt(tx, tz) + 0.7);
-            wx += (tx - wx) * trickS; wz += (tz - wz) * trickS; wy += (ty - wy) * trickS;
-        }
         const k = ease(7, dt);
         camPos.x += (wx - camPos.x) * k; camPos.z += (wz - camPos.z) * k;
         camPos.y += (wy - camPos.y) * ease(4, dt);
@@ -1934,7 +1955,6 @@ export function createSkiRun(deps) {
         let lx = pos.x + cx * ahead, lz = pos.z + cz * ahead;
         let ly = ride ? pos.y + 0.6 : Math.min(pos.y + 0.9, Math.max(surfaceAt(lx, lz) + 0.9, pos.y - ahead * 0.6));
         if (pipe) { lx = pos.x; lz = pos.z; ly = pos.y + 0.6; }
-        if (trickS > 0.01) { lx += (pos.x - lx) * trickS; lz += (pos.z - lz) * trickS; ly += (pos.y + 0.55 - ly) * trickS; }
         camLook.x += (lx - camLook.x) * k; camLook.z += (lz - camLook.z) * k;
         camLook.y += (ly - camLook.y) * ease(5, dt);
         camera.position.copy(camPos);
@@ -1946,7 +1966,7 @@ export function createSkiRun(deps) {
         camera.lookAt(camLook);
         camRoll += (-steerS * Math.min(camMode === 'tief' ? 0.26 : 0.16, v * (camMode === 'tief' ? 0.02 : 0.012)) - camRoll) * ease(4, dt);
         camera.rotateZ(camRoll);
-        const fov = (fov0 + clamp(v / 20, 0, 1) * (camMode === 'tief' ? 24 : 15) + tuckS * 3 + (camMode === 'tief' ? 6 : 0)) * (1 - trickS) + (fov0 - 6) * trickS;
+        const fov = fov0 + clamp(v / 20, 0, 1) * (camMode === 'tief' ? 24 : 15) + tuckS * 3 + (camMode === 'tief' ? 6 : 0);
         if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
     };
 
@@ -2232,7 +2252,7 @@ export function createSkiRun(deps) {
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __mesh: () => mesh,
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
-        __state: () => ({ deep: deepS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
+        __state: () => ({ deep: deepS, pc: pcS, pcGap, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
         dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }

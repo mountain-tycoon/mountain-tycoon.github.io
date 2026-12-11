@@ -9,7 +9,7 @@
 // ============================================================
 import { attachBody, bodyModelOn } from './SkiBody.js';
 import { drawMark } from './BrandMarks.js';
-import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades } from './SkiHeadgear.js';
+import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades, makeCap } from './SkiHeadgear.js';
 import * as THREE from 'three';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -404,6 +404,8 @@ export function makePlayerSkier(o = composeOutfit()) {
             head.add(makeBeanie(o, o.head === 'bobble'));                                          // Strickmütze mit Rippenrand (SkiHeadgear.js)
         } else if (o.head === 'headband') {
             head.add(makeHeadband(o));
+        } else if (o.head === 'trucker') {
+            head.add(makeCap(o));                                                                  // Kappe mit Schirm und Aufnäher
         } else {
             // Schirmmütze mit Ohrenklappen
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), M.helmet);
@@ -416,11 +418,11 @@ export function makePlayerSkier(o = composeOutfit()) {
     // ----- Frisur und Bart -----
     const hair0 = head.children.length; let hairForm = [];
     {
-        const style = o.hairStyle || 'short', helm = o.head === 'helmet', hat = o.head === 'beanie' || o.head === 'bobble' || o.head === 'cap';
+        const style = o.hairStyle || 'short', helm = o.head === 'helmet', hat = o.head === 'beanie' || o.head === 'bobble' || o.head === 'cap' || o.head === 'trucker';
         const hm = (geo, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, M.hair); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; head.add(m); return m; };
         if (style !== 'bald') {
             if (!helm) {                                                    // Deckhaar (unter Mütze oder Stirnband schaut es hervor)
-                const r = style === 'buzz' ? 0.0725 : 0.076;
+                const r = style === 'buzz' ? 0.0805 : 0.076;
                 hm(new THREE.SphereGeometry(r, 20, 14, 0, Math.PI * 2, 0, Math.PI * (style === 'buzz' ? 0.5 : 0.56)), 0, 0.004, style === 'buzz' ? -0.002 : -0.008).rotation.x = -0.5;   // nach hinten gekippt: Haaransatz über der Stirn, Nacken bedeckt
                 if (style !== 'buzz' && !hat) hm(new THREE.SphereGeometry(0.03, 10, 8), 0.022, 0.066, 0.036, 1.5, 0.55, 1);    // Tolle über der Stirn
             }
@@ -621,6 +623,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     };
     /** Beim Sturz lösen sich Ski und Stöcke (SkiTumble.js nimmt Kopien dieser Teile und blendet die echten aus). */
     ud.gear = [L.ski, R.ski, AL.pole, AR.pole];
+    ud.hands = [AL.hand, AR.hand];                    // links (−x), rechts – für den Schneestaub an der Hand (Power Carve)
     ud.setLoose = (on) => { if (on) for (const part of ud.gear) part.visible = false; else ud.setCarry(ud.carrying); };
     /** Höhe der Hüfte über den Füßen (für das Sitzen im Sessel). */
     ud.hipY = HIP_Y;

@@ -251,6 +251,27 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Im Schritt „Oberteil“ stehen nur noch acht Modelle (`TOP_CORE` + drei Einzelstücke), der Rest hinter „mehr zeigen“
   (`rare`). Strickmütze: echte Rippen im Netz (`ribbed`), lockere Spitze, dicker Rand, Lederetikett mit Markenzeichen.
   Die Modell-Adressen stehen jetzt bei `?v=5`.
+- Haare unter Mütze und Helm, Nacken (Dez. 2026, Wunsch: „Haare sollen am Nacken besser abschließen und Mütze oder Helm kommt
+  dann auf die Haare"; `SkiBody.js`): das Haarmodell wird jetzt IMMER geladen, nicht nur ohne Kopfbedeckung. Unter Helm, Mütze
+  und Kappe schneidet das Material alles über dem Rand weg (`hairCut`: `discard` je Bildpunkt nach Höhe unter dem Scheitel,
+  hinten tiefer; Maße je Kopfbedeckung in `HAIR_CUT`) – langes Haar, Bob, Zopf fallen unter dem Rand heraus. Stirnband: ganzes
+  Haar. Nackenabschluss (`napeTuck`, einmal je geladener Frisur, nicht bei `HAIR_FREE`: Bob, lang, Zopf, Zöpfe): unterhalb der
+  Ohren werden die Ecken zur Halsachse gezogen – die Frisuren des Pakets hingen sonst als Lappen hinter dem Hals (der Kopf ist
+  größer als am Modell, der Hals nicht). KEIN `computeVertexNormals` an den Haaren (die gepackten Normalen wurden schwarz).
+  Roter Fleck im Nacken: das war die MUNDHÖHLE des Körpernetzes, die bis in den Hals reicht – `noMouth` nimmt ihre Dreiecke beim
+  Laden heraus (eigenes Feld der Hauttextur unten rechts: u 0,72…0,95, v > 0,8555; nicht größer wählen, direkt darüber liegt der
+  Hinterkopf). Zähne werden ausgeblendet. Stoppelfrisur (`buzz`): in die Kopfhaut gemalt (`scalpMap`, wie der Bart) – die
+  Halbkugel der Formelfigur passte nicht auf den Schädel. `make-figures.py` lässt den Nacken bis 4,5 cm unter den Kragenrand
+  stehen. Körper-Adressen jetzt `?v=7` (Frisuren weiter `?v=6`).
+- Mützen und Brillen als Modelle (Dez. 2026, Wunsch: „verschiedene Mützen, Sonnenbrillen und co"; `HATS`, `SPECS` in
+  `SkiOutfits.js`, Formen in `SkiHeadgear.js`): wie die Oberteile feste Stücke erfundener Hersteller. `makeBeanie` kennt
+  `o.hatStyle` – `slouch` (lang, Zipfel hängt), `fisher` (kurz, hoher Umschlag, sitzt über den Ohren), `flap` (Ohrenklappen mit
+  Kordel und Quaste), `rings` (geringelt); `head: 'trucker'` = Kappe (`makeCap`: Krone vorn in Hauptfarbe, hinten Netz, gebogener
+  Schirm, Aufnäher). `makeShades` kennt `o.shadeStyle` – `aviator` (Tropfengläser, dünnes Metall, Doppelsteg), `round`, `shield`
+  (eine gebogene verspiegelte Scheibe), sonst die kräftige Fassung. Dazu zwei Helme und zwei Skibrillen in anderen Farben.
+  Auswahl: `sel.hat` / `sel.specs` im Outfit-Speicher (`null` = wie das Kopfteil des Outfits), `composeOutfit` legt sie über das
+  Kopfteil, `selectionKey` enthält sie; ein ganzes Outfit (`presetSelection`) und ein Kopf-Set setzen beide zurück. Editor:
+  Schritt „Kopf" mit drei Blöcken (Mützen/Kappen/Helme, Brillen, Sets aus den Outfits). Ein neues Stück = ein Eintrag.
 - Modelle packen (Dez. 2026, Wunsch: „nicht zu viel Speicher“): nach JEDEM `make-figures.py` für Körper oder Frisuren
   `node tools/pack-figures.mjs public/figures/skier.glb public/figures/skier_f.glb` (bzw. die `hair*.glb`) laufen lassen –
   Normalen, UVs und Gewichte als kleine Ganzzahlen plus Meshopt-Kompression: je Körper 3,8 → 1,25 MB, weniger
@@ -271,7 +292,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   frisch gewachst sinken Reibung und Luftwiderstand um `glide` (Piste) bzw. `powder` (Neuschnee), die Wirkung lässt über
   `life` Meter nach, abgefahren bremst der Belag 5 %. `getWax`/`setWax`/`addWaxWear`, Speicher `wax: { id, m }`; `SkiRun.js`
   rechnet `gl` in Reibung und Widerstand und schreibt die Meter alle 250 m. Gewachst wird in der Garderobe (Schritt „Ski").
-- Trick-Kamera (`trickS` in `stepCamera`): bei gedrehten Sprüngen schwenkt die Verfolgerkamera seitlich vorn nah an die
+- Trick-Kamera: ENTFERNT (Dez. 2026, Urteil des Nutzers: „Perspektivwechsel bei Sprüngen weg, das ist dumm"). Bei Sprüngen
+  und Tricks bleibt die gewählte Kamera. Nicht wieder einführen.
+- Power Carve (`pcT`, `pcS`, `handDust` in `SkiRun.js`): gut eine Sekunde sauber und schnell auf der Kante (`carveS` > 0,55,
+  kräftig gelenkt, über 7,5 Einheiten/s, nicht in der Hocke, nicht gebremst) → die Figur legt sich tiefer, der INNENARM geht
+  seitlich hinunter, die Hand schleift im Schnee, der Stock liegt flach nach hinten. Der Ellbogen wird je Bild so weit
+  gebeugt (`pcBend`, geregelt über den gemessenen Abstand Hand–Schnee `pcGap`), dass die Hand die Oberfläche gerade streift –
+  fest gestreckt tauchte sie bis 28 cm ein. An der Hand eine kleine flache Schneefahne (aus dem Staub-Vorrat), je 25 m zehn
+  Punkte, das HUD zeigt „Power Carve · <Radius> m". `ud.hands` (SkiFigure) nennt die beiden Hände. Prüfen: `__state().pc`, `.pcGap`.
   Figur (engerer Bildwinkel), bleibt nach der Landung einen Augenblick und fährt zurück. Nicht in der Ich-Sicht/Halfpipe.
 - Ankunft ohne Büro (Dez. 2026, Wunsch des Nutzers): die Einstellung mit der Betriebsleitung als Figur im Büro entfällt
   (`cineCtx` gibt `boss: null`); gesprochen wird nur noch über die Sprecherkarte mit dem Comic-Porträt (drei Absätze,
