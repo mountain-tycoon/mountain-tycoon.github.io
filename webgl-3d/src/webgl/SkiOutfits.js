@@ -18,19 +18,22 @@ const key = () => {
 
 export const OUTFITS = [
     { id: 'modern', name: 'Pistenprofi', era: 'Heute', head: 'helmet', eyes: 'goggles', torso: 'jacket', bands: 1, pack: true,
-      jacket: 0xd9482b, panel: 0x1d2530, trim: 0xf3efe6, pants: 0x222c3a, knee: 0x151b25, boot: 0xe9e6df, bootDark: 0x1d2128, glove: 0x15181d,
+      jacket: 0xd9482b, yoke: 0x1d2530, panel: 0x1d2530, trim: 0xf3efe6, pants: 0x222c3a, knee: 0x151b25, boot: 0xe9e6df, bootDark: 0x1d2128, glove: 0x15181d,
       headCol: 0x20252d, headTrim: 0xd9482b, lens: 0xf7a21b, strap: 0xf3efe6, ski: 0x1f5fbf, skiTop: 0xf3efe6, pole: 0x9aa3ad, packCol: 0x2a3442, hair: 0x3b2a1e },
     { id: 'freeride', name: 'Freerider', era: 'Heute', head: 'helmet', eyes: 'goggles', torso: 'jacket', bands: 0, pack: true, fit: 'loose',
-      jacket: 0x1f8a8a, panel: 0x12343a, trim: 0xe8b23a, pants: 0xd9a129, knee: 0xb07f17, boot: 0x23272e, bootDark: 0x101216, glove: 0x23272e,
+      jacket: 0x1f8a8a, sleeve: 0x176e70, yoke: 0xe8b23a, panel: 0x12343a, trim: 0xe8b23a, pants: 0xd9a129, knee: 0xb07f17, boot: 0x23272e, bootDark: 0x101216, glove: 0x23272e,
       headCol: 0xf2efe8, headTrim: 0x1f8a8a, lens: 0x58d0e6, strap: 0x12343a, ski: 0xe8b23a, skiTop: 0x12343a, pole: 0x23272e, packCol: 0x12343a, hair: 0x5a3a22 },
     { id: 'white', name: 'Alpin Chic', era: 'Heute', head: 'helmet', eyes: 'goggles', torso: 'jacket', bands: 1, pack: false,
-      jacket: 0xf2f1ec, panel: 0xb9bcc2, trim: 0x16191e, pants: 0x16191e, knee: 0x0c0e11, boot: 0xf2f1ec, bootDark: 0x16191e, glove: 0xf2f1ec,
+      jacket: 0xf2f1ec, yoke: 0xd9d6cc, panel: 0x16191e, trim: 0x16191e, pants: 0x16191e, knee: 0x0c0e11, boot: 0xf2f1ec, bootDark: 0x16191e, glove: 0xf2f1ec,
       headCol: 0xf2f1ec, headTrim: 0xc9a227, lens: 0xc9a227, strap: 0x16191e, ski: 0x16191e, skiTop: 0xc9a227, pole: 0xc9a227, packCol: 0x16191e, hair: 0xd8b77a },
     { id: 'night', name: 'Nachtschicht', era: 'Heute', head: 'helmet', eyes: 'goggles', torso: 'jacket', bands: 2, pack: true,
-      jacket: 0x14171c, panel: 0x0b0d10, trim: 0x9be53a, pants: 0x14171c, knee: 0x0b0d10, boot: 0x14171c, bootDark: 0x9be53a, glove: 0x9be53a,
+      jacket: 0x14171c, sleeve: 0x22272e, panel: 0x9be53a, trim: 0x9be53a, pants: 0x14171c, knee: 0x0b0d10, boot: 0x14171c, bootDark: 0x9be53a, glove: 0x9be53a,
       headCol: 0x14171c, headTrim: 0x9be53a, lens: 0x9be53a, strap: 0x9be53a, ski: 0x9be53a, skiTop: 0x14171c, pole: 0x9be53a, packCol: 0x0b0d10, hair: 0x14171c },
+    { id: 'vest', name: 'Hüttenrunde', era: 'Heute', head: 'beanie', eyes: 'goggles', torso: 'vest', bands: 0, pack: false,
+      jacket: 0x2f5d8a, yoke: 0x244a70, under: 0xe9e3d3, panel: 0x16191e, trim: 0xe9e3d3, pants: 0x3a3f47, knee: 0x2a2e35, boot: 0x23272e, bootDark: 0x101216, glove: 0x16191e,
+      headCol: 0xe9e3d3, headTrim: 0x2f5d8a, lens: 0xd24a8a, strap: 0x16191e, ski: 0x2f5d8a, skiTop: 0xe9e3d3, pole: 0x23272e, packCol: 0x16191e, hair: 0x6a4424 },
     { id: 'park', name: 'Snowpark', era: '2005', head: 'beanie', eyes: 'goggles', torso: 'jacket', bands: 0, pack: false, fit: 'loose',
-      jacket: 0x6b7a3a, panel: 0x4b5628, trim: 0xf08a24, pants: 0x8a6a4a, knee: 0x6f553a, boot: 0x2b2b2b, bootDark: 0x151515, glove: 0xf08a24,
+      jacket: 0x6b7a3a, sleeve: 0x4b5628, yoke: 0x4b5628, panel: 0x2b2b2b, trim: 0xf08a24, pants: 0x8a6a4a, knee: 0x6f553a, boot: 0x2b2b2b, bootDark: 0x151515, glove: 0xf08a24,
       headCol: 0xf08a24, headTrim: 0x2b2b2b, lens: 0xe0409a, strap: 0x2b2b2b, ski: 0xf08a24, skiTop: 0x2b2b2b, pole: 0x2b2b2b, packCol: 0x2b2b2b, hair: 0x2a1c12 },
     { id: 'racer', name: 'Rennläufer', era: '1992', head: 'helmet', eyes: 'goggles', torso: 'suit', bands: 3, pack: false, fit: 'tight',
       jacket: 0xd41f2d, panel: 0xd41f2d, trim: 0xffffff, pants: 0xd41f2d, knee: 0xffffff, boot: 0xf4d21f, bootDark: 0x1a1a1a, glove: 0x1a1a1a,
@@ -38,13 +41,13 @@ export const OUTFITS = [
     { id: 'neon', name: 'Neon-Einteiler', era: '1986', head: 'headband', eyes: 'shades', torso: 'suit', bands: 2, pack: false, fit: 'tight',
       jacket: 0xff3ea5, panel: 0x18c8c8, trim: 0xf6ef2e, pants: 0xff3ea5, knee: 0x18c8c8, boot: 0xf6ef2e, bootDark: 0x8a2be2, glove: 0x18c8c8,
       headCol: 0xf6ef2e, headTrim: 0x18c8c8, lens: 0x30e0ff, strap: 0x18c8c8, ski: 0xf6ef2e, skiTop: 0xff3ea5, pole: 0x18c8c8, packCol: 0x8a2be2, hair: 0xe8c25a },
-    { id: 'seventies', name: 'Skilehrer', era: '1975', head: 'bobble', eyes: 'shades', torso: 'jacket', bands: 2, pack: false,
+    { id: 'seventies', retro: true, name: 'Skilehrer', era: '1975', head: 'bobble', eyes: 'shades', torso: 'jacket', bands: 2, pack: false,
       jacket: 0xc8371f, panel: 0xc8371f, trim: 0xf4e9c8, pants: 0x1f2f55, knee: 0x1f2f55, boot: 0xb3261a, bootDark: 0x2a1a14, glove: 0x4a2c18,
       headCol: 0xc8371f, headTrim: 0xf4e9c8, lens: 0x2a2018, strap: 0x2a2018, ski: 0xf4e9c8, skiTop: 0xc8371f, pole: 0xc9cdd2, packCol: 0x4a2c18, hair: 0x6a4424 },
-    { id: 'sixties', name: 'Wirtschaftswunder', era: '1962', head: 'headband', eyes: 'shades', torso: 'sweater', bands: 3, pack: false,
+    { id: 'sixties', retro: true, name: 'Wirtschaftswunder', era: '1962', head: 'headband', eyes: 'shades', torso: 'sweater', bands: 3, pack: false,
       jacket: 0x1d3f73, panel: 0x1d3f73, trim: 0xf2ead8, pants: 0x1a1c22, knee: 0x1a1c22, boot: 0x1a1c22, bootDark: 0x0e0f12, glove: 0xf2ead8,
       headCol: 0xf2ead8, headTrim: 0xc8371f, lens: 0x16130f, strap: 0x16130f, ski: 0x9c2f22, skiTop: 0xf2ead8, pole: 0xb9a16a, packCol: 0x4a2c18, hair: 0x2a1a10 },
-    { id: 'pioneer', name: 'Skipionier', era: '1935', head: 'cap', eyes: 'none', torso: 'sweater', bands: 2, pack: true, fit: 'loose',
+    { id: 'pioneer', retro: true, name: 'Skipionier', era: '1935', head: 'cap', eyes: 'none', torso: 'sweater', bands: 2, pack: true, fit: 'loose',
       jacket: 0xd9cdb0, panel: 0x7a5a3a, trim: 0x8a2f24, pants: 0x5a4632, knee: 0x9a8a6a, boot: 0x4a3222, bootDark: 0x2a1c12, glove: 0x7a5a3a,
       headCol: 0x5a4632, headTrim: 0x3a2c1e, lens: 0x16130f, strap: 0x3a2c1e, ski: 0x9a6a3a, skiTop: 0x7a4f26, pole: 0x8a6a3e, packCol: 0x6a5234, hair: 0x4a3222 }
 ];
@@ -179,6 +182,7 @@ export function setLabel(name) {
 // Größe, Statur, Hautton, Frisur, Haarfarbe und Bart gelten für die Figur in jeder Sportart. Gespeichert als `body`
 // im selben Speicher wie die Garderobe. Haarfarbe `null` = die des gewählten Kopfteils (wie früher).
 export const BODY = {
+    sexes: [{ id: 'm', name: 'Mann' }, { id: 'f', name: 'Frau' }],
     heights: [{ id: 'xs', name: 'klein', v: 0.92 }, { id: 's', name: 'eher klein', v: 0.96 }, { id: 'm', name: 'mittel', v: 1 }, { id: 'l', name: 'groß', v: 1.04 }, { id: 'xl', name: 'sehr groß', v: 1.08 }],
     builds: [{ id: 'slim', name: 'schlank', v: 0.9 }, { id: 'normal', name: 'normal', v: 1 }, { id: 'strong', name: 'kräftig', v: 1.1 }, { id: 'heavy', name: 'stämmig', v: 1.22 }],
     skins: [0xf6d9c4, 0xe2b594, 0xd29f78, 0xb07c56, 0x86583a, 0x5a3a2a],
@@ -189,7 +193,7 @@ export const BODY = {
     beards: [{ id: 'none', name: 'ohne' }, { id: 'stubble', name: 'Dreitagebart' }, { id: 'mustache', name: 'Schnauzer' }, { id: 'full', name: 'Vollbart' }]
 };
 // `hat: false` = ohne Kopfbedeckung fahren (nur Alpin) – dann sieht man die Frisur als Modell
-const BODY_DEFAULT = { height: 'm', build: 'normal', skin: 1, hairStyle: 'short', hairCol: null, beard: 'none', hat: true };
+const BODY_DEFAULT = { sex: 'm', height: 'm', build: 'normal', skin: 1, hairStyle: 'short', hairCol: null, beard: 'none', hat: true };
 export function getBody() {
     let b = null;
     try { const raw = localStorage.getItem(key()); b = raw && raw[0] === '{' ? JSON.parse(raw).body : null; } catch { b = null; }
@@ -202,11 +206,11 @@ export function setBody(b) {
 /** Die Körper-Felder, die SkiFigure liest. */
 const bodyFields = (b) => {
     const f = { height: (BODY.heights.find(h => h.id === b.height) || BODY.heights[2]).v, build: (BODY.builds.find(x => x.id === b.build) || BODY.builds[1]).v,
-        skin: BODY.skins[b.skin] ?? BODY.skins[1], hairStyle: b.hairStyle, beard: b.beard };
+        skin: BODY.skins[b.skin] ?? BODY.skins[1], hairStyle: b.hairStyle, beard: b.sex === 'f' ? 'none' : b.beard, sex: b.sex === 'f' ? 'f' : 'm' };
     if (typeof b.hairCol === 'number') f.hair = b.hairCol;
     return f;
 };
-const bodyKey = (b) => [b.height, b.build, b.skin, b.hairStyle, b.hairCol, b.beard, b.hat, getLabel()].join(',');
+const bodyKey = (b) => [b.sex, b.height, b.build, b.skin, b.hairStyle, b.hairCol, b.beard, b.hat, getLabel()].join(',');
 const partById = (id) => SKI_BRANDS.find(b => b.id === id) || OUTFITS.find(o => o.id === id) || null;
 
 // ===== SKITYP =====
@@ -214,21 +218,45 @@ const partById = (id) => SKI_BRANDS.find(b => b.id === id) || OUTFITS.find(o => 
 // (sauber geschnitten wird rund zwischen dem halben und dem 1,7-fachen davon), `agile` = wie eng er überhaupt dreht,
 // `quick` = wie schnell er auf die Kante geht, `float` = Auftrieb im Tiefschnee, `len`/`wide` = Maße am Modell.
 export const SKI_TYPES = [
-    { id: 'allround', name: 'Allround',     r: 15, agile: 1.0,  quick: 5.0, float: 0.25, len: 1.0,  wide: 1.0,  text: 'Radius 15 m – carvt mittlere Bögen bei fast jedem Tempo.' },
-    { id: 'slalom',   name: 'Slalom',       r: 12, agile: 1.14, quick: 6.6, float: 0.1,  len: 0.93, wide: 0.97, text: 'Radius 12 m – kurze, schnelle Schwünge; bei hohem Tempo wird er unruhig.' },
-    { id: 'gs',       name: 'Riesenslalom', r: 24, agile: 0.9,  quick: 3.8, float: 0.15, len: 1.09, wide: 0.97, text: 'Radius 24 m – lange Bögen bei hohem Tempo; enge Kurven rutscht er nur.' },
-    { id: 'free',     name: 'Freeride',     r: 19, agile: 0.95, quick: 4.3, float: 0.85, len: 1.05, wide: 1.32, text: 'Radius 19 m, breit – schwimmt im Tiefschnee auf, auf der Piste weniger Kantengriff.', grip: 0.8 }
+    { id: 'allround', name: 'Allround',     r: 15, agile: 1.0,  quick: 5.0, float: 0.25, len: 1.0,  wide: 1.0,  glide: 1, stats: { turn: 3, speed: 3, powder: 2, grip: 4 }, best: 'Kann alles ordentlich – der richtige Ski für jeden Tag.', text: 'Radius 15 m – carvt mittlere Bögen bei fast jedem Tempo.' },
+    { id: 'slalom',   name: 'Slalom',       r: 12, agile: 1.14, quick: 6.6, float: 0.1,  len: 0.93, wide: 0.97, glide: 0.97, stats: { turn: 5, speed: 2, powder: 1, grip: 5 }, best: 'Rennstrecke und enge Pisten: dreht am engsten und geht am schnellsten auf die Kante.', text: 'Radius 12 m – kurze, schnelle Schwünge; bei hohem Tempo wird er unruhig.' },
+    { id: 'gs',       name: 'Riesenslalom', r: 24, agile: 0.9,  quick: 3.8, float: 0.15, len: 1.09, wide: 0.97, glide: 1.06, stats: { turn: 2, speed: 5, powder: 2, grip: 4 }, best: 'Lange, steile Abfahrten: gleitet am besten und bleibt bei hohem Tempo ruhig.', text: 'Radius 24 m – lange Bögen bei hohem Tempo; enge Kurven rutscht er nur.' },
+    { id: 'free',     name: 'Freeride',     r: 19, agile: 0.95, quick: 4.3, float: 0.85, len: 1.05, wide: 1.32, glide: 1, stats: { turn: 3, speed: 3, powder: 5, grip: 2 }, best: 'Abseits der Piste: schwimmt im Tiefschnee auf, wo andere stecken bleiben.', text: 'Radius 19 m, breit – schwimmt im Tiefschnee auf, auf der Piste weniger Kantengriff.', grip: 0.8 }
 ];
 export const getSkiType = () => SKI_TYPES.find(t => t.id === readStore().skiType) || SKI_TYPES[0];
 export function setSkiType(id) {
     try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), skiType: id })); } catch { /* privater Modus */ }
 }
 
+// ===== WACHS =====
+// Der Belag lässt sich wachsen (Garderobe, Schritt „Ski"): frisches Wachs gleitet besser, mit den gefahrenen Metern lässt es
+// nach (`life` in Metern), danach läuft der Ski stumpf. `glide` = Gleitgewinn frisch gewachst auf der Piste, `powder` =
+// derselbe im Neuschnee. Gespeichert als `wax: { id, m }` im Outfit-Speicher; SkiRun.js zählt die Meter (`addWaxWear`).
+export const WAXES = [
+    { id: 'uni',  name: 'Universalwachs', glide: 0.10, powder: 0.10, life: 9000, text: 'Für jeden Schnee, hält lange.' },
+    { id: 'cold', name: 'Pulverwachs',    glide: 0.05, powder: 0.22, life: 7000, text: 'Hart und kalt: im Neuschnee und abseits der Piste deutlich schneller.' },
+    { id: 'race', name: 'Rennwachs',      glide: 0.18, powder: 0.06, life: 3000, text: 'Das schnellste auf der Piste – aber nach wenigen Abfahrten herunter.' }
+];
+const WAX_DULL = 0.05;          // abgefahrener Belag bremst leicht
+/** Zustand des Belags: Wachs, Frische 0…1 und der Gleitfaktor (1 = neutral, > 1 = schneller) auf Piste und im Neuschnee. */
+export function getWax() {
+    const st = readStore().wax, w = WAXES.find(x => x.id === (st && st.id)) || null, m = st && typeof st.m === 'number' ? st.m : 0;
+    const fresh = w ? Math.max(0, 1 - m / w.life) : 0;
+    return { wax: w, m, fresh, piste: 1 + (w ? w.glide * fresh : 0) - WAX_DULL * (1 - fresh), powder: 1 + (w ? w.powder * fresh : 0) - WAX_DULL * (1 - fresh) };
+}
+export function setWax(id) {
+    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), wax: { id, m: 0 } })); } catch { /* privater Modus */ }
+}
+export function addWaxWear(m) {
+    const st = readStore().wax; if (!st || !(m > 0)) return;
+    try { localStorage.setItem(key(), JSON.stringify({ ...readStore(), wax: { id: st.id, m: (st.m || 0) + m } })); } catch { /* privater Modus */ }
+}
+
 // ===== EINZELTEILE =====
 // Jedes Teil lässt sich einzeln aus einem der Outfits nehmen. Ein Teil = die Felder, die es mitbringt.
 export const SLOTS = [
     { key: 'head',  label: 'Kopf',     fields: ['head', 'headCol', 'headTrim', 'hair', 'eyes', 'lens', 'strap'] },
-    { key: 'top',   label: 'Oberteil', fields: ['torso', 'jacket', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove', 'brand'], fit: 'topFit' },
+    { key: 'top',   label: 'Oberteil', fields: ['torso', 'jacket', 'yoke', 'sleeve', 'under', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove', 'brand'], fit: 'topFit' },
     { key: 'pants', label: 'Hose',     fields: ['pants', 'knee'], fit: 'pantsFit' },
     { key: 'boots', label: 'Schuhe',   fields: ['boot', 'bootDark'] },
     { key: 'ski',   label: 'Ski',      fields: ['ski', 'skiTop', 'pole', 'skiBrand'] }

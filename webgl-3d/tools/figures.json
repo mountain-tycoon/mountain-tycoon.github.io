@@ -345,10 +345,10 @@
  },
  "skier": {
   "macro": {
-   "gender": 0.62,
+   "gender": 0.96,
    "age": 0.42,
-   "muscle": 0.3,
-   "weight": 0.4,
+   "muscle": 0.52,
+   "weight": 0.42,
    "height": 0.5
   },
   "skin": "young_caucasian_male",
@@ -405,12 +405,26 @@
       0.005
      ],
      "smooth": 7
+    },
+    "ski_vest": {
+     "grow": [
+      0.043,
+      0.03,
+      0.02
+     ],
+     "quilt": 0.6,
+     "smooth": 40,
+     "cuts": 1,
+     "vest": true,
+     "plain": false
     }
    },
    "tights": 0.008,
    "tuck": 0.8,
    "per": 0.115,
-   "waist": 0.015
+   "waist": 0.015,
+   "blocks": true,
+   "yokeDrop": 0.135
   }
  },
  "hair_short": {
@@ -469,6 +483,79 @@
  },
  "hair_curly": {
   "like": "skier",
+  "only": "hair",
+  "hair": "afro01",
+  "tex": 512
+ },
+ "skier_f": {
+  "like": "skier",
+  "macro": {
+   "gender": 0.06,
+   "age": 0.4,
+   "muscle": 0.42,
+   "weight": 0.4,
+   "height": 0.5,
+   "cupsize": 0.28,
+   "firmness": 0.65
+  },
+  "skin": "young_caucasian_female"
+ },
+ "hairf_short": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "short02",
+  "tex": 512
+ },
+ "hairf_short2": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "short01",
+  "tex": 512
+ },
+ "hairf_fringe": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "short03",
+  "tex": 512
+ },
+ "hairf_side": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "short04",
+  "tex": 512
+ },
+ "hairf_bob": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "bob01",
+  "tex": 512
+ },
+ "hairf_bob2": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "bob02",
+  "tex": 512
+ },
+ "hairf_long": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "long01",
+  "tex": 512
+ },
+ "hairf_pony": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "ponytail01",
+  "tex": 512
+ },
+ "hairf_braids": {
+  "like": "skier_f",
+  "only": "hair",
+  "hair": "braid01",
+  "tex": 512
+ },
+ "hairf_curly": {
+  "like": "skier_f",
   "only": "hair",
   "hair": "afro01",
   "tex": 512

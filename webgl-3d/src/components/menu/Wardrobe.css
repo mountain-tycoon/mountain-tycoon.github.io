@@ -87,3 +87,33 @@
 .wd-mark { width: 1.25em; height: 1.25em; margin-right: 0.4em; vertical-align: -0.24em; fill: currentColor; flex: none; display: inline-block; }
 .wd-card b .wd-mark { color: #e8eef6; }
 .wd-name span .wd-mark { color: #e8eef6; width: 1.5em; height: 1.5em; vertical-align: -0.36em; }
+
+/* Person: Mann / Frau als zwei große Felder */
+.wd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.wd-big { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px 12px; border-radius: 14px; cursor: pointer; font: inherit; color: #c3ccd8;
+    background: rgba(232,238,246,0.05); border: 1px solid rgba(232,238,246,0.14); }
+.wd-big svg { width: 44px; height: 44px; fill: currentColor; }
+.wd-big b { font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
+.wd-big:hover { background: rgba(232,238,246,0.1); }
+.wd-big.on { background: rgba(232,238,246,0.16); border-color: rgba(232,238,246,0.9); color: #e8eef6; }
+.wd-card.more { border-style: dashed; color: #aeb9c8; }
+/* Ski: Bauarten mit Kennwerten */
+.wd-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+.wd-type { display: flex; flex-direction: column; gap: 4px; padding: 10px 11px; border-radius: 12px; cursor: pointer; font: inherit; text-align: left; color: #c3ccd8;
+    background: rgba(232,238,246,0.05); border: 1px solid rgba(232,238,246,0.14); }
+.wd-type:hover { background: rgba(232,238,246,0.1); }
+.wd-type.on { background: rgba(232,238,246,0.16); border-color: rgba(232,238,246,0.9); color: #e8eef6; }
+.wd-type > b { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 13.5px; margin-bottom: 3px; }
+.wd-type > b em { font-style: normal; font-weight: 400; font-size: 11px; color: #aeb9c8; white-space: nowrap; }
+.wd-stat { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wd-stat small { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #aeb9c8; }
+.wd-stat i { display: flex; gap: 2px; }
+.wd-stat u { width: 9px; height: 5px; border-radius: 2px; background: rgba(232,238,246,0.14); text-decoration: none; }
+.wd-stat u.on { background: #e8eef6; }
+.wd-note b { color: #e8eef6; }
+/* Wachs */
+.wd-wax { margin-top: 8px; font-size: 12.5px; color: #aeb9c8; line-height: 1.4; }
+.wd-waxbar { height: 6px; border-radius: 3px; background: rgba(232,238,246,0.12); overflow: hidden; margin-bottom: 6px; }
+.wd-waxbar i { display: block; height: 100%; background: #e8eef6; border-radius: 3px; }
+.wd-grid.one { grid-template-columns: 1fr; }
+.wd-grid.one .wd-card small { white-space: normal; overflow: visible; text-transform: none; letter-spacing: 0; font-size: 11.5px; line-height: 1.35; }

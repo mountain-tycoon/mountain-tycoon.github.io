@@ -7315,7 +7315,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const sm = worldPosSmooth(RSX, RSY), bs = worldPosSmooth(BASE_GX, BASE_GY);
         return { sm, bs, az: Math.atan2(bs.x - sm.x, bs.z - sm.z), d: Math.hypot(bs.x - sm.x, bs.z - sm.z), S: worldSpan,
             lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ name: r.name, a: worldPosSmooth(r.bottom.gx, r.bottom.gy), b: worldPosSmooth(r.top.gx, r.top.gy) })),
-            name: (level && level.name) || 'Das Gebiet', boss: bossSpot(sm, bs), demo: demoSpot(sm, bs) };
+            name: (level && level.name) || 'Das Gebiet', boss: null, demo: demoSpot(sm, bs) };
     };
     // VORGESCHMACK (Dez. 2026, Wunsch: „eine fertige Bahn, das soll Lust machen"): in der Ankunft steht für EINE
     // Einstellung eine fertige, laufende Bahn vom Ort Richtung Gipfel – nur das Modell, keine Route, kein Bauplatz,

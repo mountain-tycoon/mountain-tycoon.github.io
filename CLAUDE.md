@@ -216,6 +216,33 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   würfeln eines aus dem Namen). KEINE Anlehnung an Zeichen echter Hersteller – bei neuen Marken eine Form wählen, die
   dem Vorbild NICHT ähnelt. `markPath(name)` für SVG (Editor: Komponente `Mark`, steht überall vor dem Markennamen –
   Karten, Marken-Chips, Titelzeile), `drawMark(ctx, …)` für Zeichenflächen (Jackenaufdruck `labelMap`, Ski `skiTopSheet`).
+- Mann/Frau, Weste, Farbflächen (Dez. 2026, Wunsch: „am Anfang auswählen … beim Typen eine Gynäkomastie"): ZWEI Körpermodelle –
+  `skier.glb` (Mann, Makro `gender` 0,96) und `skier_f.glb` (Frau, `like: 'skier'`, eigenes `macro` mit kleinem `cupsize`);
+  `BODY.sexes`, Feld `sex` im Körper-Speicher, `SkiBody.load(sex)`. Die Frisur-Modelle gibt es deshalb doppelt
+  (`hair_<id>.glb` / `hairf_<id>.glb` – der Kopf sitzt je Körper woanders). Frauen haben keinen Bart. Wer an `skier.ski` in
+  `figures.json` dreht, baut BEIDE Körper neu (`… public/figures skier skier_f`). Oberteile tragen mit `blocks: true` drei
+  weitere Materialien: `ski_sleeve` (Ärmel), `ski_yoke` (Passe über der Brustlinie, gerader Schnitt `cutz`, Höhe `yokeDrop`
+  unter dem Hals) und `ski_cap` (Passe am Oberarm) – das Spiel färbt sie aus den Outfit-Feldern `sleeve`, `yoke`
+  (ohne Angabe Jackenfarbe). Weste (`torso: 'vest'`, Outfit „Hüttenrunde"): eigenes Netz `ski_vest` (Variante mit
+  `vest: true`: Rumpf + Kragen, Armausschnitt als gerade Ebene `VEST_TRIM`), gezeigt ÜBER `ski_sweater` in der Farbe `under`.
+- Helm und Skibrille (`SkiHeadgear.js`, Dez. 2026 – die alten Kugelsegmente fand der Nutzer „überhaupt nicht gut"): Helm =
+  geformte Schale (hoher Stirnausschnitt, Schirmkante, unter der Kopfmitte gerade über die Ohren hinunter – als Kugel zog
+  sie sich ein und die Ohrpolster hingen wie Kopfhörer heraus), Dekor von OBEN aufgelegt (Mittelbahn, Lüftungsschlitze,
+  Markenzeichen), Ohrpolster, Kinnriemen, Verstellrad. Brille = zylindrische Scheibe mit Nasenausschnitt, Farbverlauf und
+  gespiegeltem Bergkamm als Eigenlicht, Rahmen, breites Band mit Markenschrift (liegt außen um den Helm).
+- Ski-Vorteile und Wachs (Dez. 2026): `SKI_TYPES` tragen `stats` (Wendigkeit, Tempo, Tiefschnee, Kantengriff, 1…5 – nur
+  Anzeige), `best` (wofür er taugt) und `glide` (Riesenslalom 1,06, Slalom 0,97). `WAXES` (Universal, Pulver, Renn):
+  frisch gewachst sinken Reibung und Luftwiderstand um `glide` (Piste) bzw. `powder` (Neuschnee), die Wirkung lässt über
+  `life` Meter nach, abgefahren bremst der Belag 5 %. `getWax`/`setWax`/`addWaxWear`, Speicher `wax: { id, m }`; `SkiRun.js`
+  rechnet `gl` in Reibung und Widerstand und schreibt die Meter alle 250 m. Gewachst wird in der Garderobe (Schritt „Ski").
+- Trick-Kamera (`trickS` in `stepCamera`): bei gedrehten Sprüngen schwenkt die Verfolgerkamera seitlich vorn nah an die
+  Figur (engerer Bildwinkel), bleibt nach der Landung einen Augenblick und fährt zurück. Nicht in der Ich-Sicht/Halfpipe.
+- Ankunft ohne Büro (Dez. 2026, Wunsch des Nutzers): die Einstellung mit der Betriebsleitung als Figur im Büro entfällt
+  (`cineCtx` gibt `boss: null`); gesprochen wird nur noch über die Sprecherkarte mit dem Comic-Porträt (drei Absätze,
+  `lines3`). `Boss3D.js` und die `boss_*.glb` liegen noch im Repo, werden aber nicht mehr geladen. Nicht wieder einführen.
+- Editor-Ablauf (Dez. 2026 neu geordnet): Person (Mann/Frau, Größe, Statur, Haut) → Gesicht → Stil → Kopf → Oberteil →
+  Hose → Schuhe → Ski (Bauart mit Kennwert-Balken, Wachs, Marke, Dekor) → Sport. Besuchte Schritte tragen einen Haken
+  (`seen`), Einzelteile der Klassiker-Outfits (`retro: true`) erscheinen erst über „Klassiker zeigen".
 - Figuren-Editor (Dez. 2026, `components/menu/Wardrobe.jsx` + `Wardrobe.css`, Wunsch: „sukzessives Menü mit Zoom, fancy
   im Rampenlicht"): bildfüllend über dem Menü (`wd-root`), die Figur steht auf einem Podest im Scheinwerferlicht
   (`buildStage`: Spot mit Schatten, zwei farbige Gegenlichter, sichtbare Lichtkegel, Staub), rechts – am Handy unten –

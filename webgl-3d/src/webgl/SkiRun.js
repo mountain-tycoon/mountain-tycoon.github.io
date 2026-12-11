@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { HILL, inrunY, inrunSlope, landY, jumpMeters } from './SkiJump3D.js';
 import { makePlayerSkier, PLAYER_SCALE } from './SkiFigure.js';
-import { selectionKey, composeOutfit, getSkiType } from './SkiOutfits.js';
+import { selectionKey, composeOutfit, getSkiType, getWax, addWaxWear } from './SkiOutfits.js';
 import { createSkiSound } from './SkiSound.js';
 import { makeCanopy } from './Paraglider3D.js';
 import { canopyColors } from './SkiOutfits.js';
@@ -57,7 +57,7 @@ export function createSkiRun(deps) {
         const key = sp + ':' + selectionKey(undefined, sp);
         if (mesh && meshOutfit === key) return;
         const old = mesh;
-        mesh = makePlayerSkier(composeOutfit(undefined, sp)); meshOutfit = key; skiT = getSkiType();
+        mesh = makePlayerSkier(composeOutfit(undefined, sp)); meshOutfit = key; skiT = getSkiType(); wax = getWax();
         mesh.scale.setScalar(PLAYER_SCALE);
         if (old) {
             mesh.position.copy(old.position); mesh.rotation.copy(old.rotation); mesh.visible = old.visible;
@@ -88,6 +88,8 @@ export function createSkiRun(deps) {
     // (`agile`) – die Rennstrecke ist darauf abgestimmt.
     const M_U = 10 / KMH;       // Meter je Welteinheit (1 Einheit/s = 6 km/h)
     let skiT = getSkiType(), carveS = 0, skidS = 0, flutS = 0, turnR = 0;
+    // Wachs (SkiOutfits.js, `WAXES`): frisch gewachst gleitet der Ski besser; die gefahrenen Meter werden gesammelt und alle 250 m gespeichert
+    let wax = getWax(), waxM = 0;
     let edgeSide = 0, hop = 0;  // Kantenwechsel: kurzes Entlasten zwischen zwei Schwüngen
     let airT = 0, squat = 0;    // Flugzeit und Abfedern bei der Landung
     let fov0 = camera.fov, camRoll = 0;
@@ -313,6 +315,7 @@ export function createSkiRun(deps) {
         return true;
     };
     const CRASH_V = 5.5;        // ab diesem Tempo auf einen Baum oder eine Stütze zu gibt es einen Sturz
+    let trickS = 0, trickHold = 0, trickSide = 1;      // Trick-Kamera: bei gedrehten Sprüngen schwenkt sie seitlich nah an die Figur (0…1)
     let camKick = 0;            // Ruck in der Kamera nach einem Aufprall (klingt ab)
     let score = 0, trickTips = 0;
     const SPIN_RATE = 8.6, FLIP_RATE = 7.6;      // Bogenmaß je Sekunde: eine Drehung in gut 0,7 s, ein Salto in gut 0,8 s
@@ -848,14 +851,16 @@ export function createSkiRun(deps) {
                 let a = -G * s / Math.sqrt(1 + s * s);
                 // Reibung: Piste gleitet, Tiefschnee bremst, im Wald erst recht
                 const mu = forest ? 0.12 + deepS * 0.1 : onP ? 0.035 : 0.07 + deepS * 0.1 * (1 - 0.6 * skiT.float);      // Wald: die Stämme sind jetzt echte Hindernisse, der Schnee dazwischen bremst nur noch etwas mehr      // abseits: je tiefer der Neuschnee, desto mehr bremst er
-                const drag = (0.0135 - 0.007 * tuckS) * v * v + Math.abs(steerS) * v * (0.03 + 0.22 * skidS + 0.06 * flutS) + brakeS * (6 + v * 0.5);       // auf der Kante kostet die Kurve kaum Tempo, gerutscht viel
-                if (v > 0.01) a -= mu * G + drag;
+                const gl = (skiT.glide || 1) * (onP ? wax.piste : wax.piste + (wax.powder - wax.piste) * Math.min(1, deepS * 2.5));      // Bauart und Wachs: Gleiten
+                const drag = (0.0135 - 0.007 * tuckS) * v * v / gl + Math.abs(steerS) * v * (0.03 + 0.22 * skidS + 0.06 * flutS) + brakeS * (6 + v * 0.5);       // auf der Kante kostet die Kurve kaum Tempo, gerutscht viel
+                if (v > 0.01) a -= mu * G / gl + drag;
                 else if (!inp.tuck || a < mu * G) a = 0;         // wer steht, bleibt stehen (Kanten quer) – los geht es erst mit „vorwärts"
                 if (inp.tuck && v < 3.4) a += 3.2;               // bergab anschieben mit den Stöcken
                 if (curRun && curRun.type === 'halfpipe' && v > 1) a += 1.7 * (1 - brakeS);   // Schwung holen in der Rinne: so trägt es bis über die Kante
                 v = clamp(v + a * dt, 0, V_MAX);
             }
-            if (snow && !walking && !ice && v > 0.5) achieve(nordic ? 'aLoipe' : 'aSki', v * dt * 3.3);      // gefahrene Meter
+            if (snow && !walking && !ice && v > 0.5) { achieve(nordic ? 'aLoipe' : 'aSki', v * dt * 3.3);      // gefahrene Meter
+                if (wax.wax) { waxM += v * dt * 3.3; if (waxM > 250) { addWaxWear(waxM); waxM = 0; wax = getWax(); } } }
             // Schneestaub: mit dem Tempo mehr, in der Kurve und beim Bremsen eine Fahne
             const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 * (0.3 + 2.4 * skidS + deepS) + brakeS * 18) * v) * (1 + 4.5 * deepS) : 0;       // geschnitten staubt es kaum, gerutscht kräftig
             stepDust(dt, Math.min(460, spray), steerS * Math.min(1, v / 6));
@@ -1910,6 +1915,16 @@ export function createSkiRun(deps) {
             wy = Math.max(pos.y + 1.5, surfaceAt(mx, mz) + 6.2 + (7 - backP) * 0.5);
             camTh = pipe.axis;
         }
+        // TRICK-KAMERA: wer in der Luft dreht, wird groß ins Bild geholt – seitlich vorn, nah, auf Hüfthöhe; nach der
+        // Landung bleibt sie einen Augenblick und fährt dann zurück hinter die Figur
+        const tricking = !ride && !pipe && air && jump && jump.tricks && airT > 0.12 && (Math.abs(jump.spin) > 0.5 || Math.abs(jump.flip) > 0.4);
+        if (tricking) { if (trickS < 0.02) trickSide = steerS < 0 ? -1 : 1; trickHold = 0.55; } else trickHold = Math.max(0, trickHold - dt);
+        trickS += ((tricking || (trickHold > 0 && !crashT) ? 1 : 0) - trickS) * ease(tricking ? 6 : 3.5, dt);
+        if (trickS > 0.01) {
+            const tx = pos.x + cz * 2.9 * trickSide + cx * 1.5, tz = pos.z - cx * 2.9 * trickSide + cz * 1.5;
+            const ty = Math.max(pos.y + 0.75, solidAt(tx, tz) + 0.7);
+            wx += (tx - wx) * trickS; wz += (tz - wz) * trickS; wy += (ty - wy) * trickS;
+        }
         const k = ease(7, dt);
         camPos.x += (wx - camPos.x) * k; camPos.z += (wz - camPos.z) * k;
         camPos.y += (wy - camPos.y) * ease(4, dt);
@@ -1919,6 +1934,7 @@ export function createSkiRun(deps) {
         let lx = pos.x + cx * ahead, lz = pos.z + cz * ahead;
         let ly = ride ? pos.y + 0.6 : Math.min(pos.y + 0.9, Math.max(surfaceAt(lx, lz) + 0.9, pos.y - ahead * 0.6));
         if (pipe) { lx = pos.x; lz = pos.z; ly = pos.y + 0.6; }
+        if (trickS > 0.01) { lx += (pos.x - lx) * trickS; lz += (pos.z - lz) * trickS; ly += (pos.y + 0.55 - ly) * trickS; }
         camLook.x += (lx - camLook.x) * k; camLook.z += (lz - camLook.z) * k;
         camLook.y += (ly - camLook.y) * ease(5, dt);
         camera.position.copy(camPos);
@@ -1930,7 +1946,7 @@ export function createSkiRun(deps) {
         camera.lookAt(camLook);
         camRoll += (-steerS * Math.min(camMode === 'tief' ? 0.26 : 0.16, v * (camMode === 'tief' ? 0.02 : 0.012)) - camRoll) * ease(4, dt);
         camera.rotateZ(camRoll);
-        const fov = fov0 + clamp(v / 20, 0, 1) * (camMode === 'tief' ? 24 : 15) + tuckS * 3 + (camMode === 'tief' ? 6 : 0);
+        const fov = (fov0 + clamp(v / 20, 0, 1) * (camMode === 'tief' ? 24 : 15) + tuckS * 3 + (camMode === 'tief' ? 6 : 0)) * (1 - trickS) + (fov0 - 6) * trickS;
         if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
     };
 

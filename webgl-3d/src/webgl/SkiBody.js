@@ -14,14 +14,15 @@
 import * as THREE from 'three';
 import { drawMark } from './BrandMarks.js';
 
-const FILE = 'figures/skier.glb';
-let pending = null;
-const load = () => pending || (pending = Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')])
-    .then(([{ GLTFLoader }, SU]) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + FILE).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
+// je Geschlecht ein Körper (Dez. 2026): `skier.glb` = Mann, `skier_f.glb` = Frau – gleiche Kleidung, andere Proportionen
+const FILES = { m: 'figures/skier.glb', f: 'figures/skier_f.glb' };
+const pend = {};
+const load = (sex) => pend[sex] || (pend[sex] = Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')])
+    .then(([{ GLTFLoader }, SU]) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
 
 const hairFiles = new Map();
-const loadHair = (id) => { if (!hairFiles.has(id)) hairFiles.set(id, import('three/examples/jsm/loaders/GLTFLoader.js')
-    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + 'figures/hair_' + id + '.glb')).then(gl => gl.scene)); return hairFiles.get(id); };
+const loadHair = (id, sex) => { id = (sex === 'f' ? 'hairf_' : 'hair_') + id; if (!hairFiles.has(id)) hairFiles.set(id, import('three/examples/jsm/loaders/GLTFLoader.js')
+    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + 'figures/' + id + '.glb')).then(gl => gl.scene)); return hairFiles.get(id); };
 /** Frisuren, für die es ein Haarmodell gibt (Id der Frisur → Datei `figures/hair_<id>.glb`). Gezeigt wird es ohne Kopfbedeckung. */
 export const HAIR_MODELS = { short: 'short', short2: 'short2', fringe: 'fringe', side: 'side', bob: 'bob', bob2: 'bob2', long: 'long', pony: 'pony', braids: 'braids', curly: 'curly' };
 
@@ -115,7 +116,8 @@ const BASE_SKIN = new THREE.Color(0xe2b594);          // Hautton der Formelfigur
  */
 export function attachBody(g, J, hide, o) {
     const ud = g.userData;
-    load().then(({ scene, clone }) => {
+    const sex = o.sex === 'f' ? 'f' : 'm';
+    load(sex).then(({ scene, clone }) => {
         const m = clone(scene); const bones = {}, order = [];
         m.traverse((n) => { if (n.isBone) { bones[n.name] = n; order.push(n); } });
         const P = (n) => new THREE.Vector3().setFromMatrixPosition(n.matrixWorld);
@@ -162,9 +164,13 @@ export function attachBody(g, J, hide, o) {
 
         // Farben des Outfits
         const skin = new THREE.Color(o.skin ?? 0xe2b594), tint = new THREE.Color(skin.r / BASE_SKIN.r, skin.g / BASE_SKIN.g, skin.b / BASE_SKIN.b);
-        const COL = { ski_jacket: o.jacket, ski_trim: o.panel, ski_band: o.panel, ski_pants: o.pants };
+        // Farbflächen des Oberteils: Rumpf, Ärmel, Passe (oberhalb der Brustlinie; `ski_cap` = ihr Stück am Oberarm)
+        const vest = o.torso === 'vest', mid = o.under ?? o.panel;
+        const COL = { ski_jacket: o.jacket, ski_trim: o.panel, ski_band: o.panel, ski_pants: o.pants,
+            ski_sleeve: o.sleeve ?? o.jacket, ski_yoke: o.yoke ?? o.jacket, ski_cap: o.yoke ?? o.sleeve ?? o.jacket };
         // Oberteil und Hose: das Modell trägt mehrere, je Outfit ist eines zu sehen
-        const top = o.torso === 'suit' ? 'ski_suit' : o.torso === 'sweater' ? 'ski_sweater' : o.topFit === 'loose' ? 'ski_shell' : 'ski_jacket';
+        // Weste: Steppweste ÜBER dem Pullover – beide Netze sind zu sehen, der Pullover in der Farbe `under`
+        const top = vest ? 'ski_vest' : o.torso === 'suit' ? 'ski_suit' : o.torso === 'sweater' ? 'ski_sweater' : o.topFit === 'loose' ? 'ski_shell' : 'ski_jacket';
         const pant = o.torso === 'suit' || o.pantsFit === 'tight' ? 'ski_tights' : 'ski_pants';
         const part = (n) => { for (let q = n; q && q !== m; q = q.parent) if (/^ski_/.test(q.name)) return q.name.replace(/_\d+$/, ''); return ''; };
         const topMeshes = [];
@@ -172,11 +178,11 @@ export function attachBody(g, J, hide, o) {
         m.traverse((n) => {
             if (!n.isMesh) return;
             const pn = part(n);
-            if (pn) { n.visible = pn === top || pn === pant; if (pn === top) topMeshes.push(n); }
+            if (pn) { n.visible = pn === top || pn === pant || (vest && pn === 'ski_sweater'); if (pn === top) topMeshes.push(n); }
             n.frustumCulled = false; n.castShadow = true;
             const mt = n.material = n.material.clone(), nm = mt.name || '';
             mt.metalness = 0;
-            if (COL[nm] !== undefined) { mt.color.set(COL[nm]); mt.roughness = nm === 'ski_pants' ? 0.78 : 0.62; }
+            if (COL[nm] !== undefined) { mt.color.set(vest && pn === 'ski_sweater' ? mid : COL[nm]); mt.roughness = nm === 'ski_pants' || (vest && pn === 'ski_sweater') ? 0.82 : 0.62; }
             else if (/eyebrow|eyelash/.test(nm)) mt.color.set(o.hair ?? 0x3b2a1e).multiplyScalar(1.4);
             else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
                 mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
@@ -189,7 +195,7 @@ export function attachBody(g, J, hide, o) {
         }
         // Frisur als Modell – ohne Kopfbedeckung; unter Helm und Mütze bleiben die einfachen Haare der Formelfigur
         const hairId = o.head === 'none' ? HAIR_MODELS[o.hairStyle || 'short'] : null;
-        if (hairId) loadHair(hairId).then((src) => {
+        if (hairId) loadHair(hairId, sex).then((src) => {
             const h = src.clone(true);
             h.traverse((n) => { if (n.isMesh) { const mt = n.material = n.material.clone(); mt.color.copy(hairC).multiplyScalar(1.7).addScalar(0.02); mt.emissive.copy(hairC).multiplyScalar(0.12); mt.emissiveMap = mt.map; mt.metalness = 0; mt.roughness = 0.55; n.castShadow = true; n.frustumCulled = false; } });
             h.matrixAutoUpdate = false; h.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S));

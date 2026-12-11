@@ -36,6 +36,7 @@ sv = lambda n: importlib.import_module('bl_ext.user_default.mpfb.services.' + n)
 HumanService = sv('humanservice').HumanService
 TargetService = sv('targetservice').TargetService
 macro = TargetService.get_default_macro_info_dict()
+print('MACRO', {k: v for k, v in macro.items() if not isinstance(v, dict)})
 for k, v in CFG.get('macro', {}).items():
     if isinstance(v, dict): macro[k].update(v)
     else: macro[k] = v
@@ -136,11 +137,15 @@ def ski_wear(S):
     hem = zp - 0.07
     LOW = ('pelvis', 'thigh_l', 'thigh_r')
     def is_jacket(d, co): return d in TORSO or d in ARM or (d in LOW and co.z > hem - 0.012) or (d == 'neck_01' and co.z < zn + 0.05)
+    def arm_s(d, co): a = bones['upperarm_' + d[-1]]; return (co - a).dot((bones['lowerarm_' + d[-1]] - a).normalized())
+    # Weste: Rumpf und Kragen samt einem Stück Oberarm – der Armausschnitt wird danach als gerade Ebene geschnitten (`trim`)
+    def is_vest(d, co): return is_jacket(d, co) and (d not in ARM or (d.startswith('upperarm') and arm_s(d, co) < 0.06))
+    VEST_TRIM = [(bones['upperarm_' + q] + Vector((0.012 * sg, 0, 0)), Vector((sg, 0, -0.28)).normalized()) for q, sg in (('l', 1 if bones['upperarm_l'].x > 0 else -1), ('r', 1 if bones['upperarm_r'].x > 0 else -1))]
     def is_pants(d, co): return d == 'pelvis' or (d and d[:-2] in ('thigh', 'calf') and co.z > 0.1)
     def is_boot(d, co): return bool(d) and (d[:-2] in ('foot', 'ball') or (d[:-2] == 'calf' and co.z < 0.25))
     def is_glove(d, co): return bool(d) and d[:-2].split('_')[0] in ('hand', 'index', 'middle', 'pinky', 'ring', 'thumb')
     covered = set()
-    def shell(name, pick, grow, mats, cuts=0, smooth=3, puff=None, facemat=None, snap=None, floor=None, hull=False):
+    def shell(name, pick, grow, mats, cuts=0, smooth=3, puff=None, facemat=None, snap=None, floor=None, hull=False, cutz=None, trim=None):
         ob = base.copy(); ob.data = base.data.copy(); ob.name = name; bpy.context.scene.collection.objects.link(ob)
         for md in list(ob.modifiers):
             if md.type != 'ARMATURE': ob.modifiers.remove(md)
@@ -149,6 +154,11 @@ def ski_wear(S):
         covered.update(keep)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(v.index in keep for v in f.verts)], context='FACES')
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        for co, no in trim or []:                   # glatter Schnitt (Armausschnitt der Weste): alles jenseits der Ebene fällt weg
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, dist=0.0005)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.calc_center_median() - co).dot(no) > 0 and f.calc_center_median().z > co.z - 0.16], context='FACES')
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        if trim: bm.verts.index_update(); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
         if snap:
             for v in bm.verts:
                 if v.is_boundary and v.co.z < snap[1] + 0.07: v.co.z = snap[1]
@@ -176,6 +186,9 @@ def ski_wear(S):
             for v in bm.verts: v.co.z = max(v.co.z, floor)
         ob.data.materials.clear()
         for m in mats: ob.data.materials.append(m)
+        if cutz is not None:                        # gerader Schnitt (Passe): danach liegen die Farbflächen an einer sauberen Kante
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, cutz), plane_no=(0, 0, 1), dist=0.0005)
+            bm.verts.index_update(); bm.verts.ensure_lookup_table(); bm.normal_update(); dom2 = dom_of(bm)
         if facemat:
             for f in bm.faces: f.material_index = facemat(f, dom2)
         for f in bm.faces: f.smooth = not hull
@@ -199,8 +212,19 @@ def ski_wear(S):
         # `waist`: zwischen Hüfte und Brust zusätzlich auffüllen – die Jacke fällt gerade, statt jede Körperform nachzuzeichnen
         return GR[0] + (0 if PLAIN[0] else S.get('waist', 0)) * float(sm(0.0, 0.3, (co.z - zp) / (zch - zp))) * (1 - float(sm(0.75, 1.15, (co.z - zp) / (zch - zp))))
     jm = [flat_mat('ski_jacket', S['jacket'], 0.78), flat_mat('ski_trim', S.get('trim', [0.12, 0.13, 0.15]), 0.6), flat_mat('ski_band', S.get('band', [0.93, 0.94, 0.95]), 0.7)]
+    if S.get('blocks'):                          # Spielfigur: Ärmel und Passe (oberhalb der Brustlinie) als eigene Flächen – das Spiel färbt sie je Outfit
+        jm += [flat_mat('ski_sleeve', [0.6, 0.6, 0.6], 0.78), flat_mat('ski_yoke', [0.7, 0.7, 0.7], 0.78), flat_mat('ski_cap', [0.65, 0.65, 0.65], 0.78)]
+    zy = zn - S.get('yokeDrop', 0.085)            # Passe: Linie über der Brust
+    print('BONES', round(zp, 3), round(bones['spine_03'].z, 3), round(zn, 3), [round(c, 3) for c in bones['upperarm_l']], [round(c, 3) for c in bones['lowerarm_l']])
     zc = bones['spine_03'].z + 0.115
     def j_face(f, dom2):
+        k = j_face0(f, dom2)
+        if k == 0 and S.get('blocks'):
+            c = f.calc_center_median(); arm = any(dom2[v.index] in ARM for v in f.verts)
+            if c.z > zy: return 5 if arm else 4
+            if arm: return 3
+        return k
+    def j_face0(f, dom2):
         c = f.calc_center_median(); n = f.normal
         if PLAIN[0]:                                # grobe Varianten (Pullover, Rennanzug): nur Kragen und Bündchen, kein Saumband
             ds = [dom2[v.index] for v in f.verts]
@@ -215,11 +239,12 @@ def ski_wear(S):
             t = arm_t(ds[0], c); L = (bones['hand_l'] - bones['upperarm_l']).length
             if t > L - 0.035: return 1                                                           # Ärmelbund
         return 0
-    shell('ski_jacket', is_jacket, j_grow, jm, cuts=1, smooth=S.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem))
+    CUT = zy if S.get('blocks') else None
+    shell('ski_jacket', is_jacket, j_grow, jm, cuts=1, smooth=S.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem), cutz=CUT)
     # Weitere Oberteile im selben Modell (Spielfigur: glatte Jacke, Pullover, Rennanzug) – das Spiel zeigt je Outfit eines
     for nm, v in S.get('tops', {}).items():
-        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = True
-        shell(nm, is_jacket, j_grow, jm, cuts=v.get('cuts', 0), smooth=v.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem))
+        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = v.get('plain', True)
+        shell(nm, is_vest if v.get('vest') else is_jacket, j_grow, jm, cuts=v.get('cuts', 0), smooth=v.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem), cutz=CUT, trim=VEST_TRIM if v.get('vest') else None)
     pm = [flat_mat('ski_pants', S.get('pants', [0.13, 0.14, 0.17]), 0.82)]
     under = lambda co: 1 - S.get('tuck', 0) * float(sm(hem - 0.04, hem + 0.015, co.z))      # unter dem Oberteil liegt die Hose eng an (sonst sticht sie durch dünne Oberteile)
     shell('ski_pants', is_pants, lambda d, co: (0.028 + 0.016 * (1 - float(sm(0.2, 0.5, co.z)))) * under(co), pm, cuts=0, smooth=5)

@@ -9,6 +9,7 @@
 // ============================================================
 import { attachBody, bodyModelOn } from './SkiBody.js';
 import { drawMark } from './BrandMarks.js';
+import { makeHelmet, makeGoggles } from './SkiHeadgear.js';
 import * as THREE from 'three';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -396,15 +397,8 @@ export function makePlayerSkier(o = composeOutfit()) {
     }
     form.push(...head.children.slice(face0));
     if (o.head === 'helmet') {
-        // Helm: Schale bis über die Ohren, vorn offen fürs Gesicht; Zierstreifen und Kinnriemen
-        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.086, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), M.helmet);
-        shell.position.y = 0.008; shell.castShadow = true; head.add(shell);
-        const back = new THREE.Mesh(new THREE.SphereGeometry(0.0855, 20, 10, Math.PI * 0.62, Math.PI * 1.76, Math.PI * 0.5, Math.PI * 0.3), M.helmet);
-        back.position.y = 0.008; head.add(back);
-        const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.087, 0.008, 6, 20, Math.PI), M.helmetTrim);
-        ridge.rotation.y = Math.PI / 2; ridge.position.y = 0.008; head.add(ridge);
-        const chin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.012), M.panel);
-        for (const sx of [-1, 1]) { const c = chin.clone(); c.position.set(sx * 0.06, -0.045, 0.02); c.rotation.z = sx * 0.35; head.add(c); }
+        // Helm: geformte Schale mit Dekor, Ohrpolstern und Kinnriemen (SkiHeadgear.js)
+        head.add(makeHelmet(o));
     } else if (o.head !== 'none') {
         if (o.head === 'beanie' || o.head === 'bobble') {
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), M.helmet);
@@ -480,12 +474,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         form.push(...head.children.slice(beard0));
     }
     if (o.eyes === 'goggles') {
-        const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.0875, 0.0875, 0.03, 20), M.strap);
-        strap.position.y = 0.012; head.add(strap);                                                // Brillenband
-        const frame = new THREE.Mesh(new THREE.SphereGeometry(0.0745, 14, 8, Math.PI * 0.17, Math.PI * 0.66, Math.PI * 0.33, Math.PI * 0.26), M.panel);
-        frame.position.set(0, 0.004, 0.012); head.add(frame);
-        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.076, 14, 8, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.36, Math.PI * 0.2), M.lens);
-        lens.position.set(0, 0.004, 0.013); head.add(lens);
+        head.add(makeGoggles(o, o.head === 'helmet'));                                             // große Scheibe mit Verlauf, Rahmen, Band mit Schrift
     } else if (o.eyes === 'cage') {
         // Eishockey: Gitter vor dem Gesicht
         const A = Math.PI * 0.44, H = Math.PI * 0.62;
