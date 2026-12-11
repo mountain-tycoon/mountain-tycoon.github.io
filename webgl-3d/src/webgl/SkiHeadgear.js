@@ -23,6 +23,8 @@ const canvasTex = (key, w, h, draw) => {
 };
 
 // ----- Helm -----
+/** Kopfbedeckungen sitzen knapper (Dez. 2026: „alle etwas zu groß“) – Helm, Mütze und Kappe werden um diesen Faktor verkleinert, das Brillenband folgt. */
+export const HAT_K = 0.93;
 const HR = 0.0885, HX = 0.985, HZ = 1.09, HZ0 = -0.004, HY0 = 0.008;
 /** Unterkante der Schale je Richtung (a = 0 vorn): hoch über der Stirn, tief über Ohren und Nacken. */
 const helmEdge = (a) => { const f = sm(0.72, 1.28, Math.abs(a)); return 0.036 + (-0.05 - 0.036) * f - 0.006 * sm(2.2, 3.1, Math.abs(a)); };
@@ -155,7 +157,7 @@ export function makeGoggles(o, overHelmet) {
     const r = overHelmet ? 0.0915 : 0.0865;
     const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.027, 32, 1, true, Math.PI * 0.26, Math.PI * 1.48),
         new THREE.MeshStandardMaterial({ color: doc ? 0xffffff : o.strap, map: st, roughness: 0.75, side: THREE.DoubleSide }));
-    band.scale.set(overHelmet ? HX : 1, 1, overHelmet ? HZ : 1.02); band.position.set(0, 0.008, overHelmet ? HZ0 : 0); g.add(band);
+    band.scale.set(overHelmet ? HX * HAT_K : 1, 1, overHelmet ? HZ * HAT_K : 1.02); band.position.set(0, 0.008, overHelmet ? HZ0 * HAT_K : 0); g.add(band);
     for (const sx of [-1, 1]) {      // Ausleger, an denen das Band am Rahmen hängt
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.02, 0.022), frameM); arm.position.set(sx * 0.078, 0.007, 0.046); arm.rotation.y = sx * 0.35; g.add(arm);
     }

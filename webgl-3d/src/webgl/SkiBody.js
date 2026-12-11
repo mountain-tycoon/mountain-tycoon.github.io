@@ -328,7 +328,7 @@ export function attachBody(g, J, hide, o) {
         if (eyes) { eyes.geometry.computeBoundingBox(); eyes.geometry.boundingBox.getCenter(hc).multiplyScalar(S).sub(new THREE.Vector3(0, 0.005, 0.044).divideScalar(J.headK)); }
         // unter Helm und Mütze den Schädel etwas flacher und kürzer – sonst sticht der Hinterkopf durch die Schale
         const cov = o.head && o.head !== 'none' && o.head !== 'headband';
-        map.set(bones.head, { j: J.head, c: C(bones.head, hc, O, I, new THREE.Vector3(J.headK * (cov ? 0.97 : 1), J.headK * (cov ? 0.93 : 1), J.headK * (cov ? 0.86 : 1))) });
+        map.set(bones.head, { j: J.head, c: C(bones.head, hc, O, I, new THREE.Vector3(J.headK * (cov ? 0.93 : 1), J.headK * (cov ? 0.9 : 1), J.headK * (cov ? 0.83 : 1))) });
         for (const b of order) b.matrixAutoUpdate = false;
 
         // Farben des Outfits

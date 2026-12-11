@@ -294,6 +294,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   rechnet `gl` in Reibung und Widerstand und schreibt die Meter alle 250 m. Gewachst wird in der Garderobe (Schritt „Ski").
 - Trick-Kamera: ENTFERNT (Dez. 2026, Urteil des Nutzers: „Perspektivwechsel bei Sprüngen weg, das ist dumm"). Bei Sprüngen
   und Tricks bleibt die gewählte Kamera. Nicht wieder einführen.
+- Power Carve, Nachtrag (Dez. 2026, Urteil des Nutzers: „fängt zu spät an, der Arm soll wirklich weit raus“): löst schon nach
+  0,4 s aus (`carveS` > 0,42, Lenkung > 0,45, Tempo > 6). Der Innenarm bleibt GESTRECKT und wird weit zur Seite abgespreizt –
+  geregelt wird nicht mehr der Ellbogen, sondern der Abspreizwinkel (`pcBend`, 0,55…2,4), bis die Hand den Schnee streift; der
+  Außenarm geht als Gegengewicht vor und hoch, das Innenbein beugt tiefer. Der folgende Absatz beschreibt den alten Stand.
+- Kleinste Wackler (`mi`, `m1…m3`, `jolt` in `poseSkier`): feines schnelles Zittern von Ski, Knien und Händen mit dem Tempo, dazu
+  alle ein bis drei Sekunden ein kleiner Ruck, den der Körper abfängt (ein Arm zuckt hinaus, ein Knie gibt nach). Reine Darstellung.
+- Kopfgröße (Dez. 2026: „Kopfbedeckungen alle etwas zu groß“): Kopfgruppe 0,87 statt 0,9, Helm/Mütze/Kappe zusätzlich um `HAT_K`
+  (0,93, `SkiHeadgear.js`) kleiner, der Schädel darunter entsprechend knapper (`cov` in `SkiBody.js`). Nicht wieder vergrößern.
 - Power Carve (`pcT`, `pcS`, `handDust` in `SkiRun.js`): gut eine Sekunde sauber und schnell auf der Kante (`carveS` > 0,55,
   kräftig gelenkt, über 7,5 Einheiten/s, nicht in der Hocke, nicht gebremst) → die Figur legt sich tiefer, der INNENARM geht
   seitlich hinunter, die Hand schleift im Schnee, der Stock liegt flach nach hinten. Der Ellbogen wird je Bild so weit

@@ -9,7 +9,7 @@
 // ============================================================
 import { attachBody, bodyModelOn } from './SkiBody.js';
 import { drawMark } from './BrandMarks.js';
-import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades, makeCap } from './SkiHeadgear.js';
+import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades, makeCap, HAT_K } from './SkiHeadgear.js';
 import * as THREE from 'three';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -359,7 +359,7 @@ export function makePlayerSkier(o = composeOutfit()) {
             pocket.position.set(sx * 0.07, 0.225, 0.079 * topFat); pocket.rotation.y = sx * 0.5; trunk.add(pocket);
         }
     }
-    const head = new THREE.Group(); head.position.y = 0.413; head.scale.setScalar(0.9); torso.add(head);       // Kopf im Verhältnis eines Erwachsenen
+    const head = new THREE.Group(); head.position.y = 0.413; head.scale.setScalar(0.87); torso.add(head);       // Kopf im Verhältnis eines Erwachsenen
     // Gesicht: modellierter Kopf (headGeo), Ohren mit Muschel – und Augen mit Lid, Iris und Glanzpunkt, wo keine Brille davor sitzt
     const face0 = head.children.length;
     {
@@ -398,14 +398,14 @@ export function makePlayerSkier(o = composeOutfit()) {
     form.push(...head.children.slice(face0));
     if (o.head === 'helmet') {
         // Helm: geformte Schale mit Dekor, Ohrpolstern und Kinnriemen (SkiHeadgear.js)
-        head.add(makeHelmet(o));
+        { const h = makeHelmet(o); h.scale.multiplyScalar(HAT_K); head.add(h); }
     } else if (o.head !== 'none') {
         if (o.head === 'beanie' || o.head === 'bobble') {
-            head.add(makeBeanie(o, o.head === 'bobble'));                                          // Strickmütze mit Rippenrand (SkiHeadgear.js)
+            { const h = makeBeanie(o, o.head === 'bobble'); h.scale.multiplyScalar(HAT_K); head.add(h); }                                          // Strickmütze mit Rippenrand (SkiHeadgear.js)
         } else if (o.head === 'headband') {
             head.add(makeHeadband(o));
         } else if (o.head === 'trucker') {
-            head.add(makeCap(o));                                                                  // Kappe mit Schirm und Aufnäher
+            { const h = makeCap(o); h.scale.multiplyScalar(HAT_K); head.add(h); }                                                                  // Kappe mit Schirm und Aufnäher
         } else {
             // Schirmmütze mit Ohrenklappen
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), M.helmet);
