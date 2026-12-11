@@ -173,23 +173,22 @@ for (const o of OUTFITS) { const l = LABELS[o.id]; o.brand = o.brand || (l ? l[0
 // (Dez. 2026, Wunsch des Nutzers: „spezielle Modelle, spezielle Farbkombinationen … nicht alles auf alles anpassbar".)
 // Jedes Oberteil ist EIN Modell eines (erfundenen) Herstellers in fester Farbstellung – gewählt wird das Modell, nichts
 // daran ist einzeln verstellbar. Die Oberteile der Outfits tragen ihren Modellnamen in `TOP_NAMES`; dazu kommen Stücke,
-// die zu keinem ganzen Outfit gehören (`EXTRA_TOPS`: Strickpullis, T-Shirts, Hawaii-Hemden). `torso: 'tee'` = kurze Ärmel
-// (SkiBody.js färbt die Ärmel in Hautfarbe), `pattern` = aufgelegtes Muster ('knit' Norweger-Passe, 'hawaii' Blüten).
+// die zu keinem ganzen Outfit gehören (`EXTRA_TOPS`: Strickpullis, T-Shirts, Hawaii-Hemden). `torso: 'tee'` = T-Shirt, `'shirt'` = offenes Hemd über
+// einem T-Shirt in der Farbe `under` (eigene Netze im Körpermodell, nackte Arme = `ski_skin`), `pattern` = aufgelegtes Muster ('knit' Norweger-Passe, 'hawaii' Blüten).
 const TOP_NAMES = { modern: 'Kandahar', freeride: 'Nordwand Shell', white: 'Mont Blanc', night: 'Nachtfalter', vest: 'Hüttenrunde', park: 'Pipeline',
     racer: 'Weltcup', neon: 'Neon 86', seventies: 'Skilehrer', sixties: 'Kitz 62', pioneer: 'Arlberg', patrol: 'Bergwacht', groomer: 'Frühschicht', champion: 'Kristallkugel' };
 const XT = { bands: 0, pack: false, packCol: 0x16191e, glove: 0x16191e, fit: 'normal' };
 export const EXTRA_TOPS = [
     { ...XT, id: 't_knit', name: 'Norweger', kind: 'Strickpulli', brand: 'Lodenfrei', torso: 'sweater', pattern: 'knit', jacket: 0x1d3f73, panel: 0xf2ead8, trim: 0xc8371f, glove: 0xf2ead8 },
-    { ...XT, id: 't_knit2', name: 'Kaminabend', kind: 'Strickpulli', brand: 'Sportalm-Sepp', torso: 'sweater', pattern: 'knit', jacket: 0xefe6d2, panel: 0xa3271c, trim: 0x2c4a36 },
-    { ...XT, id: 't_knit3', name: 'Tannengrün', kind: 'Strickpulli', brand: 'Gipfelwerk', torso: 'sweater', pattern: 'knit', jacket: 0x2c4a36, panel: 0xefe6d2, trim: 0xd9a129 },
     { ...XT, id: 't_tee', name: 'Firn', kind: 'T-Shirt', brand: 'Burten', torso: 'tee', jacket: 0xf2f2f0, panel: 0x16191e, trim: 0x16191e },
-    { ...XT, id: 't_tee2', name: 'Sulz', kind: 'T-Shirt', brand: 'Spyda', torso: 'tee', jacket: 0x16191e, panel: 0x9be53a, trim: 0x9be53a },
-    { ...XT, id: 't_hawaii', name: 'Aloha', kind: 'Hawaii-Hemd', brand: 'Ellessa', torso: 'tee', pattern: 'hawaii', jacket: 0xd9412b, panel: 0xf6e9c8, trim: 0x1f8a6a },
-    { ...XT, id: 't_hawaii2', name: 'Lagune', kind: 'Hawaii-Hemd', brand: 'Mammuth', torso: 'tee', pattern: 'hawaii', jacket: 0x1f7fa8, panel: 0xf6e9c8, trim: 0xf08a24 }
+    { ...XT, id: 't_hawaii', name: 'Aloha', kind: 'Hawaii-Hemd über T-Shirt', brand: 'Ellessa', torso: 'shirt', pattern: 'hawaii', under: 0xf4f2ec, jacket: 0xd9412b, panel: 0xf6e9c8, trim: 0x1f8a6a }
 ];
 const TOP_KIND = { sweater: 'Pullover', suit: 'Rennanzug', vest: 'Steppweste' };
 for (const o of OUTFITS) { o.topName = TOP_NAMES[o.id] || o.name; o.kind = o.torso === 'jacket' ? (o.fit === 'loose' ? 'Weite Jacke' : 'Steppjacke') : TOP_KIND[o.torso] || 'Jacke'; }
 for (const t of EXTRA_TOPS) t.topName = t.name;
+// „Weniger, dafür besser" (Wunsch des Nutzers): gezeigt werden zuerst nur diese Oberteile, der Rest steckt hinter „mehr zeigen".
+const TOP_CORE = ['modern', 'freeride', 'white', 'vest', 'racer'];
+for (const o of OUTFITS) o.rare = !TOP_CORE.includes(o.id);
 /** Alle wählbaren Oberteile (Modelle): die der Outfits und die Einzelstücke. */
 export const topModels = () => [...OUTFITS, ...EXTRA_TOPS];
 

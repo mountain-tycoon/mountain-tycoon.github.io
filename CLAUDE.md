@@ -237,6 +237,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   und Hawaii-Hemden (`torso: 'tee'`, `pattern: 'hawaii'`). `tee` nimmt das Pullover-Netz und färbt Ärmel unter der Passe,
   Bund und Kragen in Hautfarbe (kurzer Ärmel); Muster sind Zeichenflächen (`patternMap` in `SkiBody.js`), von vorn
   aufgelegt (`frontUV`). Ein neues Modell = ein Eintrag in `EXTRA_TOPS` (Marke, Name, Art, Farben).
+- Flattern, T-Shirt, offenes Hemd (Dez. 2026, Wunsch: „weniger, dafür besser … dass die Sachen wirklich flattern“):
+  `flapWeights`/`flapMaterial` in `SkiBody.js` – je Ecke des Oberteils ein Gewicht `aFlap` (1 an freien Kanten: Saum,
+  Ärmelende, offene Hemdkante; nach innen auf 0, Hals bleibt ruhig; Kanten über ALLE Netze des Oberteils gesucht, Ecken
+  nach Ort verschweißt), der Eckpunkt-Shader schiebt sie in Wellen nur nach AUSSEN und nach hinten; Stärke je Oberteil
+  `FLAP_AMP` (Hemd viel, Shell mittel, Steppjacke kaum, Rennanzug nichts). Angetrieben über das umhüllte `ud.setWind`.
+  Neue Netze im Körpermodell: `ski_tee` (T-Shirt, runder Halsausschnitt `neck`, Ärmel `sleeve` gerade abgeschnitten),
+  `ski_shirt` (weit, vorn offen `open`) und `ski_skin` (nackte Arme und Hals, `skin: true`). `torso: 'tee'` = T-Shirt,
+  `torso: 'shirt'` = offenes Hemd ÜBER dem T-Shirt in der Farbe `under` (Aloha). Der frühere Behelf (Pullover-Netz mit
+  hautfarbenen Ärmeln) ist weg. `collar` je Oberteil = Kragenhöhe (Pullover/Rennanzug flach – der hohe Stummel störte).
+  Schnitte (Hals, Hemdkante) erst NACH Aufblasen und Glätten setzen, sonst fransen sie; der Ärmelschnitt gilt nur nahe
+  der Armachse (sonst reißt er die Taille auf). Muster werden über alle Netze des Oberteils mit EINEM Maß aufgelegt.
+  Im Schritt „Oberteil“ stehen nur noch acht Modelle (`TOP_CORE` + drei Einzelstücke), der Rest hinter „mehr zeigen“
+  (`rare`). Strickmütze: echte Rippen im Netz (`ribbed`), lockere Spitze, dicker Rand, Lederetikett mit Markenzeichen.
+  Die Modell-Adressen stehen jetzt bei `?v=5`.
 - Mützen, Stirnband, Sonnenbrille (`makeBeanie`, `makeHeadband`, `makeShades` in `SkiHeadgear.js`): Strickmütze als
   gedrehtes Profil mit Rippenstrick-Textur, umgeschlagenem Rand, Etikett, zotteligem Bommel; Sonnenbrille mit kräftiger
   Fassung (ausgezogene Form), Verlaufsgläsern, Bügeln. Die Schirmmütze von 1935 ist noch die alte.

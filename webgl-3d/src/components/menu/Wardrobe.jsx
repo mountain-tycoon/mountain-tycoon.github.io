@@ -365,13 +365,13 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
 
                     {stepKey === 'top' && (<>
                         <div className="wd-grid">
-                            {topModels().filter(o => isUnlocked(o, done) && (retro || !o.retro || sel.top === o.id)).map(o => (
+                            {topModels().filter(o => isUnlocked(o, done) && (retro || !(o.retro || o.rare) || sel.top === o.id)).map(o => (
                                 <button key={o.id} className={`wd-card ${sel.top === o.id ? 'on' : ''}`} onClick={() => apply({ ...sel, top: o.id })}>
                                     <i style={{ background: `linear-gradient(135deg, ${hex(o.jacket)} 0 52%, ${hex(o.yoke ?? o.under ?? o.panel)} 52% 78%, ${hex(o.trim)} 78% 100%)` }} />
                                     <span><b>{o.topName}</b><small><Mark name={o.brand} />{o.brand} · {o.kind}</small></span>
                                 </button>
                             ))}
-                            {!retro && <button className="wd-card more" onClick={() => setRetro(true)}><span><b>+ Klassiker zeigen</b><small>Modelle von 1935 bis 1975</small></span></button>}
+                            {!retro && <button className="wd-card more" onClick={() => setRetro(true)}><span><b>+ mehr zeigen</b><small>weitere Modelle und Klassiker</small></span></button>}
                         </div>
                     </>)}
 

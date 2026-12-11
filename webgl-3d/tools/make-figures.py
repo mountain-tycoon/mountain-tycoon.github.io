@@ -135,7 +135,12 @@ def ski_wear(S):
     ARM = ('upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r')
     hem = zp - 0.07
     LOW = ('pelvis', 'thigh_l', 'thigh_r')
-    def is_jacket(d, co): return d in TORSO or d in ARM or (d in LOW and co.z > hem - 0.012) or (d == 'neck_01' and co.z < zn + 0.05)
+    COLLAR = [0.05]                              # Kragenhöhe über dem Halsansatz (Jacke: Stehkragen; Pullover flacher)
+    def is_jacket(d, co): return d in TORSO or d in ARM or (d in LOW and co.z > hem - 0.012) or (d == 'neck_01' and co.z < zn + COLLAR[0])
+    SLV = [0.12]
+    # T-Shirt / Hemd: Rumpf ohne Kragen, Ärmel bis `SLV` Meter den Oberarm hinunter (danach gerade abgeschnitten)
+    def is_tee(d, co): return (d in TORSO or d == 'neck_01' or (d in LOW and co.z > hem - 0.012) or (d and d.startswith('upperarm') and arm_s(d, co) < SLV[0] + 0.04))
+    def is_skin(d, co): return d in ARM or (d in TORSO and co.z > zn - 0.13) or d == 'neck_01'      # nackte Arme und Halsausschnitt unter T-Shirt und Hemd
     def arm_s(d, co): a = bones['upperarm_' + d[-1]]; return (co - a).dot((bones['lowerarm_' + d[-1]] - a).normalized())
     # Weste: Rumpf und Kragen samt einem Stück Oberarm – der Armausschnitt wird danach als gerade Ebene geschnitten (`trim`)
     def is_vest(d, co): return is_jacket(d, co) and (d not in ARM or (d.startswith('upperarm') and arm_s(d, co) < 0.06))
@@ -160,7 +165,7 @@ def ski_wear(S):
             if v.co.y < lim: v.co.y = lim + (v.co.y - lim) * 0.12
         for _ in range(12): bmesh.ops.smooth_vert(bm, verts=vs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         bm.to_mesh(base.data); bm.free()
-    def shell(name, pick, grow, mats, cuts=0, smooth=3, puff=None, facemat=None, snap=None, floor=None, hull=False, cutz=None, trim=None):
+    def shell(name, pick, grow, mats, cuts=0, smooth=3, puff=None, facemat=None, snap=None, floor=None, hull=False, cutz=None, trim=None, opened=0, neck=None):
         ob = base.copy(); ob.data = base.data.copy(); ob.name = name; bpy.context.scene.collection.objects.link(ob)
         for md in list(ob.modifiers):
             if md.type != 'ARMATURE': ob.modifiers.remove(md)
@@ -169,9 +174,10 @@ def ski_wear(S):
         covered.update(keep)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(v.index in keep for v in f.verts)], context='FACES')
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-        for co, no in trim or []:                   # glatter Schnitt (Armausschnitt der Weste): alles jenseits der Ebene fällt weg
+        for co, no, *rad in trim or []:                   # glatter Schnitt (Armausschnitt der Weste): alles jenseits der Ebene fällt weg
             bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, dist=0.0005)
-            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.calc_center_median() - co).dot(no) > 0 and f.calc_center_median().z > co.z - 0.16], context='FACES')
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.calc_center_median() - co).dot(no) > 0 and f.calc_center_median().z > co.z - 0.16 and f.calc_center_median().x * co.x > 0
+                                         and (not rad or ((f.calc_center_median() - co) - no * (f.calc_center_median() - co).dot(no)).length < rad[0])], context='FACES')
             bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
         if trim: bm.verts.index_update(); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
         if snap:
@@ -197,6 +203,17 @@ def ski_wear(S):
                 bmesh.ops.delete(bm, geom=[e for e in r['geom_interior'] + r['geom_unused'] if isinstance(e, bmesh.types.BMVert)], context='VERTS')
             bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z > 0.9 and f.calc_center_median().z > 0.2], context='FACES')
             bm.normal_update()
+        if neck:                                    # runder Halsausschnitt (T-Shirt, Hemd): schräge Ebene, vorn tiefer – kein Kragen
+            co, no = neck
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, dist=0.0005)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.calc_center_median() - co).dot(no) > 0], context='FACES')
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        if opened:                                  # offenes Hemd: vorn ein gerader Streifen heraus – zwei lose Vorderteile
+            for sg in (-1, 1): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(sg * opened, 0, 0), plane_no=(1, 0, 0), dist=0.0005)
+            bm.normal_update()
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if abs(f.calc_center_median().x) < opened and f.normal.y < 0 and f.calc_center_median().y < 0], context='FACES')
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        if neck or opened: bm.verts.index_update(); bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table(); bm.normal_update()
         if floor is not None:
             for v in bm.verts: v.co.z = max(v.co.z, floor)
         ob.data.materials.clear()
@@ -258,8 +275,17 @@ def ski_wear(S):
     shell('ski_jacket', is_jacket, j_grow, jm, cuts=1, smooth=S.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem), cutz=CUT)
     # Weitere Oberteile im selben Modell (Spielfigur: glatte Jacke, Pullover, Rennanzug) – das Spiel zeigt je Outfit eines
     for nm, v in S.get('tops', {}).items():
-        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = v.get('plain', True)
-        shell(nm, is_vest if v.get('vest') else is_jacket, j_grow, jm, cuts=v.get('cuts', 0), smooth=v.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem), cutz=CUT, trim=VEST_TRIM if v.get('vest') else None)
+        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = v.get('plain', True); COLLAR[0] = v.get('collar', 0.05); SLV[0] = v.get('sleeve', 0.12)
+        tr = VEST_TRIM if v.get('vest') else None
+        if v.get('tee'):
+            tr = []
+            for q in 'lr':
+                ax = (bones['lowerarm_' + q] - bones['upperarm_' + q]).normalized(); tr.append((bones['upperarm_' + q] + ax * SLV[0], ax, 0.11))
+        shell(nm, is_vest if v.get('vest') else is_tee if v.get('tee') else is_jacket, j_grow, jm, cuts=v.get('cuts', 0), smooth=v.get('smooth', 16), puff=j_puff, facemat=j_face,
+              snap=(LOW, hem), cutz=CUT, trim=tr, opened=v.get('open', 0),
+              neck=(Vector((0, bones['neck_01'].y, zn - v['neck'])), Vector((0, -0.28, 1)).normalized()) if v.get('neck') is not None else None)
+    COLLAR[0] = 0.05
+    if S.get('skin'): shell('ski_skin', is_skin, lambda d, co: 0.0008, [flat_mat('ski_skin', [0.8, 0.62, 0.5], 0.6)], cuts=0, smooth=0)
     pm = [flat_mat('ski_pants', S.get('pants', [0.13, 0.14, 0.17]), 0.82)]
     under = lambda co: 1 - S.get('tuck', 0) * float(sm(hem - 0.04, hem + 0.015, co.z))      # unter dem Oberteil liegt die Hose eng an (sonst sticht sie durch dünne Oberteile)
     shell('ski_pants', is_pants, lambda d, co: (0.028 + 0.016 * (1 - float(sm(0.2, 0.5, co.z)))) * under(co), pm, cuts=0, smooth=5)

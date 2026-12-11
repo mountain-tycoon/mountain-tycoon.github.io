@@ -56,7 +56,7 @@ function frontUV(geo, y0, y1, uPer) {
 }
 
 // je Geschlecht ein Körper (Dez. 2026): `skier.glb` = Mann, `skier_f.glb` = Frau – gleiche Kleidung, andere Proportionen
-const FILES = { m: 'figures/skier.glb?v=4', f: 'figures/skier_f.glb?v=4' };      // `v` hochzählen, wenn die Modelle neu gebaut sind – der Browser hielt sonst die alte Datei fest
+const FILES = { m: 'figures/skier.glb?v=5', f: 'figures/skier_f.glb?v=5' };      // `v` hochzählen, wenn die Modelle neu gebaut sind – der Browser hielt sonst die alte Datei fest
 const pend = {};
 const load = (sex) => pend[sex] || (pend[sex] = Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')])
     .then(([{ GLTFLoader }, SU]) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
@@ -115,6 +115,56 @@ function labelMap(text, dark) {
  * Aufdruck: die Dreiecke des Kleidungsstücks, die im Feld liegen, noch einmal knapp darüber – mit denselben Knochen-
  * gewichten. So folgt die Schrift jeder Bewegung und jeder Wulst. Alles in den Koordinaten des Modells in Ruhe.
  */
+/*
+ * FLATTERN (Dez. 2026, Wunsch des Nutzers: „dass die Sachen wirklich auch flattern").
+ * Je Ecke des Oberteils ein Gewicht `aFlap`: 1 an freien Kanten (Saum, Ärmelende, offene Hemdkante), nach innen über
+ * `FLAP_REACH` Meter auf 0 – der Halsausschnitt bleibt ruhig. Die Kanten werden über ALLE Netze des Oberteils gesucht
+ * (Ecken nach Ort verschweißt; sonst gälte jede Materialgrenze als Kante). Der Eckpunkt-Shader schiebt die Ecken dann
+ * in Wellen nach außen (nie nach innen: sonst sticht der Körper durch), zieht den Rücken nach hinten und hebt den Saum.
+ * Stärke je Oberteil in `FLAP_AMP` (Meter): Hemd viel, Shell mittel, Steppjacke/Strick kaum, Rennanzug gar nicht.
+ */
+const FLAP_AMP = { ski_shirt: 0.05, ski_shell: 0.02, ski_tee: 0.014, ski_jacket: 0.007, ski_vest: 0.005, ski_sweater: 0.005 };
+const FLAP_REACH = { ski_shirt: 0.3 };
+function flapWeights(meshes) {
+    if (meshes.every((n) => n.geometry.getAttribute('aFlap'))) return;
+    const id = new Map(), P = [], vid = [];
+    for (const n of meshes) { const p = n.geometry.getAttribute('position'), a = new Int32Array(p.count);
+        for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) * 2000) + ',' + Math.round(p.getY(i) * 2000) + ',' + Math.round(p.getZ(i) * 2000);
+            let j = id.get(k); if (j === undefined) { j = P.length / 3; id.set(k, j); P.push(p.getX(i), p.getY(i), p.getZ(i)); } a[i] = j; }
+        vid.push(a); }
+    const N = P.length / 3, edge = new Map(), adj = Array.from({ length: N }, () => []);
+    meshes.forEach((n, mi) => { const ix = n.geometry.index, a = vid[mi], cnt = ix ? ix.count : a.length;
+        for (let i = 0; i < cnt; i += 3) for (let e = 0; e < 3; e++) { const u = a[ix ? ix.getX(i + e) : i + e], v = a[ix ? ix.getX(i + (e + 1) % 3) : i + (e + 1) % 3]; if (u === v) continue;
+            const k = u < v ? u * N + v : v * N + u; edge.set(k, (edge.get(k) || 0) + 1); } });
+    let top = -1e9; for (let i = 1; i < P.length; i += 3) top = Math.max(top, P[i]);
+    const dist = new Float32Array(N).fill(1e9), q = [];
+    for (const [k, c] of edge) { const u = Math.floor(k / N), v = k % N; adj[u].push(v); adj[v].push(u);
+        if (c === 1) for (const w of [u, v]) if (P[w * 3 + 1] < top - 0.13 && dist[w] > 0) { dist[w] = 0; q.push(w); } }       // Kante am Hals zählt nicht
+    for (let h = 0; h < q.length; h++) { const u = q[h];
+        for (const v of adj[u]) { const d = dist[u] + Math.hypot(P[u * 3] - P[v * 3], P[u * 3 + 1] - P[v * 3 + 1], P[u * 3 + 2] - P[v * 3 + 2]); if (d < dist[v] - 1e-5) { dist[v] = d; q.push(v); } } }
+    let part = ''; for (let q2 = meshes[0]; q2 && !part; q2 = q2.parent) if (/^ski_/.test(q2.name)) part = q2.name.replace(/_\d+$/, '');
+    const reach = FLAP_REACH[part] || 0.16;
+    meshes.forEach((n, mi) => { const a = vid[mi], f = new Float32Array(a.length);
+        for (let i = 0; i < a.length; i++) { const x = Math.max(0, 1 - dist[a[i]] / reach), fade = Math.min(1, Math.max(0, (top - 0.1 - P[a[i] * 3 + 1]) / 0.1)); f[i] = x * x * (3 - 2 * x) * fade; }
+        n.geometry.setAttribute('aFlap', new THREE.BufferAttribute(f, 1)); });
+}
+function flapMaterial(mt, fu) {
+    mt.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, fu);
+        sh.vertexShader = 'attribute float aFlap;\nuniform float uFlapT, uFlapW, uFlapA;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+            {
+                vec3 fp = position * 24.0;
+                float w1 = sin(fp.y * 1.7 + fp.x * 0.9 + uFlapT * 1.9), w2 = sin(fp.x * 2.3 - fp.z * 1.4 + uFlapT * 2.7 + 1.3), w3 = sin(fp.y * 3.1 + fp.z * 2.2 - uFlapT * 3.4);
+                float wv = 0.5 + 0.28 * w1 + 0.16 * w2 + 0.1 * w3;                                  // 0…1: immer nach außen
+                float a = aFlap * uFlapW * uFlapA;
+                transformed += objectNormal * (a * (0.25 + wv));
+                transformed.z -= a * 1.6 * (0.35 + 0.65 * smoothstep(0.3, -0.5, objectNormal.z)) * (0.6 + 0.4 * w2);      // Wind von vorn: der Stoff weht nach hinten
+                transformed.y += a * 0.5 * (w1 + 0.4);
+                transformed.x += sign(position.x) * a * 0.7 * smoothstep(-0.2, 0.6, objectNormal.z) * (0.5 + 0.5 * w3); // offene Vorderkanten klappen auf
+            }`);
+    };
+    mt.customProgramCacheKey = () => 'flap'; mt.needsUpdate = true;
+}
 function decal(meshes, cx, cy, hw, hh, front, tex) {
     const pos = [], si = [], sw = [], uv = [], v = new THREE.Vector3(), n = new THREE.Vector3(), tri = [];
     for (const ms of meshes) {
@@ -206,40 +256,55 @@ export function attachBody(g, J, hide, o) {
         // Farben des Outfits
         const skin = new THREE.Color(o.skin ?? 0xe2b594), tint = new THREE.Color(skin.r / BASE_SKIN.r, skin.g / BASE_SKIN.g, skin.b / BASE_SKIN.b);
         // Farbflächen des Oberteils: Rumpf, Ärmel, Passe (oberhalb der Brustlinie; `ski_cap` = ihr Stück am Oberarm)
-        const vest = o.torso === 'vest', mid = o.under ?? o.panel, tee = o.torso === 'tee';
+        const vest = o.torso === 'vest', shirt = o.torso === 'shirt', tee = o.torso === 'tee', mid = o.under ?? (shirt ? 0xf4f2ec : o.panel);
         const pat = o.pattern && typeof document !== 'undefined' ? patternMap(o.pattern, o.jacket, o.panel, o.trim) : null;
         const COL = { ski_jacket: o.jacket, ski_trim: o.panel, ski_band: o.panel, ski_pants: o.pants,
             ski_sleeve: o.sleeve ?? o.jacket, ski_yoke: o.yoke ?? o.jacket, ski_cap: o.yoke ?? o.sleeve ?? o.jacket };
         // Oberteil und Hose: das Modell trägt mehrere, je Outfit ist eines zu sehen
         // Weste: Steppweste ÜBER dem Pullover – beide Netze sind zu sehen, der Pullover in der Farbe `under`
-        const top = vest ? 'ski_vest' : o.torso === 'suit' ? 'ski_suit' : o.torso === 'sweater' || tee ? 'ski_sweater' : o.topFit === 'loose' ? 'ski_shell' : 'ski_jacket';
+        const top = vest ? 'ski_vest' : o.torso === 'suit' ? 'ski_suit' : shirt ? 'ski_shirt' : tee ? 'ski_tee' : o.torso === 'sweater' ? 'ski_sweater' : o.topFit === 'loose' ? 'ski_shell' : 'ski_jacket';
         const pant = o.torso === 'suit' || o.pantsFit === 'tight' ? 'ski_tights' : 'ski_pants';
         const part = (n) => { for (let q = n; q && q !== m; q = q.parent) if (/^ski_/.test(q.name)) return q.name.replace(/_\d+$/, ''); return ''; };
-        const topMeshes = [];
+        const topMeshes = [], underMeshes = [];
         const hairC = new THREE.Color(o.hair ?? 0x3b2a1e), beard = o.beard && o.beard !== 'none' ? o.beard : null;
         m.traverse((n) => {
             if (!n.isMesh) return;
             const pn = part(n);
-            if (pn) { n.visible = pn === top || pn === pant || (vest && pn === 'ski_sweater'); if (pn === top) topMeshes.push(n); }
+            if (pn) { n.visible = pn === top || pn === pant || (vest && pn === 'ski_sweater') || (shirt && pn === 'ski_tee') || ((shirt || tee) && pn === 'ski_skin'); if (pn === top) topMeshes.push(n); else if (shirt && pn === 'ski_tee') underMeshes.push(n); }
             n.frustumCulled = false; n.castShadow = true;
             const mt = n.material = n.material.clone(), nm = mt.name || '';
             mt.metalness = 0;
-            if (pn === top && (tee || pat) && COL[nm] !== undefined) {
-                // T-Shirt / Hemd: alles unterhalb der Passe am Arm ist nackte Haut; Muster liegen von vorn auf Rumpf und Ärmeln
-                const bare = tee && nm === 'ski_sleeve', cuff = tee && nm === 'ski_trim';      // (Bund und Kragen teilen sich ein Material: beim T-Shirt beides Haut)
-                if (bare || cuff) { mt.color.copy(skin).multiplyScalar(cuff ? 0.97 : 1); mt.roughness = 0.6; }
-                else if (pat) { n.geometry.computeBoundingBox(); const bb = n.geometry.boundingBox; frontUV(n.geometry, bb.min.y, bb.max.y, o.pattern === 'knit' ? 0.5 : 0.36);
-                    if (o.pattern === 'hawaii') { pat.repeat.set(1, (bb.max.y - bb.min.y) / 0.36); }
-                    mt.map = pat; mt.color.setScalar(1.25); mt.emissive.setScalar(0.1); mt.emissiveMap = pat; mt.roughness = o.pattern === 'knit' ? 0.95 : 0.7; }
+            if (nm === 'ski_skin') { mt.color.copy(skin); mt.roughness = 0.6; mt.side = THREE.DoubleSide; }
+            else if (pn === 'ski_tee' && shirt) { mt.color.set(mid); mt.roughness = 0.85; }                 // T-Shirt unter dem offenen Hemd
+            else if (pn === top && (tee || shirt || pat) && COL[nm] !== undefined) {
+                // T-Shirt, Hemd, Strick: einfarbig bzw. mit Muster, das von vorn auf Rumpf und Ärmeln liegt
+                if (pat) { mt.map = pat; mt.color.setScalar(1.25); mt.emissive.setScalar(0.1); mt.emissiveMap = pat; mt.roughness = o.pattern === 'knit' ? 0.95 : 0.7; }
                 else { mt.color.set(o.jacket); mt.roughness = 0.8; }
+                if (shirt || tee) mt.side = THREE.DoubleSide;                                                      // offen: man sieht die Innenseite
             } else if (COL[nm] !== undefined) { mt.color.set(vest && pn === 'ski_sweater' ? mid : COL[nm]); mt.roughness = nm === 'ski_pants' || (vest && pn === 'ski_sweater') ? 0.82 : 0.62; }
             else if (/eyebrow|eyelash/.test(nm)) mt.color.set(o.hair ?? 0x3b2a1e).multiplyScalar(1.4);
             else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
                 mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
             else if (mt.map) { mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; }
         });
+        if (pat && topMeshes.length) {              // Muster von vorn auflegen – über ALLE Netze des Oberteils mit demselben Maß
+            let y0 = 1e9, y1 = -1e9; for (const n of topMeshes) { n.geometry.computeBoundingBox(); y0 = Math.min(y0, n.geometry.boundingBox.min.y); y1 = Math.max(y1, n.geometry.boundingBox.max.y); }
+            for (const n of topMeshes) frontUV(n.geometry, y0, o.pattern === 'knit' ? y1 : y0 + 0.36, o.pattern === 'knit' ? 0.5 : 0.36);
+        }
+        // Stoff im Fahrtwind: Saum, Ärmelenden und offene Kanten flattern wirklich (Ecken wandern im Shader)
+        const amp = FLAP_AMP[top] ?? 0;
+        if (amp > 0 && topMeshes.length) {
+            flapWeights(topMeshes);
+            const fu = { uFlapT: { value: 0 }, uFlapW: { value: 0.08 }, uFlapA: { value: amp / S } };
+            for (const n of topMeshes) flapMaterial(n.material, fu);
+            if (underMeshes.length) { flapWeights(underMeshes); const f2 = { uFlapT: fu.uFlapT, uFlapW: fu.uFlapW, uFlapA: { value: FLAP_AMP.ski_tee * 0.6 / S } }; for (const n of underMeshes) flapMaterial(n.material, f2); }
+            const sw = ud.setWind; let ph = 0, last = null;
+            ud.setWind = (v, t, d) => { sw(v, t, d); const k = Math.max(0, Math.min(1, v)), dt = last === null ? 0 : Math.max(0, Math.min(0.05, t - last)); last = t;
+                ph += dt * (5 + 13 * k); fu.uFlapT.value = ph;
+                fu.uFlapW.value = (0.1 + 0.9 * k) * (0.75 + 0.25 * Math.sin(t * 1.9) * Math.sin(t * 0.73 + 1.1)); };
+        }
         // Markenschriftzug auf Brust und Rücken (erfundene Marken: eigenes Zeichen + Schrift)
-        if (o.brand && topMeshes.length && o.gear !== 'hockey') {
+        if (o.brand && topMeshes.length && o.gear !== 'hockey' && !shirt && !o.pattern) {
             const jc = new THREE.Color(o.jacket), dark = jc.r * 0.3 + jc.g * 0.59 + jc.b * 0.11 > 0.36, tex = labelMap(o.brand, dark), y0 = shM.y;      // shM stammt aus dem ungestreckten Modell
             for (const d of [decal(topMeshes, 0.066, y0 - 0.105, 0.052, 0.013, 1, tex), decal(topMeshes, 0, y0 - 0.1, 0.13, 0.0325, -1, tex)]) if (d) { d.castShadow = false; m.add(d); }
         }

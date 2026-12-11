@@ -184,20 +184,40 @@ const pomGeometry = () => {
     pomGeo.computeVertexNormals(); return pomGeo;
 };
 /** Strickmütze: Krone mit leichtem Überhang nach hinten, umgeschlagener Rippenrand, Markenetikett; `bobble` = mit Bommel und Zierstreifen. */
+/** Rippen ins Netz: der Radius schwingt um die Achse (grober Strick), zur Spitze laufen die Rippen zusammen. */
+const ribbed = (geo, n, amp, slouch = 0) => {
+    const p = geo.attributes.position; let top = 0; for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i));
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
+        const k = 1 + amp * Math.cos(Math.atan2(x, z) * n) * Math.min(1, r / 0.05), h = Math.max(0, y / top);
+        p.setXYZ(i, x * k, y - slouch * 0.35 * h * h, z * k - slouch * h * h * h); }                 // `slouch`: die Spitze fällt locker nach hinten
+    geo.computeVertexNormals(); return geo;
+};
+function patchTex(brand, bg, fg) {
+    const c = document.createElement('canvas'); c.width = 96; c.height = 64; const x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, 96, 64); x.strokeStyle = fg; x.globalAlpha = 0.55; x.lineWidth = 2; x.setLineDash([5, 4]); x.strokeRect(5, 5, 86, 54); x.setLineDash([]); x.globalAlpha = 1;
+    x.fillStyle = fg; if (brand) drawMark(x, brand, 32, 16, 32);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/**
+ * Strickmütze (Dez. 2026 noch einmal neu: „muss eine schöne Mütze haben"): grober Rippenstrick als echte Rippen im Netz,
+ * die Spitze fällt locker nach hinten (ohne Bommel), dicker umgeschlagener Rand, aufgenähtes Lederetikett mit Markenzeichen,
+ * großer zotteliger Bommel.
+ */
 export function makeBeanie(o, bobble) {
     const g = new THREE.Group(), doc = typeof document !== 'undefined';
     const tex = doc ? knitTex(o.headCol, o.headTrim, bobble) : null, cuffT = doc ? knitTex(bobble ? o.headTrim : o.headCol, o.headTrim, false) : null;
     for (const t of [tex, cuffT]) if (t) { t.wrapS = THREE.RepeatWrapping; }
     const mk = (t, col) => new THREE.MeshStandardMaterial({ color: doc ? 0xffffff : col, map: t, roughness: 0.96, side: THREE.DoubleSide });
-    const crown = new THREE.Mesh(lathe(bobble
-        ? [[0.0865, 0.0], [0.087, 0.03], [0.083, 0.06], [0.072, 0.085], [0.052, 0.104], [0.026, 0.114], [0, 0.117]]
-        : [[0.0865, 0.0], [0.0875, 0.03], [0.085, 0.062], [0.077, 0.09], [0.062, 0.112], [0.04, 0.127], [0.018, 0.133], [0, 0.134]]), mk(tex, o.headCol));
+    const crown = new THREE.Mesh(ribbed(lathe(bobble
+        ? [[0.0865, 0.0], [0.088, 0.03], [0.085, 0.06], [0.075, 0.086], [0.056, 0.106], [0.03, 0.118], [0.012, 0.121], [0, 0.122]]
+        : [[0.0865, 0.0], [0.0885, 0.03], [0.087, 0.062], [0.081, 0.092], [0.069, 0.118], [0.05, 0.138], [0.026, 0.149], [0.01, 0.152], [0, 0.153]], 96), 24, 0.022, bobble ? 0 : 0.045), mk(tex, o.headCol));
     crown.castShadow = true; g.add(crown);
-    const cuff = new THREE.Mesh(lathe([[0.0885, -0.004], [0.0915, 0.0], [0.0925, 0.02], [0.0915, 0.04], [0.088, 0.044]]), mk(cuffT, o.headCol)); g.add(cuff);
-    // Etikett vorn links am Rand
-    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.016, 0.002), new THREE.MeshStandardMaterial({ color: bobble ? o.headCol : o.headTrim, roughness: 0.7 }));
-    tag.position.set(Math.sin(0.5) * 0.0925, 0.02, Math.cos(0.5) * 0.0925); tag.rotation.y = 0.5; g.add(tag);
-    if (bobble) { const pom = new THREE.Mesh(pomGeometry(), new THREE.MeshStandardMaterial({ color: o.headTrim, roughness: 1, flatShading: true })); pom.position.y = 0.138; pom.castShadow = true; g.add(pom); }
+    const cuff = new THREE.Mesh(ribbed(lathe([[0.088, -0.006], [0.0925, -0.002], [0.0945, 0.012], [0.0945, 0.034], [0.0925, 0.048], [0.088, 0.052]], 96), 24, 0.02), mk(cuffT, o.headCol)); g.add(cuff);
+    // Lederetikett vorn links am Rand
+    const lab = (o.brand || '').trim(), light = '#e9dcc3';
+    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.02, 0.003), new THREE.MeshStandardMaterial({ color: doc ? 0xffffff : 0x7a5a3a, map: doc ? patchTex(lab, '#8a6540', light) : null, roughness: 0.6 }));
+    tag.position.set(Math.sin(0.5) * 0.0955, 0.023, Math.cos(0.5) * 0.0955); tag.rotation.y = 0.5; g.add(tag);
+    if (bobble) { const pom = new THREE.Mesh(pomGeometry(), new THREE.MeshStandardMaterial({ color: o.headTrim, roughness: 1, flatShading: true })); pom.position.y = 0.15; pom.scale.setScalar(1.25); pom.castShadow = true; g.add(pom); }
     g.scale.set(0.97, 1, 1.07); g.position.set(0, 0.012, -0.006); g.rotation.x = -0.2;      // in die Stirn gezogen, hinten tiefer
     return g;
 }
