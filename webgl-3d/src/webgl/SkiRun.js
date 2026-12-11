@@ -335,6 +335,7 @@ export function createSkiRun(deps) {
     };
     const CRASH_V = 5.5;        // ab diesem Tempo auf einen Baum oder eine Stütze zu gibt es einen Sturz
     let pcT = 0, pcS = 0, pcAcc = 0, pcM = 0, pcGap = 0, pcBend = 1.15;
+    let miniTips = 0, brT = 0;                 // wie lange Bremsen schon gedrückt ist (kurz angetippt = Hüpfer)
     let jolt = 0, joltV = 0, joltNext = 0, joltSide = 1;                     // kleine Wackler: ab und zu ein Ausgleichsruck         // Power Carve: lange sauber auf der Kante → Innenhand in den Schnee (Zeit, Stärke 0…1, Staub, Meter)
     let camKick = 0;            // Ruck in der Kamera nach einem Aufprall (klingt ab)
     let score = 0, trickTips = 0;
@@ -531,11 +532,17 @@ export function createSkiRun(deps) {
     const takeOff = () => {
         const q = runAt(pos.x, pos.z);
         // Tricks nur bei echten Sprüngen: auf einer Anlage oder mit kräftigem Absprung – nicht bei jedem Hüpfer in der Kurve
-        jump = { t: 0, spin: 0, flip: 0, pipe: null, tricks: (!!q && q.type !== 'racecourse') || vy > 3 };
+        jump = { t: 0, spin: 0, flip: 0, pipe: null, tricks: (!!q && q.type !== 'racecourse') || vy > 3, sh: 0, gr: 0, sp: 0, shMax: 0, grT: 0, spT: 0 };
+        jump.held = { l: !!input.left, r: !!input.right, b: !!input.brake, t: !!input.tuck };      // was beim Absprung schon gedrückt war, zählt nicht als Trick
+        jump.mini = !jump.tricks;                           // kleiner Hüpfer: nur Stil-Tricks (Shifty, Grab, Spread), kein Sturzrisiko
         if (q && q.type === 'halfpipe' && Math.abs(q.across) > 3) {
             const sgn = Math.sign(q.across), ax = Math.sin(q.axis), az = Math.cos(q.axis);
             jump.pipe = { ix: -sgn * q.px, iz: -sgn * q.pz, ax, az };
             th = 2 * q.axis - th;
+        }
+        if (jump.mini && miniTips < 2 && v > 6) {
+            miniTips++;
+            say(deps.touch?.() ? 'Kleiner Hüpfer: Seitentaste = Shifty · beide = Grab · Bild halten = Spread Eagle' : 'Kleiner Hüpfer: A / D Shifty · S Grab · W Spread Eagle', 2.6);
         }
         if (q && q.type !== 'racecourse' && vy > 2 && trickTips < 3) {
             trickTips++;
@@ -546,6 +553,11 @@ export function createSkiRun(deps) {
     const land = (ground, gvy) => {
         const hard = airT > 0.25;
         if (hard) { burstDust(Math.min(70, 20 + airT * 60)); squat = Math.min(1, airT * 1.6); sound.thump(Math.min(1, airT)); }
+        if (jump && jump.mini && !crashT) {                 // kleine Tricks: was im Hüpfer gezeigt wurde, zählt ein wenig
+            const names = [];
+            if (jump.shMax > 0.55) names.push('Shifty'); if (jump.grT > 0.12) names.push('Grab'); if (jump.spT > 0.12) names.push('Spread Eagle');
+            if (names.length) { const pts = names.length * 20 + Math.round(airT * 4) * 10; score += pts; achieve('aTricks', pts); say(`${names.join(' + ')} · +${pts} Punkte`, 2.2); }
+        }
         if (jump) {
             const spinDeg = Math.abs(jump.spin) * 180 / Math.PI, flips = Math.abs(jump.flip) / (Math.PI * 2);
             const spinR = Math.round(spinDeg / 180) * 180, flipR = Math.round(flips);
@@ -767,6 +779,12 @@ export function createSkiRun(deps) {
             jump.spin -= ((inp.right ? 1 : 0) - (inp.left ? 1 : 0)) * SPIN_RATE * (jump.ice ? 1.5 : 1) * dt;
             if (!jump.ice) jump.flip += ((inp.tuck ? 1 : 0) - (inp.brake ? 1 : 0)) * FLIP_RATE * dt;   // auf dem Eis nur Drehsprünge
         }
+        if (air && jump && jump.mini) {                     // kleiner Hüpfer: Ski querstellen (Shifty), Bremsen = Grab, vorwärts = Spread Eagle
+            const h = jump.held; if (!inp.left) h.l = false; if (!inp.right) h.r = false; if (!inp.brake) h.b = false; if (!inp.tuck) h.t = false;
+            const k = ease(14, dt), sd = (inp.left && !h.l ? 1 : 0) - (inp.right && !h.r ? 1 : 0), gb = inp.brake && !h.b;
+            jump.sh += (sd * 0.95 - jump.sh) * k; jump.gr += ((gb ? 1 : 0) - jump.gr) * k; jump.sp += ((inp.tuck && !h.t && !gb ? 1 : 0) - jump.sp) * k;
+            jump.shMax = Math.max(jump.shMax, Math.abs(jump.sh)); if (jump.gr > 0.6) jump.grT += dt; if (jump.sp > 0.6) jump.spT += dt;
+        }
         if (autoSk) inp = { ...inp, left: inp.keyL, right: inp.keyR };      // Skating: die Seitentasten lenken nicht
         const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
         steerS += (steer - steerS) * ease(skiT.quick, dt);
@@ -885,7 +903,7 @@ export function createSkiRun(deps) {
             const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 * (0.3 + 2.4 * skidS + deepS) + brakeS * 18) * v) * (1 + 4.5 * deepS) : 0;       // geschnitten staubt es kaum, gerutscht kräftig
             // POWER CARVE: gut eine Sekunde sauber und schnell auf der Kante → die Innenhand geht in den Schnee
             const pc = snow && !air && !ice && !walking && !striding && !skating && !crashT && carveS > 0.42 && Math.abs(steerS) > 0.45 && v > 6 && tuckS < 0.3 && brakeS < 0.2;
-            pcT = pc ? pcT + dt : Math.max(0, pcT - dt * 4);
+            pcT = pc ? pcT + dt : air ? pcT : Math.max(0, pcT - dt * 4);          // ein kurzer Hüpfer bricht den Power Carve nicht ab
             pcS += ((pcT > 0.4 ? 1 : 0) - pcS) * ease(pcT > 0.4 ? 4 : 7, dt);
             if (pcS > 0.6) { pcM += v * dt * 3.3; if (pcM >= 25) { pcM -= 25; score += 10; } }       // je 25 m zehn Punkte
             handDust(dt);
@@ -963,12 +981,18 @@ export function createSkiRun(deps) {
         // (an einer Stufe, etwa der Kante der Halfpipe, spränge der Wert sonst ins Uferlose)
         const gvy = Math.min(v, (ground - lastGround) / Math.max(dt, 1e-3));
         lastGround = ground;
+        // Bremsen kurz antippen (unter 0,2 s) = Hüpfer – nur in Fahrt auf Schnee
+        let hopNow = false;
+        if (inp.brake) brT += dt; else { hopNow = brT > 0 && brT < 0.2 && !air && !ice && !walking && !striding && !skating && !crashT && v > 5; brT = 0; }
         if (air) {
             vy -= FALL * dt; pos.y += vy * dt;
             if (pos.y <= ground) { land(ground, gvy); }
             else { airT += dt; if (jump) jump.t += dt; }
-        } else if (v > 4 && gvy < vy - FALL * dt - 0.6) {
+        } else if (hopNow) {                                // angetippt: kleiner Hüpfer aus den Knien
+            airT = 0; vy = Math.max(vy, 0) + 2.9; takeOff(); air = true; pos.y = ground + vy * dt; sound.thump(0.15);
+        } else if (v > 4 && gvy < vy - FALL * dt - (0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {       // je schneller, desto kleiner die Kante, die schon abhebt
             airT = 0; takeOff();
+            vy += 0.9 * clamp((v - 7) / 7, 0, 1);            // bei Tempo trägt es über die Kante hinaus
             air = true; vy -= FALL * dt; pos.y += vy * dt;
             if (pos.y <= ground) { pos.y = ground; air = false; vy = gvy; }
         } else { pos.y = ground; vy = gvy; }
@@ -1633,6 +1657,15 @@ export function createSkiRun(deps) {
             const tucked = Math.min(1, Math.abs(jump.flip) * 2);
             ud.setPose({ bendL: 0.55 + tucked * 0.45, bendR: 0.75 + tucked * 0.3, lean: 0.35 + tucked * 0.5,
                 armX: -0.3 - tucked * 0.6, armXR: 0.55, elbow: -0.5, armOut: 0.3, pole: 1.3 });       // rechte Hand greift zum Ski
+            return;
+        }
+        if (air && jump && jump.mini && (Math.abs(jump.sh) > 0.03 || jump.gr > 0.03 || jump.sp > 0.03)) {
+            // kleine Tricks: Shifty (Ski quer, Oberkörper bleibt in Fahrtrichtung), Grab (angehockt, Hand zum Ski), Spread Eagle (Arme und Beine weit)
+            const sh = jump.sh, g = jump.gr, sp = jump.sp * (1 - g);
+            mesh.rotation.set(pitch, th + sh, 0);
+            ud.setPose({ bendL: 0.42 + g * 0.5 - sp * 0.32, bendR: 0.42 + g * 0.4 - sp * 0.32, lean: 0.22 + g * 0.4 - sp * 0.1,
+                armX: -0.3 - g * 0.3, armXR: -0.3 + g * 0.85, elbow: -0.4 + sp * 0.3, armOut: 0.3 + sp * 1.0, outL: sp * 0.5, outR: sp * 0.5,
+                twist: -sh * 0.85, look: -sh * 0.5, pole: 1.2 });
             return;
         }
         if (rest || shoot) { ud.setPose({ lean: 0.03, armX: 0.05, elbow: -0.2 }); return; }

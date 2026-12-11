@@ -294,6 +294,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   rechnet `gl` in Reibung und Widerstand und schreibt die Meter alle 250 m. Gewachst wird in der Garderobe (Schritt „Ski").
 - Trick-Kamera: ENTFERNT (Dez. 2026, Urteil des Nutzers: „Perspektivwechsel bei Sprüngen weg, das ist dumm"). Bei Sprüngen
   und Tricks bleibt die gewählte Kamera. Nicht wieder einführen.
+- Kleine Kanten, Hüpfer, kleine Tricks (Dez. 2026, Wunsch: „auch kleinere Kanten sollen bei höherem Tempo zum Sprung führen, kleine
+  Tricks während der Fahrt“; Höhen-Abschnitt in `stepSki`, `takeOff`, `land`): die Abhebeschwelle sinkt mit dem Tempo (0,6 → 0,12
+  ab rund 13 Einheiten/s), dazu ein kleiner Auftrieb. „Bremsen“ kurz antippen (unter 0,2 s, `brT`, `hopNow`) = Hüpfer aus den Knien.
+  Jeder Sprung ohne `tricks` ist `jump.mini`: links/rechts = Shifty (Ski quer, Oberkörper bleibt), Bremsen = Grab, „vorwärts“ =
+  Spread Eagle – kleine Punkte, nie ein Sturz. Es zählt nur, was NACH dem Absprung gedrückt wird (`jump.held`), sonst gäbe jeder
+  Hüpfer im Schuss einen Spread Eagle. Ein Hüpfer bricht den Power Carve nicht ab. ACHTUNG beim Prüfen: `setInput` MISCHT die
+  Eingaben (Object.assign) – nicht Gedrücktes ausdrücklich auf `false` setzen.
 - Power Carve, Nachtrag (Dez. 2026, Urteil des Nutzers: „fängt zu spät an, der Arm soll wirklich weit raus“): löst schon nach
   0,4 s aus (`carveS` > 0,42, Lenkung > 0,45, Tempo > 6). Der Innenarm bleibt GESTRECKT und wird weit zur Seite abgespreizt –
   geregelt wird nicht mehr der Ellbogen, sondern der Abspreizwinkel (`pcBend`, 0,55…2,4), bis die Hand den Schnee streift; der
