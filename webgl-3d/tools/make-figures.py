@@ -23,7 +23,9 @@ if len(NAMES) != 1:
         r = subprocess.run([sys.executable, os.path.abspath(__file__), '--', PACK, OUTDIR, n], capture_output=True, text=True)
         print(n, [l for l in r.stdout.splitlines() if l.startswith('SIZE')] or r.stderr[-600:])
     sys.exit(0)
-NAME = NAMES[0]; CFG = ALL[NAME]; OUT = os.path.join(OUTDIR, NAME + '.glb')
+NAME = NAMES[0]; CFG = ALL[NAME]
+if CFG.get('like'): CFG = {**ALL[CFG['like']], **CFG}          # z. B. die Frisuren der Spielfigur: derselbe Körper, nur das Haar wird ausgegeben
+OUT = os.path.join(OUTDIR, NAME + '.glb')
 
 import addon_utils, bmesh
 import numpy as np
@@ -46,7 +48,9 @@ def add(kind, name, typ):
     return HumanService.add_mhclo_asset(p(kind, name, name + '.mhclo'), base, asset_type=typ, subdiv_levels=0, material_type='GAMEENGINE')
 add('eyes', 'low-poly', 'Eyes'); add('eyebrows', CFG.get('brows', 'eyebrow001'), 'Eyebrows'); add('eyelashes', 'eyelashes01', 'Eyelashes')
 add('teeth', 'teeth_base', 'Teeth')
+_before = set(bpy.data.objects)
 if CFG.get('hair'): add('hair', CFG['hair'], 'Hair')
+HAIR_OBS = [o for o in bpy.data.objects if o not in _before]
 for c in CFG.get('clothes', []): add('clothes', c, 'Clothes')
 
 lin = lambda c: [(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for x in c]      # sRGB -> linear
@@ -103,8 +107,10 @@ for name, rules in CFG.get('recolor', {}).items():
         if im.name.startswith(name): recolor(im, rules)
 
 # ===== SKIKLEIDUNG aus dem Körper =====
+_mats = {}
 def flat_mat(name, col, rough=0.8):
-    m = bpy.data.materials.new(name); m.use_nodes = True
+    if name in _mats: return _mats[name]
+    m = _mats[name] = bpy.data.materials.new(name); m.use_nodes = True
     bsdf = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     bsdf.inputs['Base Color'].default_value = (*lin(col), 1); bsdf.inputs['Roughness'].default_value = rough
     return m
@@ -173,21 +179,28 @@ def ski_wear(S):
         if name[4:] in S.get('strip', []): bpy.data.objects.remove(ob, do_unlink=True); return None      # nur den Körper darunter entfernen (Spielfigur: Handschuhe und Schuhe kommen aus dem Spiel)
         return ob
     # Steppwülste: Wulst je `per` Meter, scharfe Naht dazwischen. An den Armen zählt die Strecke längs des Arms.
-    def roll(t, per, amp): return S.get('quilt', 1.0) * amp * (abs(math.sin(math.pi * t / per)) ** 0.6 - 0.5)
+    Q = [S.get('quilt', 1.0)]
+    def roll(t, per, amp): return Q[0] * amp * (abs(math.sin(math.pi * t / per)) ** 0.6 - 0.5)
     def arm_t(d, co):
         a = bones['upperarm_' + d[-1]]; b = bones['hand_' + d[-1]]; ax = (b - a).normalized(); return (co - a).dot(ax)
     def j_puff(d, co):
         if d in ARM: return roll(arm_t(d, co), 0.085, 0.011)
         if d == 'neck_01': return 0.0
         return roll(co.z - zp, 0.085, 0.012)
+    GR = [0.036, 0.027, 0.017]; PLAIN = [False]
     def j_grow(d, co):
-        if d in ARM: return 0.027
-        if d == 'neck_01': return 0.017
-        return 0.036
+        if d in ARM: return GR[1]
+        if d == 'neck_01': return GR[2]
+        return GR[0]
     jm = [flat_mat('ski_jacket', S['jacket'], 0.78), flat_mat('ski_trim', S.get('trim', [0.12, 0.13, 0.15]), 0.6), flat_mat('ski_band', S.get('band', [0.93, 0.94, 0.95]), 0.7)]
     zc = bones['spine_03'].z + 0.115
     def j_face(f, dom2):
         c = f.calc_center_median(); n = f.normal
+        if PLAIN[0]:                                # grobe Varianten (Pullover, Rennanzug): nur Kragen und Bündchen, kein Saumband
+            ds = [dom2[v.index] for v in f.verts]
+            if all(d == 'neck_01' for d in ds) and c.z > zn + 0.03: return 1
+            if all(d in ARM for d in ds) and arm_t(ds[0], c) > (bones['hand_l'] - bones['upperarm_l']).length - 0.045: return 1
+            return 0
         if abs(c.x) < 0.0075 and n.y < -0.25 and c.z < zn + 0.02: return 1                      # Reißverschluss vorn
         ds = [dom2[v.index] for v in f.verts]
         if all(d == 'neck_01' for d in ds) and c.z > zn + 0.03: return 1                         # Kragenrand
@@ -197,8 +210,14 @@ def ski_wear(S):
             if t > L - 0.035: return 1                                                           # Ärmelbund
         return 0
     shell('ski_jacket', is_jacket, j_grow, jm, cuts=1, smooth=S.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem))
+    # Weitere Oberteile im selben Modell (Spielfigur: glatte Jacke, Pullover, Rennanzug) – das Spiel zeigt je Outfit eines
+    for nm, v in S.get('tops', {}).items():
+        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = True
+        shell(nm, is_jacket, j_grow, jm, cuts=v.get('cuts', 0), smooth=v.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem))
     pm = [flat_mat('ski_pants', S.get('pants', [0.13, 0.14, 0.17]), 0.82)]
-    shell('ski_pants', is_pants, lambda d, co: 0.028 + 0.016 * (1 - float(sm(0.2, 0.5, co.z))), pm, cuts=0, smooth=5)
+    under = lambda co: 1 - S.get('tuck', 0) * float(sm(hem - 0.04, hem + 0.015, co.z))      # unter dem Oberteil liegt die Hose eng an (sonst sticht sie durch dünne Oberteile)
+    shell('ski_pants', is_pants, lambda d, co: (0.028 + 0.016 * (1 - float(sm(0.2, 0.5, co.z)))) * under(co), pm, cuts=0, smooth=5)
+    if S.get('tights'): shell('ski_tights', is_pants, lambda d, co: S['tights'] * under(co), pm, cuts=0, smooth=3)
     bm_ = [flat_mat('ski_boot', S.get('boot', [0.16, 0.17, 0.19]), 0.5)]
     shell('ski_boot', is_boot, lambda d, co: 0.03, bm_, cuts=0, smooth=3, floor=0.0, hull=True)
     gm = [flat_mat('ski_glove', S.get('glove', [0.1, 0.1, 0.11]), 0.7)]
@@ -210,6 +229,14 @@ def ski_wear(S):
     bm.to_mesh(base.data); bm.free()
 if CFG.get('ski'): ski_wear(CFG['ski'])
 
+if CFG.get('only') == 'hair':
+    # nur das Haar als festes Netz (ohne Skelett) – das Spiel hängt es an den Kopfknochen der Spielfigur
+    for o in HAIR_OBS:
+        bpy.context.view_layer.objects.active = o
+        for md in list(o.modifiers): o.modifiers.remove(md)
+        mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw; o.vertex_groups.clear()
+    for o in list(bpy.data.objects):
+        if o not in HAIR_OBS: bpy.data.objects.remove(o, do_unlink=True)
 for im in bpy.data.images:
     if im.size[0] > CFG.get('tex', 1024): im.scale(CFG.get('tex', 1024), CFG.get('tex', 1024))
 os.makedirs(OUTDIR, exist_ok=True)

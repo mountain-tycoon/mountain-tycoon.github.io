@@ -166,6 +166,15 @@ const LABELS = {
 OUTFITS.push(...REWARD_OUTFITS);
 for (const o of OUTFITS) { const l = LABELS[o.id]; o.brand = o.brand || (l ? l[0] : 'Gipfelwerk'); o.skiBrand = o.skiBrand || (l ? l[1] : 'Gipfelwerk'); }
 
+// ===== BEKLEIDUNGSMARKE =====
+// Schriftzug auf Brust und Rücken der Jacke (SkiBody.js). Ohne eigene Wahl gilt die Marke des gewählten Oberteils.
+// Wie bei den Ski: erfundene, nur angelehnte Namen – keine echten Marken, keine Logos.
+export const CLOTH_BRANDS = [...new Set([...OUTFITS.map(o => o.brand), 'Nordwandl', 'Schöffl', 'Kjuss', 'Peak Pension', 'Hagelöfs', 'Ortofox', 'Zieners'])];
+export const getLabel = () => { const l = readStore().label; return CLOTH_BRANDS.includes(l) ? l : null; };
+export function setLabel(name) {
+    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), label: name })); } catch { /* privater Modus */ }
+}
+
 // ===== KÖRPER =====
 // Größe, Statur, Hautton, Frisur, Haarfarbe und Bart gelten für die Figur in jeder Sportart. Gespeichert als `body`
 // im selben Speicher wie die Garderobe. Haarfarbe `null` = die des gewählten Kopfteils (wie früher).
@@ -174,11 +183,13 @@ export const BODY = {
     builds: [{ id: 'slim', name: 'schlank', v: 0.9 }, { id: 'normal', name: 'normal', v: 1 }, { id: 'strong', name: 'kräftig', v: 1.1 }, { id: 'heavy', name: 'stämmig', v: 1.22 }],
     skins: [0xf6d9c4, 0xe2b594, 0xd29f78, 0xb07c56, 0x86583a, 0x5a3a2a],
     hairStyles: [{ id: 'short', name: 'kurz' }, { id: 'buzz', name: 'Stoppeln' }, { id: 'bob', name: 'kinnlang' }, { id: 'long', name: 'lang' },
-        { id: 'pony', name: 'Pferdeschwanz' }, { id: 'braids', name: 'Zöpfe' }, { id: 'curly', name: 'Locken' }, { id: 'bald', name: 'Glatze' }],
+        { id: 'pony', name: 'Pferdeschwanz' }, { id: 'braids', name: 'Zöpfe' }, { id: 'curly', name: 'Locken' }, { id: 'bald', name: 'Glatze' },
+        { id: 'short2', name: 'kurz, voll' }, { id: 'fringe', name: 'Fransen' }, { id: 'side', name: 'Scheitel' }, { id: 'bob2', name: 'Bob' }],
     hairCols: [0x16120f, 0x3b2a1e, 0x6a4424, 0x9a6a3a, 0xd8b77a, 0xb5482a, 0x9aa0a6, 0xf0ece4, 0xe04a9a, 0x2f7fd0],
     beards: [{ id: 'none', name: 'ohne' }, { id: 'stubble', name: 'Dreitagebart' }, { id: 'mustache', name: 'Schnauzer' }, { id: 'full', name: 'Vollbart' }]
 };
-const BODY_DEFAULT = { height: 'm', build: 'normal', skin: 1, hairStyle: 'short', hairCol: null, beard: 'none' };
+// `hat: false` = ohne Kopfbedeckung fahren (nur Alpin) – dann sieht man die Frisur als Modell
+const BODY_DEFAULT = { height: 'm', build: 'normal', skin: 1, hairStyle: 'short', hairCol: null, beard: 'none', hat: true };
 export function getBody() {
     let b = null;
     try { const raw = localStorage.getItem(key()); b = raw && raw[0] === '{' ? JSON.parse(raw).body : null; } catch { b = null; }
@@ -195,7 +206,7 @@ const bodyFields = (b) => {
     if (typeof b.hairCol === 'number') f.hair = b.hairCol;
     return f;
 };
-const bodyKey = (b) => [b.height, b.build, b.skin, b.hairStyle, b.hairCol, b.beard].join(',');
+const bodyKey = (b) => [b.height, b.build, b.skin, b.hairStyle, b.hairCol, b.beard, b.hat, getLabel()].join(',');
 const partById = (id) => SKI_BRANDS.find(b => b.id === id) || OUTFITS.find(o => o.id === id) || null;
 
 // ===== SKITYP =====
@@ -217,7 +228,7 @@ export function setSkiType(id) {
 // Jedes Teil lässt sich einzeln aus einem der Outfits nehmen. Ein Teil = die Felder, die es mitbringt.
 export const SLOTS = [
     { key: 'head',  label: 'Kopf',     fields: ['head', 'headCol', 'headTrim', 'hair', 'eyes', 'lens', 'strap'] },
-    { key: 'top',   label: 'Oberteil', fields: ['torso', 'jacket', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove'], fit: 'topFit' },
+    { key: 'top',   label: 'Oberteil', fields: ['torso', 'jacket', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove', 'brand'], fit: 'topFit' },
     { key: 'pants', label: 'Hose',     fields: ['pants', 'knee'], fit: 'pantsFit' },
     { key: 'boots', label: 'Schuhe',   fields: ['boot', 'bootDark'] },
     { key: 'ski',   label: 'Ski',      fields: ['ski', 'skiTop', 'pole', 'skiBrand'] }
@@ -265,7 +276,7 @@ export const presetSelection = (id) => Object.fromEntries(SLOTS.map(sl => [sl.ke
 export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = null, body = getBody()) {
     if (sport !== 'alpin' && SPORT_OUTFITS[sport]) {
         const id = sportId || getSportChoice(sport), src = SPORT_OUTFITS[sport].find(o => o.id === id) || SPORT_OUTFITS[sport][0];
-        return { ...src, topFit: src.fit || 'normal', pantsFit: src.fit || 'normal', ...bodyFields(body) };
+        return { ...src, topFit: src.fit || 'normal', pantsFit: src.fit || 'normal', brand: getLabel() || src.brand || 'Gipfelwerk', ...bodyFields(body) };
     }
     const out = {};
     for (const sl of SLOTS) {
@@ -274,6 +285,8 @@ export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = n
         if (sl.fit) out[sl.fit] = src.fit || 'normal';
     }
     const st = getSkiType(); out.skiLen = st.len; out.skiWide = st.wide;
+    out.brand = getLabel() || out.brand;
+    if (body.hat === false) { out.head = 'none'; if (out.eyes === 'goggles') out.eyes = 'none'; }
     return Object.assign(out, bodyFields(body));
 }
 /** Kurzer Schlüssel der Auswahl (ändert er sich, wird die Figur neu gebaut). */

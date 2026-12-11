@@ -18,6 +18,87 @@ let pending = null;
 const load = () => pending || (pending = Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')])
     .then(([{ GLTFLoader }, SU]) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + FILE).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
 
+const hairFiles = new Map();
+const loadHair = (id) => { if (!hairFiles.has(id)) hairFiles.set(id, import('three/examples/jsm/loaders/GLTFLoader.js')
+    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + 'figures/hair_' + id + '.glb')).then(gl => gl.scene)); return hairFiles.get(id); };
+/** Frisuren, für die es ein Haarmodell gibt (Id der Frisur → Datei `figures/hair_<id>.glb`). Gezeigt wird es ohne Kopfbedeckung. */
+export const HAIR_MODELS = { short: 'short', short2: 'short2', fringe: 'fringe', side: 'side', bob: 'bob', bob2: 'bob2', long: 'long', pony: 'pony', braids: 'braids', curly: 'curly' };
+
+// Bart: wird in die Hauttextur gemalt (wie `beard` in tools/make-figures.py). Das Gesicht liegt gedreht in der Textur:
+// u 0,83 Augen … 0,91 Mund … 0,97 Kinn, Mitte v 0,5. Je Bart und Haarfarbe eine Textur, zwischengespeichert.
+const beardTex = new Map();
+const sm = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+function beardMap(map, kind, hair) {
+    const key = kind + hair; if (beardTex.has(key)) return beardTex.get(key);
+    const im = map.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+    const x0 = Math.floor(w * 0.86), y0 = Math.floor(h * 0.28), rw = w - x0, rh = Math.floor(h * 0.44), d = cx.getImageData(x0, y0, rw, rh), a = d.data;
+    const col = new THREE.Color(hair), k = kind === 'stubble' ? 0.5 : kind === 'mustache' ? 0.9 : 0.92;
+    const cr = Math.pow(col.r, 1 / 2.2), cg = Math.pow(col.g, 1 / 2.2), cb = Math.pow(col.b, 1 / 2.2);       // Farbe wie im Bild (sRGB)
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const X = (x0 + x + 0.5) / w, dy = Math.abs((y0 + y + 0.5) / h - 0.5), i = (y * rw + x) * 4;
+        let m;
+        if (kind === 'mustache') m = sm(0.878, 0.886, X) * (1 - sm(0.9, 0.906, X)) * (1 - sm(0.034, 0.05, dy));
+        else {
+            m = sm(0.882, 0.9, X) * (1 - sm(0.985, 1.0, X)) * (1 - sm(0.085, 0.15, dy));
+            if (kind === 'full') m = Math.max(m, sm(0.875, 0.895, X) * (1 - sm(0.985, 1.0, X)) * (1 - sm(0.13, 0.19, dy)) * sm(0.03, 0.06, dy + (X - 0.875) * 2));
+        }
+        const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, n = 0.7 + 0.6 * rnd();
+        if (m <= 0 || (r > g * 1.38 && X > 0.895 && X < 0.935)) continue;                              // Lippen bleiben frei
+        const al = Math.min(1, k * m * n), lum = 0.35 + 0.9 * (r * 0.3 + g * 0.59 + b * 0.11);
+        a[i] = 255 * Math.min(1, r * (1 - al) + lum * cr * al); a[i + 1] = 255 * Math.min(1, g * (1 - al) + lum * cg * al); a[i + 2] = 255 * Math.min(1, b * (1 - al) + lum * cb * al);
+    }
+    cx.putImageData(d, x0, y0);
+    const t = new THREE.CanvasTexture(c); t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = 4;
+    beardTex.set(key, t); return t;
+}
+
+// Schriftzug der (erfundenen) Marke: helle oder dunkle Schrift auf durchsichtigem Grund, je Text und Farbe einmal gezeichnet
+const labelTex = new Map();
+function labelMap(text, dark) {
+    const key = text + dark; if (labelTex.has(key)) return labelTex.get(key);
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const cx = c.getContext('2d');
+    const T = String(text).toUpperCase(); let px = 92;
+    cx.font = `italic 800 ${px}px "Helvetica Neue", Arial, sans-serif`;
+    const wd = cx.measureText(T).width; if (wd > 470) { px = Math.floor(px * 470 / wd); cx.font = `italic 800 ${px}px "Helvetica Neue", Arial, sans-serif`; }
+    cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = dark ? '#14171c' : '#f6f4ee'; cx.fillText(T, 256, 60);
+    cx.fillRect(256 - Math.min(470, wd) / 2, 60 + px * 0.52, Math.min(470, wd), 5);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; labelTex.set(key, t); return t;
+}
+/**
+ * Aufdruck: die Dreiecke des Kleidungsstücks, die im Feld liegen, noch einmal knapp darüber – mit denselben Knochen-
+ * gewichten. So folgt die Schrift jeder Bewegung und jeder Wulst. Alles in den Koordinaten des Modells in Ruhe.
+ */
+function decal(meshes, cx, cy, hw, hh, front, tex) {
+    const pos = [], si = [], sw = [], uv = [], v = new THREE.Vector3(), n = new THREE.Vector3(), tri = [];
+    for (const ms of meshes) {
+        const ge = ms.geometry, P = ge.attributes.position, N = ge.attributes.normal, I = ge.attributes.skinIndex, W = ge.attributes.skinWeight, ix = ge.index;
+        const cnt = ix ? ix.count : P.count;
+        for (let t = 0; t < cnt; t += 3) {
+            let ok = true, inside = false; tri.length = 0;
+            for (let k = 0; k < 3 && ok; k++) {
+                const i = ix ? ix.getX(t + k) : t + k;
+                v.fromBufferAttribute(P, i).applyMatrix4(ms.bindMatrix); n.fromBufferAttribute(N, i).transformDirection(ms.bindMatrix);
+                if (n.z * front < 0.25) { ok = false; break; }
+                const u = (v.x - cx) / (2 * hw) * front + 0.5, w = (v.y - cy) / (2 * hh) + 0.5;
+                if (u > -0.6 && u < 1.6 && w > -1.5 && w < 2.5) inside = inside || (u > -0.1 && u < 1.1 && w > -0.1 && w < 1.1); else ok = false;
+                tri.push(v.x + n.x * 0.0022, v.y + n.y * 0.0022, v.z + n.z * 0.0022, u, w, I.getX(i), I.getY(i), I.getZ(i), I.getW(i), W.getX(i), W.getY(i), W.getZ(i), W.getW(i));
+            }
+            if (!ok || !inside) continue;
+            for (let k = 0; k < 3; k++) { const o = k * 13; pos.push(tri[o], tri[o + 1], tri[o + 2]); uv.push(tri[o + 3], tri[o + 4]); si.push(tri[o + 5], tri[o + 6], tri[o + 7], tri[o + 8]); sw.push(tri[o + 9], tri[o + 10], tri[o + 11], tri[o + 12]); }
+        }
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    g.computeVertexNormals();
+    const mesh = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    mesh.bind(meshes[0].skeleton, new THREE.Matrix4()); mesh.frustumCulled = false;
+    return mesh;
+}
+
 export const bodyModelOn = () => { try { return typeof document !== 'undefined' && localStorage.getItem('mt.figModel') !== '0'; } catch { return false; } };
 
 const DOWN = new THREE.Vector3(0, -1, 0), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _jg = new THREE.Matrix4();
@@ -52,38 +133,65 @@ export function attachBody(g, J, hide, o) {
             const k = len / L;
             map.set(bone, { j: joint, c: C(bone, a, new THREE.Vector3(), new THREE.Quaternion().setFromUnitVectors(d.normalize(), DOWN), new THREE.Vector3(wide, k, wide)) });
         };
-        const I = new THREE.Quaternion(), O = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+        const I = new THREE.Quaternion(), O = new THREE.Vector3();
         hipM.copy(P(bones.thigh_l).add(P(bones.thigh_r)).multiplyScalar(0.5));
-        map.set(bones.pelvis, { j: J.torso, c: C(bones.pelvis, hipM, new THREE.Vector3(0, 0.02, 0), I, ONE) });
+        // Statur und Passform: der Rumpf wird um die Hüftmitte breiter und tiefer, Arme und Beine dicker
+        const bw = J.bw ?? 1, looseT = o.topFit === 'loose' && o.torso !== 'suit' ? 1.07 : 1, looseP = o.pantsFit === 'loose' && o.torso !== 'suit' ? 1.16 : 1;
+        const legW = (0.4 + 0.6 * bw) * looseP, armW = (0.4 + 0.6 * bw) * looseT;
+        map.set(bones.pelvis, { j: J.torso, c: C(bones.pelvis, hipM, new THREE.Vector3(0, 0.02, 0), I, new THREE.Vector3(bw * looseT, 1, (0.25 + 0.75 * bw) * looseT)) });
         for (const leg of J.legs) {
             const [sfx, th] = side('thigh', leg.hip.position.x);
-            limb(th, bones['calf' + sfx], leg.hip, J.thigh); limb(bones['calf' + sfx], bones['foot' + sfx], leg.knee, J.shin);
+            limb(th, bones['calf' + sfx], leg.hip, J.thigh, Math.min(legW, (0.4 + 0.6 * bw) * 1.05)); limb(bones['calf' + sfx], bones['foot' + sfx], leg.knee, J.shin, legW);
         }
         for (const arm of J.arms) {
             const [sfx, up] = side('upperarm', arm.sh.position.x);
-            limb(up, bones['lowerarm' + sfx], arm.sh, J.upper, J.limbW); limb(bones['lowerarm' + sfx], bones['hand' + sfx], arm.elbow, J.fore, J.limbW);
+            limb(up, bones['lowerarm' + sfx], arm.sh, J.upper, armW); limb(bones['lowerarm' + sfx], bones['hand' + sfx], arm.elbow, J.fore, armW);
         }
         // Kopf: Mitte des Schädels auf den Ursprung der Kopfgruppe (dort sitzen Helm, Brille und Frisur)
         // – gemessen an den Augen: bei der Formelfigur liegen sie bei (0, 0,005, 0,044) vor dem Ursprung
         let eyes = null; m.traverse((n) => { if (n.isMesh && /low-poly/.test(n.material.name || '')) eyes = n; });
         const hc = P(bones.head).add(new THREE.Vector3(0, 0.07 * S, 0.02 * S));
         if (eyes) { eyes.geometry.computeBoundingBox(); eyes.geometry.boundingBox.getCenter(hc).multiplyScalar(S).sub(new THREE.Vector3(0, 0.005, 0.044).divideScalar(J.headK)); }
-        map.set(bones.head, { j: J.head, c: C(bones.head, hc, O, I, new THREE.Vector3(J.headK, J.headK, J.headK)) });
+        // unter Helm und Mütze den Schädel etwas flacher und kürzer – sonst sticht der Hinterkopf durch die Schale
+        const cov = o.head && o.head !== 'none' && o.head !== 'headband';
+        map.set(bones.head, { j: J.head, c: C(bones.head, hc, O, I, new THREE.Vector3(J.headK * (cov ? 0.97 : 1), J.headK * (cov ? 0.93 : 1), J.headK * (cov ? 0.86 : 1))) });
         for (const b of order) b.matrixAutoUpdate = false;
 
         // Farben des Outfits
         const skin = new THREE.Color(o.skin ?? 0xe2b594), tint = new THREE.Color(skin.r / BASE_SKIN.r, skin.g / BASE_SKIN.g, skin.b / BASE_SKIN.b);
         const COL = { ski_jacket: o.jacket, ski_trim: o.panel, ski_band: o.panel, ski_pants: o.pants };
+        // Oberteil und Hose: das Modell trägt mehrere, je Outfit ist eines zu sehen
+        const top = o.torso === 'suit' ? 'ski_suit' : o.torso === 'sweater' ? 'ski_sweater' : o.topFit === 'loose' ? 'ski_shell' : 'ski_jacket';
+        const pant = o.torso === 'suit' || o.pantsFit === 'tight' ? 'ski_tights' : 'ski_pants';
+        const part = (n) => { for (let q = n; q && q !== m; q = q.parent) if (/^ski_/.test(q.name)) return q.name.replace(/_\d+$/, ''); return ''; };
+        const topMeshes = [];
+        const hairC = new THREE.Color(o.hair ?? 0x3b2a1e), beard = o.beard && o.beard !== 'none' ? o.beard : null;
         m.traverse((n) => {
             if (!n.isMesh) return;
+            const pn = part(n);
+            if (pn) { n.visible = pn === top || pn === pant; if (pn === top) topMeshes.push(n); }
             n.frustumCulled = false; n.castShadow = true;
             const mt = n.material = n.material.clone(), nm = mt.name || '';
             mt.metalness = 0;
             if (COL[nm] !== undefined) { mt.color.set(COL[nm]); mt.roughness = nm === 'ski_pants' ? 0.78 : 0.62; }
             else if (/eyebrow|eyelash/.test(nm)) mt.color.set(o.hair ?? 0x3b2a1e).multiplyScalar(1.4);
-            else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
+            else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
+                mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
             else if (mt.map) { mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; }
         });
+        // Markenschriftzug auf Brust und Rücken (erfundene Marken, nur Schrift)
+        if (o.brand && topMeshes.length && o.gear !== 'hockey') {
+            const jc = new THREE.Color(o.jacket), dark = jc.r * 0.3 + jc.g * 0.59 + jc.b * 0.11 > 0.36, tex = labelMap(o.brand, dark), y0 = shM.y;      // shM stammt aus dem ungestreckten Modell
+            for (const d of [decal(topMeshes, 0.08, y0 - 0.105, 0.06, 0.015, 1, tex), decal(topMeshes, 0, y0 - 0.1, 0.13, 0.0325, -1, tex)]) if (d) { d.castShadow = false; m.add(d); }
+        }
+        // Frisur als Modell – ohne Kopfbedeckung; unter Helm und Mütze bleiben die einfachen Haare der Formelfigur
+        const hairId = o.head === 'none' ? HAIR_MODELS[o.hairStyle || 'short'] : null;
+        if (hairId) loadHair(hairId).then((src) => {
+            const h = src.clone(true);
+            h.traverse((n) => { if (n.isMesh) { const mt = n.material = n.material.clone(); mt.color.copy(hairC).multiplyScalar(1.7).addScalar(0.02); mt.emissive.copy(hairC).multiplyScalar(0.12); mt.emissiveMap = mt.map; mt.metalness = 0; mt.roughness = 0.55; n.castShadow = true; n.frustumCulled = false; } });
+            h.matrixAutoUpdate = false; h.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S));
+            bones.head.add(h); for (const f of J.hairForm || []) f.visible = false;
+        }).catch(() => { /* Haarmodell fehlt: die Formelhaare bleiben */ });
         for (const h of hide) h.visible = false;
         for (const arm of J.arms) arm.sh.position.x = Math.sign(arm.sh.position.x) * J.shW;       // Schultern auf Menschenmaß (die Formelfigur ist dort breiter)
         g.add(m);

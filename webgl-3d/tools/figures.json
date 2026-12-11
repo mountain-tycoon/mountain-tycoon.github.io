@@ -364,11 +364,6 @@
     1,
     1
    ],
-   "band": [
-    0.5,
-    0.5,
-    0.5
-   ],
    "trim": [
     0.5,
     0.5,
@@ -384,7 +379,96 @@
     "boot"
    ],
    "smooth": 45,
-   "quilt": 0.7
+   "quilt": 0.7,
+   "tops": {
+    "ski_shell": {
+     "grow": [
+      0.04,
+      0.03,
+      0.018
+     ],
+     "quilt": 0,
+     "smooth": 14
+    },
+    "ski_sweater": {
+     "grow": [
+      0.02,
+      0.016,
+      0.011
+     ],
+     "smooth": 14
+    },
+    "ski_suit": {
+     "grow": [
+      0.009,
+      0.007,
+      0.005
+     ],
+     "smooth": 7
+    }
+   },
+   "tights": 0.008,
+   "tuck": 0.62
   }
+ },
+ "hair_short": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "short02",
+  "tex": 512
+ },
+ "hair_short2": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "short01",
+  "tex": 512
+ },
+ "hair_fringe": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "short03",
+  "tex": 512
+ },
+ "hair_side": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "short04",
+  "tex": 512
+ },
+ "hair_bob": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "bob01",
+  "tex": 512
+ },
+ "hair_bob2": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "bob02",
+  "tex": 512
+ },
+ "hair_long": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "long01",
+  "tex": 512
+ },
+ "hair_pony": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "ponytail01",
+  "tex": 512
+ },
+ "hair_braids": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "braid01",
+  "tex": 512
+ },
+ "hair_curly": {
+  "like": "skier",
+  "only": "hair",
+  "hair": "afro01",
+  "tex": 512
  }
 }

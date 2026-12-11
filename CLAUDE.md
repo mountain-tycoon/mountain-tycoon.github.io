@@ -191,9 +191,34 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Augen knapp vor dem Ursprung der Kopfgruppe) und um `headK` vergrößert, damit Helm und Mütze passen. Die ersetzten
   Formelteile stehen in `form` (Rumpf in Jackenfarbe, Ärmel, Hosenbeine, Gesicht, Bart) und werden ausgeblendet; die
   Schultern rücken auf Menschenmaß (`shW`). Farben kommen aus dem Outfit (Jacke, Besatz, Hose, Hautton, Brauen).
-  Noch offen: Bart, Statur (`build`), Pullover/Rennanzug sehen alle wie die Steppjacke aus. Abschalten:
+  Abschalten:
   `localStorage['mt.figModel'] = '0'`; die Betriebsleitungs-Formelfigur ruft mit `model: false`. Lädt das Modell
   nicht, bleibt die Formelfigur. Freigestellt ansehen: mehrere `makePlayerSkier` mit Haltungen in eigener Szene.
+- Körpermodell, Ausbau (Dez. 2026): `skier.glb` trägt VIER Oberteile und ZWEI Hosen als eigene Netze (`tops`, `tights`,
+  `tuck` in `figures.json`): `ski_jacket` (Steppjacke), `ski_shell` (glatte weite Jacke: `topFit: 'loose'`),
+  `ski_sweater`, `ski_suit` (Rennanzug) sowie `ski_pants` und `ski_tights` (Rennanzug, `pantsFit: 'tight'`). `attachBody`
+  zeigt je Outfit eines (`part`). Statur und weite Passform gehen als Maßstab in die `C`-Matrizen (Rumpf um die Hüftmitte,
+  Arme/Beine dicker). Bart: zur Laufzeit in die Hauttextur gemalt (`beardMap`, gleiche Masken wie `beard` im
+  Python-Skript; je Bart und Haarfarbe eine Textur). Markenschriftzug auf Brust und Rücken: `decal` nimmt die Dreiecke
+  des Oberteils im Feld noch einmal knapp darüber, mit denselben Knochengewichten und einer gezeichneten Schrift
+  (`labelMap`) – folgt jeder Bewegung. Frisuren als Modell: `public/figures/hair_<id>.glb` (zehn Stück, Einträge
+  `hair_…` mit `like: 'skier'`, `only: 'hair'`; Textur grau, im Spiel mit der Haarfarbe getönt), an den Kopfknochen
+  gehängt – NUR ohne Kopfbedeckung (`o.head === 'none'`, `HAIR_MODELS`); unter Helm und Mütze bleiben die Formelhaare
+  (`hairForm`). Unter Helm/Mütze wird der Schädel etwas flacher skaliert (`cov`), sonst sticht er hinten durch.
+  Bekannt: am Saum dünner Oberteile blitzt stellenweise die Hose durch; langes Haar liegt im Rucksack.
+- Figuren-Editor (Dez. 2026, `components/menu/Wardrobe.jsx` + `Wardrobe.css`, Wunsch: „sukzessives Menü mit Zoom, fancy
+  im Rampenlicht"): bildfüllend über dem Menü (`wd-root`), die Figur steht auf einem Podest im Scheinwerferlicht
+  (`buildStage`: Spot mit Schatten, zwei farbige Gegenlichter, sichtbare Lichtkegel, Staub), rechts – am Handy unten –
+  das Feld mit neun Schritten (`STEPS`: Stil, Körper, Gesicht, Kopf, Oberteil, Hose, Schuhe, Ski, Sport). Je Schritt
+  fährt die Kamera an das Körperteil (`cam`: Blickhöhe, Abstand, Drehung der Figur); Ziehen dreht, Rad/zwei Finger
+  zoomen. Die Kamera ist per `setViewOffset` auf die freie Fläche neben bzw. über dem Feld gemittelt. Im Schritt
+  „Gesicht" nimmt die Figur Helm und Brille ab. Eine neue Figur wird erst gezeigt, wenn ihr Körpermodell da ist (kein
+  Aufblitzen der Formelfigur). Die Bühne läuft in `runStage` außerhalb der Komponente (die Lint-Regeln von React 19
+  verbieten `performance.now` und Refs im Rendern); was zu zeigen ist, steht in `viewRef`. Neue Auswahl = Feld im
+  passenden Schritt, gespeichert wie bisher im Outfit-Speicher.
+- Bekleidungsmarke und „ohne Kopfbedeckung": `CLOTH_BRANDS`, `getLabel`/`setLabel` (Speicher `label`; `null` = Marke des
+  Oberteils) – erfundene Namen wie bei den Ski. `body.hat === false` setzt bei Alpin `head: 'none'` (Skibrille entfällt).
+  Neue Frisuren in `BODY.hairStyles`: `short2`, `fringe`, `side`, `bob2`.
 - Gäste (`makeSkier` in `Vehicles3D.js`): Oberschenkel, Rumpf, Arme und Schuhe sind geteilte Kapseln (`GUEST_GEO`)
   statt Kisten – gleiche Zahl an Netzen, nur runder.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/

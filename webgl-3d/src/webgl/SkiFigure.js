@@ -403,7 +403,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         ridge.rotation.y = Math.PI / 2; ridge.position.y = 0.008; head.add(ridge);
         const chin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.012), M.panel);
         for (const sx of [-1, 1]) { const c = chin.clone(); c.position.set(sx * 0.06, -0.045, 0.02); c.rotation.z = sx * 0.35; head.add(c); }
-    } else {
+    } else if (o.head !== 'none') {
         if (o.head === 'beanie' || o.head === 'bobble') {
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), M.helmet);
             cap.scale.set(1, o.head === 'beanie' ? 1.2 : 1.05, 1); cap.position.y = 0.02; cap.castShadow = true; head.add(cap);
@@ -427,6 +427,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         }
     }
     // ----- Frisur und Bart -----
+    const hair0 = head.children.length; let hairForm = [];
     {
         const style = o.hairStyle || 'short', helm = o.head === 'helmet', hat = o.head === 'beanie' || o.head === 'bobble' || o.head === 'cap';
         const hm = (geo, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, M.hair); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; head.add(m); return m; };
@@ -436,7 +437,7 @@ export function makePlayerSkier(o = composeOutfit()) {
                 hm(new THREE.SphereGeometry(r, 20, 14, 0, Math.PI * 2, 0, Math.PI * (style === 'buzz' ? 0.5 : 0.56)), 0, 0.004, style === 'buzz' ? -0.002 : -0.008).rotation.x = -0.5;   // nach hinten gekippt: Haaransatz über der Stirn, Nacken bedeckt
                 if (style !== 'buzz' && !hat) hm(new THREE.SphereGeometry(0.03, 10, 8), 0.022, 0.066, 0.036, 1.5, 0.55, 1);    // Tolle über der Stirn
             }
-            if (style === 'bob' || style === 'long') {
+            if (style === 'bob' || style === 'bob2' || style === 'long') {
                 // Haar fällt hinten und seitlich – unter Helm und Mütze schaut es heraus
                 const len = style === 'long' ? 0.13 : 0.045;
                 hm(new THREE.CapsuleGeometry(0.062, len, 4, 12), 0, -0.02 - len / 2, -0.04, 1.16, 1, 0.5);
@@ -464,6 +465,7 @@ export function makePlayerSkier(o = composeOutfit()) {
                 for (const sx of [-1, 1]) hm(new THREE.BoxGeometry(0.008, 0.03, 0.02), sx * 0.066, -0.012, 0.022);              // Koteletten
             }
         }
+        hairForm = head.children.slice(hair0);
         const beard = o.beard || 'none', beard0 = head.children.length;
         if (beard === 'stubble') {
             // Bartschatten: als Eckfarbe im Kopfnetz (headGeo)
@@ -693,6 +695,6 @@ export function makePlayerSkier(o = composeOutfit()) {
     g.scale.setScalar(PLAYER_SCALE * (o.height ?? 1));
     // Körper als Modell (Kopf mit Hauttextur, Skijacke, Hose) – wird nachgeladen und ersetzt dann die Formelteile in `form`
     if (o.model !== false && bodyModelOn()) attachBody(g, { torso, head, legs: [L, R], arms: [AL, AR], thigh: THIGH, shin: SHIN + 0.035, upper: 0.18, fore: 0.15,
-        trunkLen: 0.265, limbW: limbW, headK: 1.28, shW: 0.132 * bw }, form, o);
+        trunkLen: 0.265, limbW: limbW, headK: 1.28, shW: 0.132 * bw, bw, hairForm }, form, o);
     return g;
 }
