@@ -294,6 +294,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   rechnet `gl` in Reibung und Widerstand und schreibt die Meter alle 250 m. Gewachst wird in der Garderobe (Schritt „Ski").
 - Trick-Kamera: ENTFERNT (Dez. 2026, Urteil des Nutzers: „Perspektivwechsel bei Sprüngen weg, das ist dumm"). Bei Sprüngen
   und Tricks bleibt die gewählte Kamera. Nicht wieder einführen.
+- Hüpfer und Tricks, Nachtrag (Dez. 2026, Urteil des Nutzers: „Sprünge zu hoch, verstehe nicht, wie man Tricks auslöst“): der
+  Hüpfer ist flach (`gvy + 2,2`, rund 0,27 s Luft, bezogen auf den Hang – absolut gerechnet flog man am Steilhang weit), der
+  Auftrieb an Kanten nur noch 0,3. Der Trick wird beim ANTIPPEN gewählt und läuft von selbst ab (`jump.force`): A oder D
+  gehalten = Shifty, W gehalten = Spread Eagle (am Handy: eine Seitentaste halten und die andere antippen bzw. Bild halten und
+  beide antippen). Im Hüpfer erst zu drücken war zu kurz. Grab geht nur bei längeren Hüpfern an Kanten (S in der Luft). Der
+  folgende Absatz nennt noch die alten Werte.
 - Kleine Kanten, Hüpfer, kleine Tricks (Dez. 2026, Wunsch: „auch kleinere Kanten sollen bei höherem Tempo zum Sprung führen, kleine
   Tricks während der Fahrt“; Höhen-Abschnitt in `stepSki`, `takeOff`, `land`): die Abhebeschwelle sinkt mit dem Tempo (0,6 → 0,12
   ab rund 13 Einheiten/s), dazu ein kleiner Auftrieb. „Bremsen“ kurz antippen (unter 0,2 s, `brT`, `hopNow`) = Hüpfer aus den Knien.

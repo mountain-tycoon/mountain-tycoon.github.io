@@ -540,10 +540,6 @@ export function createSkiRun(deps) {
             jump.pipe = { ix: -sgn * q.px, iz: -sgn * q.pz, ax, az };
             th = 2 * q.axis - th;
         }
-        if (jump.mini && miniTips < 2 && v > 6) {
-            miniTips++;
-            say(deps.touch?.() ? 'Kleiner Hüpfer: Seitentaste = Shifty · beide = Grab · Bild halten = Spread Eagle' : 'Kleiner Hüpfer: A / D Shifty · S Grab · W Spread Eagle', 2.6);
-        }
         if (q && q.type !== 'racecourse' && vy > 2 && trickTips < 3) {
             trickTips++;
             say(deps.touch?.() ? 'In der Luft: Seitentasten drehen · beide = Salto rückwärts · Bild halten = Salto vorwärts'
@@ -555,8 +551,8 @@ export function createSkiRun(deps) {
         if (hard) { burstDust(Math.min(70, 20 + airT * 60)); squat = Math.min(1, airT * 1.6); sound.thump(Math.min(1, airT)); }
         if (jump && jump.mini && !crashT) {                 // kleine Tricks: was im Hüpfer gezeigt wurde, zählt ein wenig
             const names = [];
-            if (jump.shMax > 0.55) names.push('Shifty'); if (jump.grT > 0.12) names.push('Grab'); if (jump.spT > 0.12) names.push('Spread Eagle');
-            if (names.length) { const pts = names.length * 20 + Math.round(airT * 4) * 10; score += pts; achieve('aTricks', pts); say(`${names.join(' + ')} · +${pts} Punkte`, 2.2); }
+            if (jump.shMax > 0.55) names.push('Shifty'); if (jump.grT > 0.07) names.push('Grab'); if (jump.spT > 0.07) names.push('Spread Eagle');
+            if (names.length) { const pts = names.length * 20; score += pts; achieve('aTricks', pts); say(`${names.join(' + ')} · +${pts} Punkte`, 2.2); }
         }
         if (jump) {
             const spinDeg = Math.abs(jump.spin) * 180 / Math.PI, flips = Math.abs(jump.flip) / (Math.PI * 2);
@@ -781,8 +777,9 @@ export function createSkiRun(deps) {
         }
         if (air && jump && jump.mini) {                     // kleiner Hüpfer: Ski querstellen (Shifty), Bremsen = Grab, vorwärts = Spread Eagle
             const h = jump.held; if (!inp.left) h.l = false; if (!inp.right) h.r = false; if (!inp.brake) h.b = false; if (!inp.tuck) h.t = false;
-            const k = ease(14, dt), sd = (inp.left && !h.l ? 1 : 0) - (inp.right && !h.r ? 1 : 0), gb = inp.brake && !h.b;
-            jump.sh += (sd * 0.95 - jump.sh) * k; jump.gr += ((gb ? 1 : 0) - jump.gr) * k; jump.sp += ((inp.tuck && !h.t && !gb ? 1 : 0) - jump.sp) * k;
+            const f = jump.force || { sd: 0, sp: 0 };
+            const k = ease(18, dt), sd = f.sd || (inp.left && !h.l ? 1 : 0) - (inp.right && !h.r ? 1 : 0), gb = inp.brake && !h.b;
+            jump.sh += (sd * 0.95 - jump.sh) * k; jump.gr += ((gb ? 1 : 0) - jump.gr) * k; jump.sp += (((f.sp || (inp.tuck && !h.t)) && !gb && !sd ? 1 : 0) - jump.sp) * k;
             jump.shMax = Math.max(jump.shMax, Math.abs(jump.sh)); if (jump.gr > 0.6) jump.grT += dt; if (jump.sp > 0.6) jump.spT += dt;
         }
         if (autoSk) inp = { ...inp, left: inp.keyL, right: inp.keyR };      // Skating: die Seitentasten lenken nicht
@@ -989,10 +986,16 @@ export function createSkiRun(deps) {
             if (pos.y <= ground) { land(ground, gvy); }
             else { airT += dt; if (jump) jump.t += dt; }
         } else if (hopNow) {                                // angetippt: kleiner Hüpfer aus den Knien
-            airT = 0; vy = Math.max(vy, 0) + 2.9; takeOff(); air = true; pos.y = ground + vy * dt; sound.thump(0.15);
+            airT = 0; vy = gvy + 2.2; takeOff(); air = true; pos.y = ground + 2.2 * dt; sound.thump(0.15);       // flach: rund 25 cm über dem Hang
+            jump.tricks = false; jump.mini = true; jump.held.b = false;
+            // was beim Antippen gehalten wird, wählt den Trick – er läuft von selbst ab
+            jump.force = { sd: (inp.left ? 1 : 0) - (inp.right ? 1 : 0), sp: inp.tuck ? 1 : 0 };
+            if (miniTips < 4 && !jump.force.sd && !jump.force.sp) { miniTips++;
+                say(deps.touch?.() ? 'Trick: eine Seitentaste halten und die andere kurz antippen = Shifty · Bild halten und beide antippen = Spread Eagle'
+                    : 'Trick: A oder D halten und S antippen = Shifty · W halten und S antippen = Spread Eagle', 5); }
         } else if (v > 4 && gvy < vy - FALL * dt - (0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {       // je schneller, desto kleiner die Kante, die schon abhebt
             airT = 0; takeOff();
-            vy += 0.9 * clamp((v - 7) / 7, 0, 1);            // bei Tempo trägt es über die Kante hinaus
+            vy += 0.3 * clamp((v - 7) / 7, 0, 1);            // bei Tempo trägt es über die Kante hinaus
             air = true; vy -= FALL * dt; pos.y += vy * dt;
             if (pos.y <= ground) { pos.y = ground; air = false; vy = gvy; }
         } else { pos.y = ground; vy = gvy; }

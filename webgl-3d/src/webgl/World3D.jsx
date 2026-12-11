@@ -1030,8 +1030,8 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                             ? (touch ? 'Eisbahn: Bild halten = laufen · beide Tasten = Sprung, am Puck = Schuss' : 'Eisbahn: W laufen · A / D lenken · S = Sprung, am Puck = Schuss')
                             : ski.nordic
                             ? (touch ? 'Loipe: Bild gedrückt halten = Skatingschritt · Seitentasten lenken' : 'Loipe: W halten = Skatingschritt · A / D lenken · S bremsen')
-                            : touch ? 'Seitentasten lenken · beide zugleich bremsen, kurz antippen = Hüpfer · Bild gedrückt halten: Schuss und gehen'
-                               : 'A / D oder ← / → lenken · W Schuss und gehen · S bremsen, kurz antippen = Hüpfer · Esc beenden'}
+                            : touch ? 'Seitentasten lenken · beide zugleich bremsen, kurz antippen = Hüpfer (mit gehaltener Taste = Trick) · Bild gedrückt halten: Schuss und gehen'
+                               : 'A / D oder ← / → lenken · W Schuss und gehen · S bremsen · S antippen = Hüpfer, mit A / D / W gehalten = Trick · Esc beenden'}
                     </div>
                 )}
             </div>
