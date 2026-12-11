@@ -56,14 +56,17 @@ function frontUV(geo, y0, y1, uPer) {
 }
 
 // je Geschlecht ein Körper (Dez. 2026): `skier.glb` = Mann, `skier_f.glb` = Frau – gleiche Kleidung, andere Proportionen
-const FILES = { m: 'figures/skier.glb?v=5', f: 'figures/skier_f.glb?v=5' };      // `v` hochzählen, wenn die Modelle neu gebaut sind – der Browser hielt sonst die alte Datei fest
+const FILES = { m: 'figures/skier.glb?v=6', f: 'figures/skier_f.glb?v=6' };      // `v` hochzählen, wenn die Modelle neu gebaut sind – der Browser hielt sonst die alte Datei fest
 const pend = {};
-const load = (sex) => pend[sex] || (pend[sex] = Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/utils/SkeletonUtils.js')])
-    .then(([{ GLTFLoader }, SU]) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
+// die Modelle sind gepackt (`tools/pack-figures.mjs`: Meshopt) – der Lader braucht dafür den Entpacker von three.js
+const gltfLoader = () => Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js')])
+    .then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder));
+const load = (sex) => pend[sex] || (pend[sex] = Promise.all([gltfLoader(), import('three/examples/jsm/utils/SkeletonUtils.js')])
+    .then(([ld, SU]) => ld.loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: gl.scene, clone: SU.clone }))));
 
 const hairFiles = new Map();
-const loadHair = (id, sex) => { id = (sex === 'f' ? 'hairf_' : 'hair_') + id; if (!hairFiles.has(id)) hairFiles.set(id, import('three/examples/jsm/loaders/GLTFLoader.js')
-    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync((import.meta.env.BASE_URL || '/') + 'figures/' + id + '.glb?v=4')).then(gl => gl.scene)); return hairFiles.get(id); };
+const loadHair = (id, sex) => { id = (sex === 'f' ? 'hairf_' : 'hair_') + id; if (!hairFiles.has(id)) hairFiles.set(id, gltfLoader()
+    .then((ld) => ld.loadAsync((import.meta.env.BASE_URL || '/') + 'figures/' + id + '.glb?v=6')).then(gl => gl.scene)); return hairFiles.get(id); };
 /** Frisuren, für die es ein Haarmodell gibt (Id der Frisur → Datei `figures/hair_<id>.glb`). Gezeigt wird es ohne Kopfbedeckung. */
 export const HAIR_MODELS = { short: 'short', short2: 'short2', fringe: 'fringe', side: 'side', bob: 'bob', bob2: 'bob2', long: 'long', pony: 'pony', braids: 'braids', curly: 'curly' };
 

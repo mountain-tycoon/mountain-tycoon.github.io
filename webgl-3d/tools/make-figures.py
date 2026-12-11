@@ -137,9 +137,9 @@ def ski_wear(S):
     LOW = ('pelvis', 'thigh_l', 'thigh_r')
     COLLAR = [0.05]                              # Kragenhöhe über dem Halsansatz (Jacke: Stehkragen; Pullover flacher)
     def is_jacket(d, co): return d in TORSO or d in ARM or (d in LOW and co.z > hem - 0.012) or (d == 'neck_01' and co.z < zn + COLLAR[0])
-    SLV = [0.12]
+    SLV = [0.12]; HEMUP = [0.0]             # T-Shirt und Hemd enden etwas höher als die Jacken (sonst sitzen sie wie ein Body)
     # T-Shirt / Hemd: Rumpf ohne Kragen, Ärmel bis `SLV` Meter den Oberarm hinunter (danach gerade abgeschnitten)
-    def is_tee(d, co): return (d in TORSO or d == 'neck_01' or (d in LOW and co.z > hem - 0.012) or (d and d.startswith('upperarm') and arm_s(d, co) < SLV[0] + 0.04))
+    def is_tee(d, co): return (d in TORSO or d == 'neck_01' or (d in LOW and co.z > hem + HEMUP[0] - 0.012) or (d and d.startswith('upperarm') and arm_s(d, co) < SLV[0] + 0.04))
     def is_skin(d, co): return d in ARM or (d in TORSO and co.z > zn - 0.13) or d == 'neck_01'      # nackte Arme und Halsausschnitt unter T-Shirt und Hemd
     def arm_s(d, co): a = bones['upperarm_' + d[-1]]; return (co - a).dot((bones['lowerarm_' + d[-1]] - a).normalized())
     # Weste: Rumpf und Kragen samt einem Stück Oberarm – der Armausschnitt wird danach als gerade Ebene geschnitten (`trim`)
@@ -275,14 +275,14 @@ def ski_wear(S):
     shell('ski_jacket', is_jacket, j_grow, jm, cuts=1, smooth=S.get('smooth', 16), puff=j_puff, facemat=j_face, snap=(LOW, hem), cutz=CUT)
     # Weitere Oberteile im selben Modell (Spielfigur: glatte Jacke, Pullover, Rennanzug) – das Spiel zeigt je Outfit eines
     for nm, v in S.get('tops', {}).items():
-        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = v.get('plain', True); COLLAR[0] = v.get('collar', 0.05); SLV[0] = v.get('sleeve', 0.12)
+        Q[0] = v.get('quilt', 0); GR[:] = v['grow']; PLAIN[0] = v.get('plain', True); COLLAR[0] = v.get('collar', 0.05); SLV[0] = v.get('sleeve', 0.12); HEMUP[0] = v.get('hemUp', 0)
         tr = VEST_TRIM if v.get('vest') else None
         if v.get('tee'):
             tr = []
             for q in 'lr':
                 ax = (bones['lowerarm_' + q] - bones['upperarm_' + q]).normalized(); tr.append((bones['upperarm_' + q] + ax * SLV[0], ax, 0.11))
         shell(nm, is_vest if v.get('vest') else is_tee if v.get('tee') else is_jacket, j_grow, jm, cuts=v.get('cuts', 0), smooth=v.get('smooth', 16), puff=j_puff, facemat=j_face,
-              snap=(LOW, hem), cutz=CUT, trim=tr, opened=v.get('open', 0),
+              snap=(LOW, hem + HEMUP[0]), cutz=CUT, trim=tr, opened=v.get('open', 0),
               neck=(Vector((0, bones['neck_01'].y, zn - v['neck'])), Vector((0, -0.28, 1)).normalized()) if v.get('neck') is not None else None)
     COLLAR[0] = 0.05
     if S.get('skin'): shell('ski_skin', is_skin, lambda d, co: 0.0008, [flat_mat('ski_skin', [0.8, 0.62, 0.5], 0.6)], cuts=0, smooth=0)

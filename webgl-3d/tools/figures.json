@@ -422,15 +422,15 @@
     },
     "ski_tee": {
      "grow": [
-      0.022,
-      0.014,
-      0.016
+      0.026,
+      0.015,
+      0.02
      ],
      "smooth": 8,
      "tee": true,
      "sleeve": 0.12,
-     "neck": 0.03,
-     "cuts": 1
+     "neck": -0.006,
+     "hemUp": 0.045
     },
     "ski_shirt": {
      "grow": [
@@ -443,7 +443,8 @@
      "sleeve": 0.15,
      "open": 0.016,
      "cuts": 1,
-     "neck": 0.045
+     "neck": 0.012,
+     "hemUp": 0.02
     }
    },
    "tights": 0.008,
@@ -592,15 +593,15 @@
     },
     "ski_tee": {
      "grow": [
-      0.022,
-      0.014,
-      0.016
+      0.026,
+      0.015,
+      0.02
      ],
      "smooth": 8,
      "tee": true,
      "sleeve": 0.12,
-     "neck": 0.03,
-     "cuts": 1
+     "neck": -0.006,
+     "hemUp": 0.045
     },
     "ski_shirt": {
      "grow": [
@@ -613,7 +614,8 @@
      "sleeve": 0.15,
      "open": 0.016,
      "cuts": 1,
-     "neck": 0.045
+     "neck": 0.012,
+     "hemUp": 0.02
     }
    },
    "tights": 0.008,

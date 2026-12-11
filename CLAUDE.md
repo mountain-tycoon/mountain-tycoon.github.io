@@ -251,6 +251,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Im Schritt „Oberteil“ stehen nur noch acht Modelle (`TOP_CORE` + drei Einzelstücke), der Rest hinter „mehr zeigen“
   (`rare`). Strickmütze: echte Rippen im Netz (`ribbed`), lockere Spitze, dicker Rand, Lederetikett mit Markenzeichen.
   Die Modell-Adressen stehen jetzt bei `?v=5`.
+- Modelle packen (Dez. 2026, Wunsch: „nicht zu viel Speicher“): nach JEDEM `make-figures.py` für Körper oder Frisuren
+  `node tools/pack-figures.mjs public/figures/skier.glb public/figures/skier_f.glb` (bzw. die `hair*.glb`) laufen lassen –
+  Normalen, UVs und Gewichte als kleine Ganzzahlen plus Meshopt-Kompression: je Körper 3,8 → 1,25 MB, weniger
+  Grafikspeicher. Die ORTE der Ecken bleiben Gleitkomma in Metern (Flattern, Muster und Aufdruck rechnen damit – nicht
+  mitquantisieren). `SkiBody.js` lädt über `gltfLoader()` mit `setMeshoptDecoder`; ohne den Entpacker lädt nichts.
+  Adressen jetzt `?v=6`. T-Shirt und Hemd enden höher als die Jacken (`hemUp`) und sitzen lockerer, Halsausschnitt
+  enger (`neck` darf negativ sein = über dem Halsansatz). Die `boss_*.glb` sind nicht gepackt (werden nicht mehr geladen).
 - Mützen, Stirnband, Sonnenbrille (`makeBeanie`, `makeHeadband`, `makeShades` in `SkiHeadgear.js`): Strickmütze als
   gedrehtes Profil mit Rippenstrick-Textur, umgeschlagenem Rand, Etikett, zotteligem Bommel; Sonnenbrille mit kräftiger
   Fassung (ausgezogene Form), Verlaufsgläsern, Bügeln. Die Schirmmütze von 1935 ist noch die alte.
