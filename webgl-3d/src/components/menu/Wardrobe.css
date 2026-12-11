@@ -34,7 +34,7 @@
 .wd-welcome span { font-size: 13px; color: #c3ccd8; line-height: 1.45; }
 
 .wd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
-.wd-grid.small { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wd-grid.small .wd-card { padding: 7px 10px; }
 .wd-card { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer; text-align: left; min-width: 0;
     background: rgba(232,238,246,0.05); border: 1px solid rgba(232,238,246,0.1); color: #e8eef6; font: inherit; }
 .wd-card:hover { background: rgba(232,238,246,0.1); }
@@ -82,3 +82,8 @@
     .wd-name { top: auto; bottom: 12px; }
     .wd-head p { display: none; }
 }
+
+/* Zeichen der Marke neben dem Namen */
+.wd-mark { width: 1.25em; height: 1.25em; margin-right: 0.4em; vertical-align: -0.24em; fill: currentColor; flex: none; display: inline-block; }
+.wd-card b .wd-mark { color: #e8eef6; }
+.wd-name span .wd-mark { color: #e8eef6; width: 1.5em; height: 1.5em; vertical-align: -0.36em; }

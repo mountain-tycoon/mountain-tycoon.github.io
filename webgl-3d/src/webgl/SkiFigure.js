@@ -8,6 +8,7 @@
 // flach bleiben und die Füße unter der Hüfte stehen.
 // ============================================================
 import { attachBody, bodyModelOn } from './SkiBody.js';
+import { drawMark } from './BrandMarks.js';
 import * as THREE from 'three';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -194,6 +195,7 @@ const skiTopSheet = (ski, top, brand) => {
     x.font = 'italic 900 40px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
     const tw = x.measureText(brand).width; if (tw > 116) x.scale(116 / tw, 1);
     x.fillText(brand, 0, 0); x.restore();
+    drawMark(x, brand, W / 2 - 17, 196, 34);                                                                             // Zeichen der Marke hinter dem Namen
     x.save(); x.translate(W / 2 + 1, H - 70); x.rotate(-Math.PI / 2);
     x.font = 'italic 700 15px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
     x.fillStyle = css(ski); x.fillText(brand.toUpperCase(), -40, 0); x.restore();

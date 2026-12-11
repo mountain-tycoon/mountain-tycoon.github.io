@@ -208,6 +208,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Saum: `shell` zieht ihn NACH dem Aufblasen und Glätten noch einmal gerade (`snap`), und die Hose bleibt unter dem
   Oberteil eng (`tuck` 0,8) – sonst franst der Saum aus und die Hose blitzt durch. Ohne Kopfbedeckung und mit langem
   Haar, Pferdeschwanz oder Zopf entfällt der Rucksack (`composeOutfit`), das Haar läge sonst darin.
+  Die Steppjacke wirkte wie ein Muskelpanzer (Nähte + Reißverschluss zeichneten ein Sixpack): breitere Wülste (`per`),
+  flachere Steppung (`quilt` 0,55) und `waist` füllt zwischen Hüfte und Brust auf – NUR bei der Steppjacke, die anderen
+  Oberteile bekämen davon einen Bauch. Nach dem Neubau lädt der Browser die alte Datei gern aus dem Zwischenspeicher.
+- Markenzeichen (Dez. 2026, Wunsch: Marken „auch mit Logo immer nebendran"; `BrandMarks.js`): je erfundener Marke ein
+  eigenes schlichtes Emblem als Pfad im 24er-Feld (`MARKS`: Ring, Raute, Welle, Krone …; Zuordnung `OF`, unbekannte Namen
+  würfeln eines aus dem Namen). KEINE Anlehnung an Zeichen echter Hersteller – bei neuen Marken eine Form wählen, die
+  dem Vorbild NICHT ähnelt. `markPath(name)` für SVG (Editor: Komponente `Mark`, steht überall vor dem Markennamen –
+  Karten, Marken-Chips, Titelzeile), `drawMark(ctx, …)` für Zeichenflächen (Jackenaufdruck `labelMap`, Ski `skiTopSheet`).
 - Figuren-Editor (Dez. 2026, `components/menu/Wardrobe.jsx` + `Wardrobe.css`, Wunsch: „sukzessives Menü mit Zoom, fancy
   im Rampenlicht"): bildfüllend über dem Menü (`wd-root`), die Figur steht auf einem Podest im Scheinwerferlicht
   (`buildStage`: Spot mit Schatten, zwei farbige Gegenlichter, sichtbare Lichtkegel, Staub), rechts – am Handy unten –

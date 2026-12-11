@@ -12,6 +12,7 @@
  * Formelfigur gestreckt. Die Knochenmatrizen werden direkt gesetzt (`matrixAutoUpdate = false`).
  */
 import * as THREE from 'three';
+import { drawMark } from './BrandMarks.js';
 
 const FILE = 'figures/skier.glb';
 let pending = null;
@@ -59,11 +60,13 @@ const labelTex = new Map();
 function labelMap(text, dark) {
     const key = text + dark; if (labelTex.has(key)) return labelTex.get(key);
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const cx = c.getContext('2d');
-    const T = String(text).toUpperCase(); let px = 92;
+    const T = String(text).toUpperCase(), MAXW = 380; let px = 92;
     cx.font = `italic 800 ${px}px "Helvetica Neue", Arial, sans-serif`;
-    const wd = cx.measureText(T).width; if (wd > 470) { px = Math.floor(px * 470 / wd); cx.font = `italic 800 ${px}px "Helvetica Neue", Arial, sans-serif`; }
-    cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = dark ? '#14171c' : '#f6f4ee'; cx.fillText(T, 256, 60);
-    cx.fillRect(256 - Math.min(470, wd) / 2, 60 + px * 0.52, Math.min(470, wd), 5);
+    const wd = cx.measureText(T).width; if (wd > MAXW) { px = Math.floor(px * MAXW / wd); cx.font = `italic 800 ${px}px "Helvetica Neue", Arial, sans-serif`; }
+    cx.textAlign = 'left'; cx.textBaseline = 'middle'; cx.fillStyle = dark ? '#14171c' : '#f6f4ee';
+    const tw = Math.min(MAXW, wd), ms = Math.min(96, px * 1.05), x0 = 256 - (ms + 16 + tw) / 2;      // Zeichen der Marke links neben der Schrift
+    drawMark(cx, text, x0, 60 - ms / 2, ms); cx.fillText(T, x0 + ms + 16, 60);
+    cx.fillRect(x0 + ms + 16, 60 + px * 0.52, tw, 5);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; labelTex.set(key, t); return t;
 }
 /**
@@ -179,10 +182,10 @@ export function attachBody(g, J, hide, o) {
                 mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
             else if (mt.map) { mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; }
         });
-        // Markenschriftzug auf Brust und Rücken (erfundene Marken, nur Schrift)
+        // Markenschriftzug auf Brust und Rücken (erfundene Marken: eigenes Zeichen + Schrift)
         if (o.brand && topMeshes.length && o.gear !== 'hockey') {
             const jc = new THREE.Color(o.jacket), dark = jc.r * 0.3 + jc.g * 0.59 + jc.b * 0.11 > 0.36, tex = labelMap(o.brand, dark), y0 = shM.y;      // shM stammt aus dem ungestreckten Modell
-            for (const d of [decal(topMeshes, 0.08, y0 - 0.105, 0.06, 0.015, 1, tex), decal(topMeshes, 0, y0 - 0.1, 0.13, 0.0325, -1, tex)]) if (d) { d.castShadow = false; m.add(d); }
+            for (const d of [decal(topMeshes, 0.066, y0 - 0.105, 0.052, 0.013, 1, tex), decal(topMeshes, 0, y0 - 0.1, 0.13, 0.0325, -1, tex)]) if (d) { d.castShadow = false; m.add(d); }
         }
         // Frisur als Modell – ohne Kopfbedeckung; unter Helm und Mütze bleiben die einfachen Haare der Formelfigur
         const hairId = o.head === 'none' ? HAIR_MODELS[o.hairStyle || 'short'] : null;

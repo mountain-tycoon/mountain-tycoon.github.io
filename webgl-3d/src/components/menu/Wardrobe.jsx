@@ -4,6 +4,7 @@ import { makePlayerSkier } from '../../webgl/SkiFigure.js';
 import { bodyModelOn } from '../../webgl/SkiBody.js';
 import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, SKI_TYPES, CLOTH_BRANDS, getSkiType, setSkiType, getSelection, setSelection, presetSelection, composeOutfit,
     outfitById, getSportChoice, setSportChoice, getCanopyChoice, isUnlocked, BODY, getBody, setBody, getLabel, setLabel } from '../../webgl/SkiOutfits.js';
+import { markPath } from '../../webgl/BrandMarks.js';
 import { loadProgress } from '../../constants/campaign';
 import './Wardrobe.css';
 
@@ -202,6 +203,11 @@ function runStage(canvas, root, panel, viewRef) {
  * Die Figur steht auf einer Bühne im Scheinwerferlicht; je Schritt fährt die Kamera an das Körperteil heran.
  * Ziehen dreht die Figur, Mausrad bzw. zwei Finger zoomen. Jede Wahl wird sofort gespeichert.
  */
+// Zeichen einer (erfundenen) Marke – steht überall neben dem Markennamen
+function Mark({ name }) {
+    return <svg className="wd-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={markPath(name)} /></svg>;
+}
+
 const Wardrobe = ({ welcome = false, onDone = null }) => {
     const canvasRef = useRef(null), rootRef = useRef(null), panelRef = useRef(null);
     const [step, setStep] = useState(0);
@@ -238,7 +244,9 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
     const sportInfo = SPORTS.find(s => s.id === sport);
     const topSrc = outfitById(sel.top);
     const title = kit ? kit.name : whole ? whole.name : 'Eigene Mischung';
-    const sub = kit ? `${sportInfo.name} · ${kit.era}` : `${label || topSrc.brand} · Ski ${brand ? brand.name : outfitById(sel.ski).skiBrand}`;
+    const skiName = brand ? brand.name : outfitById(sel.ski).skiBrand;
+    const sub = kit ? <>{sportInfo.name} · {kit.era}</>
+        : <><Mark name={label || topSrc.brand} />{label || topSrc.brand} · Ski <Mark name={skiName} />{skiName}</>;
     const pickKit = (id) => { setChoice({ ...choice, [sport]: id }); setSportChoice(sport, id); };
     const pickLabel = (name) => { setSelection(sel); setLabel(name); setLabelState(name); };
     const open = OUTFITS.filter(o => isUnlocked(o, done));
@@ -246,7 +254,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
     const go = (n) => { setStep(Math.max(0, Math.min(STEPS.length - 1, n))); if (panelRef.current) panelRef.current.querySelector('.wd-body')?.scrollTo?.(0, 0); };
 
     /** Karten für ein Einzelteil (Kopf, Oberteil, Hose, Schuhe, Ski): je Outfit eine. */
-    const slotCards = (slotKey, text) => {
+    const slotCards = (slotKey, text, brandOf) => {
         const sl = SLOTS.find(s => s.key === slotKey);
         return (
             <div className="wd-grid">
@@ -255,7 +263,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                     return (
                         <button key={o.id} className={`wd-card ${sel[slotKey] === o.id ? 'on' : ''}`} onClick={() => apply({ ...sel, [slotKey]: o.id })}>
                             <i style={{ background: `linear-gradient(135deg, ${hex(c1)} 0 58%, ${hex(c2)} 58% 100%)` }} />
-                            <span><b>{text(o)}</b><small>{o.name} · {o.era}{sl.fit && FIT[o.fit] ? ' · ' + FIT[o.fit] : ''}</small></span>
+                            <span><b>{text(o)}</b><small>{brandOf ? <><Mark name={brandOf(o)} />{brandOf(o)} · </> : null}{o.name} · {o.era}{sl.fit && FIT[o.fit] ? ' · ' + FIT[o.fit] : ''}</small></span>
                         </button>
                     );
                 })}
@@ -313,7 +321,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                         {STEPS[step].text && <p>{STEPS[step].text}</p>}
                     </div>
 
-                    {stepKey === 'style' && kitCards(OUTFITS, whole?.id, (id) => apply(presetSelection(id)), (o) => `${o.era} · ${o.brand}`)}
+                    {stepKey === 'style' && kitCards(OUTFITS, whole?.id, (id) => apply(presetSelection(id)), (o) => <>{o.era} · <Mark name={o.brand} />{o.brand}</>)}
 
                     {stepKey === 'body' && (<>
                         <h3>Größe</h3>{chips(BODY.heights, body.height, (id) => applyBody({ height: id }))}
@@ -339,16 +347,16 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                     </>)}
 
                     {stepKey === 'top' && (<>
-                        {slotCards('top', (o) => `${o.torso === 'jacket' ? (o.fit === 'loose' ? 'Weite Jacke' : 'Steppjacke') : TOPS[o.torso] || 'Jacke'}`)}
+                        {slotCards('top', (o) => `${o.torso === 'jacket' ? (o.fit === 'loose' ? 'Weite Jacke' : 'Steppjacke') : TOPS[o.torso] || 'Jacke'}`, (o) => o.brand)}
                         <h3>Marke</h3>
                         <div className="wd-chips">
-                            <button className={`wd-chip ${label === null ? 'on' : ''}`} onClick={() => pickLabel(null)}>wie Oberteil ({topSrc.brand})</button>
-                            {CLOTH_BRANDS.map(n => <button key={n} className={`wd-chip brand ${label === n ? 'on' : ''}`} onClick={() => pickLabel(n)}>{n}</button>)}
+                            <button className={`wd-chip ${label === null ? 'on' : ''}`} onClick={() => pickLabel(null)}><Mark name={topSrc.brand} />wie Oberteil ({topSrc.brand})</button>
+                            {CLOTH_BRANDS.map(n => <button key={n} className={`wd-chip brand ${label === n ? 'on' : ''}`} onClick={() => pickLabel(n)}><Mark name={n} />{n}</button>)}
                         </div>
                     </>)}
 
-                    {stepKey === 'pants' && slotCards('pants', (o) => (o.torso === 'suit' ? 'Rennhose' : o.fit === 'loose' ? 'Weite Hose' : o.fit === 'tight' ? 'Enge Hose' : 'Skihose'))}
-                    {stepKey === 'boots' && slotCards('boots', (o) => 'Skischuh ' + o.brand)}
+                    {stepKey === 'pants' && slotCards('pants', (o) => (o.torso === 'suit' ? 'Rennhose' : o.fit === 'loose' ? 'Weite Hose' : o.fit === 'tight' ? 'Enge Hose' : 'Skihose'), (o) => o.brand)}
+                    {stepKey === 'boots' && slotCards('boots', () => 'Skischuh', (o) => o.brand)}
 
                     {stepKey === 'ski' && (<>
                         <h3>Bauart</h3>
@@ -364,12 +372,12 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                             {SKI_BRANDS.map(b => (
                                 <button key={b.id} className={`wd-card ${sel.ski === b.id ? 'on' : ''}`} onClick={() => apply({ ...sel, ski: b.id })}>
                                     <i style={{ background: `linear-gradient(135deg, ${hex(b.ski)} 0 58%, ${hex(b.skiTop)} 58% 100%)` }} />
-                                    <span><b>{b.name}</b></span>
+                                    <span><b><Mark name={b.name} />{b.name}</b></span>
                                 </button>
                             ))}
                         </div>
                         <h3>Dekor aus einem Outfit</h3>
-                        {slotCards('ski', (o) => o.skiBrand)}
+                        {slotCards('ski', () => 'Ski', (o) => o.skiBrand)}
                     </>)}
 
                     {stepKey === 'sport' && (<>

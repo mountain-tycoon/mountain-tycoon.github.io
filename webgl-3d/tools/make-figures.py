@@ -185,17 +185,19 @@ def ski_wear(S):
     # Steppwülste: Wulst je `per` Meter, scharfe Naht dazwischen. An den Armen zählt die Strecke längs des Arms.
     Q = [S.get('quilt', 1.0)]
     def roll(t, per, amp): return Q[0] * amp * (abs(math.sin(math.pi * t / per)) ** 0.6 - 0.5)
+    PER = S.get('per', 0.085)                    # Abstand der Steppnähte
     def arm_t(d, co):
         a = bones['upperarm_' + d[-1]]; b = bones['hand_' + d[-1]]; ax = (b - a).normalized(); return (co - a).dot(ax)
     def j_puff(d, co):
-        if d in ARM: return roll(arm_t(d, co), 0.085, 0.011)
+        if d in ARM: return roll(arm_t(d, co), PER, 0.011)
         if d == 'neck_01': return 0.0
-        return roll(co.z - zp, 0.085, 0.012)
-    GR = [0.036, 0.027, 0.017]; PLAIN = [False]
+        return roll(co.z - zp, PER, 0.012)
+    GR = [0.036, 0.027, 0.017]; PLAIN = [False]; zch = bones['spine_03'].z
     def j_grow(d, co):
         if d in ARM: return GR[1]
         if d == 'neck_01': return GR[2]
-        return GR[0]
+        # `waist`: zwischen Hüfte und Brust zusätzlich auffüllen – die Jacke fällt gerade, statt jede Körperform nachzuzeichnen
+        return GR[0] + (0 if PLAIN[0] else S.get('waist', 0)) * float(sm(0.0, 0.3, (co.z - zp) / (zch - zp))) * (1 - float(sm(0.75, 1.15, (co.z - zp) / (zch - zp))))
     jm = [flat_mat('ski_jacket', S['jacket'], 0.78), flat_mat('ski_trim', S.get('trim', [0.12, 0.13, 0.15]), 0.6), flat_mat('ski_band', S.get('band', [0.93, 0.94, 0.95]), 0.7)]
     zc = bones['spine_03'].z + 0.115
     def j_face(f, dom2):

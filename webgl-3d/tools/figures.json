@@ -379,7 +379,7 @@
     "boot"
    ],
    "smooth": 45,
-   "quilt": 0.7,
+   "quilt": 0.55,
    "tops": {
     "ski_shell": {
      "grow": [
@@ -408,7 +408,9 @@
     }
    },
    "tights": 0.008,
-   "tuck": 0.8
+   "tuck": 0.8,
+   "per": 0.115,
+   "waist": 0.015
   }
  },
  "hair_short": {
