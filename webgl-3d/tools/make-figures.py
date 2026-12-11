@@ -161,6 +161,10 @@ def ski_wear(S):
         if puff:
             for v in bm.verts: v.co += v.normal * puff(dom2[v.index], v.co)
             bm.normal_update()
+        if snap:                                    # Saum nach Aufblasen und Glätten wieder gerade ziehen (sonst franst er aus)
+            for v in bm.verts:
+                if v.is_boundary and v.co.z < snap[1] + 0.09: v.co.z = snap[1] - 0.004
+            bm.normal_update()
         if hull:                                    # Stiefel: je Seite die Hülle um Fuß und Knöchel – Zehen verschwinden
             for sgn in (-1, 1):
                 vs = [v for v in bm.verts if v.co.x * sgn > 0]

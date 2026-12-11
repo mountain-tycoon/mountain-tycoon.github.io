@@ -205,7 +205,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `hair_…` mit `like: 'skier'`, `only: 'hair'`; Textur grau, im Spiel mit der Haarfarbe getönt), an den Kopfknochen
   gehängt – NUR ohne Kopfbedeckung (`o.head === 'none'`, `HAIR_MODELS`); unter Helm und Mütze bleiben die Formelhaare
   (`hairForm`). Unter Helm/Mütze wird der Schädel etwas flacher skaliert (`cov`), sonst sticht er hinten durch.
-  Bekannt: am Saum dünner Oberteile blitzt stellenweise die Hose durch; langes Haar liegt im Rucksack.
+  Saum: `shell` zieht ihn NACH dem Aufblasen und Glätten noch einmal gerade (`snap`), und die Hose bleibt unter dem
+  Oberteil eng (`tuck` 0,8) – sonst franst der Saum aus und die Hose blitzt durch. Ohne Kopfbedeckung und mit langem
+  Haar, Pferdeschwanz oder Zopf entfällt der Rucksack (`composeOutfit`), das Haar läge sonst darin.
 - Figuren-Editor (Dez. 2026, `components/menu/Wardrobe.jsx` + `Wardrobe.css`, Wunsch: „sukzessives Menü mit Zoom, fancy
   im Rampenlicht"): bildfüllend über dem Menü (`wd-root`), die Figur steht auf einem Podest im Scheinwerferlicht
   (`buildStage`: Spot mit Schatten, zwei farbige Gegenlichter, sichtbare Lichtkegel, Staub), rechts – am Handy unten –

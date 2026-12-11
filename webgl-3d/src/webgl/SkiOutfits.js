@@ -287,6 +287,7 @@ export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = n
     const st = getSkiType(); out.skiLen = st.len; out.skiWide = st.wide;
     out.brand = getLabel() || out.brand;
     if (body.hat === false) { out.head = 'none'; if (out.eyes === 'goggles') out.eyes = 'none'; }
+    if (body.hat === false && ['long', 'pony', 'braids'].includes(body.hairStyle)) out.pack = false;      // langes Haar läge sonst im Rucksack
     return Object.assign(out, bodyFields(body));
 }
 /** Kurzer Schlüssel der Auswahl (ändert er sich, wird die Figur neu gebaut). */

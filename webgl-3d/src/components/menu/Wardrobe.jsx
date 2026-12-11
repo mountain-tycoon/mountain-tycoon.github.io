@@ -65,9 +65,9 @@ function buildStage(scene) {
         m.position.copy(from); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), to.clone().sub(from).normalize());
         m.userData = { q: m.quaternion.clone(), op }; scene.add(m); beams.push(m); return m;
     };
-    beam(new THREE.Vector3(0.9, 4.4, 2.6), new THREE.Vector3(0, -0.07, 0), 1.25, 0xfff0d8, 0.24);
-    beam(new THREE.Vector3(-3.4, 4.2, -2.2), new THREE.Vector3(0, -0.07, 0), 0.9, 0x6fa8ff, 0.2);
-    beam(new THREE.Vector3(3.5, 4.0, -2.0), new THREE.Vector3(0, -0.07, 0), 0.9, 0xffb878, 0.16);
+    beam(new THREE.Vector3(0.9, 4.4, 2.6), new THREE.Vector3(0, -0.07, 0), 1.25, 0xfff0d8, 0.42);
+    beam(new THREE.Vector3(-3.4, 4.2, -2.2), new THREE.Vector3(0, -0.07, 0), 0.9, 0x6fa8ff, 0.36);
+    beam(new THREE.Vector3(3.5, 4.0, -2.0), new THREE.Vector3(0, -0.07, 0), 0.9, 0xffb878, 0.3);
     // Staub im Licht
     const N = 110, pos = new Float32Array(N * 3), seed = new Float32Array(N);
     for (let i = 0; i < N; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 1.5; pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = Math.random() * 2.6; pos[i * 3 + 2] = Math.sin(a) * r; seed[i] = Math.random() * 6.283; }
