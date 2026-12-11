@@ -347,7 +347,7 @@
   "macro": {
    "gender": 0.96,
    "age": 0.42,
-   "muscle": 0.52,
+   "muscle": 0.4,
    "weight": 0.42,
    "height": 0.5
   },
@@ -424,7 +424,8 @@
    "per": 0.115,
    "waist": 0.015,
    "blocks": true,
-   "yokeDrop": 0.135
+   "yokeDrop": 0.135,
+   "flatChest": 0.0
   }
  },
  "hair_short": {
@@ -498,7 +499,76 @@
    "cupsize": 0.28,
    "firmness": 0.65
   },
-  "skin": "young_caucasian_female"
+  "skin": "young_caucasian_female",
+  "ski": {
+   "jacket": [
+    1,
+    1,
+    1
+   ],
+   "trim": [
+    0.5,
+    0.5,
+    0.5
+   ],
+   "pants": [
+    0.8,
+    0.8,
+    0.8
+   ],
+   "strip": [
+    "glove",
+    "boot"
+   ],
+   "smooth": 45,
+   "quilt": 0.55,
+   "tops": {
+    "ski_shell": {
+     "grow": [
+      0.04,
+      0.03,
+      0.018
+     ],
+     "quilt": 0,
+     "smooth": 14
+    },
+    "ski_sweater": {
+     "grow": [
+      0.02,
+      0.016,
+      0.011
+     ],
+     "smooth": 14
+    },
+    "ski_suit": {
+     "grow": [
+      0.009,
+      0.007,
+      0.005
+     ],
+     "smooth": 7
+    },
+    "ski_vest": {
+     "grow": [
+      0.043,
+      0.03,
+      0.02
+     ],
+     "quilt": 0.6,
+     "smooth": 40,
+     "cuts": 1,
+     "vest": true,
+     "plain": false
+    }
+   },
+   "tights": 0.008,
+   "tuck": 0.8,
+   "per": 0.115,
+   "waist": 0.015,
+   "blocks": true,
+   "yokeDrop": 0.135,
+   "flatChest": 0.014
+  }
  },
  "hairf_short": {
   "like": "skier_f",

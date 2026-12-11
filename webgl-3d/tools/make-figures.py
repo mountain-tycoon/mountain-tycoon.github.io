@@ -36,7 +36,6 @@ sv = lambda n: importlib.import_module('bl_ext.user_default.mpfb.services.' + n)
 HumanService = sv('humanservice').HumanService
 TargetService = sv('targetservice').TargetService
 macro = TargetService.get_default_macro_info_dict()
-print('MACRO', {k: v for k, v in macro.items() if not isinstance(v, dict)})
 for k, v in CFG.get('macro', {}).items():
     if isinstance(v, dict): macro[k].update(v)
     else: macro[k] = v
@@ -145,6 +144,22 @@ def ski_wear(S):
     def is_boot(d, co): return bool(d) and (d[:-2] in ('foot', 'ball') or (d[:-2] == 'calf' and co.z < 0.25))
     def is_glove(d, co): return bool(d) and d[:-2].split('_')[0] in ('hand', 'index', 'middle', 'pinky', 'ring', 'thumb')
     covered = set()
+    if S.get('flatChest') is not None:           # Brust des Körpers vor dem Einkleiden einebnen – sonst zeichnet jedes Oberteil Brustmuskeln bzw. Busen nach
+        # Was vor der Linie des Brustbeins liegt (plus `flatChest` Meter Spielraum), wird auf sie zurückgedrückt; nur zu glätten
+        # reichte nicht (60 Durchgänge ließen noch 8 mm Brustmuskel stehen).
+        bm = bmesh.new(); bm.from_mesh(base.data); bm.verts.ensure_lookup_table(); dom = dom_of(bm)
+        z0, z1 = zn - 0.3, zn - 0.04
+        vs = [v for v in bm.verts if dom[v.index] and dom[v.index] not in ARM and z0 < v.co.z < z1 and abs(v.co.x) < 0.19 and v.co.y < 0]
+        mid = sorted((v.co.z, v.co.y) for v in vs if abs(v.co.x) < 0.02)
+        def stern(z):
+            near = [y for zz, y in mid if abs(zz - z) < 0.025]; return max(near) if near else None
+        for v in vs:
+            ys = stern(v.co.z)
+            if ys is None: continue
+            lim = ys - S['flatChest'] * float(sm(z0, z0 + 0.06, v.co.z)) * (1 - float(sm(z1 - 0.06, z1, v.co.z)))
+            if v.co.y < lim: v.co.y = lim + (v.co.y - lim) * 0.12
+        for _ in range(12): bmesh.ops.smooth_vert(bm, verts=vs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        bm.to_mesh(base.data); bm.free()
     def shell(name, pick, grow, mats, cuts=0, smooth=3, puff=None, facemat=None, snap=None, floor=None, hull=False, cutz=None, trim=None):
         ob = base.copy(); ob.data = base.data.copy(); ob.name = name; bpy.context.scene.collection.objects.link(ob)
         for md in list(ob.modifiers):

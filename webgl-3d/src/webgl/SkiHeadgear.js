@@ -161,3 +161,85 @@ export function makeGoggles(o, overHelmet) {
     }
     return g;
 }
+
+// ----- Mütze, Stirnband -----
+const knitTex = (base, trim, stripes) => canvasTex(['knit', base, trim, stripes].join('|'), 256, 128, (x, W, H) => {
+    // u läuft um den Kopf, v vom Rand (unten im Bild = oben an der Mütze, die Textur steht kopf) zur Spitze
+    x.fillStyle = css(base); x.fillRect(0, 0, W, H);
+    if (stripes) { x.fillStyle = css(trim); x.fillRect(0, H * 0.3, W, H * 0.07); x.fillRect(0, H * 0.46, W, H * 0.07);
+        for (let i = 0; i < 16; i++) { x.beginPath(); const u = i * W / 16; x.moveTo(u, H * 0.445); x.lineTo(u + W / 32, H * 0.385); x.lineTo(u + W / 16, H * 0.445); x.closePath(); x.fill(); } }
+    for (let i = 0; i < 64; i++) {      // Rippen: heller Grat, dunkle Rille
+        const u = i * W / 64;
+        x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(u, 0, 1.4, H);
+        x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(u + 2, 0, 1.2, H);
+    }
+    x.fillStyle = 'rgba(0,0,0,0.1)'; for (let j = 0; j < H; j += 4) x.fillRect(0, j, W, 1);      // Maschenreihen
+});
+const lathe = (pts, seg = 36) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg);
+let pomGeo = null;
+const pomGeometry = () => {
+    if (pomGeo) return pomGeo;
+    pomGeo = new THREE.IcosahedronGeometry(0.03, 3); const p = pomGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * Math.sin(i * 12.9898) * Math.cos(i * 4.137); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }      // zottelig
+    pomGeo.computeVertexNormals(); return pomGeo;
+};
+/** Strickmütze: Krone mit leichtem Überhang nach hinten, umgeschlagener Rippenrand, Markenetikett; `bobble` = mit Bommel und Zierstreifen. */
+export function makeBeanie(o, bobble) {
+    const g = new THREE.Group(), doc = typeof document !== 'undefined';
+    const tex = doc ? knitTex(o.headCol, o.headTrim, bobble) : null, cuffT = doc ? knitTex(bobble ? o.headTrim : o.headCol, o.headTrim, false) : null;
+    for (const t of [tex, cuffT]) if (t) { t.wrapS = THREE.RepeatWrapping; }
+    const mk = (t, col) => new THREE.MeshStandardMaterial({ color: doc ? 0xffffff : col, map: t, roughness: 0.96, side: THREE.DoubleSide });
+    const crown = new THREE.Mesh(lathe(bobble
+        ? [[0.0865, 0.0], [0.087, 0.03], [0.083, 0.06], [0.072, 0.085], [0.052, 0.104], [0.026, 0.114], [0, 0.117]]
+        : [[0.0865, 0.0], [0.0875, 0.03], [0.085, 0.062], [0.077, 0.09], [0.062, 0.112], [0.04, 0.127], [0.018, 0.133], [0, 0.134]]), mk(tex, o.headCol));
+    crown.castShadow = true; g.add(crown);
+    const cuff = new THREE.Mesh(lathe([[0.0885, -0.004], [0.0915, 0.0], [0.0925, 0.02], [0.0915, 0.04], [0.088, 0.044]]), mk(cuffT, o.headCol)); g.add(cuff);
+    // Etikett vorn links am Rand
+    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.016, 0.002), new THREE.MeshStandardMaterial({ color: bobble ? o.headCol : o.headTrim, roughness: 0.7 }));
+    tag.position.set(Math.sin(0.5) * 0.0925, 0.02, Math.cos(0.5) * 0.0925); tag.rotation.y = 0.5; g.add(tag);
+    if (bobble) { const pom = new THREE.Mesh(pomGeometry(), new THREE.MeshStandardMaterial({ color: o.headTrim, roughness: 1, flatShading: true })); pom.position.y = 0.138; pom.castShadow = true; g.add(pom); }
+    g.scale.set(0.97, 1, 1.07); g.position.set(0, 0.012, -0.006); g.rotation.x = -0.2;      // in die Stirn gezogen, hinten tiefer
+    return g;
+}
+/** Stirnband: breites Strickband, über den Ohren breiter, mit Etikett. */
+export function makeHeadband(o) {
+    const g = new THREE.Group(), doc = typeof document !== 'undefined';
+    const t = doc ? knitTex(o.headCol, o.headTrim, true) : null; if (t) t.wrapS = THREE.RepeatWrapping;
+    const band = new THREE.Mesh(lathe([[0.083, -0.026], [0.0865, -0.02], [0.0875, 0.0], [0.0865, 0.02], [0.083, 0.026]]), new THREE.MeshStandardMaterial({ color: doc ? 0xffffff : o.headCol, map: t, roughness: 0.96, side: THREE.DoubleSide }));
+    band.castShadow = true; g.add(band);
+    g.scale.set(0.97, 1, 1.07); g.position.set(0, 0.04, -0.006); g.rotation.x = -0.32;
+    return g;
+}
+
+// ----- Sonnenbrille -----
+const glassShape = (() => {      // ein Glas, leicht trapezförmig mit runden Ecken (Mitte im Ursprung, Nase bei −x)
+    const s = new THREE.Shape(), w = 0.0235, h = 0.0165, r = 0.007;
+    s.moveTo(-w + r, h); s.lineTo(w - r * 0.6, h + 0.0015); s.quadraticCurveTo(w + 0.002, h + 0.001, w + 0.002, h - r);
+    s.lineTo(w - 0.002, -h + r * 1.3); s.quadraticCurveTo(w - 0.004, -h, w - r * 1.6, -h);
+    s.lineTo(-w + r * 1.5, -h + 0.001); s.quadraticCurveTo(-w, -h + 0.002, -w, -h + r * 1.4); s.lineTo(-w, h - r); s.quadraticCurveTo(-w, h, -w + r, h);
+    return s;
+})();
+let glassGeo = null, rimGeo = null;
+/** Sonnenbrille: zwei getönte Gläser mit Verlauf in kräftiger Fassung, Steg, Backen und Bügel bis hinter die Ohren. */
+export function makeShades(o) {
+    const g = new THREE.Group(), doc = typeof document !== 'undefined';
+    if (!glassGeo) {
+        glassGeo = new THREE.ShapeGeometry(glassShape, 10);
+        const uv = glassGeo.attributes.uv, p = glassGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + p.getX(i) / 0.06, 0.5 + p.getY(i) / 0.04);
+        rimGeo = new THREE.ExtrudeGeometry(glassShape, { depth: 0.004, bevelEnabled: true, bevelSize: 0.0028, bevelThickness: 0.001, bevelSegments: 2, curveSegments: 10 });
+    }
+    const lt = doc ? lensTex(o.lens) : null;
+    const lensM = new THREE.MeshStandardMaterial({ color: doc ? 0x8a8f99 : o.lens, map: lt, emissive: 0xffffff, emissiveMap: lt, emissiveIntensity: doc ? 0.22 : 0, roughness: 0.12, metalness: 0.4 });
+    if (!doc) lensM.emissive.set(0x000000);
+    const frameM = new THREE.MeshStandardMaterial({ color: o.strap, roughness: 0.35, metalness: 0.1 });
+    for (const sx of [-1, 1]) {
+        const eye = new THREE.Group(); eye.position.set(sx * 0.0315, 0.006, 0.0745); eye.rotation.y = sx * 0.2; eye.rotation.x = 0.06; eye.scale.x = -sx; g.add(eye);
+        const rim = new THREE.Mesh(rimGeo, frameM); rim.position.z = -0.004; rim.castShadow = true; eye.add(rim);
+        const glass = new THREE.Mesh(glassGeo, lensM); glass.position.z = 0.0013; eye.add(glass);
+        const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.01, 0.01), frameM); hinge.position.set(sx * 0.061, 0.014, 0.064); g.add(hinge);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.007, 0.088), frameM); arm.position.set(sx * 0.069, 0.014, 0.02); arm.rotation.y = -sx * 0.1; arm.rotation.x = 0.04; g.add(arm);
+        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.006, 0.026), frameM); tip.position.set(sx * 0.073, 0.004, -0.032); tip.rotation.x = 0.75; g.add(tip);
+    }
+    const bridge = new THREE.Mesh(new THREE.TorusGeometry(0.0085, 0.0024, 5, 10, Math.PI), frameM); bridge.position.set(0, 0.008, 0.0775); g.add(bridge);
+    return g;
+}

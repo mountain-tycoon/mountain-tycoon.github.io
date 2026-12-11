@@ -225,6 +225,21 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   unter dem Hals) und `ski_cap` (Passe am Oberarm) – das Spiel färbt sie aus den Outfit-Feldern `sleeve`, `yoke`
   (ohne Angabe Jackenfarbe). Weste (`torso: 'vest'`, Outfit „Hüttenrunde"): eigenes Netz `ski_vest` (Variante mit
   `vest: true`: Rumpf + Kragen, Armausschnitt als gerade Ebene `VEST_TRIM`), gezeigt ÜBER `ski_sweater` in der Farbe `under`.
+- Brust einebnen (`flatChest` in `figures.json`, Dez. 2026 – der Nutzer sah an BEIDEN Geschlechtern Brüste): vor dem
+  Einkleiden wird am Körper alles, was vor der Brustbein-Linie liegt, auf sie zurückgedrückt (Wert = Spielraum in Metern:
+  Mann 0, Frau 0,014), danach kurz geglättet. Nur zu glätten reichte nicht (60 Durchgänge ließen 8 mm Brustmuskel und die
+  Brustwarzen stehen – in Rennanzug und T-Shirt gut zu sehen). Die Modell-Adressen tragen `?v=…` (`FILES` in `SkiBody.js`):
+  nach jedem Neubau hochzählen, sonst zeigt der Browser des Nutzers das alte Modell.
+- Oberteile sind MODELLE (Dez. 2026, Wunsch: „spezielle Modelle, spezielle Farbkombinationen … nicht ultra komplex"): im
+  Schritt „Oberteil" wählt man ein Stück eines erfundenen Herstellers in fester Farbstellung (`topModels()` = Oberteile
+  der Outfits mit Modellnamen `TOP_NAMES` + Einzelstücke `EXTRA_TOPS`); die frühere freie Markenwahl ist weg (die Marke
+  gehört zum Modell, `getLabel` wirkt bei Alpin nicht mehr). Einzelstücke: Strickpullis (`pattern: 'knit'`), T-Shirts
+  und Hawaii-Hemden (`torso: 'tee'`, `pattern: 'hawaii'`). `tee` nimmt das Pullover-Netz und färbt Ärmel unter der Passe,
+  Bund und Kragen in Hautfarbe (kurzer Ärmel); Muster sind Zeichenflächen (`patternMap` in `SkiBody.js`), von vorn
+  aufgelegt (`frontUV`). Ein neues Modell = ein Eintrag in `EXTRA_TOPS` (Marke, Name, Art, Farben).
+- Mützen, Stirnband, Sonnenbrille (`makeBeanie`, `makeHeadband`, `makeShades` in `SkiHeadgear.js`): Strickmütze als
+  gedrehtes Profil mit Rippenstrick-Textur, umgeschlagenem Rand, Etikett, zotteligem Bommel; Sonnenbrille mit kräftiger
+  Fassung (ausgezogene Form), Verlaufsgläsern, Bügeln. Die Schirmmütze von 1935 ist noch die alte.
 - Helm und Skibrille (`SkiHeadgear.js`, Dez. 2026 – die alten Kugelsegmente fand der Nutzer „überhaupt nicht gut"): Helm =
   geformte Schale (hoher Stirnausschnitt, Schirmkante, unter der Kopfmitte gerade über die Ohren hinunter – als Kugel zog
   sie sich ein und die Ohrpolster hingen wie Kopfhörer heraus), Dekor von OBEN aufgelegt (Mittelbahn, Lüftungsschlitze,

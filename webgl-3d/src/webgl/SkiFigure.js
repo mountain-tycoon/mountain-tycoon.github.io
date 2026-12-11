@@ -9,7 +9,7 @@
 // ============================================================
 import { attachBody, bodyModelOn } from './SkiBody.js';
 import { drawMark } from './BrandMarks.js';
-import { makeHelmet, makeGoggles } from './SkiHeadgear.js';
+import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades } from './SkiHeadgear.js';
 import * as THREE from 'three';
 import { composeOutfit } from './SkiOutfits.js';
 
@@ -401,18 +401,9 @@ export function makePlayerSkier(o = composeOutfit()) {
         head.add(makeHelmet(o));
     } else if (o.head !== 'none') {
         if (o.head === 'beanie' || o.head === 'bobble') {
-            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), M.helmet);
-            cap.scale.set(1, o.head === 'beanie' ? 1.2 : 1.05, 1); cap.position.y = 0.02; cap.castShadow = true; head.add(cap);
-            const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.035, 16), M.helmetTrim);
-            brim.position.y = 0.03; head.add(brim);
-            if (o.head === 'bobble') {
-                const pom = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), M.helmetTrim);
-                pom.position.y = 0.118; head.add(pom);
-            }
+            head.add(makeBeanie(o, o.head === 'bobble'));                                          // Strickmütze mit Rippenrand (SkiHeadgear.js)
         } else if (o.head === 'headband') {
-            // über der Stirn, nach hinten gekippt – gerade aufgesetzt lag es ohne Brille über den Augen
-            const band = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.032, 16), M.helmet);
-            band.position.y = 0.044; band.rotation.x = -0.3; head.add(band);
+            head.add(makeHeadband(o));
         } else {
             // Schirmmütze mit Ohrenklappen
             const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), M.helmet);
@@ -474,7 +465,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         form.push(...head.children.slice(beard0));
     }
     if (o.eyes === 'goggles') {
-        head.add(makeGoggles(o, o.head === 'helmet'));                                             // große Scheibe mit Verlauf, Rahmen, Band mit Schrift
+        head.add(makeGoggles(o, o.head === 'helmet' || o.head === 'beanie' || o.head === 'bobble'));                                             // große Scheibe mit Verlauf, Rahmen, Band mit Schrift
     } else if (o.eyes === 'cage') {
         // Eishockey: Gitter vor dem Gesicht
         const A = Math.PI * 0.44, H = Math.PI * 0.62;
@@ -487,15 +478,7 @@ export function makePlayerSkier(o = composeOutfit()) {
             hoop.position.y = y + 0.004; head.add(hoop);
         }
     } else if (o.eyes === 'shades') {
-        // Sonnenbrille: zwei Gläser, Steg, Bügel
-        for (const sx of [-1, 1]) {
-            const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 10), M.lens);
-            glass.rotation.x = Math.PI / 2; glass.scale.set(1.25, 1, 1); glass.position.set(sx * 0.028, 0.008, 0.066); head.add(glass);
-            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.006, 0.07), M.strap);
-            arm.position.set(sx * 0.066, 0.01, 0.028); head.add(arm);
-        }
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.005, 0.005), M.strap);
-        bridge.position.set(0, 0.012, 0.068); head.add(bridge);
+        head.add(makeShades(o));                                                                   // Fassung mit getönten Verlaufsgläsern, Bügel
     }
 
     const mkArm = (x) => {

@@ -169,6 +169,30 @@ const LABELS = {
 OUTFITS.push(...REWARD_OUTFITS);
 for (const o of OUTFITS) { const l = LABELS[o.id]; o.brand = o.brand || (l ? l[0] : 'Gipfelwerk'); o.skiBrand = o.skiBrand || (l ? l[1] : 'Gipfelwerk'); }
 
+// ===== OBERTEILE ALS MODELLE =====
+// (Dez. 2026, Wunsch des Nutzers: „spezielle Modelle, spezielle Farbkombinationen … nicht alles auf alles anpassbar".)
+// Jedes Oberteil ist EIN Modell eines (erfundenen) Herstellers in fester Farbstellung – gewählt wird das Modell, nichts
+// daran ist einzeln verstellbar. Die Oberteile der Outfits tragen ihren Modellnamen in `TOP_NAMES`; dazu kommen Stücke,
+// die zu keinem ganzen Outfit gehören (`EXTRA_TOPS`: Strickpullis, T-Shirts, Hawaii-Hemden). `torso: 'tee'` = kurze Ärmel
+// (SkiBody.js färbt die Ärmel in Hautfarbe), `pattern` = aufgelegtes Muster ('knit' Norweger-Passe, 'hawaii' Blüten).
+const TOP_NAMES = { modern: 'Kandahar', freeride: 'Nordwand Shell', white: 'Mont Blanc', night: 'Nachtfalter', vest: 'Hüttenrunde', park: 'Pipeline',
+    racer: 'Weltcup', neon: 'Neon 86', seventies: 'Skilehrer', sixties: 'Kitz 62', pioneer: 'Arlberg', patrol: 'Bergwacht', groomer: 'Frühschicht', champion: 'Kristallkugel' };
+const XT = { bands: 0, pack: false, packCol: 0x16191e, glove: 0x16191e, fit: 'normal' };
+export const EXTRA_TOPS = [
+    { ...XT, id: 't_knit', name: 'Norweger', kind: 'Strickpulli', brand: 'Lodenfrei', torso: 'sweater', pattern: 'knit', jacket: 0x1d3f73, panel: 0xf2ead8, trim: 0xc8371f, glove: 0xf2ead8 },
+    { ...XT, id: 't_knit2', name: 'Kaminabend', kind: 'Strickpulli', brand: 'Sportalm-Sepp', torso: 'sweater', pattern: 'knit', jacket: 0xefe6d2, panel: 0xa3271c, trim: 0x2c4a36 },
+    { ...XT, id: 't_knit3', name: 'Tannengrün', kind: 'Strickpulli', brand: 'Gipfelwerk', torso: 'sweater', pattern: 'knit', jacket: 0x2c4a36, panel: 0xefe6d2, trim: 0xd9a129 },
+    { ...XT, id: 't_tee', name: 'Firn', kind: 'T-Shirt', brand: 'Burten', torso: 'tee', jacket: 0xf2f2f0, panel: 0x16191e, trim: 0x16191e },
+    { ...XT, id: 't_tee2', name: 'Sulz', kind: 'T-Shirt', brand: 'Spyda', torso: 'tee', jacket: 0x16191e, panel: 0x9be53a, trim: 0x9be53a },
+    { ...XT, id: 't_hawaii', name: 'Aloha', kind: 'Hawaii-Hemd', brand: 'Ellessa', torso: 'tee', pattern: 'hawaii', jacket: 0xd9412b, panel: 0xf6e9c8, trim: 0x1f8a6a },
+    { ...XT, id: 't_hawaii2', name: 'Lagune', kind: 'Hawaii-Hemd', brand: 'Mammuth', torso: 'tee', pattern: 'hawaii', jacket: 0x1f7fa8, panel: 0xf6e9c8, trim: 0xf08a24 }
+];
+const TOP_KIND = { sweater: 'Pullover', suit: 'Rennanzug', vest: 'Steppweste' };
+for (const o of OUTFITS) { o.topName = TOP_NAMES[o.id] || o.name; o.kind = o.torso === 'jacket' ? (o.fit === 'loose' ? 'Weite Jacke' : 'Steppjacke') : TOP_KIND[o.torso] || 'Jacke'; }
+for (const t of EXTRA_TOPS) t.topName = t.name;
+/** Alle wählbaren Oberteile (Modelle): die der Outfits und die Einzelstücke. */
+export const topModels = () => [...OUTFITS, ...EXTRA_TOPS];
+
 // ===== BEKLEIDUNGSMARKE =====
 // Schriftzug auf Brust und Rücken der Jacke (SkiBody.js). Ohne eigene Wahl gilt die Marke des gewählten Oberteils.
 // Wie bei den Ski: erfundene, nur angelehnte Namen – keine echten Marken, keine Logos.
@@ -256,7 +280,7 @@ export function addWaxWear(m) {
 // Jedes Teil lässt sich einzeln aus einem der Outfits nehmen. Ein Teil = die Felder, die es mitbringt.
 export const SLOTS = [
     { key: 'head',  label: 'Kopf',     fields: ['head', 'headCol', 'headTrim', 'hair', 'eyes', 'lens', 'strap'] },
-    { key: 'top',   label: 'Oberteil', fields: ['torso', 'jacket', 'yoke', 'sleeve', 'under', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove', 'brand'], fit: 'topFit' },
+    { key: 'top',   label: 'Oberteil', fields: ['torso', 'pattern', 'jacket', 'yoke', 'sleeve', 'under', 'panel', 'trim', 'bands', 'pack', 'packCol', 'glove', 'brand'], fit: 'topFit' },
     { key: 'pants', label: 'Hose',     fields: ['pants', 'knee'], fit: 'pantsFit' },
     { key: 'boots', label: 'Schuhe',   fields: ['boot', 'bootDark'] },
     { key: 'ski',   label: 'Ski',      fields: ['ski', 'skiTop', 'pole', 'skiBrand'] }
@@ -272,7 +296,7 @@ export function getSelection() {
     if (raw && raw[0] === '{') { try { data = JSON.parse(raw); } catch { data = null; } }
     for (const sl of SLOTS) {
         const id = data ? data[sl.key] : raw;                 // früher stand hier nur die Id eines ganzen Outfits
-        const ok = OUTFITS.some(o => o.id === id) || (sl.key === 'ski' && SKI_BRANDS.some(b => b.id === id));
+        const ok = OUTFITS.some(o => o.id === id) || (sl.key === 'ski' && SKI_BRANDS.some(b => b.id === id)) || (sl.key === 'top' && EXTRA_TOPS.some(t => t.id === id));
         sel[sl.key] = ok ? id : OUTFITS[0].id;
     }
     return sel;
@@ -308,12 +332,11 @@ export function composeOutfit(sel = getSelection(), sport = 'alpin', sportId = n
     }
     const out = {};
     for (const sl of SLOTS) {
-        const src = (sl.key === 'ski' && partById(sel[sl.key])) || outfitById(sel[sl.key]);
+        const src = (sl.key === 'ski' && partById(sel[sl.key])) || (sl.key === 'top' && EXTRA_TOPS.find(t => t.id === sel.top)) || outfitById(sel[sl.key]);
         for (const f of sl.fields) out[f] = src[f];
         if (sl.fit) out[sl.fit] = src.fit || 'normal';
     }
     const st = getSkiType(); out.skiLen = st.len; out.skiWide = st.wide;
-    out.brand = getLabel() || out.brand;
     if (body.hat === false) { out.head = 'none'; if (out.eyes === 'goggles') out.eyes = 'none'; }
     if (body.hat === false && ['long', 'pony', 'braids'].includes(body.hairStyle)) out.pack = false;      // langes Haar läge sonst im Rucksack
     return Object.assign(out, bodyFields(body));
