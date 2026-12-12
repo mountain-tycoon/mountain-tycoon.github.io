@@ -130,7 +130,7 @@ const LIFT_LOOKS = {
 let LIFT_ENV = null;
 const SHINY = new Set();
 let LIFT_DAY = 1;
-const shine = (m, k = 0.5) => { m.userData.env = k; SHINY.add(m); if (LIFT_ENV) { m.envMap = LIFT_ENV; m.envMapIntensity = k * LIFT_DAY; m.needsUpdate = true; } return m; };
+export const shine = (m, k = 0.5) => { m.userData.env = k; SHINY.add(m); if (LIFT_ENV) { m.envMap = LIFT_ENV; m.envMapIntensity = k * LIFT_DAY; m.needsUpdate = true; } return m; };
 export function setLiftEnv(tex) { LIFT_ENV = tex; for (const m of SHINY) { m.envMap = tex; m.envMapIntensity = m.userData.env * LIFT_DAY; m.needsUpdate = true; } }
 /** Helligkeit der Spiegelung (1 = Tag): die Umgebungskarte zeigt einen Taghimmel, nachts muss sie gedimmt werden. */
 export function setLiftDay(k) { if (Math.abs(k - LIFT_DAY) < 0.01) return; LIFT_DAY = k; for (const m of SHINY) if (m.envMap) m.envMapIntensity = m.userData.env * k; }

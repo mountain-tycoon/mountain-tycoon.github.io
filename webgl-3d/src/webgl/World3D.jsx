@@ -63,7 +63,7 @@ const UNLOCK = {
     liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, hotel_mega: 5, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
     // ab dem 6. Level
-    heliport: 5, airport: 5, liftrack: 2, liftrack2: 5, train: 1, terra_flat: 2, terra_up: 2, terra_down: 2
+    heliport: 5, airport: 5, avaguard: 2, skywalk: 3, heliski: 6, liftrack: 2, liftrack2: 5, train: 1, terra_flat: 2, terra_up: 2, terra_down: 2
 };
 /** Index des Levels, ab dem das Werkzeug frei ist – oder -1, wenn es hier schon gewählt werden darf. */
 const lockedUntil = (item, level) => {
@@ -102,7 +102,7 @@ const CATEGORIES = [
             { key: 'piste',   tool: 'piste', lit: false, width: 'medium', icon: '🎿', name: 'Piste', group: 'Piste', variant: 'mittel', cost: 'ab €2k' },
             { key: 'piste_w', tool: 'piste', lit: false, width: 'wide',   icon: '🎿', name: 'Piste', group: 'Piste', variant: 'breit',  cost: 'ab €3k' },
             { key: 'piste_xw', tool: 'piste', lit: false, width: 'xwide', icon: '🎿', name: 'Piste', group: 'Piste', variant: 'extrabreit', cost: 'ab €4k' },
-            { key: 'piste_lit', tool: 'piste', lit: true, width: 'medium', icon: '💡', name: 'Piste + Flutlicht', cost: 'ab €3k' },
+            { key: 'piste_lit', tool: 'terra', kind: 'flood', icon: '💡', name: 'Flutlicht', cost: '€900 je Mast' },
             { key: 'loipe', tool: 'piste', lit: false, width: 'loipe', icon: '⛷️', name: 'Langlaufloipe', cost: 'ab €1k' }
         ]
     },
@@ -173,6 +173,7 @@ const CATEGORIES = [
             { key: 'medical',    tool: 'build', icon: '⛑️', name: 'Medizin', group: 'Medizin', variant: 'Station', cost: 65000 },
             { key: 'hospital',   tool: 'build', icon: '🏥', name: 'Medizin', group: 'Medizin', variant: 'Klinik',  cost: 325000 },
             { key: 'cannon_s',   tool: 'build', icon: '❄️', name: 'Beschneiung', group: 'Beschneiung', variant: 'klein',  cost: 9800 },
+            { key: 'avaguard',   tool: 'build', icon: '🛡️', name: 'Lawinenverbauung', cost: 140000 },
             { key: 'snowcannon', tool: 'build', icon: '❄️', name: 'Beschneiung', group: 'Beschneiung', variant: 'mittel', cost: 29200 },
             { key: 'cannon_l',   tool: 'build', icon: '🗼', name: 'Beschneiung', group: 'Beschneiung', variant: 'Lanze',  cost: 55200 },
             { key: 'reservoir',   tool: 'build', icon: '💧', name: 'Wasser', group: 'Wasser', variant: 'Speicher', cost: 97500 },
@@ -192,6 +193,8 @@ const CATEGORIES = [
             { key: 'paraglide',  tool: 'build', icon: '🪂', name: 'Gleitschirm-Startplatz', cost: 68000 },
             { key: 'heliport',   tool: 'build', icon: '🚁', name: 'Heliport (Rundflüge)', cost: 260000 },
             { key: 'skijump',    tool: 'build', icon: '🎿', name: 'Skisprungschanze', cost: 620000 },
+            { key: 'skywalk',    tool: 'build', icon: '🔭', name: 'Gipfelplattform', cost: 320000 },
+            { key: 'heliski',    tool: 'build', icon: '🚁', name: 'Heli-Skiing', cost: 380000 },
             { key: 'skischool', tool: 'build', icon: '🎿', name: 'Skischule',  cost: 45000 },
             { key: 'skirental', tool: 'build', icon: '⛷️', name: 'Skiverleih', cost: 38000 },
             { key: 'shop',      tool: 'build', icon: '🛍️', name: 'Sport-Shop', cost: 52000 },
@@ -469,11 +472,12 @@ const ConfirmBar = ({ p, fmt, onOk, onCancel, onRotate, onUndo }) => {
     // Zwischenschritt (erster Punkt gesetzt): nur Hinweis und Zurück, noch nichts zu bestätigen
     const step = p.kind === 'liftStart' || p.kind === 'roadStart';
     const title = { build: 'Hier bauen?', road: 'Straßenstück bauen?', lift: 'Lift so bauen?', piste: 'Piste bauen?',
-                    demolish: 'Abreißen?', terra: 'Gelände hier formen?', liftStart: 'Talstation gesetzt', roadStart: 'Startpunkt gesetzt' }[p.kind] || 'Ausführen?';
+                    demolish: 'Abreißen?', flood: 'Flutlicht aufstellen?', terra: 'Gelände hier formen?', liftStart: 'Talstation gesetzt', roadStart: 'Startpunkt gesetzt' }[p.kind] || 'Ausführen?';
     let sub;
     if (p.kind === 'liftStart') sub = 'Jetzt die Bergstation antippen';
     else if (p.kind === 'roadStart') sub = 'Jetzt das Ende antippen';
     else if (p.kind === 'demolish') sub = (p.label ? p.label + ' · ' : '') + 'Erstattung ' + fmt(Math.abs(p.cost || 0));
+    else if (p.kind === 'flood') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
     else if (p.kind === 'terra') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
     else if (p.kind === 'piste') sub = p.count + (p.count === 1 ? ' Punkt' : ' Punkte') + (p.count >= 2 ? ' · ' + fmt(p.cost || 0) : '');
     else sub = fmt(p.cost || 0);
@@ -1484,8 +1488,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const activeItem = activeCat ? activeCat.items.find(i => i.key === active) : null;
     const hint = () => {
         if (active === 'demolish') return touch
-            ? 'Gebäude oder Piste antippen, dann mit ✓ abreißen'
-            : 'Gebäude anklicken zum Abreißen (60 % Erstattung) · Piste anklicken und mit ✓ bestätigen (30 %)';
+            ? 'Gebäude, Bahn oder Piste antippen, dann mit ✓ abreißen'
+            : 'Gebäude anklicken zum Abreißen (60 % Erstattung) · Bahn (Station) oder Piste anklicken und mit ✓ bestätigen (30 %)';
         if (!activeItem) return null;
         if (activeItem.tool === 'lift') {
             const max = liftMax;
@@ -1502,6 +1506,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         if (activeItem.tool === 'piste') return touch
             ? 'Piste: Punkt für Punkt bergab antippen, dann mit ✓ bauen'
             : 'Piste zeichnen: pro Klick ein Kurvenpunkt · Doppelklick beendet · Schwierigkeit ergibt sich aus dem Gefälle';
+        if (activeItem.tool === 'terra' && activeItem.kind === 'flood') return 'Flutlicht: eine fertige Piste ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – Masten an beiden Rändern, abends wird dort gefahren.';
         if (activeItem.tool === 'terra') return 'Gelände formen: Stelle ' + (touch ? 'antippen' : 'anklicken') + ', der gelbe Ring zeigt den Bereich – dann mit ✓ bestätigen. Nicht unter Gebäuden, im Wasser oder dicht an einer Bahn.';
         if (activeItem.tool === 'road') return touch
             ? 'Straße: Start antippen, dann das Ende – mit ✓ bauen, danach geht es am Endpunkt weiter'

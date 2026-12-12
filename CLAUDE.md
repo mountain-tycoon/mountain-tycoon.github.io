@@ -578,6 +578,29 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Lift). `fastForward` stellt die Uhr jetzt mit vor. Kursteilnehmer holen nur noch mit begrenztem Tempo auf (`catchUp`) –
   ein Satz nach vorn ließ sie quer über den Hang fliegen.
 
+## Bahnen abreißen, Flutlicht, Lawinenverbauung, Gipfelplattform, Heli-Skiing (Dez. 2026)
+- **Bahn abreißen** (`removeLift`, `liftRouteAt`, `liftRefund` in `Scene3D.js`): das Abriss-Werkzeug auf einer Station (vor einer Piste)
+  oder auf der Trasse (wenn dort keine Piste liegt) merkt die Bahn vor – rote Linie, immer mit Bestätigung, 30 % Erstattung. Was
+  `constructLift` angelegt hat, steht dafür in `route.rm` (`lift`, `liftUpdate`, `sels`, `cost`, `a`, `b`); Mitfahrer werden an die
+  Talstation GESETZT, Wartende planen neu. Eine defekte Bahn lässt sich nicht abreißen (erst reparieren). Spielstand-Aktion `dl`
+  (Talstation). Nicht abreißbar: die Talbahn (keine Route) und der Hauptlift alter Stände (ohne `rm`). Prüfen: `__mtCam.removeLift(i)`.
+- **Flutlicht** (`FLOOD`, `floodMasts`, `floodCost`, `lightPiste`): die Pistenbreite „Flutlichtpiste“ gibt es nicht mehr. Der Menüeintrag
+  „Flutlicht“ ist ein Werkzeug (`tool: 'terra'`, `kind: 'flood'`): Piste anklicken → gelbe Linie, Bestätigen stellt Masten im Wechsel an
+  den Rand (900 € je Mast, alle 16 Kacheln), `rt.lit = true`. Spielstand-Aktion `fl`; alte Stände mit Breite `lit` bekommen die Masten
+  beim Nachbauen. Die Nacht ist etwas länger (`dayT = (rawDay − 0,15) / 0,40`). Prüfen: `__mtCam.lightPiste(i)`.
+- **`Extras3D.js`** (Baukasten `bin()`: Teile mit Eckfarbe sammeln, `beam` = Stab von Punkt zu Punkt, am Ende EIN Netz):
+  - Lawinenverbauung (`makeAvaGuard`, Gebäude `avaguard`, Menü „Pisten“, ab dem 3. Level, 140.000 €): Schneebrücken in drei Reihen plus
+    Sprengmast. `steep: true` in `BUILD_DEFS` = kein Gefälle-Limit, keine Platte, kein Einebnen, kein Verschmelzen; in die Falllinie
+    gedreht, jedes Teil (`userData.ground`) einzeln aufgesetzt. Wirkung: `avaGuarded` in `planAvalanche` verwirft jede Lawine, deren
+    oberes Drittel im Umkreis `AVA_GUARD_R` (30 Kacheln) liegt. Prüfen: `__mtCam.avaSaved()`.
+  - Gipfelplattform (`makeSkywalk`, `skywalk`, Menü „Extras“, ab dem 4. Level, 320.000 €): `high: true` = nur im oberen Teil des Bergs
+    (`highOK`: über 60 % der Höhe Ort–Gipfel), `fall: true` = der Steg zeigt talwärts. Zählt höchstens zweimal (Attraktivität, Laune).
+  - Heli-Skiing (`makeHeliskiBase`, `makeOldHeli`, `createHeliSki`; Gebäude `heliski`, ab dem 7. Level, 380.000 €): alter Heli aus
+    blankem Aluminium – Blechstöße und Nietreihen sind eine gezeichnete Textur (`rivetTex`, auch als Prägung). Ablauf je Basis:
+    warten → steigen → Anflug auf `heliDrop()` (Szene: hoch, abseits der Pisten, 16…80 % Gefälle) → tief schweben, vier Fahrer absetzen
+    (`makeSkier`), die in Schwüngen der Falllinie folgen und im Flachen, an einer Piste oder vor einem Hindernis verschwinden → heim.
+    Je Flug 4 × 320 €. Fliegt nur tagsüber, ohne Sturm, ab 20 Gästen. Prüfen: `__mtCam.heliSki().force()`, `.state()`.
+
 ## Wirtschaft, Gelände formen, Flugplatz (Dez. 2026)
 - **Warum das Geld früher explodierte:** der laufende Umsatz war `Gäste × Summe aller Betriebe` – er wuchs also quadratisch.
   Jetzt haben die Ausgaben je Gast einen abnehmenden Zuwachs (`2 + 13·(1 − e^(−Angebot/9))` in `simTick`), der

@@ -35,6 +35,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { surface, SURF } from './Surface3D.js';
 import { HAZE, makeSnowPlumes } from './Atmo3D.js';
 import { makeBuildSite } from './Construction3D.js';
+import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki } from './Extras3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -1384,7 +1385,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, hotel_mega: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
-        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0, skijump: 0 };
+        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0, skijump: 0, avaguard: 0, skywalk: 0, heliski: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
     // ===== BETTEN =====
     // Jede Unterkunft hat eine echte Kapazität statt der pauschalen 40 Betten
@@ -1405,7 +1406,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Für Attraktivität/Umsatz weiterhin ein grobes "Hotel-Äquivalent"
     const totalHotels = () => totalBeds() / 90;
     const totalGastro = () => built.restaurant + built.imbiss + built.huette + built.bergrest + built.panorama * 2 + built.sterne * 2;
-    const totalNight  = () => built.apres + built.partyzelt + built.disco * 2 + built.skybar * 2;
+    const litCount = () => { let n = 0; for (const r of guestRoutes) if (r.kind === 'piste' && r.lit) n++; return Math.min(4, n); };   // Flutlichtpisten (höchstens vier zählen)
+    const totalNight  = () => built.apres + built.partyzelt + built.disco * 2 + built.skybar * 2 + litCount() * 1.5;
     const totalWell   = () => built.sauna + built.therme * 3 + built.eisbahn * 2;
     // ===== LEVEL-FARBEN: Pistenraupen & Liftkabinen variieren dezent je Level =====
     // Schwarzwald + Alpenländer fahren knallrot; andere Level bekommen eine
@@ -1916,6 +1918,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             terra:      { icon: '⛏️', name: 'Gelände', desc: '' },
             train:      { icon: '🚆', name: 'Talbahn', desc: 'Verbindet zwei Orte im Tal – mit Tunneln und Brücken, wo das Gelände es verlangt. Bringt zusätzliche Tagesgäste und hebt die Attraktivität; Skifahrer befördert sie nicht.' },
             heliport:   { icon: '🚁', name: 'Heliport (Rundflüge)', desc: 'Landeplatz mit eigenem Heli: fliegt Gäste in einer Schleife um den Gipfel. Jeder Rundflug bringt Geld und hebt die Attraktivität.' },
+            avaguard:   { icon: '🛡️', name: 'Lawinenverbauung', desc: 'Stahlschneebrücken und ein Sprengmast am Steilhang. Im Umkreis von rund 100 m löst sich keine Lawine mehr – am besten oberhalb gefährdeter Pisten und Bahnen aufstellen.' },
+            skywalk:    { icon: '🔭', name: 'Gipfelplattform', desc: 'Aussichtssteg aus Stahl und Glas, der über die Kante hinausragt, mit Gipfelkreuz und Fernrohr. Nur in Gipfelnähe – hebt Attraktivität und Laune deutlich.' },
+            heliski:    { icon: '🚁', name: 'Heli-Skiing', desc: 'Basis mit einem alten, genieteten Hubschrauber: er fliegt Gäste auf einen unberührten Hang abseits der Pisten und setzt sie dort ab. Jeder Flug bringt gutes Geld.' },
             skijump:    { icon: '🎿', name: 'Skisprungschanze', desc: 'Anlaufturm, Schanzentisch und Aufsprunghang: Springer zeigen ihre Flüge, das hebt Laune und Attraktivität. Beim Selbstfahren springst du hier selbst – auf Weite und mit Telemark.' },
             paraglide:  { icon: '🪂', name: 'Gleitschirm-Startplatz', desc: 'Startrampe mit Windsack – beim Selbstfahren hebst du hier mit Ski und Schirm ab und gleitest ins Tal.' },
             biathlon:   { icon: '🎯', name: 'Biathlon-Schießstand', desc: 'Drei Stände, fünf Scheiben – beim Selbstfahren kannst du hier schießen. Hoher Puls lässt das Visier wackeln.' }
@@ -2121,7 +2126,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const attract = built.lift * 9 + funparkPts + built.ticket * 3
             + totalGastro() * 4 + totalHotels() * 5 + totalNight() * 6 + totalWell() * 7
             + built.skischool * 5 + built.skirental * 4 + built.shop * 3 + built.souvenir * 2
-            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70 + built.train * 22 + built.skijump * 14
+            + built.busstop * 2 + built.toilet * 2 + built.medical * 3 + built.hospital * 8 + built.airport * 70 + built.train * 22 + built.skijump * 14 + Math.min(2, built.skywalk) * 30 + built.heliski * 18
             + (built.cannon_s + built.snowcannon + built.cannon_l) * 3 * snowmakingRatio();
         // ===== ATTRAKTIVITÄT ALS KENNZAHL =====
         // 0..100, aus dem Angebot, dem Pistenzustand, der Laune und der
@@ -2267,7 +2272,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Funpark hebt die Laune — je größer, desto stärker; Toiletten ebenfalls
         const funMood = built.funpark_s * 4 + built.funpark * 9 + built.funpark_l * 16
             + built.kicker * 3 + built.halfpipe * 20 + built.racecourse * 26
-            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + built.skijump * 16 + Math.min(12, loipen.list().length * 4);
+            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + built.skijump * 16 + Math.min(2, built.skywalk) * 14 + built.heliski * 10 + Math.min(12, loipen.list().length * 4);
         const target = Math.max(20, Math.min(98, 55 + totalGastro() * 5 + funMood + totalHotels() * 2 + totalNight() * 4 + totalWell() * 5 + built.toilet * 3 + built.medical * 2 + built.hospital * 4 - overcrowd * 60 - groomPenalty));
         sim.satisfaction += (target - sim.satisfaction) * Math.min(1, dt * 0.3);
         // Lift-Auslastung -> besetzte Sessel/Bügel (nur wenn wirklich Gäste da sind)
@@ -5407,6 +5412,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let avalanche = null;              // { pts, t, cloud, debris, hit }
     let avaPlan = null;
     const AVA = { dur: 8, width: 5 };
+    let avaSaved = 0;                 // so oft hat eine Verbauung eine Lawine verhindert
+    const AVA_GUARD_R = 30;           // Schutzradius in Kacheln (rund 100 m)
+    const avaGuarded = (pts) => {
+        for (const b of placedBuildings) {
+            if (b.type !== 'avaguard') continue;
+            const gx = (b.rec.x + half) / tile, gy = (b.rec.z + half) / tile;
+            // geschützt, wenn Anriss oder oberes Drittel der Bahn im Schutzradius liegt
+            const n = Math.max(1, Math.floor(pts.length / 3));
+            for (let i = 0; i < n; i++) if (Math.hypot(pts[i].gx - gx, pts[i].gy - gy) < AVA_GUARD_R) return true;
+        }
+        return false;
+    };
     const planAvalanche = () => {
         const cand = guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length >= 2);
         for (let tries = 0; tries < 8 && cand.length; tries++) {
@@ -5428,6 +5445,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const up = walk(rt.path[k].gx, rt.path[k].gy, 22, 1), top = up[up.length - 1];
             const pts = walk(top.gx, top.gy, 60, -1);
             if (up.length < 8 || pts.length < 22) continue;
+            if (avaGuarded(pts)) { avaSaved++; continue; }
             if (yAtSmooth(pts[0].gx, pts[0].gy) - yAtSmooth(pts[pts.length - 1].gx, pts[pts.length - 1].gy) < 6) continue;
             return pts;
         }
@@ -5549,8 +5567,38 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const airTraffic = createAirTraffic({ scene, half, heightAt: (x, z) => surfaceAt(x, z), topY: () => yAtSmooth(RSX, RSY), makeTourHeli: () => makeTourHeli() });
     let playerTour = false;            // der Spieler fliegt gerade selbst einen Rundflug
     const airState = { adText: '', launches: [], land: { x: 0, z: 0 }, day: true, guests: 0, storm: false, onLanded: null };
+    const heliSki = createHeliSki({ scene, heightAt: (x, z) => surfaceAt(x, z), makeSkier: (i) => makeSkier(i) });
+    const heliState = {};
+    /** Absetzpunkt: hoch oben, abseits der Pisten, nicht zu steil und nicht zu flach, kein Wasser, kein Gebäude */
+    const heliDrop = () => {
+        const v = villages.find(q => q.main) || villages[0];
+        const lo = v ? yAtSmooth(v.gx, v.gy) : 0, hi = yAtSmooth(RSX, RSY);
+        let best = null;
+        for (let i = 0; i < 60; i++) {
+            const gx = IN0 + 10 + Math.random() * (IN1 - IN0 - 20), gy = IN0 + 10 + Math.random() * (IN1 - IN0 - 20);
+            const y = yAtSmooth(gx, gy);
+            if (y < lo + (hi - lo) * 0.5) continue;
+            const ix = Math.round(gx), iy = Math.round(gy);
+            if (world.landcover[iy * gridSize + ix] === 2 || occAt(ix, iy) === OCC_BUILD || pisteRouteAt(gx, gy)) continue;
+            const sl = Math.hypot(yAtSmooth(gx + 2, gy) - yAtSmooth(gx - 2, gy), yAtSmooth(gx, gy + 2) - yAtSmooth(gx, gy - 2)) / (4 * tile);
+            if (sl < 0.16 || sl > 0.8) continue;
+            if (solidHit && solidHit((gx * tile) - half, (gy * tile) - half, 2.5)) continue;
+            if (!best || y > best.y) best = { gx, gy, y };
+            if (best && i > 24) break;
+        }
+        return best ? { x: best.gx * tile - half, z: best.gy * tile - half } : null;
+    };
     function updateAir(t, dt) {
         if (replaying) return;
+        heliState.bases = placedBuildings.filter(b => b.type === 'heliski').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y + (b.mesh.userData.padY || 0.3), yaw: b.mesh.rotation.y }));
+        if (heliState.bases.length || heliSki.state().riders) {
+            heliState.day = dayNow > 0.45; heliState.guests = sim.active; heliState.storm = (weather.fall || 0) > 0.6;
+            heliState.pickDrop = heliDrop;
+            heliState.blocked = (x, z) => { const ix = Math.round((x + half) / tile), iy = Math.round((z + half) / tile); return ix < 4 || iy < 4 || ix > gridSize - 5 || iy > gridSize - 5 || world.landcover[iy * gridSize + ix] === 2 || occAt(ix, iy) === OCC_BUILD; };
+            heliState.onPiste = (x, z) => !!pisteRouteAt((x + half) / tile, (z + half) / tile);
+            heliState.onFlight = () => { const fee = 4 * 320; money += fee; sim.revenue += fee; sim.dayRevenue += fee; sim.satisfaction = Math.min(100, sim.satisfaction + 0.5); if (onMoney) onMoney(money); };
+            heliSki.update(t, dt, heliState);
+        }
         const v = villages.find(q => q.main) || villages[0];
         airState.adText = eco.ad && eco.ad.daysLeft > 0 ? `SKI ${(v && v.name) || 'ALPIN'} – JETZT!`.toUpperCase() : '';
         airState.launches = placedBuildings.filter(b => b.type === 'paraglide').map(b => ({ x: b.rec.x, z: b.rec.z }));
@@ -7407,7 +7455,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Tag, unterhalb von 0.10 Nacht, dazwischen liegt der Übergang.
         const rawDay = 0.5 + 0.5 * Math.cos((t / CYCLE) * Math.PI * 2);
         // Plateau ab 0.52 (vorher 0.62): gut die Hälfte des Zyklus ist voller Tag.
-        const dayT = Math.max(0, Math.min(1, (rawDay - 0.10) / 0.42));
+        const dayT = Math.max(0, Math.min(1, (rawDay - 0.15) / 0.40));   // Nacht unter 0,15 (bis Dez. 2026: 0,10) – etwas länger, für den Flutlichtbetrieb
         const day = dayT * dayT * (3 - 2 * dayT);      // weiches Ein-/Ausblenden
         dayNow = day;
         setLiftDay(0.14 + 0.86 * day);          // Spiegelung der Bahnen folgt dem Tageslicht – sonst leuchtet Metall nachts
@@ -7642,7 +7690,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), air: () => airTraffic, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -7654,6 +7702,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
+            removeLift: (i = 0) => removeLift(guestRoutes.filter(r => r.kind === 'lift' && r.rm)[i]), liftAt: (gx, gy) => liftRouteAt(gx, gy),
             buildLift: (kind, ax, az, bx, bz) => { liftKind = kind; const g0 = worldToGrid(ax, az); try { return constructLift({ pt: new THREE.Vector3(ax, surfaceAt(ax, az), az), gx: g0.gx, gy: g0.gy }, new THREE.Vector3(bx, surfaceAt(bx, bz), bz), 0); } finally { for (const c of constructions) c.t = c.dur; } },   // Bauzeit überspringen
             quality: { get: () => qTier, set: (n) => { qTier = Math.max(0, Math.min(Q_MAX, n | 0)); applyQuality(); } } });
     }
@@ -7847,6 +7896,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         paraglide:    { cost: 68000, r: LAUNCH_R, make: () => makeGliderLaunch() },
         heliport:     { cost: 260000, r: 4.6, make: () => makeHeliport() },
         skijump:      { cost: 620000, r: HILL.r, make: () => makeSkiJump() },
+        avaguard:     { cost: 140000, r: 5, steep: true, make: () => makeAvaGuard() },
+        skywalk:      { cost: 320000, r: 3, high: true, fall: true, make: () => makeSkywalk() },
+        heliski:      { cost: 380000, r: 4.6, make: () => makeHeliskiBase() },
         // Flugplatz: sehr groß und nur auf fast ebenem Grund (`flat`) – notfalls vorher mit den Gelände-Werkzeugen einebnen
         airport:      { cost: 4800000, r: 17, flat: true, make: () => makeAirport() }
     };
@@ -7895,11 +7947,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         pending = p;
         // Abriss vormerken: zeigen, WELCHES Gebäude gemeint ist
         if (demolishMark) { scene.remove(demolishMark); demolishMark.geometry.dispose(); demolishMark.material.dispose(); demolishMark = null; }
-        if (p && p.kind === 'demolish' && p.piste) {
-            // zum Abriss vorgemerkte Piste: rote Linie über ihre ganze Länge
-            const pts3 = p.piste.path.map(q => { const w = worldPosSmooth(q.gx, q.gy); return new THREE.Vector3(w.x, w.y + 0.7, w.z); });
+        if (p && (p.kind === 'demolish' || p.kind === 'flood') && (p.piste || p.lift)) {
+            // zum Abriss vorgemerkte Piste oder Bahn: rote Linie über ihre ganze Länge
+            const pts3 = p.lift ? [p.lift.rm.a, p.lift.rm.b].map(w => new THREE.Vector3(w.x, w.y + 1.2, w.z))
+                : p.piste.path.map(q => { const w = worldPosSmooth(q.gx, q.gy); return new THREE.Vector3(w.x, w.y + 0.7, w.z); });
             demolishMark = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts3),
-                new THREE.LineBasicMaterial({ color: 0xff3b3b, depthTest: false, fog: false }));
+                new THREE.LineBasicMaterial({ color: p.kind === 'flood' ? 0xfcd34d : 0xff3b3b, depthTest: false, fog: false }));
             demolishMark.renderOrder = 999; demolishMark.frustumCulled = false;
             scene.add(demolishMark);
         }
@@ -9674,30 +9727,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 travelled2 += len;
             }
         }
-        // Flutlichtmasten nur wenn "Piste mit Flutlicht" gewählt wurde
-        if (pisteLit) {
-            const edge = 4.2, spacing = 16;
-            let travelled = 0, nextAt = spacing * 0.6, sideFlip = 1;
-            for (let seg = 0; seg < pts.length - 1; seg++) {
-                const a = pts[seg], b = pts[seg + 1];
-                const dx = b.gx - a.gx, dy = b.gy - a.gy, segLen = Math.hypot(dx, dy) || 1;
-                const px = -dy / segLen, py = dx / segLen;
-                while (nextAt <= travelled + segLen) {
-                    const t = (nextAt - travelled) / segLen;
-                    const cx = a.gx + dx * t, cy = a.gy + dy * t;
-                    const side = edge * sideFlip;
-                    const wp = worldPosSmooth(cx + px * side, cy + py * side);
-                    const mast = makeFloodlight(6);
-                    mast.position.copy(wp);
-                    // +Z (Ausleger/Kegel) zur Pistenmitte drehen: Richtung = -side*perp
-                    mast.rotation.y = Math.atan2(-px * Math.sign(side), -py * Math.sign(side));
-                    scene.add(mast);
-                    if (mast.userData.lampMat) floodlights.push(mast.userData);
-                    nextAt += spacing; sideFlip *= -1;
-                }
-                travelled += segLen;
-            }
-        }
         // Bäume unter der Piste roden + Boden weiß einfärben (Schnee)
         clearForestAlongPath(pts);
         if (rocks?.userData?.clearAlong) rocks.userData.clearAlong(pts, snowW + 1.2);
@@ -9719,6 +9748,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         addSelectable({ type: 'piste', cost: 0, x: bw.x, z: bw.z, r: 3.2,
             piste: { no: pisteNo, km: +totalKm.toFixed(1), diff: domDiff, width: pisteLit ? 'medium' : pisteWidth } });
         rt.no = pisteNo; rt.km = totalKm; rt.parts = scene.children.slice(sceneMark);
+        if (pisteLit) lightPiste(rt, false);          // alte Spielstände: Piste samt Flutlicht in einem Zug gebaut
         return true;
     };
     /** Piste, die an dieser Stelle (Rasterkoordinaten) liegt – die nächstgelegene Achse innerhalb ihrer Breite. */
@@ -9734,6 +9764,41 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         return best;
+    };
+    /**
+     * Flutlicht: macht aus JEDER Piste eine Nachtpiste – Masten im Wechsel links und rechts am Pistenrand. Sie hängen in
+     * `rt.parts` und verschwinden mit der Piste. Beleuchtete Pisten zählen als Abendangebot (`litCount` in `totalNight`).
+     */
+    const FLOOD = { spacing: 16, perMast: 900 };
+    const floodMasts = (rt) => { let L = 0; for (let k = 1; k < rt.path.length; k++) L += Math.hypot(rt.path[k].gx - rt.path[k - 1].gx, rt.path[k].gy - rt.path[k - 1].gy); return Math.max(1, Math.floor((L - FLOOD.spacing * 0.6) / FLOOD.spacing) + 1); };
+    const floodCost = (rt) => floodMasts(rt) * FLOOD.perMast;
+    const lightPiste = (rt, log = true) => {
+        if (!rt || rt.kind !== 'piste' || rt.lit || !rt.path) return false;
+        const pts = rt.path, edge = (rt.snowW || 3) + 1.2;
+        let travelled = 0, nextAt = FLOOD.spacing * 0.6, sideFlip = 1;
+        for (let seg = 0; seg < pts.length - 1; seg++) {
+            const a = pts[seg], b = pts[seg + 1];
+            const dx = b.gx - a.gx, dy = b.gy - a.gy, segLen = Math.hypot(dx, dy) || 1;
+            const px = -dy / segLen, py = dx / segLen;
+            while (nextAt <= travelled + segLen) {
+                const t = (nextAt - travelled) / segLen;
+                const side = edge * sideFlip;
+                const wp = worldPosSmooth(a.gx + dx * t + px * side, a.gy + dy * t + py * side);
+                const mast = makeFloodlight(6);
+                mast.position.copy(wp);
+                // +Z (Ausleger/Kegel) zur Pistenmitte drehen: Richtung = -side*perp
+                mast.rotation.y = Math.atan2(-px * Math.sign(side), -py * Math.sign(side));
+                scene.add(mast);
+                if (rt.parts) rt.parts.push(mast);
+                if (mast.userData.lampMat) floodlights.push(mast.userData);
+                nextAt += FLOOD.spacing; sideFlip *= -1;
+            }
+            travelled += segLen;
+        }
+        rt.lit = true;
+        if (log) logAction({ a: 'fl', x: +pts[0].gx.toFixed(2), y: +pts[0].gy.toFixed(2) });
+        emitStats();
+        return true;
     };
     const pisteRefund = (rt) => Math.round(pisteCostForPts(rt.path) * 0.3);
     /**
@@ -9758,6 +9823,72 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         refreshPisteJoins();
         logAction({ a: 'dp', x: +rt.path[0].gx.toFixed(2), y: +rt.path[0].gy.toFixed(2) });
         if (refund && !replaying) { money += pisteRefund(rt); if (onMoney) onMoney(money); }
+        emitStats();
+        return true;
+    };
+    const liftRefund = (rt) => Math.round(((rt.rm && rt.rm.cost) || 0) * 0.3);
+    /** Bahn an dieser Stelle (Station oder Trasse) – nur selbst gebaute (`rm`). */
+    const liftRouteAt = (gx, gy, stationsOnly = false) => {
+        let best = null, bd = Infinity;
+        for (const rt of guestRoutes) {
+            if (rt.kind !== 'lift' || !rt.rm) continue;
+            const a = rt.bottom, b = rt.top, ex = b.gx - a.gx, ey = b.gy - a.gy, l2 = ex * ex + ey * ey || 1;
+            const dS = Math.min(Math.hypot(gx - a.gx, gy - a.gy), Math.hypot(gx - b.gx, gy - b.gy));
+            const f = Math.max(0, Math.min(1, ((gx - a.gx) * ex + (gy - a.gy) * ey) / l2));
+            const dL = Math.hypot(gx - (a.gx + ex * f), gy - (a.gy + ey * f));
+            const d = dS < 4.5 ? dS * 0.3 : (!stationsOnly && dL < 1.6) ? 2 + dL : Infinity;
+            if (d < bd) { bd = d; best = rt; }
+        }
+        return best;
+    };
+    /**
+     * Bahn abreißen: Modell, Baustelle, Auswahlpunkte und Bauplätze der Stationen verschwinden, wer gerade ansteht oder
+     * mitfährt, steht wieder an der Talstation und plant neu. Gerodeter Wald und (bei der Zahnradbahn) der Einschnitt
+     * im Gelände bleiben. Eine Bahn mit Panne wird erst repariert.
+     */
+    const removeLift = (rt, refund = true) => {
+        const ri = guestRoutes.indexOf(rt);
+        if (ri < 0 || rt.kind !== 'lift' || !rt.rm) return false;
+        if (rt.broken) { if (onToast && !replaying) onToast('Die Bahn hat eine Panne – erst reparieren lassen'); return false; }
+        const R = rt.rm, grp = R.lift.group;
+        // Baustelle, falls die Bahn noch im Bau ist
+        for (let i = constructions.length - 1; i >= 0; i--) {
+            const c = constructions[i]; if (c.obj !== grp) continue;
+            for (const st of c.sites || []) { scene.remove(st); const ni = nightLit.indexOf(st); if (ni >= 0) nightLit.splice(ni, 1); }
+            if (c.cargo) scene.remove(c.cargo);
+            constructions.splice(i, 1);
+        }
+        let k = updaters.indexOf(R.liftUpdate); if (k >= 0) updaters.splice(k, 1);
+        k = liftHandles.indexOf(R.lift); if (k >= 0) liftHandles.splice(k, 1);
+        k = nightLit.indexOf(grp); if (k >= 0) nightLit.splice(k, 1);
+        const inGrp = (o) => { for (let q = o; q; q = q.parent) if (q === grp) return true; return false; };
+        for (let i = flags.length - 1; i >= 0; i--) if (inGrp(flags[i].mesh)) flags.splice(i, 1);
+        // Gäste: wer ansteht oder mitfährt, steht wieder unten
+        const bp = worldPosSmooth(rt.bottom.gx, rt.bottom.gy);
+        for (const g of guestPool) {
+            if (g.route !== rt && g.queueOf !== rt) continue;
+            const riding = g.state === 'lift' || !!g.carrier;
+            if (g.carrier) { const i4 = g.carrier.slots.indexOf(g); if (i4 >= 0) g.carrier.slots.splice(i4, 1); g.carrier = null; }
+            g.queueOf = null; g.liftDown = false; g.dragRisk = false; g._lc = null;
+            g.route = null; g.state = null; g.prog = 0; g._run = null;
+            if (riding && g.mesh) {
+                g.mesh.scale.set(1, 1, 1); g.mesh.visible = true;
+                g.mesh.position.set(bp.x + (Math.random() - 0.5) * 3, bp.y + 0.06, bp.z + (Math.random() - 0.5) * 3);
+                if (g._prevPos) g._prevPos.copy(g.mesh.position);
+            }
+        }
+        scene.remove(grp);
+        grp.traverse(o => { o.geometry?.dispose?.(); });
+        for (const se of R.sels) { const si = selectables.indexOf(se); if (si >= 0) selectables.splice(si, 1); }
+        if (selectedSel && R.sels.includes(selectedSel)) { selectedSel = null; if (onSelect) onSelect(null); }
+        for (const q of [R.a, R.b]) {
+            const g9 = worldToTile(q.x, q.z), n9 = footprintSize(2), o9 = parcelOrigin(g9.gx, g9.gy, n9);
+            parcelRelease(o9.gx, o9.gy, n9);
+        }
+        guestRoutes.splice(ri, 1);
+        built.lift = Math.max(0, built.lift - 1);
+        logAction({ a: 'dl', x: +R.a.x.toFixed(2), z: +R.a.z.toFixed(2) });
+        if (refund && !replaying) { money += liftRefund(rt); if (onMoney) onMoney(money); if (onToast) onToast(`${rt.name || 'Bahn'} abgerissen`); }
         emitStats();
         return true;
     };
@@ -9930,7 +10061,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const MAX_SLOPE = 1.6; // max. Gefälle der Grundfläche (Welt-Einheiten)
     // Große Gebäude überspannen mehr Gelände: ihre Grundfläche darf entsprechend mehr Höhenunterschied haben
     // (der Bauplatz wird ohnehin eingeebnet) – sonst fände das Riesenhotel am Berg nie einen Platz.
-    const slopeLimit = (def) => def.flat ? MAX_SLOPE * 1.25 : MAX_SLOPE * Math.max(1, (def.r || 2) / 4.2);
+    /** Gipfelplattform: nur im oberen Teil des Bergs */
+    const highOK = (gx, gy) => { const v = villages.find(q => q.main) || villages[0]; const lo = v ? yAtSmooth(v.gx, v.gy) : 0, hi = yAtSmooth(RSX, RSY); return yAtSmooth(gx, gy) >= lo + (hi - lo) * 0.6; };
+    const slopeLimit = (def) => def.steep ? 1e9 : def.high ? MAX_SLOPE * 2.4 : def.flat ? MAX_SLOPE * 1.25 : MAX_SLOPE * Math.max(1, (def.r || 2) / 4.2);
     const onMove = (e) => {
         if (roadMode) {
             if (!roadStart) return;
@@ -10028,7 +10161,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!tileBuildable(xx, yy)) { tilesOK = false; break; }
         const onLandOK = landOK(gr.gx, gr.gy);
         ghost.userData.offLand = !onLandOK;
-        const ok = par.free && tilesOK && onLandOK && money >= def.cost && st.slope <= slopeLimit(def);
+        const lowBad = !!def.high && !highOK(gr.gx, gr.gy);
+        ghost.userData.lowBad = lowBad;
+        if (def.steep || def.fall) ghost.rotation.y = fallLineAt(gr.gx, gr.gy, 6).rot;
+        if (def.steep) ghost.position.y = yAtSmooth(gr.gx, gr.gy);
+        const ok = par.free && tilesOK && onLandOK && !lowBad && money >= def.cost && st.slope <= slopeLimit(def);
         showParcel(par, ok);
         const tint = ok ? 0x66ff88 : 0xff5555;
         ghost.traverse(o => { if (o.material && o.material.emissive) { o.material.emissive.setHex(tint); o.material.emissiveIntensity = 0.5; } });
@@ -10160,10 +10297,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const route = makeLiftRoute(topSt, botSt, liftKind, lp);
         // BEIDE Stationen anklickbar machen — sonst gibt es keine Infos
         // zur Anlage, wenn man auf die Berg- oder Talstation klickt.
+        const liftSels = [];
         for (const st2 of [start.pt, pt]) {
-            addSelectable({ type: 'lift', cost, x: st2.x, z: st2.z, r: 3.0 });
+            const se = { type: 'lift', cost, x: st2.x, z: st2.z, r: 3.0 };
+            addSelectable(se); liftSels.push(se);
         }
         route.name = (pendingLift && pendingLift.name) || nextLiftName(liftKind);
+        // was removeLift braucht, um die Anlage wieder restlos aus der Szene zu nehmen
+        route.rm = { lift, liftUpdate, sels: liftSels, cost, a: a.clone(), b: b.clone() };
         route.model = lift;      // Fahrzeuge für die echte Sitzplatzvergabe
         liftClock.route = route;
         guestRoutes.push(route);
@@ -10181,7 +10322,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const gdef = BUILD_DEFS[ghost.userData.type];
         const cost = gdef ? gdef.cost : 0;
         setPending({ kind: 'build', pt: pt.clone(), cost, ok: !!ghost.userData.buildable,
-            why: ghost.userData.offLand ? LAND_WHY : money < cost ? 'zu wenig Geld'
+            why: ghost.userData.offLand ? LAND_WHY : ghost.userData.lowBad ? 'nur in Gipfelnähe möglich' : money < cost ? 'zu wenig Geld'
                 : (DIRECTED[ghost.userData.type] && runFailReason) ? runFailReason
                 : 'belegt, zu steil oder hier nicht erlaubt' });
     };
@@ -10383,14 +10524,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             for (let xx = par.ox; xx < par.ox + par.n; xx++)
                 if (!tileBuildable(xx, yy)) { tilesOK2 = false; break; }
         if (!DIRECTED[type] && (!par.free || !tilesOK2 || money < def.cost || st.slope > slopeLimit(def))) return false;
+        if (def.high && !replaying && !highOK(gr.gx, gr.gy)) { if (onBuildHint) onBuildHint('Die Gipfelplattform geht nur in Gipfelnähe.'); return false; }
         const g = def.make();
         // Einzelteile zusammenfassen: ein volles Gebiet zeichnete sonst über zehntausend Teile je Bild (Dez. 2026).
         // Durchfahrtsanlagen setzen ihre Teile einzeln aufs Gelände und bleiben, wie sie sind.
-        if (!DIRECTED[type] && type !== 'road') bakeBuilding(g);
+        if (!DIRECTED[type] && type !== 'road' && !def.steep) bakeBuilding(g);
         // ===== STANDFLÄCHE =====
         // Eine flache, leicht überstehende Platte unter dem Gebäude. Sie fängt
         // Restunebenheiten ab, sodass nie eine Ecke im Schnee verschwindet.
-        if (!DIRECTED[type] && type !== 'road') {
+        if (!DIRECTED[type] && type !== 'road' && !def.steep) {
             const padR = Math.max(1.2, def.r * 1.05);
             const pad = new THREE.Mesh(
                 new THREE.CylinderGeometry(padR, padR * 1.06, 0.22, 20),
@@ -10474,7 +10616,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!run.rt.runs) run.rt.runs = [];
                 run.rt.runs.push({ type, s0: run.s0, s1: run.s1, sMid: run.sMid, mesh: g, strip, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r });
             }
+        } else if (def.steep) {
+            // Lawinenverbauung: steht IM Steilhang – nichts einebnen, in die Falllinie drehen, Teile einzeln aufsetzen
+            placeRot = fallLineAt(gr.gx, gr.gy, 6).rot;
+            placeY = yAtSmooth(gr.gx, gr.gy);
         } else {
+            if (def.fall) placeRot = fallLineAt(gr.gx, gr.gy, 8).rot;      // Gipfelplattform ragt talwärts hinaus
             // Gelände sanft an das Gebäude anpassen (kein halbes Versinken im Hang)
             flattenUnderBuilding(gr.gx, gr.gy, def.r, st.minY);
         }
@@ -10485,7 +10632,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Durchfahrts-Anlagen: jedes Ausstattungselement auf seine eigene
         // Geländehöhe setzen (userData.ground) — so steht nichts in der Luft
         // oder im Schnee, auch wenn der Hang gewölbt ist.
-        if (DIRECTED[type]) {
+        if (DIRECTED[type] || def.steep) {
             const cy = Math.cos(placeRot), sy = Math.sin(placeRot);
             const seat = (node, ox, oz) => {
                 node.traverse((ch) => {
@@ -10646,7 +10793,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (best < 0) {
             // kein Gebäude getroffen: liegt hier eine Piste? Die wird immer erst nach Rückfrage abgerissen –
             // ein Fehlklick soll keine ganze Abfahrt kosten.
-            const gq = worldToGrid(pt.x, pt.z), prt = pisteRouteAt(gq.gx, gq.gy);
+            const gq = worldToGrid(pt.x, pt.z);
+            // Station einer Bahn geht vor Piste, die Trasse dazwischen zählt erst, wenn dort keine Piste liegt
+            const lrt = liftRouteAt(gq.gx, gq.gy, true) || (pisteRouteAt(gq.gx, gq.gy) ? null : liftRouteAt(gq.gx, gq.gy));
+            if (lrt) { setPending({ kind: 'demolish', lift: lrt, cost: -liftRefund(lrt), ok: !lrt.broken, why: 'erst reparieren lassen', label: lrt.name || 'Bahn' }); return; }
+            const prt = pisteRouteAt(gq.gx, gq.gy);
             if (prt) setPending({ kind: 'demolish', piste: prt, cost: -pisteRefund(prt), ok: true, label: 'Piste ' + prt.no });
             else if (isTouchEvent(e) || pending) setPending(null);
             return;
@@ -10937,7 +11088,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!isTap(e)) return;
         const pt = pickPoint(e);
         if (!pt) return;
-        const g2 = worldToGrid(pt.x, pt.z), T = TERRA[terraMode];
+        const g2 = worldToGrid(pt.x, pt.z);
+        if (terraMode === 'flood') {
+            // Flutlicht: Piste antippen, die Masten kommen nach der Bestätigung
+            const prt = pisteRouteAt(g2.gx, g2.gy);
+            if (!prt) { if (onToast) onToast('Flutlicht: eine Piste antippen'); setPending(null); return; }
+            const fc = floodCost(prt), why = prt.lit ? 'hat schon Flutlicht' : !landOK(g2.gx, g2.gy) ? LAND_WHY : money < fc ? 'zu wenig Geld' : null;
+            setPending({ kind: 'flood', piste: prt, cost: fc, ok: !why, why, label: 'Piste ' + prt.no + ' · ' + floodMasts(prt) + ' Masten' });
+            return;
+        }
+        const T = TERRA[terraMode];
         const why = terraWhy(terraMode, g2.gx, g2.gy) || (money < T.cost ? 'nicht genug Geld' : null);
         setTerraMark(pt, terraMode, !why);
         if (why && onToast) onToast('Geht hier nicht: ' + why);
@@ -10953,8 +11113,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (money >= T.cost && !terraWhy(p.terra, p.gx, p.gy) && terraform(p.terra, p.gx, p.gy)) { money -= T.cost; sim.dayCost += T.cost; if (onMoney) onMoney(money); if (onToast) onToast(T.name + ' – erledigt'); }
             return;
         }
+        if (p.kind === 'flood') {
+            const fc = floodCost(p.piste);
+            if (money >= fc && lightPiste(p.piste)) { money -= fc; sim.dayCost += fc; if (onMoney) onMoney(money); if (onToast) onToast('Flutlicht steht – abends wird hier gefahren'); }
+            return;
+        }
         if (p.kind === 'piste') { finishPiste(); return; }
-        if (p.kind === 'demolish') { if (p.piste) { removePiste(p.piste); return; } const i = placedBuildings.indexOf(p.building); if (i >= 0) demolishIndex(i); return; }
+        if (p.kind === 'demolish') { if (p.lift) { removeLift(p.lift); return; } if (p.piste) { removePiste(p.piste); return; } const i = placedBuildings.indexOf(p.building); if (i >= 0) demolishIndex(i); return; }
         onUp({ __confirmed: true, __pt: p.pt, pointerType: 'touch', clientX: 0, clientY: 0 });
     };
     /** Vorgemerkte Aktion verwerfen; das Werkzeug bleibt aktiv, man kann neu antippen. */
@@ -11402,7 +11567,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             lots: parkingLots.filter(l => l.price != null).map(l => ({ x: +l.gx.toFixed(1), y: +l.gy.toFixed(1), p: l.price })),
             // Kurzfassung für die Anzeige im Menü: was der Spieler selbst gebaut hat
             sum: {
-                lifts: saveLog.filter(a => a.a === 'l').length,
+                lifts: Math.max(0, saveLog.filter(a => a.a === 'l').length - saveLog.filter(a => a.a === 'dl').length),
                 buildings: Math.max(0, saveLog.filter(a => a.a === 'b').length - saveLog.filter(a => a.a === 'd').length),
                 km: +piste.total.toFixed(1), revenue: Math.round(sim.revenue),
                 gen: world.gen || 1            // Version der Landschaft – das Menü blendet unpassende Stände aus
@@ -11469,6 +11634,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     if (id >= 1 && id <= LAND_K && !landOwned[id]) { landOwned[id] = 1; landBought++; ok = true; }
                     else if (id >= 0 && id <= LAND_K && landOwned[id]) ok = true;
+                } else if (a.a === 'fl') {
+                    const prt = guestRoutes.find(r => r.kind === 'piste' && r.parts && Math.hypot(r.path[0].gx - a.x, r.path[0].gy - a.y) < 1.5);
+                    if (prt) ok = !!lightPiste(prt, false);
+                } else if (a.a === 'dl') {
+                    const lrt = guestRoutes.find(r => r.kind === 'lift' && r.rm && Math.hypot(r.rm.a.x - a.x, r.rm.a.z - a.z) < 1.5);
+                    if (lrt) ok = !!removeLift(lrt, false);
                 } else if (a.a === 'dp') {
                     const prt = guestRoutes.find(r => r.kind === 'piste' && r.parts && Math.hypot(r.path[0].gx - a.x, r.path[0].gy - a.y) < 1.5);
                     if (prt) ok = !!removePiste(prt, false);
@@ -11538,7 +11709,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setBuild(type){ deselect(); currentBuild = type; demolishMode = false; endLift(); endPiste(); endRoad(); showParcelGrid(!!type); if (!type) { hideSnowRange(); hideDirArrow(); } if (type) makeGhost(type); else if (ghost) { scene.remove(ghost); ghost = null; } },
         deselect(){ deselect(); },
         /** Gelände-Werkzeug wählen: 'flat' | 'up' | 'down' oder null. */
-        setTerra(kind){ terraMode = TERRA[kind] ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
+        setTerra(kind){ terraMode = (TERRA[kind] || kind === 'flood') ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
         setDemolish(on){ deselect(); demolishMode = on; currentBuild = null; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } },
         setLift(on, kind, cfg){
             deselect(); endLift(); endPiste(); endRoad();
