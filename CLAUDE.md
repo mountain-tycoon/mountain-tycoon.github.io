@@ -876,6 +876,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `V2A…V2E` in `gen-music.py`, eigene Zeilen, KEINE Künstlernamen im Prompt – nur Stilwörter). Gejodelt wird nur in „Firn“.
   `huettendub` (Hütte) steht noch aus – das Tageskontingent war aufgebraucht: `python3 tools/gen-music.py huettendub`, dann in
   `TAPES` eintragen. Die Reihenfolge in `TAPES` ist die Abspielfolge je Lage (neue und alte im Wechsel).
+  Nachtrag (Urteil des Nutzers: „nicht so viel Frauen, die singen – Typen, verzerrt“): die Gesangsstücke tragen im Prompt jetzt
+  `MV` (verzerrte Männerstimme wie durchs Megafon). Neu erzeugt sind bisher `firnjodler` und `talstation` (CPU-Space, je 40 s);
+  `bergfunk`, `sesselblues` und `huettendub` stehen noch aus (Datei löschen, `python3 tools/gen-music.py <id>`).
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
