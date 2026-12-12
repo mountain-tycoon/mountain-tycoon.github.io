@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Almrausch Tapes – Der Soundtrack zu Mountain Tycoon</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#e8eef6;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:110px}
+header{display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap;max-width:860px;margin:0 auto;padding:28px 16px 18px}
+header img{width:min(260px,58vw);border-radius:10px;display:block}
+h1{font-size:34px;margin:0 0 4px;letter-spacing:.02em}.sub{letter-spacing:.2em;text-transform:uppercase;font-size:12px;opacity:.7}
+.go{margin-top:16px;display:inline-block;background:#e8eef6;color:#0b1220;border:0;border-radius:999px;padding:11px 22px;font:inherit;font-weight:700;cursor:pointer}
+ol{list-style:none;max-width:860px;margin:0 auto;padding:0 8px}
+li{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px;cursor:pointer}
+li:hover{background:#ffffff0d}li.on{background:#ffffff1a}
+li img{width:54px;height:54px;border-radius:6px;flex:none}
+.nr{width:24px;text-align:right;opacity:.5;font-variant-numeric:tabular-nums;font-size:13px}
+.tt{flex:1;min-width:0;display:flex;flex-direction:column}.tt b,.tt i{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt i{font-style:normal;font-size:13px;opacity:.65}
+li a{color:inherit;text-decoration:none;opacity:.6;padding:8px 12px;border-radius:999px;border:1px solid #ffffff33}
+footer{position:fixed;left:0;right:0;bottom:0;background:#0b1220f2;border-top:1px solid #ffffff22;padding:10px 12px;display:flex;gap:12px;align-items:center}
+footer img{width:52px;height:52px;border-radius:6px;flex:none}footer .tt{flex:0 1 220px}
+audio{flex:1;min-width:0;height:40px}
+@media(max-width:560px){footer .tt{display:none}h1{font-size:26px}}
+</style></head><body>
+<header><img src="covers/album.jpg" alt="Albumcover"><div><div class="sub">Album · 19 Stücke</div><h1>Almrausch Tapes</h1><div class="sub">Der Soundtrack zu Mountain Tycoon</div><button class="go" id="go">▶ Alle abspielen</button></div></header>
+<ol id="list">
+<li data-id="gondeldub"><img src="covers/gondeldub.jpg" alt="" loading="lazy"><span class="nr">01</span><span class="tt"><b>Gondel-Dub</b><i>Kabine 4 · Aufbau</i></span><a href="../music/gondeldub.mp3" download="01 Gondel-Dub.mp3" title="Herunterladen">↓</a></li>
+<li data-id="morgentau"><img src="covers/morgentau.jpg" alt="" loading="lazy"><span class="nr">02</span><span class="tt"><b>Morgentau</b><i>Sennerin Beats · Aufbau</i></span><a href="../music/morgentau.mp3" download="02 Morgentau.mp3" title="Herunterladen">↓</a></li>
+<li data-id="talstation"><img src="covers/talstation.jpg" alt="" loading="lazy"><span class="nr">03</span><span class="tt"><b>Talstation</b><i>Kabine 4 · Aufbau</i></span><a href="../music/talstation.mp3" download="03 Talstation.mp3" title="Herunterladen">↓</a></li>
+<li data-id="almtape"><img src="covers/almtape.jpg" alt="" loading="lazy"><span class="nr">04</span><span class="tt"><b>Alm-Tape Nr. 1</b><i>DJ Almöhi · Aufbau</i></span><a href="../music/almtape.mp3" download="04 Alm-Tape Nr. 1.mp3" title="Herunterladen">↓</a></li>
+<li data-id="kuhfunk"><img src="covers/kuhfunk.jpg" alt="" loading="lazy"><span class="nr">05</span><span class="tt"><b>Kuhglocken-Funk</b><i>Kabine 4 · Aufbau</i></span><a href="../music/kuhfunk.mp3" download="05 Kuhglocken-Funk.mp3" title="Herunterladen">↓</a></li>
+<li data-id="sennerin"><img src="covers/sennerin.jpg" alt="" loading="lazy"><span class="nr">06</span><span class="tt"><b>Quetschn im Sampler</b><i>Sennerin Beats · Aufbau</i></span><a href="../music/sennerin.mp3" download="06 Quetschn im Sampler.mp3" title="Herunterladen">↓</a></li>
+<li data-id="sesselblues"><img src="covers/sesselblues.jpg" alt="" loading="lazy"><span class="nr">07</span><span class="tt"><b>Letzter Sessel</b><i>Kabine 4 · Aufbau</i></span><a href="../music/sesselblues.mp3" download="07 Letzter Sessel.mp3" title="Herunterladen">↓</a></li>
+<li data-id="hackbrett"><img src="covers/hackbrett.jpg" alt="" loading="lazy"><span class="nr">08</span><span class="tt"><b>Hackbrett &amp; Rhodes</b><i>Gamsbart Crew · Aufbau</i></span><a href="../music/hackbrett.mp3" download="08 Hackbrett &amp; Rhodes.mp3" title="Herunterladen">↓</a></li>
+<li data-id="gletscher"><img src="covers/gletscher.jpg" alt="" loading="lazy"><span class="nr">09</span><span class="tt"><b>Gletscherstrom</b><i>Kurbelkabine · Aufbau</i></span><a href="../music/gletscher.mp3" download="09 Gletscherstrom.mp3" title="Herunterladen">↓</a></li>
+<li data-id="jodeltape"><img src="covers/jodeltape.jpg" alt="" loading="lazy"><span class="nr">10</span><span class="tt"><b>Jodel-Tape</b><i>Sennerin Beats · Aufbau</i></span><a href="../music/jodeltape.mp3" download="10 Jodel-Tape.mp3" title="Herunterladen">↓</a></li>
+<li data-id="bergfunk"><img src="covers/bergfunk.jpg" alt="" loading="lazy"><span class="nr">11</span><span class="tt"><b>Bergfunk</b><i>Kabine 4 · Abfahrt</i></span><a href="../music/bergfunk.mp3" download="11 Bergfunk.mp3" title="Herunterladen">↓</a></li>
+<li data-id="kantenstrom"><img src="covers/kantenstrom.jpg" alt="" loading="lazy"><span class="nr">12</span><span class="tt"><b>Kantenstrom</b><i>Kurbelkabine · Abfahrt</i></span><a href="../music/kantenstrom.mp3" download="12 Kantenstrom.mp3" title="Herunterladen">↓</a></li>
+<li data-id="firnjodler"><img src="covers/firnjodler.jpg" alt="" loading="lazy"><span class="nr">13</span><span class="tt"><b>Firn</b><i>Kabine 4 feat. Sennerin Beats · Abfahrt</i></span><a href="../music/firnjodler.mp3" download="13 Firn.mp3" title="Herunterladen">↓</a></li>
+<li data-id="neonjodler"><img src="covers/neonjodler.jpg" alt="" loading="lazy"><span class="nr">14</span><span class="tt"><b>Neonjodler</b><i>DJ Almöhi · Abfahrt</i></span><a href="../music/neonjodler.mp3" download="14 Neonjodler.mp3" title="Herunterladen">↓</a></li>
+<li data-id="schussfahrt"><img src="covers/schussfahrt.jpg" alt="" loading="lazy"><span class="nr">15</span><span class="tt"><b>Schussfahrt</b><i>Kabine 4 · Abfahrt</i></span><a href="../music/schussfahrt.mp3" download="15 Schussfahrt.mp3" title="Herunterladen">↓</a></li>
+<li data-id="pulver"><img src="covers/pulver.jpg" alt="" loading="lazy"><span class="nr">16</span><span class="tt"><b>Pulverrausch</b><i>Kurbelkabine · Abfahrt</i></span><a href="../music/pulver.mp3" download="16 Pulverrausch.mp3" title="Herunterladen">↓</a></li>
+<li data-id="nacht"><img src="covers/nacht.jpg" alt="" loading="lazy"><span class="nr">17</span><span class="tt"><b>Nachtschicht am Berg</b><i>Sennerin Beats · Nacht</i></span><a href="../music/nacht.mp3" download="17 Nachtschicht am Berg.mp3" title="Herunterladen">↓</a></li>
+<li data-id="mondgondel"><img src="covers/mondgondel.jpg" alt="" loading="lazy"><span class="nr">18</span><span class="tt"><b>Mondgondel</b><i>Kabine 4 · Nacht</i></span><a href="../music/mondgondel.mp3" download="18 Mondgondel.mp3" title="Herunterladen">↓</a></li>
+<li data-id="stubenbeat"><img src="covers/stubenbeat.jpg" alt="" loading="lazy"><span class="nr">19</span><span class="tt"><b>Stubenbeat</b><i>Gamsbart Crew · Hütte</i></span><a href="../music/stubenbeat.mp3" download="19 Stubenbeat.mp3" title="Herunterladen">↓</a></li>
+</ol>
+<footer><img id="fc" src="covers/album.jpg" alt=""><span class="tt"><b id="ft">Almrausch Tapes</b><i id="fa">Stück antippen</i></span><audio id="au" controls preload="none"></audio></footer>
+<script>
+const items = [...document.querySelectorAll('#list li')], au = document.getElementById('au'); let cur = -1;
+function play(i) {
+  cur = (i + items.length) % items.length; const li = items[cur], id = li.dataset.id;
+  items.forEach((x) => x.classList.toggle('on', x === li));
+  au.src = '../music/' + id + '.mp3'; au.play();
+  const t = li.querySelector('b').textContent, a = li.querySelector('i').textContent;
+  document.getElementById('fc').src = 'covers/' + id + '.jpg'; document.getElementById('ft').textContent = t; document.getElementById('fa').textContent = a;
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t, artist: a.split(' · ')[0], album: 'Almrausch Tapes', artwork: [{ src: new URL('covers/' + id + '.jpg', location.href).href, sizes: '600x600', type: 'image/jpeg' }] });
+    navigator.mediaSession.setActionHandler('nexttrack', () => play(cur + 1)); navigator.mediaSession.setActionHandler('previoustrack', () => play(cur - 1));
+  }
+}
+items.forEach((li, i) => li.addEventListener('click', (e) => { if (e.target.tagName !== 'A') play(i); }));
+au.addEventListener('ended', () => play(cur + 1));
+document.getElementById('go').addEventListener('click', () => play(0));
+</script></body></html>

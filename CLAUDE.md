@@ -949,6 +949,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Regal; nichts wirft Schatten), das die Szene `BOSS_UP` über den Ort hängt – so läuft niemand durchs Bild (Wunsch des
   Nutzers) und durchs Fenster sieht man das Gebiet. Büro und Figur sind nur in der Einstellung `boss: true` sichtbar;
   `bossSpot` findet deshalb immer einen Platz. Offen: alle Gesichter haben dieselbe Grundform.
+- Album zum Anhören (Dez. 2026, Wunsch: „alle Songs zum Hören exportieren mit coolem Cover“; `tools/make-album.cjs`): liest `TAPES`,
+  zeichnet je Stück ein Cover im Kassetten-Stil (SVG → JPG, Farben aus der Id, Lage als Stimmung) und ein Albumcover, schreibt die
+  Hörseite `public/album/index.html` (live unter `/album/`: Liste, Spieler, Weiterschalten, Herunterladen – nutzt die Dateien aus
+  `public/music/`) und mit Zielordner getaggte MP3s samt Cover und Wiedergabeliste. Nach neuen oder umbenannten Stücken neu laufen
+  lassen: `NODE_PATH=$(npm root -g) node tools/make-album.cjs [zielordner]`.
 - Abmischen: hier in der Cloud kann niemand zuhören – nach Änderungen an Lautstärken mindestens die Spitze prüfen
   (unter 1,0 in allen Stimmungen, zuletzt 0,5…0,9) und den Nutzer nach dem Höreindruck fragen.
 
