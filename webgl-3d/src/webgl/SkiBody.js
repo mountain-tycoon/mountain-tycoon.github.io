@@ -73,11 +73,65 @@ function noMouth(scene) {
     });
     return scene;
 }
+// dunkle Rückwand des Mundraums (hinter den Schneidezähnen) – ohne sie sähe man durch den offenen Mund in den Kopf
+const MOUTH_GEO = new THREE.CircleGeometry(0.5, 14).scale(0.052, 0.034, 1), MOUTH_MAT = new THREE.MeshBasicMaterial({ color: 0x1c0708 });
+/** Ecken nach Ort verschweißen: Nummer je Ecke und Anzahl. */
+function weld(P) {
+    const W = new Map(), id = new Int32Array(P.count); let n = 0;
+    for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 1e5) + '_' + Math.round(P.getY(i) * 1e5) + '_' + Math.round(P.getZ(i) * 1e5); let w = W.get(k); if (w === undefined) W.set(k, w = n++); id[i] = w; }
+    return { id, n };
+}
+/**
+ * Lippenspalt: seit die Mundhöhle fehlt, enden Ober- und Unterlippe an einer offenen Kante. Die Kante wird gesucht
+ * (Kanten mit nur einem Dreieck, rund um die Zähne), daraus die Höhe des Spalts `ys`, die Mundbreite `wc` und je Ecke,
+ * ob sie zur UNTERLIPPE gehört (von der unteren Kante aus über das Netz gesucht – die Unterlippe wölbt sich über den Spalt;
+ * nicht bis in die Mundwinkel, dort hängen beide Lippen zusammen und die Suche liefe in die Oberlippe).
+ */
+function lipSeam(geo, ym, zf) {
+    const P = geo.attributes.position, ix = geo.index, { id, n } = weld(P);
+    const near = (i) => Math.abs(P.getY(i) - ym) < 0.03 && P.getZ(i) > zf - 0.05 && Math.abs(P.getX(i)) < 0.05;
+    const ec = new Map(), adj = new Map(), E = (a, b) => { const k = a < b ? a * n + b : b * n + a; ec.set(k, (ec.get(k) || 0) + 1);
+        (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); };
+    for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); if (!near(a) || !near(b) || !near(c)) continue; E(id[a], id[b]); E(id[b], id[c]); E(id[c], id[a]); }
+    const wy = new Float32Array(n), wx = new Float32Array(n); for (let i = 0; i < P.count; i++) { wy[id[i]] = P.getY(i); wx[id[i]] = Math.abs(P.getX(i)); }
+    const wz = new Float32Array(n); for (let i = 0; i < P.count; i++) wz[id[i]] = P.getZ(i);
+    const tight = (w) => Math.abs(wy[w] - ym) < 0.018 && wx[w] < 0.035 && wz[w] > zf - 0.03;                        // der Rand des Suchfelds zählt nicht als Kante
+    const bnd = new Set(); for (const [k, c] of ec) if (c === 1) { const a = Math.floor(k / n), b = k % n; if (tight(a) && tight(b)) { bnd.add(a); bnd.add(b); } }
+    if (bnd.size < 8) return null;
+    let wc = 0, lo = 9, hi = -9; for (const b of bnd) wc = Math.max(wc, wx[b]);
+    for (const b of bnd) if (wx[b] < wc * 0.4) { lo = Math.min(lo, wy[b]); hi = Math.max(hi, wy[b]); }
+    const ys = (lo + hi) / 2, low = new Uint8Array(n), up = new Uint8Array(n), q = [];
+    for (const b of bnd) { if (wy[b] < ys) { low[b] = 1; q.push(b); } else up[b] = 1; }
+    while (q.length) { const a = q.pop(); for (const b of adj.get(a) || []) if (!low[b] && !up[b] && wy[b] > ys - 0.012 && wy[b] < ys + 0.005 && wx[b] < wc * 0.78) { low[b] = 1; q.push(b); } }
+    const lower = new Uint8Array(P.count); for (let i = 0; i < P.count; i++) lower[i] = near(i) ? (low[id[i]] || (!up[id[i]] && P.getY(i) < ys - 0.012) ? 1 : 0) : (P.getY(i) < ys ? 1 : 0);
+    return { ys, wc, lower };
+}
+/**
+ * Zähne: Ober- und Unterkiefer trennen (jeder Zahn ist ein eigenes Stück; das Zahnfleisch nach Höhe) und den Unterkiefer
+ * als Morph-Ziel 3 mit dem Mund öffnen.
+ */
+function teethMorph(n, ys, A) {
+    const P = n.geometry.attributes.position, ix = n.geometry.index, { id, n: nw } = weld(P), par = Array.from({ length: nw }, (_, i) => i);
+    const find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+    for (let i = 0; i < ix.count; i += 3) { const a = find(id[ix.getX(i)]); par[find(id[ix.getX(i + 1)])] = a; par[find(id[ix.getX(i + 2)])] = a; }
+    const C = new Map(); for (let i = 0; i < P.count; i++) { const r = find(id[i]); let c = C.get(r); if (!c) C.set(r, c = { n: 0, y0: 9, y1: -9 }); c.n++; c.y0 = Math.min(c.y0, P.getY(i)); c.y1 = Math.max(c.y1, P.getY(i)); }
+    const T = [0, 1, 2, 3].map(() => new Float32Array(P.count * 3)), col = new Float32Array(P.count * 3);
+    n.geometry.computeBoundingBox(); const zf = n.geometry.boundingBox.max.z;
+    for (let i = 0; i < P.count; i++) { const c = C.get(find(id[i])), y = P.getY(i), gum = c.y1 - c.y0 > 0.03;
+        const k = gum ? 1 - sm(ys + 0.001, ys + 0.005, y) : ((c.y0 + c.y1) / 2 < ys + 0.0035 ? 1 : 0);
+        // die oberen Zähne kommen ein wenig herunter (sonst blieben sie hinter der Oberlippe), der Mundraum dahinter ist dunkel
+        T[3][i * 3 + 1] = k ? -A * k : -0.0022; T[3][i * 3 + 2] = -A * 0.3 * k;
+        const v = gum ? 0.1 + 0.75 * sm(zf - 0.014, zf - 0.003, P.getZ(i)) : 1; col[i * 3] = v; col[i * 3 + 1] = v * (gum ? 0.85 : 1); col[i * 3 + 2] = v * (gum ? 0.85 : 1); }
+    n.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); n.material.vertexColors = true; n.userData.mouth = { y: ys, z: zf };
+    n.geometry.morphAttributes.position = T.map(t => new THREE.Float32BufferAttribute(t, 3));
+    n.geometry.morphTargetsRelative = true; n.updateMorphTargets(); n.userData.face = true;
+}
 /**
  * Mimik: drei Verformungen des Gesichts (Haut, Brauen, Wimpern) als Morph-Ziele – 0 Lächeln (Mundwinkel hoch und zur
  * Seite, Wangen heben sich, Unterlid und Brauen gehen leicht mit), 1 Autsch (Mundwinkel hinunter, Brauen innen
  * zusammen, Augen zugekniffen), 2 Lidschlag. Gerechnet einmal je geladenem Modell aus der Lage von Zähnen (Mund) und
- * Augäpfeln; der Mund bleibt zu (die Mundhöhle ist entfernt). Maße in Metern am Modell.
+ * Augäpfeln. Dazu 3 Mund auf: die Unterlippe samt Kinn sinkt (`lipSeam` trennt sie von der Oberlippe), die Oberlippe hebt
+ * sich etwas, die Zähne werden sichtbar (`teethMorph`). Maße in Metern am Modell.
  */
 function faceMorphs(scene) {
     let teeth = null, eyes = null; const faces = [];
@@ -89,9 +143,13 @@ function faceMorphs(scene) {
     const ym = (tb.min.y + tb.max.y) / 2, w = tb.max.x * 1.12, zf = tb.max.z;
     const er = (eb.max.y - eb.min.y) / 2, ex = eb.max.x - er, ey = (eb.min.y + eb.max.y) / 2, ez = eb.max.z - er;
     const g = (dx, dy, r) => Math.exp(-(dx * dx + dy * dy) / (r * r));
+    const JAW = 0.0125; let seamAll = null;
+    for (const n of faces) if (/body/i.test(n.material.name || '') && !seamAll) seamAll = lipSeam(n.geometry, ym, zf);
+    if (seamAll) teethMorph(teeth, seamAll.ys, JAW);
     for (const n of faces) {
+        const seam = /body/i.test(n.material.name || '') ? seamAll : null;
         const brow = /eyebrow/i.test(n.material.name || '');
-        const P = n.geometry.attributes.position, N = P.count, T = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 3)];
+        const P = n.geometry.attributes.position, N = P.count, T = [0, 1, 2, 3].map(() => new Float32Array(N * 3));
         for (let i = 0; i < N; i++) {
             const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < ym - 0.06 || z < zf - 0.1) continue;
             const sg = x < 0 ? -1 : 1, ax = Math.abs(x), front = sm(zf - 0.085, zf - 0.04, z), j = i * 3;
@@ -103,13 +161,20 @@ function faceMorphs(scene) {
             const by = (yl - y) * kyb, bz = 0.0022 * kyb;
             // 0 Lächeln
             const kmid = g(ax, y - (ym - 0.006), 0.012) * front;                                  // Mitte der Unterlippe: sinkt etwas, der Mund wird zum Bogen
-            T[0][j] = sg * 0.009 * kc; T[0][j + 1] = 0.011 * kc + 0.006 * kch + 0.0034 * kl + 0.0026 * kb - 0.0016 * kmid + by * 0.16;
-            T[0][j + 2] = -0.0065 * kc + 0.004 * kch + bz * 0.16;
+            T[0][j] = sg * 0.0125 * kc; T[0][j + 1] = 0.0145 * kc + 0.0085 * kch + 0.0042 * kl + 0.003 * kb - 0.0016 * kmid + by * 0.2;
+            T[0][j + 2] = -0.0085 * kc + 0.0055 * kch + bz * 0.2;
             // 1 Autsch
             T[1][j] = sg * 0.003 * kc - sg * 0.002 * kb * (1 - sm(0.01, 0.035, ax));
             T[1][j + 1] = -0.006 * kc + kb * (-0.0045 + 0.006 * sm(0.004, 0.06, ax)) + 0.003 * kl + by * 0.7; T[1][j + 2] = bz * 0.7;
             // 2 Lidschlag
             T[2][j + 1] = by; T[2][j + 2] = bz;
+            // 3 Mund auf: Unterlippe und Kinn sinken (zum Mundwinkel und zum Hals hin auslaufend), die Oberlippe hebt sich
+            if (seam) {
+                const { ys, wc } = seam;
+                if (seam.lower[i]) { const wE = wc * (1 + 1.1 * sm(0, 0.035, ys - y)), k = (1 - sm(0.3 * wE, wE, ax)) * sm(ys - 0.1, ys - 0.055, y) * front;
+                    T[3][j + 1] = -JAW * k; T[3][j + 2] = -JAW * 0.3 * k; }
+                else { const k = (1 - sm(0.3 * wc, wc, ax)) * Math.exp(-Math.pow((y - ys) / 0.012, 2)) * front; T[3][j + 1] = 0.0045 * k; T[3][j + 2] = 0.0012 * k; }
+            }
         }
         n.geometry.morphAttributes.position = T.map(t => new THREE.Float32BufferAttribute(t, 3));
         n.geometry.morphTargetsRelative = true; n.updateMorphTargets(); n.userData.face = true;
@@ -503,8 +568,10 @@ export function attachBody(g, J, hide, o) {
         }).catch(() => { /* Haarmodell fehlt: die Formelhaare bleiben */ });
         for (const h of hide) h.visible = false;
         if (buzz) for (const f of J.hairForm || []) f.visible = false;                              // Stoppeln sind in die Kopfhaut gemalt
-        // Zähne und Zunge hängen an Knochen, die nicht mitgeführt werden – sie ragten als roter Fleck hinten aus dem Hals (der Mund ist zu)
-        m.traverse((n) => { if (n.isMesh && /teeth|tongue/i.test(n.name + ' ' + (n.material.name || ''))) n.visible = false; });
+        // Zähne: sichtbar, sobald der Mund aufgeht (Morph-Ziel 3); die Zunge bleibt weg
+        m.traverse((n) => { if (n.isMesh && /teeth|tongue/i.test(n.name + ' ' + (n.material.name || ''))) n.visible = !!n.userData.face;
+            if (n.isMesh && n.userData.mouth && bones.head) { const w = new THREE.Mesh(MOUTH_GEO, MOUTH_MAT); w.matrixAutoUpdate = false;
+                w.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S)).multiply(new THREE.Matrix4().makeTranslation(0, n.userData.mouth.y - 0.008, n.userData.mouth.z - 0.021)); bones.head.add(w); } });
         // Schultern auf das Maß des MODELLS (Abstand seiner Schultergelenke, mit Statur und Passform): die Formelfigur ist
         // dort gut drei Zentimeter je Seite breiter – so hinausgeschoben wirkten die Schultern wie Polster.
         for (const arm of J.arms) arm.sh.position.x = Math.sign(arm.sh.position.x) * shX * bw * looseT;
@@ -523,16 +590,18 @@ export function attachBody(g, J, hide, o) {
         };
         // Mimik: `ud.face(t, { smile, ouch })` je Bild – Lächeln und Autsch laufen weich nach, geblinzelt wird von selbst
         const faceM = []; m.traverse((n) => { if (n.isMesh && n.userData.face && n.morphTargetInfluences) faceM.push(n); });
-        const fc = { smile: 0.5, ouch: 0, next: 1.5 + Math.random() * 3, t0: -1, last: null };
-        const faceSet = (a, b, c) => { for (const n of faceM) { const q = n.morphTargetInfluences; q[0] = a; q[1] = b; q[2] = c; } };
-        faceSet(fc.smile, 0, 0);
+        const fc = { smile: 0.55, ouch: 0, open: 0, next: 1.5 + Math.random() * 3, t0: -1, last: null };
+        const faceSet = (a, b, c, d = 0) => { for (const n of faceM) { const q = n.morphTargetInfluences; q[0] = a; q[1] = b; q[2] = c; if (q.length > 3) q[3] = d; } };
+        faceSet(fc.smile, 0, 0, 0);
         ud.face = (t, f = {}) => {
             const dt = fc.last === null ? 0 : Math.max(0, Math.min(0.1, t - fc.last)); fc.last = t;
             const k = 1 - Math.exp(-dt * 7), ou = Math.max(0, Math.min(1, f.ouch ?? 0)), smT = Math.max(0, Math.min(1.15, f.smile ?? 0.5)) * (1 - ou);
-            fc.smile += (smT - fc.smile) * k; fc.ouch += (ou - fc.ouch) * (1 - Math.exp(-dt * 14));
+            // der Mund geht mit dem Lachen auf (ab gut der Hälfte), beim Autsch zum Schrei
+            const opT = Math.max(0, Math.min(1, f.open ?? Math.max(sm(0.55, 1.05, smT), ou * 0.85)));
+            fc.smile += (smT - fc.smile) * k; fc.ouch += (ou - fc.ouch) * (1 - Math.exp(-dt * 14)); fc.open += (opT - fc.open) * (1 - Math.exp(-dt * 9));
             if (fc.t0 < 0 && t > fc.next) fc.t0 = t;
             let bl = 0; if (fc.t0 >= 0) { const q = (t - fc.t0) / 0.16; if (q >= 1) { fc.t0 = -1; fc.next = t + 1.6 + Math.random() * 3.6; } else bl = Math.sin(q * Math.PI); }
-            faceSet(fc.smile, fc.ouch, bl * (1 - fc.ouch * 0.7));
+            faceSet(fc.smile, fc.ouch, bl * (1 - fc.ouch * 0.7), fc.open);
         };
         ud.bodyModel = m; ud.syncBody();
         if (typeof window !== 'undefined') window.__mtSkierModel = true;

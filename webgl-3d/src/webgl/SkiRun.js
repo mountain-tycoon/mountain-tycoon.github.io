@@ -2286,7 +2286,7 @@ export function createSkiRun(deps) {
             // Mimik: im Stand ein leichtes Lächeln, mit Tempo und auf der Kante mehr, im Sprung und beim Power Carve ein Grinsen – beim Sturz „Autsch“
             if (mesh.userData.face) {
                 const hurt = crashT > 0 || tumble.active;
-                mesh.userData.face(t, { ouch: hurt ? 1 : 0, smile: air || pcS > 0.3 ? 1.1 : 0.45 + 0.3 * Math.min(1, v / 11) + 0.2 * carveS });
+                mesh.userData.face(t, { ouch: hurt ? 1 : 0, smile: air || pcS > 0.3 ? 1.15 : 0.55 + 0.35 * Math.min(1, v / 11) + 0.25 * carveS });
             }
             stepCamera(dt); kickCamera(dt);
             hintT -= dt; emitT -= dt;

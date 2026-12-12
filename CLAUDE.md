@@ -277,11 +277,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Mimik (Dez. 2026, Wunsch: „Gesicht muss mehr Spaß haben“; `faceMorphs` in `SkiBody.js`): drei Morph-Ziele an Haut, Brauen
   und Wimpern des Körpermodells, einmal je geladenem Modell aus der Lage von Zähnen (Mund) und Augäpfeln gerechnet –
   0 Lächeln (Mundwinkel hoch und breit, Wangen, Unterlid), 1 Autsch (Mundwinkel hinunter, Brauen zusammen, Augen zu),
-  2 Lidschlag (die Brauen sind davon ausgenommen, sonst rutschten sie aufs Auge). Der Mund bleibt zu – die Mundhöhle ist
-  entfernt, ein offenes Lachen bräuchte Zähne und Innenraum. `ud.face(t, { smile, ouch })` je Bild: läuft weich nach,
+  2 Lidschlag (die Brauen sind davon ausgenommen, sonst rutschten sie aufs Auge), 3 Mund auf (siehe nächster Absatz). `ud.face(t, { smile, ouch })` je Bild: läuft weich nach,
   blinzelt von selbst alle zwei bis fünf Sekunden. `SkiRun.js` ruft es neben `setWind`: im Stand 0,45, mit Tempo und auf
   der Kante mehr, im Sprung und beim Power Carve 1,1, bei Sturz Autsch; der Editor lächelt und blinzelt. Ohne Aufruf
   bleibt ein leichtes Lächeln (0,5). Prüfen: `ski().__mesh()` → `userData.bodyModel` → `morphTargetInfluences`.
+- Offenes Lachen (Dez. 2026, Wunsch: „stärker und großer Schritt zum Mund“): Morph-Ziel 3 öffnet den Mund. `lipSeam` sucht
+  die offene Kante zwischen den Lippen (seit `noMouth` enden sie dort), daraus Spalthöhe, Mundbreite und welche Ecken zur
+  UNTERLIPPE gehören (Suche über das Netz von der unteren Kante aus, NICHT bis in die Mundwinkel – dort hängen die Lippen
+  zusammen, die Suche lief sonst in die Oberlippe; und der Rand des Suchfelds darf nicht als Kante zählen). Unterlippe und
+  Kinn sinken um `JAW`, die Oberlippe hebt sich. Zähne (`teethMorph`): wieder sichtbar, jeder Zahn ist ein eigenes Stück –
+  untere fahren mit dem Kiefer, obere kommen etwas herunter; dahinter eine dunkle Scheibe am Kopfknochen (`MOUTH_GEO`,
+  Matrix wie bei den Haaren: Ruhelage⁻¹ · Maßstab `S`), sonst sieht man durch den Mund in den Kopf. Keine Zunge.
+  `ud.face` öffnet von selbst: ab Lächeln 0,55 bis 1,05 ganz, beim Autsch zum Schrei (`open` gibt es vor). Das Lächeln
+  selbst ist rund ein Drittel kräftiger. Fahren: Stand 0,55 (zu), mit Tempo und Kante bis über 1, Sprung/Power Carve 1,15.
 - Mützen und Brillen als Modelle (Dez. 2026, Wunsch: „verschiedene Mützen, Sonnenbrillen und co"; `HATS`, `SPECS` in
   `SkiOutfits.js`, Formen in `SkiHeadgear.js`): wie die Oberteile feste Stücke erfundener Hersteller. `makeBeanie` kennt
   `o.hatStyle` – `slouch` (lang, Zipfel hängt), `fisher` (kurz, hoher Umschlag, sitzt über den Ohren), `flap` (Ohrenklappen mit
