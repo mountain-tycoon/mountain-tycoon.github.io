@@ -205,6 +205,25 @@ const skiTopSheet = (ski, top, brand) => {
     return t;
 };
 
+// Hände: Stulpe, Faust, Daumen und Stockgriff – einmal geformt, von allen Figuren geteilt
+const CUFF_GEO = new THREE.LatheGeometry([[0.022, -0.03], [0.0265, -0.027], [0.0285, -0.014], [0.0315, 0.002], [0.034, 0.014], [0.0345, 0.022], [0.033, 0.028], [0.0285, 0.03]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 16);
+const FIST_GEO = (() => {
+    // Faust: Kugel, zur Seite schmal, vorn mit vier Fingerwülsten übereinander, hinten flacher Handrücken
+    const g = new THREE.SphereGeometry(0.031, 16, 12), a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) {
+        let x = a.getX(i) * 0.78, y = a.getY(i) * 1.22, z = a.getZ(i) * 1.1;
+        const f = Math.max(0, z / 0.034);                                   // vorn: Finger
+        z += f * 0.0035 * Math.cos(y * 4 * Math.PI / 0.076);
+        if (z < 0) z *= 0.86;
+        a.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals(); return g;
+})();
+const THUMB_GEO = new THREE.CapsuleGeometry(0.0105, 0.024, 3, 8);
+const GRIP_GEO = new THREE.LatheGeometry([[0.008, -0.045], [0.0105, -0.04], [0.0105, 0.018], [0.012, 0.024], [0.012, 0.03], [0.008, 0.035], [0, 0.036]]
+    .map(([r, y]) => new THREE.Vector2(r, y)), 10);
+
 /** @param o zusammengesetztes Outfit (composeOutfit in SkiOutfits.js); ohne Angabe die gespeicherte Auswahl. */
 export function makePlayerSkier(o = composeOutfit()) {
     const g = new THREE.Group();
@@ -489,18 +508,19 @@ export function makePlayerSkier(o = composeOutfit()) {
         const bU = new THREE.Bone(), bF = new THREE.Bone(); sh.add(bU); elbow.add(bF);               // Ärmel aus einem Stück, biegt am Ellbogen
         const armM = skinTube(ARM_PROF.map(([dy, r]) => [dy, r * limbW]), x, 0.285, M.jacket, { joint: -0.18, soft: 0.045, seg: 12 });
         torso.add(armM); skins.push({ mesh: armM, bones: [bU, bF] }); form.push(armM);
-        const cuffA = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.04, 0.05, 10), M.glove);
-        cuffA.position.y = -0.145; elbow.add(cuffA);
-        const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.03, 4, 10), M.glove);         // Handschuh: schmale Faust um den Stockgriff
-        hand.scale.set(0.8, 1, 1.12); hand.position.y = -0.185; elbow.add(hand);
-        const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.026, 3, 6), M.glove);
-        thumb.position.set(-Math.sign(x) * 0.024, -0.175, 0.02); thumb.rotation.z = -Math.sign(x) * 0.7; elbow.add(thumb);
+        // Stulpe: gedrehtes Profil, am Handgelenk schmal, oben ein runder Rand ÜBER dem Ärmelende (dessen Kante ist ausgefranst)
+        const cuffA = new THREE.Mesh(CUFF_GEO, M.glove);
+        cuffA.position.y = -0.15; elbow.add(cuffA);
+        const hand = new THREE.Mesh(FIST_GEO, M.glove);                                             // Handschuh: Faust um den Stockgriff
+        hand.position.y = -0.187; elbow.add(hand);
+        const thumb = new THREE.Mesh(THUMB_GEO, M.glove);
+        thumb.position.set(-Math.sign(x) * 0.02, -0.172, 0.022); thumb.rotation.z = -Math.sign(x) * 0.7; elbow.add(thumb);
         // Stock: Griff in der Hand, Teller kurz vor der Spitze
         const pole = new THREE.Group(); pole.position.y = -0.18; elbow.add(pole);
-        const shaftP = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.66, 6), M.pole);
-        shaftP.position.y = -0.29; pole.add(shaftP);
-        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 6), M.glove);
-        grip.position.y = 0.01; pole.add(grip);
+        const shaftP = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.62, 6), M.pole);     // endet im Griff (ragte oben als graue Schraube heraus)
+        shaftP.position.y = -0.31; pole.add(shaftP);
+        const grip = new THREE.Mesh(GRIP_GEO, M.glove);                                             // Griff mit rundem Knauf (sechskantig sah er aus wie eine Schraube)
+        grip.position.y = 0.005; pole.add(grip);
         const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.008, 8), M.glove);
         basket.position.y = -0.57; pole.add(basket);
         torso.add(sh);

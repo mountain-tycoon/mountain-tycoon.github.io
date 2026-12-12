@@ -263,6 +263,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Hinterkopf). Zähne werden ausgeblendet. Stoppelfrisur (`buzz`): in die Kopfhaut gemalt (`scalpMap`, wie der Bart) – die
   Halbkugel der Formelfigur passte nicht auf den Schädel. `make-figures.py` lässt den Nacken bis 4,5 cm unter den Kragenrand
   stehen. Körper-Adressen jetzt `?v=7` (Frisuren weiter `?v=6`).
+- Figur, Feinschliff (Dez. 2026, „weiter die Figuren optimieren“; `SkiBody.js`, `SkiFigure.js`): (1) Schultern – die Arme hängen
+  jetzt am Schultermaß des MODELLS (`shX` = halber Abstand seiner Schultergelenke, mal Statur und Passform), nicht mehr an
+  `J.shW` der Formelfigur: die war je Seite gut 3 cm breiter, die Figur sah aus wie mit Schulterpolstern. Nicht wieder
+  verbreitern. (2) Haarfarbe – `hairGrey` rechnet jede Haartextur einmal zu Grau mit gleicher mittlerer Helligkeit um und
+  nimmt große Flecken heraus (grobes Raster); vorher kam dieselbe Farbe je Frisur anders heraus (Blond orange, Zopf
+  fleckig, Locken ein schwarzer Klumpen). Getönt wird danach mit `hairC × 2,1`. (3) Augenfarbe – `eyeMap` färbt die
+  rotbraune Iris der Augentextur um (wie bei der Formelfigur aus Haut, Haar und Jacke gewürfelt; `o.eyeCol` gibt sie vor).
+  (4) Locken zählen zu `HAIR_FREE` – der Nackenabschluss riss ihnen einen Zipfel heraus. (5) Handschuhe: Stulpe als
+  gedrehtes Profil mit rundem Rand ÜBER dem Ärmelende (dessen Kante ist ausgefranst – schmaler geht nicht), Faust mit
+  Fingerwülsten (`CUFF_GEO`, `FIST_GEO`, geteilt), runder Stockgriff; der Stockschaft endet im Griff (ragte als graue
+  Schraube aus der Hand).
 - Mützen und Brillen als Modelle (Dez. 2026, Wunsch: „verschiedene Mützen, Sonnenbrillen und co"; `HATS`, `SPECS` in
   `SkiOutfits.js`, Formen in `SkiHeadgear.js`): wie die Oberteile feste Stücke erfundener Hersteller. `makeBeanie` kennt
   `o.hatStyle` – `slouch` (lang, Zipfel hängt), `fisher` (kurz, hoher Umschlag, sitzt über den Ohren), `flap` (Ohrenklappen mit

@@ -81,7 +81,7 @@ const load = (sex) => pend[sex] || (pend[sex] = Promise.all([gltfLoader(), impor
 
 const hairFiles = new Map();
 /** Frisuren, die frei fallen – alle anderen werden im Nacken an den Hals gelegt (`napeTuck`). */
-const HAIR_FREE = new Set(['bob', 'bob2', 'long', 'pony', 'braids']);
+const HAIR_FREE = new Set(['bob', 'bob2', 'long', 'pony', 'braids', 'curly']);
 /**
  * Nackenabschluss: die kurzen Frisuren des Pakets hängen hinten als Lappen vom Hals ab (Lücke zum Kragen). Unterhalb
  * der Ohren werden die Ecken deshalb zur Halsachse hin eingezogen – das Haar läuft am Nacken aus. Dabei merkt sich
@@ -119,6 +119,62 @@ function hairCut(mt, top, zc, cut) {
             '#include <clipping_planes_fragment>\n if (uHairCut.x - vHairYZ.x < uHairCut.z + uHairCut.w * (uHairCut.y - vHairYZ.y)) discard;');
     };
     mt.customProgramCacheKey = () => 'haircut';
+}
+/**
+ * Haartextur angleichen: die Frisuren des Pakets sind verschieden hell und teils farbstichig – dieselbe Haarfarbe kam je
+ * Frisur anders heraus (Blond wurde orange, der Zopf fleckig schwarz, die Locken ein schwarzer Klumpen). Jede Textur wird
+ * einmal zu Grau mit gleicher mittlerer Helligkeit umgerechnet (Strähnen bleiben als Hell-Dunkel), Deckkraft unverändert.
+ */
+function hairGrey(map) {
+    const key = 'hairg' + (map.uuid || ''); if (beardTex.has(key)) return beardTex.get(key);
+    const im = map.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h), a = d.data, n = a.length / 4, L = new Float32Array(n);
+    let sum = 0, cnt = 0;
+    for (let i = 0; i < n; i++) { const l = Math.pow((a[i * 4] * 0.3 + a[i * 4 + 1] * 0.59 + a[i * 4 + 2] * 0.11) / 255, 2.2); L[i] = l; if (a[i * 4 + 3] > 100) { sum += l; cnt++; } }
+    const mean = Math.max(0.004, sum / Math.max(1, cnt));
+    // große dunkle und helle Flecken herausrechnen: Helligkeit je Feld eines groben Rasters (nur deckende Punkte), geglättet
+    const G = 24, gs = new Float32Array(G * G), gc = new Float32Array(G * G);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (a[i * 4 + 3] > 100) { const q = Math.min(G - 1, (y * G / h) | 0) * G + Math.min(G - 1, (x * G / w) | 0); gs[q] += L[i]; gc[q]++; } }
+    const gm = new Float32Array(G * G);
+    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        let su = 0, cn = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0 || xx < 0 || yy >= G || xx >= G) continue; su += gs[yy * G + xx]; cn += gc[yy * G + xx]; }
+        gm[y * G + x] = cn > 20 ? su / cn : mean;
+    }
+    const at = (fx, fy) => {             // Rasterwert zwischen den Feldmitten gemischt
+        const x = Math.max(0, Math.min(G - 1.001, fx - 0.5)), y = Math.max(0, Math.min(G - 1.001, fy - 0.5)), x0 = x | 0, y0 = y | 0, u = x - x0, v = y - y0;
+        return (gm[y0 * G + x0] * (1 - u) + gm[y0 * G + x0 + 1] * u) * (1 - v) + (gm[(y0 + 1) * G + x0] * (1 - u) + gm[(y0 + 1) * G + x0 + 1] * u) * v;
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, loc = Math.max(0.002, at(x * G / w, y * G / h)), base = Math.pow(loc, 0.8) * Math.pow(mean, 0.2);
+        // Mittel auf 0,42 (linear); der Kontrast der Strähnen wird gedämpft (0,6), sonst reißen sehr dunkle Texturen aus
+        const v = 255 * Math.pow(Math.min(1, 0.42 * Math.pow(L[i] / base, 0.6)), 1 / 2.2);
+        a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = v;
+    }
+    cx.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = 4;
+    beardTex.set(key, t); return t;
+}
+/**
+ * Augenfarbe: die Augentextur des Pakets hat eine rotbraune Iris – in der Bildaufbereitung des Spiels wirkte sie rot.
+ * Farbige Bildpunkte (die Iris) bekommen die Zielfarbe bei gleicher Helligkeit, Weiß und Pupille bleiben.
+ */
+function eyeMap(map, col) {
+    const key = 'eye' + col + (map.uuid || ''); if (beardTex.has(key)) return beardTex.get(key);
+    const im = map.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h), a = d.data, cc = new THREE.Color(col), cr = Math.pow(cc.r, 1 / 2.2), cg = Math.pow(cc.g, 1 / 2.2), cb = Math.pow(cc.b, 1 / 2.2);
+    const cl = Math.max(0.08, cr * 0.3 + cg * 0.59 + cb * 0.11);
+    for (let i = 0; i < a.length; i += 4) {
+        const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const k = sm(0.12, 0.3, mx > 0 ? (mx - mn) / mx : 0) * sm(0.04, 0.14, mx); if (k <= 0) continue;
+        const l = Math.min(1.6, (r * 0.3 + g * 0.59 + b * 0.11) * 2.6 / cl * 0.5);
+        a[i] = 255 * Math.min(1, r * (1 - k) + cr * l * k); a[i + 1] = 255 * Math.min(1, g * (1 - k) + cg * l * k); a[i + 2] = 255 * Math.min(1, b * (1 - k) + cb * l * k);
+    }
+    cx.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT;
+    beardTex.set(key, t); return t;
 }
 /** Frisuren, für die es ein Haarmodell gibt (Id der Frisur → Datei `figures/hair_<id>.glb`). Unter Mütze und Helm wird es am Rand abgeschnitten. */
 export const HAIR_MODELS = { short: 'short', short2: 'short2', fringe: 'fringe', side: 'side', bob: 'bob', bob2: 'bob2', long: 'long', pony: 'pony', braids: 'braids', curly: 'curly' };
@@ -309,6 +365,7 @@ export function attachBody(g, J, hide, o) {
         };
         const I = new THREE.Quaternion(), O = new THREE.Vector3();
         hipM.copy(P(bones.thigh_l).add(P(bones.thigh_r)).multiplyScalar(0.5));
+        const shX = Math.abs(P(bones.upperarm_l).x - P(bones.upperarm_r).x) / 2;
         // Statur und Passform: der Rumpf wird um die Hüftmitte breiter und tiefer, Arme und Beine dicker
         const bw = J.bw ?? 1, looseT = o.topFit === 'loose' && o.torso !== 'suit' ? 1.07 : 1, looseP = o.pantsFit === 'loose' && o.torso !== 'suit' ? 1.16 : 1;
         const legW = (0.4 + 0.6 * bw) * looseP, armW = (0.4 + 0.6 * bw) * looseT;
@@ -345,6 +402,8 @@ export function attachBody(g, J, hide, o) {
         const part = (n) => { for (let q = n; q && q !== m; q = q.parent) if (/^ski_/.test(q.name)) return q.name.replace(/_\d+$/, ''); return ''; };
         const topMeshes = [], underMeshes = [];
         const hairC = new THREE.Color(o.hair ?? 0x3b2a1e), beard = o.beard && o.beard !== 'none' ? o.beard : null;
+        // Augenfarbe wie bei der Formelfigur: dunkle Haut = dunkelbraun, sonst eine von vier aus Haar- und Jackenfarbe
+        const eyeC = o.eyeCol ?? (skin.r * 0.3 + skin.g * 0.59 + skin.b * 0.11 < 0.45 ? 0x3a2416 : [0x5b86a8, 0x6a4a28, 0x5f8458, 0x4a3320][((o.hair ?? 0) ^ (o.jacket ?? 0)) & 3]);
         let buzz = o.hairStyle === 'buzz' && typeof document !== 'undefined';
         m.traverse((n) => {
             if (!n.isMesh) return;
@@ -365,7 +424,9 @@ export function attachBody(g, J, hide, o) {
             else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
                 if (buzz) { try { mt.map = scalpMap(mt.map, hairC.getHex()); } catch { /* Textur nicht lesbar: Formelhaare bleiben */ buzz = false; } }
                 mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
-            else if (mt.map) { mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; }
+            else if (mt.map) {
+                if (/low-poly/.test(nm) && typeof document !== 'undefined') { try { mt.map = eyeMap(mt.map, eyeC); } catch { /* Textur nicht lesbar: Augen bleiben braun */ } }
+                mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; mt.roughness = 0.25; }
         });
         if (pat && topMeshes.length) {              // Muster von vorn auflegen – über ALLE Netze des Oberteils mit demselben Maß
             let y0 = 1e9, y1 = -1e9; for (const n of topMeshes) { n.geometry.computeBoundingBox(); y0 = Math.min(y0, n.geometry.boundingBox.min.y); y1 = Math.max(y1, n.geometry.boundingBox.max.y); }
@@ -392,7 +453,8 @@ export function attachBody(g, J, hide, o) {
         const hairId = HAIR_MODELS[o.hairStyle || 'short'], cut = HAIR_CUT[o.hatStyle === 'fisher' ? 'fisher' : o.head];
         if (hairId) loadHair(hairId, sex).then((src) => {
             const h = src.clone(true);
-            h.traverse((n) => { if (n.isMesh) { const mt = n.material = n.material.clone(); mt.color.copy(hairC).multiplyScalar(1.7).addScalar(0.02); mt.emissive.copy(hairC).multiplyScalar(0.12); mt.emissiveMap = mt.map; mt.metalness = 0; mt.roughness = 0.55; if (cut) hairCut(mt, n.userData.top, n.userData.zc, cut); n.castShadow = !cut; n.frustumCulled = false; } });
+            h.traverse((n) => { if (n.isMesh) { const mt = n.material = n.material.clone(); let kc = 1.7; if (mt.map && typeof document !== 'undefined') { try { mt.map = hairGrey(mt.map); kc = 2.1; } catch { /* Textur nicht lesbar: bleibt, wie sie ist */ } }
+                mt.color.copy(hairC).multiplyScalar(kc).addScalar(0.02); mt.emissive.copy(hairC).multiplyScalar(0.12); mt.emissiveMap = mt.map; mt.metalness = 0; mt.roughness = 0.55; if (cut) hairCut(mt, n.userData.top, n.userData.zc, cut); n.castShadow = !cut; n.frustumCulled = false; } });
             h.matrixAutoUpdate = false; h.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S));
             bones.head.add(h); for (const f of J.hairForm || []) f.visible = false;
         }).catch(() => { /* Haarmodell fehlt: die Formelhaare bleiben */ });
@@ -400,7 +462,9 @@ export function attachBody(g, J, hide, o) {
         if (buzz) for (const f of J.hairForm || []) f.visible = false;                              // Stoppeln sind in die Kopfhaut gemalt
         // Zähne und Zunge hängen an Knochen, die nicht mitgeführt werden – sie ragten als roter Fleck hinten aus dem Hals (der Mund ist zu)
         m.traverse((n) => { if (n.isMesh && /teeth|tongue/i.test(n.name + ' ' + (n.material.name || ''))) n.visible = false; });
-        for (const arm of J.arms) arm.sh.position.x = Math.sign(arm.sh.position.x) * J.shW;       // Schultern auf Menschenmaß (die Formelfigur ist dort breiter)
+        // Schultern auf das Maß des MODELLS (Abstand seiner Schultergelenke, mit Statur und Passform): die Formelfigur ist
+        // dort gut drei Zentimeter je Seite breiter – so hinausgeschoben wirkten die Schultern wie Polster.
+        for (const arm of J.arms) arm.sh.position.x = Math.sign(arm.sh.position.x) * shX * bw * looseT;
         g.add(m);
 
         const G = new Map();
