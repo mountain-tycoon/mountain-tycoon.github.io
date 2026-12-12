@@ -9,7 +9,7 @@ import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TAB
 import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS, makeIceLook } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
-import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
+import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makeChairlift8, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
     makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
     setLevelCountry, setWindGust, bakeBuilding, setLiftLook, setLiftEnv, setLiftDay } from './Buildings3D.js';
@@ -1326,6 +1326,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         chair2:  { base: 7700,  per: 800,  cap: 2, gap: 6.0, speed: 1.3, max: 135 },   // 2er-Sessel
         chair:   { base: 8000,  per: 700,  cap: 4, gap: 6.5, speed: 1.4, max: 180 },   // 4er-Sessel
         chair6:  { base: 25200, per: 1300, cap: 6, gap: 6.0, speed: 1.7, max: 240 },   // 6er-Sesselbahn mit Haube
+        chair8:  { base: 38000, per: 1700, cap: 8, gap: 6.5, speed: 1.9, max: 270 },   // 8er-Sesselbahn mit Haube
         gondola: { base: 15000, per: 1200, cap: 8, gap: 7.0, speed: 1.8, max: 330 },   // Gondelbahn
         gondola4:{ base: 19000, per: 1200, cap: 4, gap: 3.0, speed: 2.0, max: 270 },   // kleine 4er-Kabinenbahn
         gondola8:{ base: 34000, per: 1900, cap: 8, gap: 4.5, speed: 2.2, max: 420 },   // 8er-Kabinenbahn
@@ -1340,11 +1341,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     // Preise (Dez. 2026 angehoben): kleine Anlagen bleiben erschwinglich, große Bahnen sind eine echte Investition.
     {
-        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8, rack: 1, rack2: 1, train: 1 };
+        const UP = { carpet: 1.2, platter: 1.25, tbar: 1.3, chair2: 1.6, chair: 1.7, chair6: 2.0, chair8: 2.2, gondola: 2.1, gondola4: 2.0, gondola8: 2.3, mega: 2.8, tram: 2.6, tramxl: 2.8, rack: 1, rack2: 1, train: 1 };
         for (const k in LIFT_PARAMS) { LIFT_PARAMS[k].base = Math.round(LIFT_PARAMS[k].base * UP[k] / 100) * 100; LIFT_PARAMS[k].per = Math.round(LIFT_PARAMS[k].per * UP[k] / 10) * 10; }
     }
     // Laufende Kosten je Bahn (€ je Sekunde: Strom, Personal, Wartung) – dazu ein Anteil je Kachel Länge
-    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140, rack: 85, rack2: 130 };
+    const LIFT_UPKEEP = { carpet: 2, platter: 3, tbar: 5, chair2: 9, chair: 14, chair6: 26, chair8: 38, gondola: 30, gondola4: 24, gondola8: 46, mega: 110, tram: 70, tramxl: 140, rack: 85, rack2: 130 };
     const liftUpkeep = () => {
         let sum = 0;
         for (const r of guestRoutes) {
@@ -1763,7 +1764,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const eff = Math.max(0.3, Math.min(1.3, 1 - (ratio - 1) * sens));
         return { icon: c.icon, name: c.name, color: c.color, pct: Math.round(Math.min(1, 0.8 * eff) * 100) };
     });
-    const LIFT_SEATS = { carpet: 1, platter: 1, tbar: 2, chair2: 2, chair: 4, chair6: 6, gondola4: 4, gondola: 6, gondola8: 8, mega: 10, tram: 12, tramxl: 20, rack: 32, rack2: 48 };
+    const LIFT_SEATS = { carpet: 1, platter: 1, tbar: 2, chair2: 2, chair: 4, chair6: 6, chair8: 8, gondola4: 4, gondola: 6, gondola8: 8, mega: 10, tram: 12, tramxl: 20, rack: 32, rack2: 48 };
     function getStats() {
         return {
             money,
@@ -7946,6 +7947,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             : liftKind === 'chair' ? makeChairlift(a, b, samples, liftOpts)
             : liftKind === 'chair2' ? makeChairlift2(a, b, samples, liftOpts)
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, liftOpts)
+            : liftKind === 'chair8' ? makeChairlift8(a, b, samples, liftOpts)
             : liftKind === 'platter' ? makePlatterLift(a, b, samples, liftOpts)
             : liftKind === 'carpet' ? makeMagicCarpet(a, b, samples)
             : liftKind === 'tbar' ? makeSurfaceLift(a, b, samples, liftOpts)
@@ -7973,7 +7975,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let pendingLift = null;
     const liftBaseName = (kind) => ({
         gondola: 'Gondelbahn', gondola4: '4er-Gondelbahn', gondola8: 'Kabinenbahn', mega: 'Einseilumlaufbahn', tram: 'Pendelbahn', tramxl: 'Jumbo-Pendelbahn',
-        chair: 'Sesselbahn', chair2: 'Sesselbahn', chair6: 'Sesselbahn',
+        chair: 'Sesselbahn', chair2: 'Sesselbahn', chair6: 'Sesselbahn', chair8: 'Sesselbahn',
         tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband', rack: 'Zahnradbahn', rack2: 'Zahnradbahn Express', train: 'Talbahn'
     }[kind] || 'Lift');
     /**
@@ -10093,6 +10095,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             : liftKind === 'chair' ? makeChairlift(a, b, samples, lo)
             : liftKind === 'chair2' ? makeChairlift2(a, b, samples, lo)
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, lo)
+            : liftKind === 'chair8' ? makeChairlift8(a, b, samples, lo)
             : liftKind === 'platter' ? makePlatterLift(a, b, samples, lo)
             : liftKind === 'carpet' ? makeMagicCarpet(a, b, samples)
             : liftKind === 'tbar' ? makeSurfaceLift(a, b, samples, lo)

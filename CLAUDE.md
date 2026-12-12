@@ -552,6 +552,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Bahnfarbe die Hausfarbe des Gebiets (`CABIN_LOOKS[…].pair[0]`). Bürstmuster nicht feiner als rund 34 Striche je Einheit (190
   flimmerten als Gewebe). Ein neues Level in `LIFT_LOOKS` eintragen, sonst gilt `_default`. Pendelbahn-Türme und Zahnradbahn nutzen
   `MAST_MATS` mit. Freigestellt ansehen: Modul laden, `setLiftLook(id)`, `setLiftEnv(karte)`, `makeGondola8(a, b, null, { cabinLook: id })`.
+- **Sesselhaube, 8er-Sessel, Seilabstand** (Dez. 2026, Urteil des Nutzers: „Haube von Sessel ist sehr schlecht“; `makeChairKit`,
+  `makeChairlift8`, `GA` in `makeLift`): die Haube war eine Halbkugel, die über das Seil ragte. Jetzt ein Seitenriss (hinter der Lehne
+  hoch, flach über die Köpfe, vorn bis vor die Knie – bleibt UNTER dem Seil), über die Sesselbreite gezogen, Enden eingerundet und
+  geschlossen; getöntes Glas `LIFT.bubble` (Tönung je Gebiet: `tint` in `LIFT_LOOKS`), Bügel und Kantenrohre im Sesselrahmen. Neue Bahn
+  `chair8` (8er-Sessel mit Haube, ab dem 4. Level, `LIFT_PARAMS`/`LIFT_UPKEEP`/`LIFT_SEATS`, Icon `public/icons/chair8.png` = umgefärbtes
+  6er-Bild). Breite Sessel (6er, 8er) fahren mit größerem Seilabstand `GA` (halbe Sesselbreite + 0,12 statt fest 0,7) – Seile, Joch,
+  Umlenkrad und Stationsbreite hängen daran; vorher liefen Berg- und Talfahrt ineinander. Neue Sesselgrößen: nichts mit 0,7 fest einbauen.
 - **Baustellen** (Dez. 2026, Wunsch: „Kräne und Bauarbeiten sollen geiler sein“; `Construction3D.js`, `makeBuildSite`, eingehängt in
   `startConstruction` der Szene): eigene Gruppe in der SZENE, nicht mehr Kind des Gebäudes (das wächst über `scale.y`, die alten
   Kräne wuchsen gestaucht mit). Gittermast-Kran mit Lastspiel (am Lagerplatz aufnehmen, schwenken, Laufkatze fahren, auf Höhe des

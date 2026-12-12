@@ -104,7 +104,7 @@ const MAST_MATS = {
 const LIFT_LOOKS = {
     _default:      { n: 14, steel: [0xb4bcc4, 0.42, 0.75, 'galv', 0.7], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe6eaee, 0.4, 0.35, 'paint', 0.5], frame: [0xb4bcc4, 0.4, 0.75, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
     // Schwarzwald: Nostalgie – moosgrün lackiert, Kupferdach mit Patina, cremefarbene Paneele
-    mittelgebirge: { n: 14, steel: [0x3f5d49, 0.46, 0.3, 'paint', 0.45], dark: [0x23302a, 0.5, 0.5, 'paint', 0.4], shell: [0x6fa890, 0.62, 0.45, 'corten', 0.35], frame: [0x34503f, 0.46, 0.3, 'paint', 0.45], panel: [0xece4cf, 0.55, 0.1, 'paint', 0.3], rail: [0x2b3a31, 0.45, 0.5, 'paint', 0.4], mark: 0xf1ead8, band: 0xf1ead8 },
+    mittelgebirge: { n: 14, tint: 0xd9a441, steel: [0x3f5d49, 0.46, 0.3, 'paint', 0.45], dark: [0x23302a, 0.5, 0.5, 'paint', 0.4], shell: [0x6fa890, 0.62, 0.45, 'corten', 0.35], frame: [0x34503f, 0.46, 0.3, 'paint', 0.45], panel: [0xece4cf, 0.55, 0.1, 'paint', 0.3], rail: [0x2b3a31, 0.45, 0.5, 'paint', 0.4], mark: 0xf1ead8, band: 0xf1ead8 },
     // Alpenvorland: klassisch feuerverzinkt mit Zinkblumen
     vorland:       { n: 14, steel: [0xb7bfc7, 0.40, 0.8, 'galv', 0.75], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe9edf1, 0.38, 0.3, 'paint', 0.5], frame: [0xb7bfc7, 0.4, 0.8, 'galv', 0.75], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0x2f7fd0 },
     // Wallis: gebürsteter Edelstahl, Aluminiumdach, rote Markierung
@@ -112,19 +112,19 @@ const LIFT_LOOKS = {
     // Savoyen: weiß lackierte Sechskantmasten, marineblaues Dach
     frankreich:    { n: 6, steel: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], dark: [0x1c2c4a, 0.45, 0.5, 'paint', 0.4], shell: [0x1f3f77, 0.32, 0.45, 'paint', 0.6], frame: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], panel: [0xf4f5f7, 0.45, 0.1, 'paint', 0.35], rail: [0xc5ccd4, 0.3, 0.9, 'brushed', 0.8], mark: 0x1f4fa8, band: 0xd81e2c },
     // Tirol: verzinkt, dunkles Zinkblechdach
-    alpen:         { n: 14, steel: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], dark: [0x262b32, 0.5, 0.6, 'paint', 0.4], shell: [0x49525c, 0.36, 0.8, 'brushed', 0.6], frame: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
+    alpen:         { n: 14, tint: 0xf59a1c, steel: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], dark: [0x262b32, 0.5, 0.6, 'paint', 0.4], shell: [0x49525c, 0.36, 0.8, 'brushed', 0.6], frame: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
     // Dolomiten: anthrazit pulverbeschichtet, achtkantig, helles Dach
-    italien:       { n: 8, steel: [0x363c45, 0.40, 0.55, 'paint', 0.6], dark: [0x1d2127, 0.45, 0.6, 'paint', 0.45], shell: [0xf1f2f4, 0.34, 0.3, 'paint', 0.55], frame: [0x363c45, 0.4, 0.55, 'paint', 0.6], panel: [0xeceae4, 0.5, 0.1, 'paint', 0.35], rail: [0xb9c1c9, 0.28, 0.9, 'brushed', 0.85], mark: 0x1e9a5a, band: 0xd62f2f },
+    italien:       { n: 8, tint: 0x59636e, steel: [0x363c45, 0.40, 0.55, 'paint', 0.6], dark: [0x1d2127, 0.45, 0.6, 'paint', 0.45], shell: [0xf1f2f4, 0.34, 0.3, 'paint', 0.55], frame: [0x363c45, 0.4, 0.55, 'paint', 0.6], panel: [0xeceae4, 0.5, 0.1, 'paint', 0.35], rail: [0xb9c1c9, 0.28, 0.9, 'brushed', 0.85], mark: 0x1e9a5a, band: 0xd62f2f },
     // Norwegen: wetterfester Stahl als Kastenprofil, schwarzes Dach
-    norwegen:      { n: 4, steel: [0x9a5632, 0.78, 0.4, 'corten', 0.25], dark: [0x1f2226, 0.55, 0.5, 'paint', 0.35], shell: [0x24282d, 0.42, 0.6, 'brushed', 0.5], frame: [0x8f4f2e, 0.78, 0.4, 'corten', 0.25], panel: [0x2c3035, 0.55, 0.3, 'paint', 0.35], rail: [0x30353b, 0.4, 0.7, 'brushed', 0.5], mark: 0xf4f5f7 },
+    norwegen:      { n: 4, tint: 0x4b5563, steel: [0x9a5632, 0.78, 0.4, 'corten', 0.25], dark: [0x1f2226, 0.55, 0.5, 'paint', 0.35], shell: [0x24282d, 0.42, 0.6, 'brushed', 0.5], frame: [0x8f4f2e, 0.78, 0.4, 'corten', 0.25], panel: [0x2c3035, 0.55, 0.3, 'paint', 0.35], rail: [0x30353b, 0.4, 0.7, 'brushed', 0.5], mark: 0xf4f5f7 },
     // Rocky Mountains: mattschwarz, achtkantig, Dach aus rostigem Stahl, orange Markierung
-    rockies:       { n: 8, steel: [0x22262c, 0.48, 0.6, 'paint', 0.5], dark: [0x14171b, 0.5, 0.6, 'paint', 0.4], shell: [0x8a4d2c, 0.75, 0.4, 'corten', 0.25], frame: [0x22262c, 0.48, 0.6, 'paint', 0.5], panel: [0x3a3f46, 0.55, 0.3, 'paint', 0.35], rail: [0x565d66, 0.38, 0.8, 'brushed', 0.6], mark: 0xe06a1c, band: 0xe06a1c },
+    rockies:       { n: 8, tint: 0xe06a1c, steel: [0x22262c, 0.48, 0.6, 'paint', 0.5], dark: [0x14171b, 0.5, 0.6, 'paint', 0.4], shell: [0x8a4d2c, 0.75, 0.4, 'corten', 0.25], frame: [0x22262c, 0.48, 0.6, 'paint', 0.5], panel: [0x3a3f46, 0.55, 0.3, 'paint', 0.35], rail: [0x565d66, 0.38, 0.8, 'brushed', 0.6], mark: 0xe06a1c, band: 0xe06a1c },
     // Kanada: tannengrün lackiert, verzinktes Dach
-    kanada:        { n: 14, steel: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], dark: [0x15241c, 0.5, 0.5, 'paint', 0.4], shell: [0xb7bfc7, 0.42, 0.8, 'galv', 0.7], frame: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], panel: [0xeef1f5, 0.5, 0.1, 'paint', 0.35], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0xc8102e, band: 0xf4f5f7 },
+    kanada:        { n: 14, tint: 0x9fb7c9, steel: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], dark: [0x15241c, 0.5, 0.5, 'paint', 0.4], shell: [0xb7bfc7, 0.42, 0.8, 'galv', 0.7], frame: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], panel: [0xeef1f5, 0.5, 0.1, 'paint', 0.35], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0xc8102e, band: 0xf4f5f7 },
     // Anden: verwittert verzinkt, sechskantig, terrakottafarbenes Dach, türkise Markierung
-    anden:         { n: 6, steel: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], dark: [0x2c3138, 0.55, 0.5, 'paint', 0.35], shell: [0xb5532f, 0.5, 0.25, 'paint', 0.4], frame: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], panel: [0xf1ead8, 0.55, 0.1, 'paint', 0.3], rail: [0x0e8f8a, 0.42, 0.4, 'paint', 0.45], mark: 0x0e8f8a, band: 0xf2a900 },
+    anden:         { n: 6, tint: 0x2fb3a8, steel: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], dark: [0x2c3138, 0.55, 0.5, 'paint', 0.35], shell: [0xb5532f, 0.5, 0.25, 'paint', 0.4], frame: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], panel: [0xf1ead8, 0.55, 0.1, 'paint', 0.3], rail: [0x0e8f8a, 0.42, 0.4, 'paint', 0.45], mark: 0x0e8f8a, band: 0xf2a900 },
     // Japan: hochglänzend weiß, zinnoberrotes Dach, Edelstahl-Geländer
-    japan:         { n: 14, steel: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], dark: [0x2a2d33, 0.4, 0.7, 'brushed', 0.5], shell: [0xc8321f, 0.26, 0.4, 'paint', 0.7], frame: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], panel: [0xf4f5f7, 0.4, 0.1, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd4213a, band: 0xd4213a },
+    japan:         { n: 14, tint: 0xd94a5a, steel: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], dark: [0x2a2d33, 0.4, 0.7, 'brushed', 0.5], shell: [0xc8321f, 0.26, 0.4, 'paint', 0.7], frame: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], panel: [0xf4f5f7, 0.4, 0.1, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd4213a, band: 0xd4213a },
 };
 // Spiegelung: die Szene reicht ihre Umgebungskarte herein (`setLiftEnv`); `shine` hängt sie an ein Material.
 let LIFT_ENV = null;
@@ -138,7 +138,7 @@ const lookMat = ([color, roughness, metalness, kind, env], extra = {}) =>
     shine(surface(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }), kind), env);
 // Materialien des laufenden Designs: `shell` Stationsdach, `frame` Tragwerk der Station und Sesselrahmen, `band` Zierring am Mast,
 // `panel` Paneele, `rail` Geländer
-const LIFT = { n: 14, shell: null, frame: null, band: null, panel: null, rail: null };
+const LIFT = { n: 14, shell: null, frame: null, band: null, panel: null, rail: null, bubble: null };
 /** Stellt das Bahn-Design eines Gebiets ein (vor dem Bau der ersten Bahn aufrufen). */
 export function setLiftLook(levelId) {
     const L = LIFT_LOOKS[levelId] || LIFT_LOOKS._default;
@@ -149,6 +149,10 @@ export function setLiftLook(levelId) {
     LIFT.shell = lookMat(L.shell, { side: THREE.DoubleSide }); LIFT.frame = lookMat(L.frame);
     LIFT.band = L.band != null ? lookMat([L.band, 0.4, 0.3, 'paint', 0.5]) : null;
     LIFT.n = L.n;
+    // Haube der Sessel: getöntes Glas, Tönung je Gebiet (`tint`)
+    if (LIFT.bubble) { SHINY.delete(LIFT.bubble); LIFT.bubble.dispose(); }
+    LIFT.bubble = shine(new THREE.MeshStandardMaterial({ color: L.tint ?? 0x6aa9cf, roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.36,
+        side: THREE.DoubleSide, depthWrite: false }), 1.0);
 }
 setLiftLook(null);
 const ROPE_MAT = shine(new THREE.MeshStandardMaterial({ color: 0x4a525c, roughness: 0.38, metalness: 0.85 }), 0.6);      // Stahlseil
@@ -1576,16 +1580,49 @@ function makeChairKit(nSeats, sw, color, bubble) {
         [mergeGeometries(pads), new THREE.MeshStandardMaterial({ color, roughness: 0.75 }), false],
     ];
     if (bubble) {
-        // Wetterschutzhaube: getönte Halbschale über den Köpfen, hinten geschlossen
-        const geo = new THREE.SphereGeometry(sw * 0.56, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
-        geo.scale(1, 0.9, 0.62); geo.rotateX(-0.25); geo.translate(0, -0.52, 0.0);
-        parts.push([geo, new THREE.MeshStandardMaterial({ color: 0xff9d1f, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }), false]);
+        // Wetterschutzhaube (geschlossen): getönte Schale mit dem Seitenriss einer echten Haube – hinter der Lehne hoch, flach über
+        // die Köpfe, vorn bis vor die Knie hinunter –, über die Sesselbreite gezogen und an den Enden eingerundet. Dazu Rahmen:
+        // Bügel an beiden Enden und zwischen den Plätzen, Rohr an Vorder- und Hinterkante, Drehlager an der Seite.
+        const prof = new THREE.CatmullRomCurve3([[-0.30, -0.78], [-0.37, -0.52], [-0.30, -0.27], [-0.08, -0.13], [0.20, -0.17], [0.42, -0.36], [0.53, -0.62], [0.52, -0.88]]
+            .map(([z, y]) => new THREE.Vector3(0, y, z))).getPoints(18);
+        const hw = sw / 2 + 0.07, cy = -0.52, cz = 0.08;
+        // Ringe quer: innen volle Form, die letzten 0,16 je Seite ziehen sich zur Mitte des Seitenrisses zusammen
+        const xs = [];
+        for (const e of [1, 0.92, 0.72, 0.4]) xs.push([-hw + 0.16 * (1 - Math.sqrt(1 - e * e)), 1 - 0.34 * e * e]);
+        const mid = Math.max(2, Math.round(sw / 0.4));
+        for (let k = 0; k <= mid; k++) xs.push([-hw + 0.16 + (2 * hw - 0.32) * k / mid, 1]);
+        for (const e of [0.4, 0.72, 0.92, 1]) xs.push([hw - 0.16 * (1 - Math.sqrt(1 - e * e)), 1 - 0.34 * e * e]);
+        const pos = [], idx = [], np = prof.length;
+        for (const [x, k] of xs) for (const q of prof) pos.push(x, cy + (q.y - cy) * k, cz + (q.z - cz) * k);
+        for (let a = 0; a < xs.length - 1; a++) for (let b = 0; b < np - 1; b++) {
+            const i0 = a * np + b, i1 = i0 + np;
+            idx.push(i0, i1, i0 + 1, i1, i1 + 1, i0 + 1);
+        }
+        for (const a of [0, xs.length - 1]) {                    // Stirnseiten schließen
+            const c = pos.length / 3, [x, k] = xs[a]; pos.push(x, cy, cz);
+            for (let b = 0; b < np - 1; b++) idx.push(c, a * np + b, a * np + b + 1);
+            void k;
+        }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+        parts.push([geo, LIFT.bubble, false]);
+        // Rahmen der Haube
+        const ribs = [], rib = (x) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(prof.map(q => new THREE.Vector3(x, q.y, q.z))), 16, 0.016, 5, false); ribs.push(g.toNonIndexed()); };
+        rib(-hw + 0.17); rib(hw - 0.17);
+        for (let k = 2; k < nSeats; k += 2) rib(-sw / 2 + (sw / nSeats) * k);
+        const p0 = prof[0], p1 = prof[np - 1];
+        put(ribs, tube(0.02, 2 * hw - 0.3), 0, p1.y, p1.z, 0, 0, Math.PI / 2);                       // Vorderkante
+        put(ribs, tube(0.018, 2 * hw - 0.3), 0, p0.y, p0.z, 0, 0, Math.PI / 2);                      // Hinterkante
+        for (const sx of [-1, 1]) put(ribs, new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10), sx * (hw - 0.02), -0.56, -0.2, 0, 0, Math.PI / 2);   // Drehlager
+        for (const g of ribs) g.deleteAttribute('uv');
+        const rg = mergeGeometries(ribs); parts[0][0].deleteAttribute('uv'); parts[0][0] = mergeGeometries([parts[0][0], rg]);
     }
     return { parts };
 }
 
 export function makeLift(a, b, groundYs = null, opts = {}) {
     const group = new THREE.Group();
+    // Seilabstand von der Mitte: breite Sessel (6er, 8er) brauchen mehr, sonst streifen sich Berg- und Talfahrt
+    const GA = opts.chair && (opts.seats || 4) >= 6 ? (0.37 * opts.seats + 0.05) / 2 + 0.12 : 0.7;
     const dir = new THREE.Vector3().subVectors(b, a);
     const len = dir.length();
     const nd = dir.clone().normalize();
@@ -1762,7 +1799,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             spoke.rotation.y = k * Math.PI / 6;
             wheel.add(spoke);
         }
-        wheel.position.copy(cp);
+        wheel.position.copy(cp); wheel.scale.set(GA / 0.7, 1, GA / 0.7);
         wheel.castShadow = true;
         group.add(wheel);
         stationWheels.push(wheel);
@@ -1787,7 +1824,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             box(M.snow, 2.5, 0.06, 0.24, 0, 0.53, -0.2);
         } else {
             const seatsW = opts.chair ? 0.37 * (opts.seats || 4) + 0.05 : opts.cabin8 ? 1.7 : 1.3;
-            const R = 0.78 + seatsW / 2 + 0.34, L = opts.chair ? 4.8 : opts.cabin8 ? 6.6 : 5.6, back = 1.5, fy = 0.62;
+            const R = GA + seatsW / 2 + 0.42, L = opts.chair ? 4.8 : opts.cabin8 ? 6.6 : 5.6, back = 1.5, fy = 0.62;
             const zc = L / 2 - back, y0 = 0.42;
             const arch = (mat, r, len, z, y = y0) => {
                 const geo = new THREE.CylinderGeometry(r, r, len, 16, 1, true, -Math.PI / 2, Math.PI); geo.rotateX(-Math.PI / 2); geo.scale(1, fy, 1);
@@ -1877,7 +1914,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             const g0 = new THREE.CylinderGeometry(r0 * 1.06, r1 * 1.06, h, LIFT.n, 1, false, Math.PI / LIFT.n), g = g0.toNonIndexed(); g0.dispose();
             g.computeVertexNormals(); return g;
         };
-        const SIDE = 0.7;                                   // Seilabstand von der Mitte
+        const SIDE = GA;                                    // Seilabstand von der Mitte
         mastTops.forEach((mt, mi) => {
             const groundY = groundAt(mt.t);
             const H = Math.max(1, mt.y - groundY);
@@ -1898,7 +1935,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             } else {
                 const big = !chair0 || (opts.seats || 4) >= 6;          // Kabinenbahn und 6er-Sessel: kräftiger
                 const rT = big ? 0.2 : 0.16, rB = big ? 0.36 : 0.28;
-                const armY = 0.62, armW = big ? 2.5 : 2.2;
+                const armY = 0.62, armW = (big ? 2.5 : 2.2) + 2 * (GA - 0.7);
                 // Fundament (reicht in den Boden: am Querhang steht nichts in der Luft) und Fußflansch
                 put(box(big ? 1.3 : 1.05, 0.9, big ? 1.3 : 1.05), conc, 0, -H - 0.25, 0);
                 put(cyl(rB + 0.1, rB + 0.1, 0.07, 12), dark, 0, -H + 0.24, 0);
@@ -1976,7 +2013,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     }
 
     // zwei Seile (hin/zurück) als Röhren entlang der Kurve
-    for (const off of [-0.7, 0.7]) {
+    for (const off of [-GA, GA]) {
         const offPts = pts.map(p => p.clone().add(perp.clone().multiplyScalar(off)));
         const c2 = new THREE.CatmullRomCurve3(offPts);
         const tube = new THREE.TubeGeometry(c2, N, 0.03, 5, false);
@@ -2095,7 +2132,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         for (const g of gondolas) {
             let p = (g.phase + t * 0.02) % 1;
             const along = g.up ? p : 1 - p;
-            const side = g.up ? -0.7 : 0.7;
+            const side = g.up ? -GA : GA;
             // Gruppe sitzt EXAKT auf dem Seil, Kabine hängt via lokalem Offset
             const pt = curve.getPoint(along).add(perp.clone().multiplyScalar(side));
             g.mesh.position.copy(pt);
@@ -2182,6 +2219,10 @@ export function makeChairlift2(a, b, groundYs = null, opts = {}) {
 /** 6er-Sesselbahn mit Wetterschutzhaube (2D: CHAIR_6). */
 export function makeChairlift6(a, b, groundYs = null, opts = {}) {
     return makeLift(a, b, groundYs, { maxMast: 12, ...opts, chair: true, seats: 6, bubble: true });
+}
+/** 8er-Sesselbahn mit Haube: die größte Sesselbahn. */
+export function makeChairlift8(a, b, groundYs = null, opts = {}) {
+    return makeLift(a, b, groundYs, { maxMast: 12.5, ...opts, chair: true, seats: 8, bubble: true });
 }
 /** Tellerlift (2D: TOW_P) — Einzelteller statt Querbügel. */
 export function makePlatterLift(a, b, groundYs = null, opts = {}) {

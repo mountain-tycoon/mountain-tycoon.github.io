@@ -54,7 +54,7 @@ const glass = {
 // wählbar ist. Was hier nicht steht, gibt es von Anfang an. Die Sandbox (kein Index) hat immer alles.
 const UNLOCK = {
     // ab dem 2. Level
-    chair6: 1, lift4: 1, lift: 1, piste_xw: 1, piste_lit: 1, bergrest: 1, apres: 1, hotel: 1, chalet_l: 1,
+    chair6: 1, chair8: 3, lift4: 1, lift: 1, piste_xw: 1, piste_lit: 1, bergrest: 1, apres: 1, hotel: 1, chalet_l: 1,
     garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, biathlon: 1, paraglide: 1, skijump: 3,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
@@ -81,6 +81,7 @@ const CATEGORIES = [
             { key: 'chair2',tool: 'lift', kind: 'chair2',  icon: '💺', name: 'Sessellift', group: 'Sessellift', variant: '2er', cost: 'ab €7.7k' },
             { key: 'chair', tool: 'lift', kind: 'chair',   icon: '🪑', name: 'Sessellift', group: 'Sessellift', variant: '4er', cost: 'ab €8k' },
             { key: 'chair6',tool: 'lift', kind: 'chair6',  icon: '🛋️', name: 'Sessellift', group: 'Sessellift', variant: '6er Haube', cost: 'ab €25k' },
+            { key: 'chair8',tool: 'lift', kind: 'chair8',  icon: '🛋️', name: 'Sessellift', group: 'Sessellift', variant: '8er Haube', cost: 'ab €38k' },
             // Umlaufbahnen, aufsteigend nach Größe und Kapazität
             { key: 'lift4', tool: 'lift', kind: 'gondola4', icon: '🚡', name: 'Gondelbahn', group: 'Kabinenbahn', variant: '4er', cost: 'ab €19k' },
             { key: 'lift',  tool: 'lift', kind: 'gondola', icon: '🚡', name: 'Gondelbahn', group: 'Kabinenbahn', variant: '6er', cost: 'ab €15k' },
@@ -315,7 +316,7 @@ const LiftSetup = ({ kind, suggestion, onConfirm, onCancel, touch }) => {
     const [color, setColor] = useState(CABIN_COLORS[0].hex);
     const colorable = COLORABLE.includes(kind);
     const label = { gondola: 'Gondelbahn', gondola4: '4er-Gondelbahn', gondola8: '8er-Kabinenbahn', mega: 'Einseilumlaufbahn', tram: 'Pendelbahn', tramxl: 'Jumbo-Pendelbahn',
-        chair: '4er-Sesselbahn', chair2: '2er-Sesselbahn', chair6: '6er-Sesselbahn',
+        chair: '4er-Sesselbahn', chair2: '2er-Sesselbahn', chair6: '6er-Sesselbahn', chair8: '8er-Sesselbahn',
         tbar: 'Schlepplift', platter: 'Tellerlift', carpet: 'Förderband', rack: 'Zahnradbahn', rack2: 'Zahnradbahn Express', train: 'Talbahn' }[kind] || 'Lift';
     return (
         <div style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex',
