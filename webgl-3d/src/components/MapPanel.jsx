@@ -93,6 +93,7 @@ const draw = (cv, map, sel, zoom = 1) => {
     }
     map.roads.forEach((r) => { line(r, 'rgba(255,255,255,0.9)', 5); line(r, '#6d7480', 3); });
     map.loipen.forEach((l) => line(l, '#b0621a', 2.5, [7, 5]));
+    (map.rodel || []).forEach((l) => line(l, '#7a4a1e', 2.5, [2, 4]));
     map.pistes.forEach((p) => line(p.pts, 'rgba(255,255,255,0.95)', 7.5));
     map.pistes.forEach((p) => line(p.pts, DIFF[p.diff] || DIFF.blue, 4.5));
     ctx.fillStyle = '#5b4a3c';

@@ -720,6 +720,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   angestrahlten Flächen, Lichtkegel nur als Hauch und erst bei Dunkelheit – kräftige Kegel wirken aus der Nähe
   wie gelbe Flächen). `placeBuildingAt` hängt jedes Gebäude mit `setNight` an `nightLit`.
 
+## Rodelbahn (Dez. 2026)
+- `Rodel3D.js` (`createRodel`, in der Szene `rodel`, `buildRodelPath`): gebaut wie die Loipe mit dem Pistenwerkzeug, Breite
+  `'rodel'` (Menü „Pisten", ab dem 2. Level, Spielstand-Aktion `p` mit `w: 'rodel'`), aber talwärts (oben = Start, je Abschnitt
+  höchstens 17°). Schmales Pistenband (`noWear`), dazu EIN Netz je Bahn: Starttor (grün), Zielbogen (rot), Schlittenständer,
+  Holzbanden an der Außenseite der Kurven, Laternen (eigenes Netz, leuchten im Dunkeln – gerodelt wird auch nachts). Rodler
+  (`makeSledRider`, je Figur ein Netz, höchstens `MAX_RIDERS`): Tempo aus dem Gefälle, vor Kurven langsamer, Fliehkraft trägt nach
+  außen, sie legen sich hinein; unten verschwinden sie und tauchen nach einer Pause oben wieder auf. Je Abfahrt `RODEL_FEE`, je
+  Bahn etwas Laune (höchstens zwei zählen). Steht nicht in `guestRoutes`, lässt sich (wie die Loipe) nicht abreißen, die
+  Spielfigur kann nicht rodeln. Pistenplan: `getMap().rodel`. Prüfen: `__mtCam.buildPiste(pts, 'rodel')`, `__mtCam.rodel()`.
+
 ## Gleitschirm mit Ski
 - `Paraglider3D.js`: `makeGliderLaunch` (Gebäude `paraglide`, Menü „Extras": Rampe, Windsack, ausgelegter Schirm)
   und `makeCanopy` (Kappe mit Leinen; Ursprung am Gurtzeug). Nahe am Startplatz bietet das HUD den Start an

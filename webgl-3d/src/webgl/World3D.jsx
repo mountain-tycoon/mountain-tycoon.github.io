@@ -55,7 +55,7 @@ const glass = {
 const UNLOCK = {
     // ab dem 2. Level
     chair6: 1, chair8: 3, lift4: 1, lift: 1, piste_xw: 1, piste_lit: 1, bergrest: 1, apres: 1, hotel: 1, chalet_l: 1,
-    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, biathlon: 1, paraglide: 1, skijump: 3,
+    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, rodel: 1, biathlon: 1, paraglide: 1, skijump: 3,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
@@ -104,7 +104,8 @@ const CATEGORIES = [
             { key: 'piste_w', tool: 'piste', lit: false, width: 'wide',   icon: '🎿', name: 'Piste', group: 'Piste', variant: 'breit',  cost: 'ab €3k' },
             { key: 'piste_xw', tool: 'piste', lit: false, width: 'xwide', icon: '🎿', name: 'Piste', group: 'Piste', variant: 'extrabreit', cost: 'ab €4k' },
             { key: 'piste_lit', tool: 'terra', kind: 'flood', icon: '💡', name: 'Flutlicht', cost: '€900 je Mast' },
-            { key: 'loipe', tool: 'piste', lit: false, width: 'loipe', icon: '⛷️', name: 'Langlaufloipe', cost: 'ab €1k' }
+            { key: 'loipe', tool: 'piste', lit: false, width: 'loipe', icon: '⛷️', name: 'Langlaufloipe', cost: 'ab €1k' },
+            { key: 'rodel', tool: 'piste', lit: false, width: 'rodel', icon: '🛷', name: 'Rodelbahn', cost: 'ab €1.5k' }
         ]
     },
     {
@@ -1504,6 +1505,9 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         if (activeItem.tool === 'piste' && activeItem.width === 'loipe') return touch
             ? 'Loipe: Punkt für Punkt antippen (auf und ab, auch als Runde), dann mit ✓ bauen'
             : 'Loipe zeichnen: pro Klick ein Punkt · Doppelklick beendet · sanft auf und ab, gern als Runde';
+        if (activeItem.tool === 'piste' && activeItem.width === 'rodel') return touch
+            ? 'Rodelbahn: Punkt für Punkt antippen (talwärts, gern mit Kurven), dann mit ✓ bauen'
+            : 'Rodelbahn zeichnen: pro Klick ein Punkt · Doppelklick beendet · talwärts, höchstens 17° steil, Kurven machen sie schöner';
         if (activeItem.tool === 'piste' && activeItem.width === 'rail') return touch
             ? 'Talbahn: Bahnhof antippen, dann Punkt für Punkt die Strecke – Kurven sind erlaubt. Mit ✓ bauen.'
             : 'Talbahn zeichnen: erster Klick = Bahnhof, weitere Klicks = Streckenpunkte (Kurven erlaubt) · Doppelklick baut · Tunnel und Brücken entstehen von selbst';
