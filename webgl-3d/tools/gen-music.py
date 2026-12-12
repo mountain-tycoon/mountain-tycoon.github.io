@@ -18,6 +18,11 @@ YO = ('[intro]\nHol-la-di-o\n\n[chorus]\nHol-la-ra-di-ri, di-jo, di-jo\nHol-la-d
       'Jo-la-di-ho, la-ra-di-o\nHol-di-ri-di-jo, di-ri\n\n[instrumental break]\n\n[chorus]\n'
       'Hol-la-ra-di-ri, di-jo, di-jo\nHol-la-di-o, hol-la-ra-di-ri\nJo-la-di-ho, la-ra-di-o\n'
       'Hol-di-ri-di-jo, di-ri\n\n[outro]\nHol-la-di-o')
+V2A = ('[verse]\nFirst chair up, the valley is asleep\nCoffee in my glove and the snow is deep\nCable hums a song, I hum along\nNothing to do, nothing wrong\n\n[chorus]\nRound and round the gondola goes\nUp where the wind blows, nobody knows\nRound and round, slow and low\nLa la la, let it snow\n\n[instrumental break]\n\n[chorus]\nRound and round the gondola goes\nUp where the wind blows, nobody knows\nRound and round, slow and low\nLa la la, let it snow')
+V2B = ('[intro]\nOoh, ooh\n\n[verse]\nLast chair swinging in the evening light\nThe mountain turns from gold to white\n\n[chorus]\nOoh, carry me home\nOoh, over the snow\nOoh, carry me home\n\n[instrumental break]\n\n[chorus]\nOoh, carry me home\nOoh, over the snow\n\n[outro]\nOoh, ooh')
+V2C = ('[verse]\nEdges sharp, the piste is clean\nMountain radio, turn it up to green\n\n[chorus]\nBerg-funk, on the radio\nBerg-funk, here we go\nBerg-funk, feel the snow\nNa na na na, here we go\n\n[instrumental break]\n\n[chorus]\nBerg-funk, on the radio\nBerg-funk, here we go\nBerg-funk, feel the snow\nNa na na na, here we go')
+V2D = ('[verse]\nSpring snow, sunglasses on\nOne more run and the day is gone\nKeep it cool, keep it slow\nThe mountain already knows\n\n[chorus]\nHol-la-di-o, di-ri\nHol-la-ra-di-ri, di-jo\n\n[verse]\nHut on the ridge, smoke in the air\nBoots unbuckled, I don\'t care\n\n[chorus]\nHol-la-di-o, di-ri\nHol-la-ra-di-ri, di-jo\n\n[outro]\nHol-la-di-o')
+V2E = ('[chorus]\nHey! Hey! One more round\nHey! Hey! Stomp the ground\nHey! Hey! La la la la\nHey! Hey! La la la\n\n[instrumental break]\n\n[chorus]\nHey! Hey! One more round\nHey! Hey! Stomp the ground\nHey! Hey! La la la la\nHey! Hey! La la la')
 T = {
     'almtape':     (SIG + 'lo-fi chillhop instrumental, mellow rhodes electric piano, soft boom bap drums, round warm bass, relaxed, snowy mountain morning, 84 bpm', INS),
     'sennerin':    (SIG + 'lo-fi hip hop instrumental, chopped accordion sample, dusty boom bap drums, upright bass, cowbell, laid back, cozy, 80 bpm', INS),
@@ -28,6 +33,17 @@ T = {
     'neonjodler':  (SIG + 'electro pop, synthwave, alpine yodeling vocals, male yodel, punchy drums, driving synth bass, euphoric, fast, 124 bpm', YO),
     'nacht':       (SIG + 'lo-fi ambient beat instrumental, soft rhodes, slow dusty drums, deep bass, distant alphorn, night, stars, calm, 72 bpm', INS),
     'pulver':      (SIG + 'future bass instrumental, lo-fi textures, big sidechain synth chords, trap hi-hats, 808 bass, uplifting, powder snow, 130 bpm', INS),
+    # --- Album „Almrausch Tapes Vol. 2“: derselbe Zither-Lo-fi-Klang, dazu Dub-Bass, Melodica, schräge Synths und
+    #     lässiger Sprechgesang (alternativer Hip-Hop / Trip-Hop); gejodelt wird nur noch in zwei Stücken als Refrain.
+    'gondeldub':   (SIG + 'dub trip hop instrumental, deep wobbling dub bassline, melodica lead melody, offbeat skank guitar, lazy dusty drums, spring reverb, tape echo, quirky, 92 bpm', INS),
+    'talstation':  (SIG + 'alternative hip hop, lazy laid back male vocals, half sung half spoken, funky rubbery bassline, toy piano, detuned synth lead, dusty drum machine, melancholic but groovy, 94 bpm', V2A),
+    'kuhfunk':     (SIG + 'lo-fi funk instrumental, cowbell groove, clavinet riff, slap bass, wonky detuned synth, hand claps, boom bap drums, playful, 102 bpm', INS),
+    'sesselblues': (SIG + 'melancholic trip hop, soft falsetto male vocals, dreamy choir oohs, detuned upright piano, slow heavy drums, deep sub bass, string machine, bittersweet, 78 bpm', V2B),
+    'bergfunk':    (SIG + 'alternative dance, electro funk, driving disco bassline, vocoder vocals, bright synth stabs, four on the floor drums, cowbell, catchy, energetic, 118 bpm', V2C),
+    'firnjodler':  (SIG + 'alternative hip hop, punchy drum machine, dub bass, melodica, catchy female yodel chorus hook, deadpan male spoken verses, wonky synth, cool, 112 bpm', V2D),
+    'schussfahrt': (SIG + 'electro punk funk instrumental, distorted synth bass riff, fast breakbeat drums, hammered dulcimer hook, sirens, gritty, downhill rush, 132 bpm', INS),
+    'mondgondel':  (SIG + 'ambient dub instrumental, melodica far away, slow echoing rimshots, warm sub bass, glockenspiel, night sky, spacious, sleepy, 70 bpm', INS),
+    'huettendub':  (SIG + 'dub polka, accordion skank, tuba dub bassline, melodica, group chant vocals hey, boom bap drums, cheerful, mountain hut party, 104 bpm', V2E),
     'stubenbeat':  (SIG + 'lo-fi polka beat, accordion, alpine yodeling vocals, boom bap drums with oom-pah bass, tuba, cheerful, mountain hut party, 108 bpm', YO),
 }
 

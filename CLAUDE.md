@@ -295,6 +295,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `1 − (x/Breite)^2,4`, knapp vor den Mundwinkeln auf null – bis ganz hinaus gab es Zacken), Mundwinkel weniger hoch und
   dafür breiter (vorher ein V), Oberlippe hebt sich nur 3 mm (mehr zeigte dunkles Zahnfleisch). `ud.faceRaw(a, b, c, d)`
   setzt die vier Einflüsse direkt (für Standbilder).
+- Nacken, Nachtrag (Dez. 2026, „hintere Schädelgrube schließt nicht mit den Haaren ab“; `napeTuck`, `NAPE` in `SkiBody.js`): die
+  Kurzfrisuren enden hinten als SPITZE – links und rechts davon lag über dem Kragen der Hals frei. Jetzt wird im Nacken als Ellipse
+  eingezogen (in der Tiefe an den Hals, in der Breite fast Nackenbreite; als Kreis lief alles zum Zipfel zusammen) und der Ansatz
+  nach unten gezogen, seitlich mehr als in der Mitte (`base`, `drop`) – er läuft waagrecht auf dem Kragen aus. `drop` 0,035 war
+  zu viel (zwei Lappen wie ein Vokuhila). Dazu ist die Kopfhaut unter jeder Modell-Frisur in Haarfarbe gemalt (`scalpMap(…, under)`,
+  Ansatz hinten tiefer) – wo das Haar dünn aufliegt, scheint keine Haut durch. Prüfen: Rückansicht mit Jacke UND T-Shirt.
+- Querstopp und Anschieben (Dez. 2026, „Bewegungen beim Skifahren verbessern“; `stopS`, `stopSide`, `pushK` in `SkiRun.js`): wer aus
+  dem Tempo (über 4,5) bremst und hält, stellt die Ski gut 70° quer (`STOP_YAW`), lehnt sich gegen die Fahrt in den Hang, Oberkörper
+  und Blick bleiben in Fahrtrichtung, kräftige Schneefahne nach vorn; der Pflug bleibt für langsames Bremsen. Seite = letzte Kurve.
+  REINE Darstellung – gebremst wird wie bisher, `th` bleibt. Unter Schritttempo dreht die Figur zurück. Anschieben: aus dem Stand
+  mit „vorwärts“ stößt sie sich mit beiden Stöcken ab (Doppelstockschub), statt sofort in der Hocke zu sitzen; die Hocke kommt
+  erst mit dem Tempo (`tk` = Hocke ohne Anschieben – im Block „FAHREN“ `tk` statt `tuckS` verwenden).
 - Mützen und Brillen als Modelle (Dez. 2026, Wunsch: „verschiedene Mützen, Sonnenbrillen und co"; `HATS`, `SPECS` in
   `SkiOutfits.js`, Formen in `SkiHeadgear.js`): wie die Oberteile feste Stücke erfundener Hersteller. `makeBeanie` kennt
   `o.hatStyle` – `slouch` (lang, Zipfel hängt), `fisher` (kurz, hoher Umschlag, sitzt über den Ohren), `flap` (Ohrenklappen mit
@@ -833,6 +845,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`st.rest`). Bei `tense`, für die Einwürfe und wenn eine Datei nicht lädt, spielt weiter die erzeugte Musik; Lagen
   ohne Stück (derzeit keine; je Lage aber nur ein bis zwei) ebenso. Cover: `TapeCover` in `NowPlaying.jsx` – immer dieselbe Kassette,
   Farbe und Bergkamm aus dem Titel. Zweiter Generator ohne Tageskontingent: der CPU-Space `werecooking-ace-step-cpu` (rund 10 Minuten Rechenzeit je 40 s Musik, länger als 40 s läuft in dessen Zeitgrenze) – daher sind `gletscher`, `jodeltape`, `kantenstrom`, `neonjodler` nur 40 s lang. Die Stücke hat hier niemand gehört – Urteil des Nutzers einholen.
+- Album „Almrausch Tapes Vol. 2“ (Dez. 2026, Urteil des Nutzers: das Jodel-Tape ist „mega geil“, ein ganzes Album davon, aber nicht
+  immer jodeln, mehr Richtung alternativer Hip-Hop/Trip-Hop mit Dub-Bass und schrägen Synths): acht Stücke der erfundenen Band
+  „Kabine 4“ (`gondeldub`, `talstation`, `kuhfunk`, `sesselblues`, `bergfunk`, `firnjodler`, `schussfahrt`, `mondgondel`; Texte
+  `V2A…V2E` in `gen-music.py`, eigene Zeilen, KEINE Künstlernamen im Prompt – nur Stilwörter). Gejodelt wird nur in „Firn“.
+  `huettendub` (Hütte) steht noch aus – das Tageskontingent war aufgebraucht: `python3 tools/gen-music.py huettendub`, dann in
+  `TAPES` eintragen. Die Reihenfolge in `TAPES` ist die Abspielfolge je Lage (neue und alte im Wechsel).
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam

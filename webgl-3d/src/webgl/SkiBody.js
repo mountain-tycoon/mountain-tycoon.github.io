@@ -199,6 +199,7 @@ const HAIR_FREE = new Set(['bob', 'bob2', 'long', 'pony', 'braids', 'curly']);
  * der Ohren werden die Ecken deshalb zur Halsachse hin eingezogen – das Haar läuft am Nacken aus. Dabei merkt sich
  * jedes Netz seinen Scheitel (`userData.top`) und die Kopfmitte (`userData.zc`) für den Schnitt unter Mütze und Helm.
  */
+const NAPE = { x0: 0.092, x1: 0.07, z0: 0.085, z1: 0.045, drop: 0.017, base: 0.014 };
 function napeTuck(scene, tuck) {
     scene.traverse((n) => {
         if (!n.isMesh) return;
@@ -210,9 +211,13 @@ function napeTuck(scene, tuck) {
         for (let i = 0; i < a.count; i++) {
             const d = top - a.getY(i), z = a.getZ(i); if (d < 0.12 || z > cz) continue;
             const k = Math.min(1, (d - 0.12) / 0.07), kk = k * k * (3 - 2 * k) * Math.min(1, (cz - z) / 0.04);
-            const x = a.getX(i), dz = z - cz, r = Math.hypot(x, dz), r1 = Math.min(r, 0.04 + 0.045 * (1 - k));
-            const f = 1 + (r1 / Math.max(r, 1e-5) - 1) * kk;
+            // Ellipse statt Kreis: in der Tiefe an den Hals heran, in der Breite aber fast so breit wie der Nacken – als Kreis
+            // lief das Haar zu einem Zipfel zusammen und ließ den Schädel unter dem Hinterhaupt seitlich frei
+            const x = a.getX(i), dz = z - cz, rx = NAPE.x0 + (NAPE.x1 - NAPE.x0) * k, rz = NAPE.z0 + (NAPE.z1 - NAPE.z0) * k;
+            const r = Math.hypot(x / rx, dz / rz), f = 1 + (Math.min(r, 1) / Math.max(r, 1e-5) - 1) * kk;
             a.setX(i, x * f); a.setZ(i, cz + dz * f);
+            // Haaransatz im Nacken waagrecht: die Frisuren enden hinten als Spitze, links und rechts davon lag der Hals frei
+            a.setY(i, a.getY(i) - kk * (NAPE.base + NAPE.drop * Math.min(1, Math.abs(x) / 0.05)));
         }
         a.needsUpdate = true;
     });
@@ -325,8 +330,8 @@ function beardMap(map, kind, hair) {
  * Stoppelfrisur: wird wie der Bart in die Hauttextur gemalt – Kopfhaut über der Stirn (u < 0,77), hinter den Ohren bis
  * in den Nacken weiter herunter. Die Halbkugel der Formelfigur passte nicht auf den Schädel des Modells.
  */
-function scalpMap(map, hair) {
-    const key = 'scalp' + hair + (map.uuid || ''); if (beardTex.has(key)) return beardTex.get(key);
+function scalpMap(map, hair, under = false) {
+    const key = 'scalp' + hair + under + (map.uuid || ''); if (beardTex.has(key)) return beardTex.get(key);
     const im = map.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
     const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
     const x0 = Math.floor(w * 0.61), y0 = Math.floor(h * 0.14), rw = Math.floor(w * 0.28), rh = Math.floor(h * 0.73), d = cx.getImageData(x0, y0, rw, rh), a = d.data;
@@ -334,8 +339,8 @@ function scalpMap(map, hair) {
     let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
         const X = (x0 + x + 0.5) / w, dy = Math.abs((y0 + y + 0.5) / h - 0.5), i = (y * rw + x) * 4;
-        const lim = 0.772 + 0.085 * sm(0.1, 0.2, dy), m = 1 - sm(lim - 0.022, lim + 0.008, X); if (m <= 0) continue;
-        const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, al = Math.min(1, 0.7 * m * (0.75 + 0.5 * rnd())), lum = 0.4 + 0.75 * (r * 0.3 + g * 0.59 + b * 0.11);
+        const lim = 0.772 + (under ? 0.122 : 0.085) * sm(0.1, 0.2, dy), m = 1 - sm(lim - (under ? 0.03 : 0.022), lim + 0.008, X); if (m <= 0) continue;
+        const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, al = Math.min(1, (under ? 0.92 : 0.7) * m * (0.75 + 0.5 * rnd())), lum = 0.4 + 0.75 * (r * 0.3 + g * 0.59 + b * 0.11);
         a[i] = 255 * Math.min(1, r * (1 - al) + lum * cr * al); a[i + 1] = 255 * Math.min(1, g * (1 - al) + lum * cg * al); a[i + 2] = 255 * Math.min(1, b * (1 - al) + lum * cb * al);
     }
     cx.putImageData(d, x0, y0);
@@ -517,6 +522,7 @@ export function attachBody(g, J, hide, o) {
         // Augenfarbe wie bei der Formelfigur: dunkle Haut = dunkelbraun, sonst eine von vier aus Haar- und Jackenfarbe
         const eyeC = o.eyeCol ?? (skin.r * 0.3 + skin.g * 0.59 + skin.b * 0.11 < 0.45 ? 0x3a2416 : [0x5b86a8, 0x6a4a28, 0x5f8458, 0x4a3320][((o.hair ?? 0) ^ (o.jacket ?? 0)) & 3]);
         let buzz = o.hairStyle === 'buzz' && typeof document !== 'undefined';
+        const under = !buzz && typeof document !== 'undefined' && !!HAIR_MODELS[o.hairStyle || 'short'];      // Kopfhaut unter der Frisur in Haarfarbe
         m.traverse((n) => {
             if (!n.isMesh) return;
             const pn = part(n);
@@ -534,7 +540,7 @@ export function attachBody(g, J, hide, o) {
             } else if (COL[nm] !== undefined) { mt.color.set(vest && pn === 'ski_sweater' ? mid : COL[nm]); mt.roughness = nm === 'ski_pants' || (vest && pn === 'ski_sweater') ? 0.82 : 0.62; }
             else if (/eyebrow|eyelash/.test(nm)) mt.color.set(o.hair ?? 0x3b2a1e).multiplyScalar(1.4);
             else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
-                if (buzz) { try { mt.map = scalpMap(mt.map, hairC.getHex()); } catch { /* Textur nicht lesbar: Formelhaare bleiben */ buzz = false; } }
+                if (buzz || under) { try { mt.map = scalpMap(mt.map, hairC.getHex(), !buzz); } catch { /* Textur nicht lesbar: Formelhaare bleiben */ buzz = false; } }
                 mt.color.copy(tint).multiplyScalar(1.45); mt.emissive.copy(tint).multiplyScalar(0.16); mt.emissiveMap = mt.map; mt.roughness = 0.62; }
             else if (mt.map) {
                 if (/low-poly/.test(nm) && typeof document !== 'undefined') { try { mt.map = eyeMap(mt.map, eyeC); } catch { /* Textur nicht lesbar: Augen bleiben braun */ } }

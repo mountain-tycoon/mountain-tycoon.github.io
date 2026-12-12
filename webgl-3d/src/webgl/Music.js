@@ -199,16 +199,26 @@ export const MUSIC_SONG_COUNT = SONGS.length;
 // Ein neues Stück: Datei erzeugen, hier eintragen. Cover: Kassette, Farbe aus dem Titel (`NowPlaying.jsx`).
 // ============================================================
 const TAPES = [
+    // Reihenfolge = Abspielfolge je Lage: die Stücke des Albums „Almrausch Tapes Vol. 2“ (erfundene Band „Kabine 4“: Dub-Bass, Melodica,
+    // schräge Synths, lässiger Gesang – gejodelt wird dort nur in „Firn“) wechseln sich mit den älteren ab
+    { id: 'gondeldub', title: 'Gondel-Dub', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
+    { id: 'talstation', title: 'Talstation', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'almtape', title: 'Alm-Tape Nr. 1', artist: 'DJ Almöhi', in: ['build', 'menu'] },
+    { id: 'kuhfunk', title: 'Kuhglocken-Funk', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'sennerin', title: 'Quetschn im Sampler', artist: 'Sennerin Beats', in: ['build', 'menu'] },
+    { id: 'sesselblues', title: 'Letzter Sessel', artist: 'Kabine 4', in: ['build'] },
     { id: 'hackbrett', title: 'Hackbrett & Rhodes', artist: 'Gamsbart Crew', in: ['build', 'menu'] },
     { id: 'gletscher', title: 'Gletscherstrom', artist: 'Kurbelkabine', in: ['build', 'menu'] },
     { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'], sig: true },      // Erkennungsstück: eröffnet jede Sitzung und den Vorspann
+    { id: 'bergfunk', title: 'Bergfunk', artist: 'Kabine 4', in: ['ski'] },
     { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },
+    { id: 'firnjodler', title: 'Firn', artist: 'Kabine 4 feat. Sennerin Beats', in: ['ski'] },
     { id: 'neonjodler', title: 'Neonjodler', artist: 'DJ Almöhi', in: ['ski'] },
+    { id: 'schussfahrt', title: 'Schussfahrt', artist: 'Kabine 4', in: ['ski'] },
     { id: 'pulver', title: 'Pulverrausch', artist: 'Kurbelkabine', in: ['ski'] },
     { id: 'nacht', title: 'Nachtschicht am Berg', artist: 'Sennerin Beats', in: ['build'], night: true },   // läuft nur bei Dunkelheit
+    { id: 'mondgondel', title: 'Mondgondel', artist: 'Kabine 4', in: ['build'], night: true },
     { id: 'stubenbeat', title: 'Stubenbeat', artist: 'Gamsbart Crew', in: ['hut'] },
 ];
 const TAPE_GAIN = 0.85;
