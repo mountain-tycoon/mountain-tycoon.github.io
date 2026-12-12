@@ -73,11 +73,54 @@ function noMouth(scene) {
     });
     return scene;
 }
+/**
+ * Mimik: drei Verformungen des Gesichts (Haut, Brauen, Wimpern) als Morph-Ziele – 0 Lächeln (Mundwinkel hoch und zur
+ * Seite, Wangen heben sich, Unterlid und Brauen gehen leicht mit), 1 Autsch (Mundwinkel hinunter, Brauen innen
+ * zusammen, Augen zugekniffen), 2 Lidschlag. Gerechnet einmal je geladenem Modell aus der Lage von Zähnen (Mund) und
+ * Augäpfeln; der Mund bleibt zu (die Mundhöhle ist entfernt). Maße in Metern am Modell.
+ */
+function faceMorphs(scene) {
+    let teeth = null, eyes = null; const faces = [];
+    scene.traverse((n) => { if (!n.isMesh) return; const nm = n.material.name || '';
+        if (/teeth/i.test(nm)) teeth = n; else if (/low-poly/.test(nm)) eyes = n; else if (/body|eyebrow|eyelash/i.test(nm)) faces.push(n); });
+    if (!teeth || !eyes) return scene;
+    teeth.geometry.computeBoundingBox(); eyes.geometry.computeBoundingBox();
+    const tb = teeth.geometry.boundingBox, eb = eyes.geometry.boundingBox;
+    const ym = (tb.min.y + tb.max.y) / 2, w = tb.max.x * 1.12, zf = tb.max.z;
+    const er = (eb.max.y - eb.min.y) / 2, ex = eb.max.x - er, ey = (eb.min.y + eb.max.y) / 2, ez = eb.max.z - er;
+    const g = (dx, dy, r) => Math.exp(-(dx * dx + dy * dy) / (r * r));
+    for (const n of faces) {
+        const brow = /eyebrow/i.test(n.material.name || '');
+        const P = n.geometry.attributes.position, N = P.count, T = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 3)];
+        for (let i = 0; i < N; i++) {
+            const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < ym - 0.06 || z < zf - 0.1) continue;
+            const sg = x < 0 ? -1 : 1, ax = Math.abs(x), front = sm(zf - 0.085, zf - 0.04, z), j = i * 3;
+            const kc = g(ax - w, y - ym, 0.021) * front, kch = g(ax - 0.044, y - (ym + 0.034), 0.03) * front;
+            const kl = g(ax - ex, y - (ey - 0.012), 0.012) * front, kb = Math.exp(-Math.pow((y - (ey + 0.017)) / 0.011, 2)) * front * (1 - sm(0.06, 0.08, ax));
+            // Lidschlag: das Oberlid fährt über den Augapfel hinunter
+            const kx = 1 - sm(er * 0.8, er * 1.35, Math.abs(ax - ex)), yl = ey - er * 0.32;
+            const kyb = y > yl && !brow ? (1 - sm(ey + er * 0.6, ey + er * 1.0, y)) * kx * (z > ez ? 1 : 0) : 0;     // die Brauen bleiben oben
+            const by = (yl - y) * kyb, bz = 0.0022 * kyb;
+            // 0 Lächeln
+            const kmid = g(ax, y - (ym - 0.006), 0.012) * front;                                  // Mitte der Unterlippe: sinkt etwas, der Mund wird zum Bogen
+            T[0][j] = sg * 0.009 * kc; T[0][j + 1] = 0.011 * kc + 0.006 * kch + 0.0034 * kl + 0.0026 * kb - 0.0016 * kmid + by * 0.16;
+            T[0][j + 2] = -0.0065 * kc + 0.004 * kch + bz * 0.16;
+            // 1 Autsch
+            T[1][j] = sg * 0.003 * kc - sg * 0.002 * kb * (1 - sm(0.01, 0.035, ax));
+            T[1][j + 1] = -0.006 * kc + kb * (-0.0045 + 0.006 * sm(0.004, 0.06, ax)) + 0.003 * kl + by * 0.7; T[1][j + 2] = bz * 0.7;
+            // 2 Lidschlag
+            T[2][j + 1] = by; T[2][j + 2] = bz;
+        }
+        n.geometry.morphAttributes.position = T.map(t => new THREE.Float32BufferAttribute(t, 3));
+        n.geometry.morphTargetsRelative = true; n.updateMorphTargets(); n.userData.face = true;
+    }
+    return scene;
+}
 // die Modelle sind gepackt (`tools/pack-figures.mjs`: Meshopt) – der Lader braucht dafür den Entpacker von three.js
 const gltfLoader = () => Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/libs/meshopt_decoder.module.js')])
     .then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder));
 const load = (sex) => pend[sex] || (pend[sex] = Promise.all([gltfLoader(), import('three/examples/jsm/utils/SkeletonUtils.js')])
-    .then(([ld, SU]) => ld.loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: noMouth(gl.scene), clone: SU.clone }))));
+    .then(([ld, SU]) => ld.loadAsync((import.meta.env.BASE_URL || '/') + FILES[sex]).then(gl => ({ scene: faceMorphs(noMouth(gl.scene)), clone: SU.clone }))));
 
 const hairFiles = new Map();
 /** Frisuren, die frei fallen – alle anderen werden im Nacken an den Hals gelegt (`napeTuck`). */
@@ -477,6 +520,19 @@ export function attachBody(g, J, hide, o) {
                 else { gm.multiplyMatrices(par, local.get(b)); }
                 b.matrixWorldNeedsUpdate = true;
             }
+        };
+        // Mimik: `ud.face(t, { smile, ouch })` je Bild – Lächeln und Autsch laufen weich nach, geblinzelt wird von selbst
+        const faceM = []; m.traverse((n) => { if (n.isMesh && n.userData.face && n.morphTargetInfluences) faceM.push(n); });
+        const fc = { smile: 0.5, ouch: 0, next: 1.5 + Math.random() * 3, t0: -1, last: null };
+        const faceSet = (a, b, c) => { for (const n of faceM) { const q = n.morphTargetInfluences; q[0] = a; q[1] = b; q[2] = c; } };
+        faceSet(fc.smile, 0, 0);
+        ud.face = (t, f = {}) => {
+            const dt = fc.last === null ? 0 : Math.max(0, Math.min(0.1, t - fc.last)); fc.last = t;
+            const k = 1 - Math.exp(-dt * 7), ou = Math.max(0, Math.min(1, f.ouch ?? 0)), smT = Math.max(0, Math.min(1.15, f.smile ?? 0.5)) * (1 - ou);
+            fc.smile += (smT - fc.smile) * k; fc.ouch += (ou - fc.ouch) * (1 - Math.exp(-dt * 14));
+            if (fc.t0 < 0 && t > fc.next) fc.t0 = t;
+            let bl = 0; if (fc.t0 >= 0) { const q = (t - fc.t0) / 0.16; if (q >= 1) { fc.t0 = -1; fc.next = t + 1.6 + Math.random() * 3.6; } else bl = Math.sin(q * Math.PI); }
+            faceSet(fc.smile, fc.ouch, bl * (1 - fc.ouch * 0.7));
         };
         ud.bodyModel = m; ud.syncBody();
         if (typeof window !== 'undefined') window.__mtSkierModel = true;

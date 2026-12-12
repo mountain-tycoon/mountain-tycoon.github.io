@@ -184,6 +184,7 @@ function runStage(canvas, root, panel, viewRef) {
                 ud.setPose({ bendL: 0.1 + br, bendR: 0.1 + br, lean: 0.04 + br, armX: -0.16, elbow: -0.38, armOut: 0.15, pole: 0.25, look: key === 'face' || key === 'head' ? Math.sin(t * 0.7) * 0.22 : Math.sin(t * 0.4) * 0.12 });
             }
             ud.setPoles(view.sport !== 'glider');
+            if (ud.face) ud.face(t, { smile: 0.62 + 0.22 * Math.sin(t * 0.5) });             // lächelt und blinzelt
             ud.setWind(view.sport === 'hockey' ? 0.1 : key === 'top' || key === 'pants' || key === 'head' ? 0.4 + 0.3 * Math.sin(t * 0.9) : 0.16 + 0.1 * Math.sin(t * 0.9), t);
         }
         stage.update(t, dt);

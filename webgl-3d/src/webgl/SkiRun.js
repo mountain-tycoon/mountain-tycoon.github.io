@@ -2283,6 +2283,11 @@ export function createSkiRun(deps) {
             else if ((sportT += dt) > (wantSport === 'alpin' ? 2.5 : 0.25)) { sport = wantSport; sportT = 0; dress(sport); }
             poseSkier(t, s, dt);
             mesh.userData.setWind(ride || rest || shoot ? 0 : v / 16, t, { side: steerS * Math.min(1, v * 0.075), fwd: dyn.acc * 0.08, up: dyn.bumpV * 0.4 });       // Kleidung flattert im Fahrtwind und schwingt nach
+            // Mimik: im Stand ein leichtes Lächeln, mit Tempo und auf der Kante mehr, im Sprung und beim Power Carve ein Grinsen – beim Sturz „Autsch“
+            if (mesh.userData.face) {
+                const hurt = crashT > 0 || tumble.active;
+                mesh.userData.face(t, { ouch: hurt ? 1 : 0, smile: air || pcS > 0.3 ? 1.1 : 0.45 + 0.3 * Math.min(1, v / 11) + 0.2 * carveS });
+            }
             stepCamera(dt); kickCamera(dt);
             hintT -= dt; emitT -= dt;
             if (emitT <= 0) { emitT = 0.15; emit(); }
@@ -2293,6 +2298,7 @@ export function createSkiRun(deps) {
         /** nur zum Prüfen: Sturz auslösen (mindestens mit Tempo `v0`) */
         __crash: (v0 = 9) => { const u = Math.max(v, v0); crashT = 1.7; v *= 0.12; return wipe(u); },
         __throw: (v0 = 9) => { if (drive && drive.kind === 'sled') throwRider(v0, 'wall', -Math.sin(th), -Math.cos(th)); return !!wrecks.length; },
+        __mesh: () => mesh,
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __mesh: () => mesh,
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },

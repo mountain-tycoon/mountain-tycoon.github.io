@@ -274,6 +274,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   gedrehtes Profil mit rundem Rand ÜBER dem Ärmelende (dessen Kante ist ausgefranst – schmaler geht nicht), Faust mit
   Fingerwülsten (`CUFF_GEO`, `FIST_GEO`, geteilt), runder Stockgriff; der Stockschaft endet im Griff (ragte als graue
   Schraube aus der Hand).
+- Mimik (Dez. 2026, Wunsch: „Gesicht muss mehr Spaß haben“; `faceMorphs` in `SkiBody.js`): drei Morph-Ziele an Haut, Brauen
+  und Wimpern des Körpermodells, einmal je geladenem Modell aus der Lage von Zähnen (Mund) und Augäpfeln gerechnet –
+  0 Lächeln (Mundwinkel hoch und breit, Wangen, Unterlid), 1 Autsch (Mundwinkel hinunter, Brauen zusammen, Augen zu),
+  2 Lidschlag (die Brauen sind davon ausgenommen, sonst rutschten sie aufs Auge). Der Mund bleibt zu – die Mundhöhle ist
+  entfernt, ein offenes Lachen bräuchte Zähne und Innenraum. `ud.face(t, { smile, ouch })` je Bild: läuft weich nach,
+  blinzelt von selbst alle zwei bis fünf Sekunden. `SkiRun.js` ruft es neben `setWind`: im Stand 0,45, mit Tempo und auf
+  der Kante mehr, im Sprung und beim Power Carve 1,1, bei Sturz Autsch; der Editor lächelt und blinzelt. Ohne Aufruf
+  bleibt ein leichtes Lächeln (0,5). Prüfen: `ski().__mesh()` → `userData.bodyModel` → `morphTargetInfluences`.
 - Mützen und Brillen als Modelle (Dez. 2026, Wunsch: „verschiedene Mützen, Sonnenbrillen und co"; `HATS`, `SPECS` in
   `SkiOutfits.js`, Formen in `SkiHeadgear.js`): wie die Oberteile feste Stücke erfundener Hersteller. `makeBeanie` kennt
   `o.hatStyle` – `slouch` (lang, Zipfel hängt), `fisher` (kurz, hoher Umschlag, sitzt über den Ohren), `flap` (Ohrenklappen mit
