@@ -91,8 +91,26 @@ const BODY = {
         float g = sGrain(uv * 13.0);
         tone = (0.86 + 0.18 * st) * (0.88 + 0.22 * ce.y) * mix(0.66, 1.0, crack) * (0.93 + 0.14 * g); rough = 0.05 * g;
         return crack * 0.75 + ce.y * 0.1 + g * 0.15;`,
+    // ---- Metall (Bahnen): feuerverzinkt = Zinkblumen, jede Zelle spiegelt etwas anders
+    galv: `
+        vec2 ce = sCells(uv * 7.0 + sNoise(uv * 3.0) * 0.4); float g = sGrain(uv * 46.0), run = sNoise(vec2(uv.x * 6.0, uv.y * 0.5));
+        tone = (0.86 + 0.22 * ce.y) * (0.97 + 0.06 * g) * (0.94 + 0.08 * run);
+        rough = 0.22 * (ce.y - 0.5) + 0.04 * g; return ce.y * 0.5 + g * 0.5;`,
+    // gebürsteter Edelstahl / Aluminium: feine Striche längs, Glanz wechselt Strich für Strich
+    brushed: `
+        float s = sGrain(vec2(uv.x * 34.0, uv.y * 0.9)), w = sNoise(vec2(uv.x * 7.0, uv.y * 0.35));
+        tone = 0.94 + 0.05 * s + 0.07 * w; rough = 0.10 * (s - 0.5) + 0.10 * (w - 0.5); return s;`,
+    // Lack / Pulverbeschichtung: glatt, leichte Orangenhaut, feine Laufspuren von oben
+    paint: `
+        float c = sNoise(uv * 0.8), run = sNoise(vec2(uv.x * 8.0, uv.y * 0.45)), g = sGrain(uv * 60.0);
+        tone = 0.95 + 0.06 * c - 0.07 * smoothstep(0.62, 0.9, run) + 0.02 * g; rough = 0.10 * smoothstep(0.55, 0.9, run) + 0.03 * g; return g;`,
+    // Wetterfester Stahl und Kupferpatina: fleckig, Laufspuren, stumpfe und blanke Stellen
+    corten: `
+        float a = sNoise(uv * 2.0), b = sNoise(uv * 6.5), run = sNoise(vec2(uv.x * 9.0, uv.y * 0.6)), g = sGrain(uv * 38.0);
+        tone = 0.70 + 0.36 * a + 0.18 * b - 0.16 * smoothstep(0.5, 0.9, run) + 0.08 * g;
+        rough = 0.12 * (b - 0.5) + 0.06 * g; return g * 0.6 + b * 0.4;`,
 };
-const BUMP = { planks: 0.05, boards: 0.05, plaster: 0.012, stone: 0.06, roof: 0.05, concrete: 0.02, asphalt: 0.012, needles: 0.06, bark: 0.06, rock: 0.045 };
+const BUMP = { planks: 0.05, boards: 0.05, plaster: 0.012, stone: 0.06, roof: 0.05, concrete: 0.02, asphalt: 0.012, needles: 0.06, bark: 0.06, rock: 0.045, galv: 0.008, brushed: 0.008, paint: 0.005, corten: 0.02 };
 
 /** Gibt einem MeshStandardMaterial das Muster `kind` (siehe BODY). Liefert das Material zurück. */
 export function surface(mat, kind) {

@@ -87,15 +87,71 @@ function attachNightLights(group, opts) {
     group.userData.setNight(0, 0);
 }
 
-// Stützen aller Bahnen teilen sich diese Materialien
+// Stützen aller Bahnen teilen sich diese Materialien (Stahl, Rollen und Markierung kommen aus dem Design des Gebiets)
 const MAST_MATS = {
-    steel: new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.55, metalness: 0.2 }),    // feuerverzinkt
-    dark: new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.65, metalness: 0.3 }),      // Rollen, Flansche
+    steel: null, dark: null,
     conc: new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 0.95 }),
     red: new THREE.MeshStandardMaterial({ color: 0xd4362c, roughness: 0.6 }),
     plate: new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.6 }),
     deck: new THREE.MeshStandardMaterial({ color: 0x565d66, roughness: 0.8, metalness: 0.3 }),      // Gitterrost
 };
+
+// ===== BAHN-DESIGN JE GEBIET =====
+// Jedes Gebiet hat seine eigene Bauart: Metall der Stützen (verzinkt, gebürsteter Edelstahl, Lack, wetterfester Stahl …),
+// Form des Mastes (`n` = Kanten: 14 rund, 8/6 gekantet, 4 Kastenprofil), Stationsdach, Tragwerk, Geländer, Markierung.
+// Je Eintrag [Farbe, Rauheit, Metallanteil, Muster aus Surface3D, Stärke der Spiegelung].
+// Ein neues Level hier eintragen, sonst gilt `_default`.
+const LIFT_LOOKS = {
+    _default:      { n: 14, steel: [0xb4bcc4, 0.42, 0.75, 'galv', 0.7], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe6eaee, 0.4, 0.35, 'paint', 0.5], frame: [0xb4bcc4, 0.4, 0.75, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
+    // Schwarzwald: Nostalgie – moosgrün lackiert, Kupferdach mit Patina, cremefarbene Paneele
+    mittelgebirge: { n: 14, steel: [0x3f5d49, 0.46, 0.3, 'paint', 0.45], dark: [0x23302a, 0.5, 0.5, 'paint', 0.4], shell: [0x6fa890, 0.62, 0.45, 'corten', 0.35], frame: [0x34503f, 0.46, 0.3, 'paint', 0.45], panel: [0xece4cf, 0.55, 0.1, 'paint', 0.3], rail: [0x2b3a31, 0.45, 0.5, 'paint', 0.4], mark: 0xf1ead8, band: 0xf1ead8 },
+    // Alpenvorland: klassisch feuerverzinkt mit Zinkblumen
+    vorland:       { n: 14, steel: [0xb7bfc7, 0.40, 0.8, 'galv', 0.75], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe9edf1, 0.38, 0.3, 'paint', 0.5], frame: [0xb7bfc7, 0.4, 0.8, 'galv', 0.75], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0x2f7fd0 },
+    // Wallis: gebürsteter Edelstahl, Aluminiumdach, rote Markierung
+    schweiz:       { n: 14, steel: [0xcfd5da, 0.26, 0.95, 'brushed', 1.0], dark: [0x3a4048, 0.35, 0.8, 'brushed', 0.7], shell: [0xd3d9df, 0.30, 0.9, 'brushed', 0.9], frame: [0xcfd5da, 0.26, 0.95, 'brushed', 1.0], panel: [0xf2f4f6, 0.4, 0.15, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd81e2c, band: 0xd81e2c },
+    // Savoyen: weiß lackierte Sechskantmasten, marineblaues Dach
+    frankreich:    { n: 6, steel: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], dark: [0x1c2c4a, 0.45, 0.5, 'paint', 0.4], shell: [0x1f3f77, 0.32, 0.45, 'paint', 0.6], frame: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], panel: [0xf4f5f7, 0.45, 0.1, 'paint', 0.35], rail: [0xc5ccd4, 0.3, 0.9, 'brushed', 0.8], mark: 0x1f4fa8, band: 0xd81e2c },
+    // Tirol: verzinkt, dunkles Zinkblechdach
+    alpen:         { n: 14, steel: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], dark: [0x262b32, 0.5, 0.6, 'paint', 0.4], shell: [0x49525c, 0.36, 0.8, 'brushed', 0.6], frame: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
+    // Dolomiten: anthrazit pulverbeschichtet, achtkantig, helles Dach
+    italien:       { n: 8, steel: [0x363c45, 0.40, 0.55, 'paint', 0.6], dark: [0x1d2127, 0.45, 0.6, 'paint', 0.45], shell: [0xf1f2f4, 0.34, 0.3, 'paint', 0.55], frame: [0x363c45, 0.4, 0.55, 'paint', 0.6], panel: [0xeceae4, 0.5, 0.1, 'paint', 0.35], rail: [0xb9c1c9, 0.28, 0.9, 'brushed', 0.85], mark: 0x1e9a5a, band: 0xd62f2f },
+    // Norwegen: wetterfester Stahl als Kastenprofil, schwarzes Dach
+    norwegen:      { n: 4, steel: [0x9a5632, 0.78, 0.4, 'corten', 0.25], dark: [0x1f2226, 0.55, 0.5, 'paint', 0.35], shell: [0x24282d, 0.42, 0.6, 'brushed', 0.5], frame: [0x8f4f2e, 0.78, 0.4, 'corten', 0.25], panel: [0x2c3035, 0.55, 0.3, 'paint', 0.35], rail: [0x30353b, 0.4, 0.7, 'brushed', 0.5], mark: 0xf4f5f7 },
+    // Rocky Mountains: mattschwarz, achtkantig, Dach aus rostigem Stahl, orange Markierung
+    rockies:       { n: 8, steel: [0x22262c, 0.48, 0.6, 'paint', 0.5], dark: [0x14171b, 0.5, 0.6, 'paint', 0.4], shell: [0x8a4d2c, 0.75, 0.4, 'corten', 0.25], frame: [0x22262c, 0.48, 0.6, 'paint', 0.5], panel: [0x3a3f46, 0.55, 0.3, 'paint', 0.35], rail: [0x565d66, 0.38, 0.8, 'brushed', 0.6], mark: 0xe06a1c, band: 0xe06a1c },
+    // Kanada: tannengrün lackiert, verzinktes Dach
+    kanada:        { n: 14, steel: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], dark: [0x15241c, 0.5, 0.5, 'paint', 0.4], shell: [0xb7bfc7, 0.42, 0.8, 'galv', 0.7], frame: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], panel: [0xeef1f5, 0.5, 0.1, 'paint', 0.35], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0xc8102e, band: 0xf4f5f7 },
+    // Anden: verwittert verzinkt, sechskantig, terrakottafarbenes Dach, türkise Markierung
+    anden:         { n: 6, steel: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], dark: [0x2c3138, 0.55, 0.5, 'paint', 0.35], shell: [0xb5532f, 0.5, 0.25, 'paint', 0.4], frame: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], panel: [0xf1ead8, 0.55, 0.1, 'paint', 0.3], rail: [0x0e8f8a, 0.42, 0.4, 'paint', 0.45], mark: 0x0e8f8a, band: 0xf2a900 },
+    // Japan: hochglänzend weiß, zinnoberrotes Dach, Edelstahl-Geländer
+    japan:         { n: 14, steel: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], dark: [0x2a2d33, 0.4, 0.7, 'brushed', 0.5], shell: [0xc8321f, 0.26, 0.4, 'paint', 0.7], frame: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], panel: [0xf4f5f7, 0.4, 0.1, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd4213a, band: 0xd4213a },
+};
+// Spiegelung: die Szene reicht ihre Umgebungskarte herein (`setLiftEnv`); `shine` hängt sie an ein Material.
+let LIFT_ENV = null;
+const SHINY = new Set();
+let LIFT_DAY = 1;
+const shine = (m, k = 0.5) => { m.userData.env = k; SHINY.add(m); if (LIFT_ENV) { m.envMap = LIFT_ENV; m.envMapIntensity = k * LIFT_DAY; m.needsUpdate = true; } return m; };
+export function setLiftEnv(tex) { LIFT_ENV = tex; for (const m of SHINY) { m.envMap = tex; m.envMapIntensity = m.userData.env * LIFT_DAY; m.needsUpdate = true; } }
+/** Helligkeit der Spiegelung (1 = Tag): die Umgebungskarte zeigt einen Taghimmel, nachts muss sie gedimmt werden. */
+export function setLiftDay(k) { if (Math.abs(k - LIFT_DAY) < 0.01) return; LIFT_DAY = k; for (const m of SHINY) if (m.envMap) m.envMapIntensity = m.userData.env * k; }
+const lookMat = ([color, roughness, metalness, kind, env], extra = {}) =>
+    shine(surface(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }), kind), env);
+// Materialien des laufenden Designs: `shell` Stationsdach, `frame` Tragwerk der Station und Sesselrahmen, `band` Zierring am Mast,
+// `panel` Paneele, `rail` Geländer
+const LIFT = { n: 14, shell: null, frame: null, band: null, panel: null, rail: null };
+/** Stellt das Bahn-Design eines Gebiets ein (vor dem Bau der ersten Bahn aufrufen). */
+export function setLiftLook(levelId) {
+    const L = LIFT_LOOKS[levelId] || LIFT_LOOKS._default;
+    for (const m of [MAST_MATS.steel, MAST_MATS.dark, LIFT.panel, LIFT.rail, LIFT.shell, LIFT.frame, LIFT.band]) if (m) { SHINY.delete(m); m.dispose(); }
+    MAST_MATS.steel = lookMat(L.steel); MAST_MATS.dark = lookMat(L.dark);
+    MAST_MATS.red.color.setHex(L.mark);
+    LIFT.panel = lookMat(L.panel); LIFT.rail = lookMat(L.rail);
+    LIFT.shell = lookMat(L.shell, { side: THREE.DoubleSide }); LIFT.frame = lookMat(L.frame);
+    LIFT.band = L.band != null ? lookMat([L.band, 0.4, 0.3, 'paint', 0.5]) : null;
+    LIFT.n = L.n;
+}
+setLiftLook(null);
+const ROPE_MAT = shine(new THREE.MeshStandardMaterial({ color: 0x4a525c, roughness: 0.38, metalness: 0.85 }), 0.6);      // Stahlseil
 
 /**
  * Höchster Boden im Abschnitt t0…t1 einer Trasse. `ys` sind die Höhen entlang der Linie; trägt das Feld `hi`
@@ -1145,10 +1201,8 @@ export function makeFlagPole(height = 2.2, opts = {}) {
 }
 
 // Geteilte Materialien der Stationen von Sessel- und Kabinenbahnen (Paneele, dunkles Glas, Beton, Geländer)
-const ST_PANEL = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.6, metalness: 0.1 });
-const ST_GLASS = new THREE.MeshStandardMaterial({ color: 0x1b2632, roughness: 0.18, metalness: 0.55 });
+const ST_GLASS = shine(new THREE.MeshStandardMaterial({ color: 0x1b2632, roughness: 0.12, metalness: 0.7 }), 0.9);
 const ST_CONC = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9 });
-const ST_RAIL = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.55 });
 function stationHouse(w, d, wallH, yaw = 0, seed = 0) {
     const g = new THREE.Group();
     // ===== VARIATION JE ANLAGE =====
@@ -1454,11 +1508,11 @@ function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xf
         transparent: true, opacity: 0.84
     });
     glassMat.userData.isWindow = true;                 // glimmt nachts warm (Innenlicht)
-    const detailMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5, envMapIntensity: 0.6 });
+    const detailMat = shine(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.7 }), 0.7);
     const bodyMats = new Map();
     const bodyMat = (hex) => {
         let m = bodyMats.get(hex);
-        if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.38, metalness: 0.18, envMapIntensity: 0.5 }); bodyMats.set(hex, m); }
+        if (!m) { m = shine(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.26, metalness: 0.3 }), 0.55); bodyMats.set(hex, m); }
         return m;
     };
 
@@ -1517,7 +1571,7 @@ function makeChairKit(nSeats, sw, color, bubble) {
         put(pads, new THREE.BoxGeometry(pw * 0.86, 0.4, 0.045), x, -0.5, -0.19, -0.12);
     }
     const parts = [
-        [mergeGeometries(frame), M.metal, false],
+        [mergeGeometries(frame), LIFT.frame, false],
         [mergeGeometries(shellG), new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.7 }), true],
         [mergeGeometries(pads), new THREE.MeshStandardMaterial({ color, roughness: 0.75 }), false],
     ];
@@ -1720,16 +1774,15 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     // Sessel- und Kabinenbahnen bekommen über dem Umlenkrad eine moderne Stationshaube: gewölbtes Dach mit
     // Farbband und Schnee, Glasschürzen, Portalstützen an der Ausfahrt. Bodenlifte tragen ihr Rad an einem
     // schlichten Stahlportal. Lokal zeigt +z von der Station auf die Strecke.
-    const accent = new THREE.MeshStandardMaterial({ color: opts.cabinColor ?? 0x1d4ed8, roughness: 0.5, metalness: 0.2 });
-    const shell = new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide });
+    const accent = lookMat([opts.cabinColor ?? (CABIN_LOOKS[opts.cabinLook] || {}).pair?.[0] ?? 0x1d4ed8, 0.34, 0.35, 'paint', 0.5]);      // ohne gewählte Farbe: Hausfarbe des Gebiets
     const groundLift = opts.kind === 'tbar' || opts.kind === 'platter';
     const buildHall = (cp, base, flip) => {
         const hall = new THREE.Group();
         const gy = base.y - cp.y, G0 = gy;                          // Boden, von der Seilhöhe aus gesehen
         const box = (mat, w, h, d, x, y, z, shadow = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = shadow; hall.add(m); return m; };
         if (groundLift) {
-            for (const sx of [-1, 1]) box(M.metal, 0.16, -gy + 0.5, 0.16, sx * 1.15, gy / 2 + 0.25, -0.2, true);
-            box(M.metal, 2.5, 0.16, 0.2, 0, 0.42, -0.2);
+            for (const sx of [-1, 1]) box(LIFT.frame, 0.16, -gy + 0.5, 0.16, sx * 1.15, gy / 2 + 0.25, -0.2, true);
+            box(LIFT.frame, 2.5, 0.16, 0.2, 0, 0.42, -0.2);
             box(accent, 1.4, 0.3, 0.05, 0, 0.72, -0.2);
             box(M.snow, 2.5, 0.06, 0.24, 0, 0.53, -0.2);
         } else {
@@ -1740,57 +1793,57 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
                 const geo = new THREE.CylinderGeometry(r, r, len, 16, 1, true, -Math.PI / 2, Math.PI); geo.rotateX(-Math.PI / 2); geo.scale(1, fy, 1);
                 const m = new THREE.Mesh(geo, mat); m.position.set(0, y, z); hall.add(m); return m;
             };
-            arch(shell, R, L, zc).castShadow = true;
+            arch(LIFT.shell, R, L, zc).castShadow = true;
             arch(M.snow, R + 0.05, L - 0.5, zc - 0.1, y0 + 0.02).scale.set(0.72, 1.06, 1);          // Schnee auf dem Scheitel
             arch(accent, R + 0.02, 0.5, L - back - 0.3);                                             // Farbband an der Ausfahrt
             arch(accent, R + 0.02, 0.22, -back + 0.5);
             // Stirnseiten: hinten geschlossen, vorn eine dunkle Glasstirn über der Ausfahrt (liegt über dem Seil)
-            const cap = new THREE.Mesh(new THREE.CircleGeometry(R, 16, 0, Math.PI), shell); cap.scale.y = fy; cap.position.set(0, y0, -back); cap.rotation.y = Math.PI; hall.add(cap);
+            const cap = new THREE.Mesh(new THREE.CircleGeometry(R, 16, 0, Math.PI), LIFT.shell); cap.scale.y = fy; cap.position.set(0, y0, -back); cap.rotation.y = Math.PI; hall.add(cap);
             const front = new THREE.Mesh(new THREE.CircleGeometry(R - 0.06, 16, 0, Math.PI), ST_GLASS); front.scale.y = fy; front.position.set(0, y0, L - back - 0.06); hall.add(front);
             const pf = G0 + 0.3;                                                                    // Oberkante Bahnsteig
             for (const sx of [-1, 1]) {
                 box(accent, 0.14, 0.12, L + 0.06, sx * (R + 0.02), y0 + 0.02, zc);                  // Traufband in Bahnfarbe
-                box(shell, 0.08, 0.56, L - 0.1, sx * R, y0 - 0.3, zc);                              // Seitenschürze …
+                box(LIFT.shell, 0.08, 0.56, L - 0.1, sx * R, y0 - 0.3, zc);                              // Seitenschürze …
                 box(ST_GLASS, 0.1, 0.24, L * 0.78, sx * R, y0 - 0.3, zc);                           // … mit Fensterband
                 for (const z of [L - back - 0.4, -back + 0.35]) {
-                    box(M.metal, 0.24, y0 - pf, 0.24, sx * R, (y0 + pf) / 2, z, true);              // Stützen
+                    box(LIFT.frame, 0.24, y0 - pf, 0.24, sx * R, (y0 + pf) / 2, z, true);              // Stützen
                     box(ST_CONC, 0.56, 0.36, 0.56, sx * R, pf + 0.18, z);                           // Betonsockel
                     box(accent, 0.28, 0.2, 0.28, sx * R, pf + 0.9, z);
                 }
             }
-            for (const z of [L - back - 0.4, -back + 0.35]) box(M.metal, R * 2, 0.2, 0.2, 0, y0 - 0.12, z);   // Querträger
+            for (const z of [L - back - 0.4, -back + 0.35]) box(LIFT.frame, R * 2, 0.2, 0.2, 0, y0 - 0.12, z);   // Querträger
             // Antriebsgehäuse über dem Rad, Stationsschild über der Ausfahrt
-            box(M.metal, 1.1, 0.34, 1.5, 0, 0.36, -0.2);
+            box(LIFT.frame, 1.1, 0.34, 1.5, 0, 0.36, -0.2);
             box(accent, R * 1.05, 0.36, 0.08, 0, y0 + R * fy * 0.42, L - back - 0.02);
-            box(ST_PANEL, R * 0.86, 0.14, 0.1, 0, y0 + R * fy * 0.42, L - back + 0.01);
+            box(LIFT.panel, R * 0.86, 0.14, 0.1, 0, y0 + R * fy * 0.42, L - back + 0.01);
             // ===== BAHNSTEIG UND KOMMANDORAUM =====
             const side = 1, pw = R * 2 + 3.0, pl = L + 1.8, cx = side * (R + 0.95), cz = -back + 1.25;
             box(M.stone, pw, 0.6, pl, side * 0.35, pf - 0.3, zc - 0.2).receiveShadow = true;        // Bahnsteig (steckt im Schnee)
             box(M.snow, pw + 0.5, 0.2, pl + 0.5, side * 0.35, pf - 0.34, zc - 0.2);                 // Schneerand ringsum
             // Kommandoraum: helle Paneele, umlaufendes Fensterband, Farbstreifen, Flachdach mit Schnee
-            box(ST_PANEL, 1.5, 1.7, 2.0, cx, pf + 0.85, cz, true);
+            box(LIFT.panel, 1.5, 1.7, 2.0, cx, pf + 0.85, cz, true);
             box(ST_GLASS, 1.54, 0.6, 1.7, cx, pf + 1.15, cz);
             box(ST_GLASS, 1.2, 0.6, 2.04, cx, pf + 1.15, cz);
             box(accent, 1.53, 0.14, 2.03, cx, pf + 0.66, cz);
-            box(M.metal, 1.9, 0.1, 2.4, cx, pf + 1.75, cz, true);
+            box(LIFT.frame, 1.9, 0.1, 2.4, cx, pf + 1.75, cz, true);
             box(M.snow, 1.8, 0.14, 2.3, cx, pf + 1.87, cz);
             box(M.woodDark, 0.6, 1.25, 0.06, cx, pf + 0.63, cz - 1.01);                              // Tür auf der Zugangsseite
             box(M.winGlow, 0.5, 0.3, 0.07, cx - side * 0.76, pf + 1.15, cz + 0.2).rotation.y = Math.PI / 2;   // Licht im Fenster zum Bahnsteig
             // Geländer auf der freien Seite, Drehkreuze und Infotafel am Zugang (Rückseite)
             const rx = -side * (R + 0.85);
-            box(ST_RAIL, 0.05, 0.05, pl - 0.6, rx, pf + 0.95, zc - 0.2);
-            box(ST_RAIL, 0.04, 0.04, pl - 0.6, rx, pf + 0.5, zc - 0.2);
-            for (let i = 0; i <= 5; i++) box(ST_RAIL, 0.06, 0.95, 0.06, rx, pf + 0.475, zc - 0.2 - (pl - 0.6) / 2 + i * (pl - 0.6) / 5);
+            box(LIFT.rail, 0.05, 0.05, pl - 0.6, rx, pf + 0.95, zc - 0.2);
+            box(LIFT.rail, 0.04, 0.04, pl - 0.6, rx, pf + 0.5, zc - 0.2);
+            for (let i = 0; i <= 5; i++) box(LIFT.rail, 0.06, 0.95, 0.06, rx, pf + 0.475, zc - 0.2 - (pl - 0.6) / 2 + i * (pl - 0.6) / 5);
             for (const ox of [-0.7, 0, 0.7]) {
-                box(ST_RAIL, 0.14, 0.95, 0.14, ox, pf + 0.475, -back - 0.55);
-                if (ox < 0.5) box(ST_RAIL, 0.6, 0.04, 0.04, ox + 0.35, pf + 0.8, -back - 0.55);
+                box(LIFT.rail, 0.14, 0.95, 0.14, ox, pf + 0.475, -back - 0.55);
+                if (ox < 0.5) box(LIFT.rail, 0.6, 0.04, 0.04, ox + 0.35, pf + 0.8, -back - 0.55);
             }
             box(ST_GLASS, 0.9, 0.6, 0.07, rx + side * 0.5, pf + 1.3, -back - 0.6);
-            box(ST_RAIL, 0.07, 1.0, 0.07, rx + side * 0.5, pf + 0.5, -back - 0.6);
-            box(ST_PANEL, 0.7, 0.08, 0.02, rx + side * 0.5, pf + 1.42, -back - 0.645);
-            box(ST_PANEL, 0.5, 0.06, 0.02, rx + side * 0.5, pf + 1.25, -back - 0.645);
+            box(LIFT.rail, 0.07, 1.0, 0.07, rx + side * 0.5, pf + 0.5, -back - 0.6);
+            box(LIFT.panel, 0.7, 0.08, 0.02, rx + side * 0.5, pf + 1.42, -back - 0.645);
+            box(LIFT.panel, 0.5, 0.06, 0.02, rx + side * 0.5, pf + 1.25, -back - 0.645);
             // Landesfahne am Kommandoraum
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), M.metal); pole.position.set(cx + side * 0.6, pf + 1.3, cz + 0.85); hall.add(pole);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), LIFT.frame); pole.position.set(cx + side * 0.6, pf + 1.3, cz + 0.85); hall.add(pole);
             const flag = makeFlagCloth(0.56, 0.34, { country: _levelCountry }); flag.position.set(cx + side * 0.6, pf + 2.35, cz + 0.85); hall.add(flag);
             bakeGroup(hall); bakeTint(hall);
         }
@@ -1818,6 +1871,12 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         };
         const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
         const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n);
+        // Mast in der Bauart des Gebiets: rund oder gekantet (dann mit harten Kanten, eine Fläche zeigt zur Strecke)
+        const mastGeo = (r0, r1, h) => {
+            if (LIFT.n >= 10) return cyl(r0, r1, h, LIFT.n);
+            const g0 = new THREE.CylinderGeometry(r0 * 1.06, r1 * 1.06, h, LIFT.n, 1, false, Math.PI / LIFT.n), g = g0.toNonIndexed(); g0.dispose();
+            g.computeVertexNormals(); return g;
+        };
         const SIDE = 0.7;                                   // Seilabstand von der Mitte
         mastTops.forEach((mt, mi) => {
             const groundY = groundAt(mt.t);
@@ -1844,7 +1903,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
                 put(box(big ? 1.3 : 1.05, 0.9, big ? 1.3 : 1.05), conc, 0, -H - 0.25, 0);
                 put(cyl(rB + 0.1, rB + 0.1, 0.07, 12), dark, 0, -H + 0.24, 0);
                 // Rundrohrmast, nach oben verjüngt, mit Stoßflansch auf halber Höhe
-                put(cyl(rT, rB, H + armY - 0.2, 14), steel, 0, (armY - H - 0.2) / 2 + 0.2, 0);
+                put(mastGeo(rT, rB, H + armY - 0.2), steel, 0, (armY - H - 0.2) / 2 + 0.2, 0);
+                if (LIFT.band) put(cyl(rT + 0.035, rT + 0.045, 0.3, 14), LIFT.band, 0, armY - 0.75, 0);      // Zierring in der Farbe des Gebiets
                 if (H > 5) put(cyl(rT + (rB - rT) * 0.5 + 0.05, rT + (rB - rT) * 0.5 + 0.05, 0.06, 12), dark, 0, -H * 0.5, 0);
                 // Querjoch: Kastenträger, zur Mitte hin höher
                 put(box(armW, 0.2, 0.26), steel, 0, armY, 0);
@@ -1907,7 +1967,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
                 group.add(bc.mesh); beacons.push(bc);
             }
         });
-        for (const [mat, geos] of bins) {
+        for (const [mat, list] of bins) {
+            const geos = list.some(g => !g.index) ? list.map(g => g.index ? g.toNonIndexed() : g) : list;      // gekantete Masten haben keinen Index
             const m = new THREE.Mesh(mergeGeometries(geos), mat);
             m.castShadow = mat !== plate; m.receiveShadow = true; group.add(m);
             for (const g of geos) g.dispose();
@@ -1919,7 +1980,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         const offPts = pts.map(p => p.clone().add(perp.clone().multiplyScalar(off)));
         const c2 = new THREE.CatmullRomCurve3(offPts);
         const tube = new THREE.TubeGeometry(c2, N, 0.03, 5, false);
-        group.add(new THREE.Mesh(tube, new THREE.MeshStandardMaterial({ color: 0x2a3340, roughness: 0.6, metalness: 0.4 })));
+        group.add(new THREE.Mesh(tube, ROPE_MAT));
     }
 
     // Träger am Seil: Gondelkabine (Standard), offener Sessel (chair) oder Schleppbügel (tbar).

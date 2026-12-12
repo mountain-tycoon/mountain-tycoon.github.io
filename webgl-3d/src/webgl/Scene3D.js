@@ -12,7 +12,7 @@ import { prepareWater, buildWater } from './Water3D.js';
 import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
     makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
-    setLevelCountry, setWindGust, bakeBuilding } from './Buildings3D.js';
+    setLevelCountry, setWindGust, bakeBuilding, setLiftLook, setLiftEnv, setLiftDay } from './Buildings3D.js';
 import { PEAK_NAMES } from './PeakNames.js';
 import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
 import { makeClouds, makeSkyDome, makeMoon } from './Sky3D.js';
@@ -413,6 +413,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let glassEnv = null;
     let applyGlassEnv = () => {};
     const scene = new THREE.Scene();
+    setLiftLook(level?.id);          // Bahn-Design des Gebiets (Metall, Mastform, Stationsdach)
     // ===== UMGEBUNGSSPIEGELUNG =====
     // Ohne eine Umgebung bleibt jedes metallische Material schwarz — Metall
     // hat keine eigene Farbe, es spiegelt nur. Hier wird deshalb eine
@@ -453,6 +454,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // den PMREMGenerator ist nicht nötig und war eine Fehlerquelle: schlägt
         // er fehl, landet alles im catch und Metall bleibt stumpf.
         const envTex = buildEnvironment(topC, botC);
+        setLiftEnv(envTex);          // Bahnen: Stützen, Stationen, Kabinenlack, Seile spiegeln (Materialien des Gebiets-Designs)
         // Bewusst zurückhaltend: die Spiegelung soll Metall und Glas als
         // Material kenntlich machen, nicht die Szene überstrahlen.
         const shiny = [
@@ -7407,6 +7409,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const dayT = Math.max(0, Math.min(1, (rawDay - 0.10) / 0.42));
         const day = dayT * dayT * (3 - 2 * dayT);      // weiches Ein-/Ausblenden
         dayNow = day;
+        setLiftDay(0.14 + 0.86 * day);          // Spiegelung der Bahnen folgt dem Tageslicht – sonst leuchtet Metall nachts
         // Neuer Zyklus -> neu auswürfeln (ca. jeder dritte Abend wird spektakulär)
         const cyc = Math.floor(t / CYCLE);
         if (cyc !== lastCycle) {

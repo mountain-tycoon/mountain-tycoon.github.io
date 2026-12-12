@@ -539,6 +539,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Haube auf vier Stützen mit Betonsockeln und Querträgern, Seitenschürzen mit dunklem Fensterband, Traufband in Bahnfarbe,
   Glasstirn über der Ausfahrt (liegt über dem Seil, stört die Fahrzeuge nicht), daneben ein Kommandoraum mit Flachdach,
   Geländer, Drehkreuze, Infotafel, Fahne. Geteilte Materialien `ST_…`, die Halle wird verschmolzen (`bakeGroup`).
+- **Bahn-Design je Gebiet, Metall** (Dez. 2026, Wunsch: „Bahnen im Design auftunen – Metall hochwertig und von Level zu Level
+  unterschiedlich“; `LIFT_LOOKS`, `setLiftLook`, `setLiftEnv`, `setLiftDay` in `Buildings3D.js`): je Level-Id eine Bauart – Metall der
+  Stützen (verzinkt mit Zinkblumen, gebürsteter Edelstahl, Lack, wetterfester Stahl), Mastform (`n`: 14 rund, 8/6 gekantet,
+  4 Kastenprofil – gekantete Masten sind Netze ohne Index, beim Verschmelzen wird angeglichen), Stationsdach (`shell`: Kupferpatina,
+  Aluminium, Zinkblech, Lack), Tragwerk und Sesselrahmen (`frame`), Paneele, Geländer, Markierung am Mastfuß (`mark`), Zierring
+  (`band`). Je Eintrag `[Farbe, Rauheit, Metallanteil, Muster, Spiegelung]`. Die Szene ruft `setLiftLook(level.id)` VOR dem ersten
+  Bau; die Materialien werden dabei NEU angelegt (ein Muster lässt sich an einem Material nicht wechseln). Muster in
+  `Surface3D.js`: `galv`, `brushed`, `paint`, `corten` (ändern auch die Rauheit – daher wirkt das Metall). Spiegelung: `shine(mat,
+  stärke)` hängt die Umgebungskarte der Szene an (auch Kabinenlack, Anbauteile, Stahlseil, Stationsglas); `setLiftDay` dimmt sie
+  mit dem Tageslicht – die Karte zeigt einen Taghimmel, ungedimmt leuchteten die Masten nachts. Die Stationsfarbe ist ohne gewählte
+  Bahnfarbe die Hausfarbe des Gebiets (`CABIN_LOOKS[…].pair[0]`). Bürstmuster nicht feiner als rund 34 Striche je Einheit (190
+  flimmerten als Gewebe). Ein neues Level in `LIFT_LOOKS` eintragen, sonst gilt `_default`. Pendelbahn-Türme und Zahnradbahn nutzen
+  `MAST_MATS` mit. Freigestellt ansehen: Modul laden, `setLiftLook(id)`, `setLiftEnv(karte)`, `makeGondola8(a, b, null, { cabinLook: id })`.
 - **Baustellen** (Dez. 2026, Wunsch: „Kräne und Bauarbeiten sollen geiler sein“; `Construction3D.js`, `makeBuildSite`, eingehängt in
   `startConstruction` der Szene): eigene Gruppe in der SZENE, nicht mehr Kind des Gebäudes (das wächst über `scale.y`, die alten
   Kräne wuchsen gestaucht mit). Gittermast-Kran mit Lastspiel (am Lagerplatz aufnehmen, schwenken, Laufkatze fahren, auf Höhe des
