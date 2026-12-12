@@ -346,6 +346,8 @@ export function createSkiRun(deps) {
     let skating = false, skatePh = 0, nordic = false;
     let pulse = 68, beat = 0;
     const loipeAt = deps.loipeAt || (() => false);
+    const rodelAt = deps.rodelAt || (() => false);
+    let sled = false, sledT = 0, sledTip = false;          // auf der Rodelbahn sitzt die Figur auf dem Schlitten
     /** Eigene Einsätze an die Szene melden (zählen für die Levelziele). */
     const achieve = (k, v, max = false) => { if (deps.achieve) deps.achieve(k, v, max); };
     // Skating mit Kraftregler: auf der Loipe lenkt die Figur selbst, der Spieler gibt nur vor, wie viel Kraft
@@ -915,8 +917,17 @@ export function createSkiRun(deps) {
             stepDust(dt, Math.min(460, spray), clamp(steerS + stopSide * stopS * 1.2, -1.3, 1.3) * Math.min(1, v / 6));
         } else { stepDust(dt, 0, 0); skating = false; autoSk = false; pcT = 0; pcS = 0; }
         bumpT -= dt; boardT -= dt; brakeHeld = inp.brake;
+        {   // Rodelbahn: aufsitzen, sobald man auf ihr fährt; absteigen erst nach einem Augenblick daneben
+            const wantSled = !ride && !drive && !glide && !ice && !walking && !striding && !skating && !crashT && !tumble.active && rodelAt(pos.x, pos.z);
+            if (wantSled === sled) sledT = 0;
+            else if ((sledT += dt) > (wantSled ? 0.15 : 0.9)) {
+                sled = wantSled; sledT = 0;
+                if (sled && !sledTip) { sledTip = true; say('Rodelbahn: lenken wie auf Ski · Bremsen = Füße in den Schnee', 4); }
+            }
+        }
         if (mesh.userData.carrying !== walking) mesh.userData.setCarry(walking);
         if (mesh.userData.onIce !== ice) mesh.userData.setIce(ice);
+        if (mesh.userData.onSled !== sled && mesh.userData.setSled) mesh.userData.setSled(sled);
         // Weiterfahren, sofern nichts im Weg steht
         // v ist das Tempo entlang der Schneeoberfläche: am Steilhang (Halfpipe-Wand) geht davon wenig in die Waagerechte
         if (!air) hCos = 1 / Math.sqrt(1 + s * s);
@@ -1685,6 +1696,15 @@ export function createSkiRun(deps) {
             return;
         }
         if (rest || shoot) { ud.setPose({ lean: 0.03, armX: 0.05, elbow: -0.2 }); return; }
+        if (sled && !air) {
+            // Rodeln: sitzend, Beine voraus, zurückgelehnt; in der Kurve legt sich der Oberkörper hinein, beim Bremsen richtet er sich auf
+            mesh.position.y -= ud.sledDrop * PLAYER_SCALE;
+            mesh.rotation.z = lean * 0.45;
+            const jit = Math.sin(t * 17) * 0.012 * Math.min(1, v / 6);
+            ud.setPose({ sit: 'sled', lean: -0.32 + brakeS * 0.3 + tuckS * 0.12 + jit, roll: -lean * 0.35, look: -steerS * 0.3,
+                armX: 0.35 - brakeS * 0.5, elbow: -0.35, armOut: 0.22, armOutL: Math.max(0, steerS) * 0.3, armOutR: Math.max(0, -steerS) * 0.3 });
+            return;
+        }
         if (ice && !air) {
             // Schlittschuhschritt: tief in den Knien, seitlich abstoßen, der Schläger führt vorn am Eis
             skatePh += dt * (v > 0.5 ? 2.4 + v * 0.5 : 0);
@@ -2072,7 +2092,7 @@ export function createSkiRun(deps) {
             camPos.set(x - dx * 5, pos.y + 2.4, z - dz * 5); camLook.set(x + dx * 5, pos.y + 0.8, z + dz * 5);
             pos.y += 4.5; air = true; vy = 0;             // fallen lassen
             scene.add(mesh); scene.add(dust); scene.add(tow); scene.add(trail); tow.visible = false; clearDust(); clearTrail(); fov0 = camera.fov; camRoll = 0;
-            on = true; ride = null; offer = null; hutOffer = null; rest = null; shoot = null; rangeOffer = null; pulse = 68; skating = false; nordic = false; ice = false; iceTip = false; brakeHeld = false; autoSk = false; power = 0; spent = false; spentAcc = 0; powerTip = false; glide = null; launchOffer = null; jump = null; race = null; curRun = null; crashT = 0; score = 0; hintT = 0; bumpT = 0; emitT = 0;
+            on = true; ride = null; offer = null; hutOffer = null; rest = null; shoot = null; rangeOffer = null; pulse = 68; skating = false; nordic = false; ice = false; sled = false; sledT = 0; iceTip = false; brakeHeld = false; autoSk = false; power = 0; spent = false; spentAcc = 0; powerTip = false; glide = null; launchOffer = null; jump = null; race = null; curRun = null; crashT = 0; score = 0; hintT = 0; bumpT = 0; emitT = 0;
             sound.start();
             keys.clear(); Object.assign(input, { left: false, right: false, brake: false, tuck: false, up: false, down: false });
             ac = new AbortController();
@@ -2328,7 +2348,7 @@ export function createSkiRun(deps) {
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __mesh: () => mesh,
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
-        __state: () => ({ stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
+        __state: () => ({ stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
         dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }

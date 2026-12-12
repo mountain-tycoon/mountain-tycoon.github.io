@@ -1493,7 +1493,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const activeItem = activeCat ? activeCat.items.find(i => i.key === active) : null;
     const hint = () => {
         if (active === 'demolish') return touch
-            ? 'Gebäude, Bahn oder Piste antippen, dann mit ✓ abreißen'
+            ? 'Gebäude, Bahn, Piste, Loipe oder Rodelbahn antippen, dann mit ✓ abreißen'
             : 'Gebäude anklicken zum Abreißen (60 % Erstattung) · Bahn (Station) oder Piste anklicken und mit ✓ bestätigen (30 %)';
         if (!activeItem) return null;
         if (activeItem.tool === 'lift') {

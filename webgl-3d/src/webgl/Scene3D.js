@@ -20,7 +20,7 @@ import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
-import { createRodel, RODEL_W } from './Rodel3D.js';
+import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
@@ -1606,12 +1606,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         scene, posAt: (gx, gy) => worldPosSmooth(gx, gy), hasSnowAt: (gx, gy) => hasSnowAt(gx, gy),
         onLap: () => { money += LOIPE_FEE; sim.revenue += LOIPE_FEE; sim.dayRevenue += LOIPE_FEE; }
     });
-    // Rodelbahnen (Rodel3D.js): wie die Loipe mit dem Pistenwerkzeug gezeichnet (Breite 'rodel'), aber talwärts.
-    const RODEL_RGB = [0.62, 0.40, 0.20], RODEL_FEE = 9;
-    const rodel = createRodel({
-        scene, posAt: (gx, gy) => worldPosSmooth(gx, gy), hasSnowAt: (gx, gy) => hasSnowAt(gx, gy),
-        onRun: () => { money += RODEL_FEE; sim.revenue += RODEL_FEE; sim.dayRevenue += RODEL_FEE; }
-    });
+    // Rodelbahnen: echte Pisten in der Breite 'rodel' (buildPistePath) – die Gäste fahren mit dem Lift hinauf und rodeln
+    // hinunter. Tore, Banden, Laternen und der Schlitten kommen aus Rodel3D.js; je Abfahrt eine kleine Leihgebühr.
+    const RODEL_RGB = [0.62, 0.40, 0.20], RODEL_HEX = 0x9a6a34, RODEL_FEE = 9, SLED_DROP = 0.3;
+    const rodel = createRodel({ posAt: (gx, gy) => worldPosSmooth(gx, gy) });
     // ===== ÖKONOMIE (Konzept aus dem 2D-Spiel übernommen) =====
     // Globaler Skipass-Preis (Kasse), einstellbar 50%..200% der Basis
     const eco = { baseSkiPass: 85, skiPass: null, ad: { id: null, daysLeft: 0 } };  // null = Basispreis
@@ -1957,7 +1955,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 : (g.state === 'walk' && g.visitType === 'ticket') ? '🎫 auf dem Weg zur Kasse'
                 : (g.state === 'walk' && g.visitType === 'liftwalk') ? '🚶 geht zur Talstation'
                 : g.state === 'lift' ? '🚡 fährt Lift'
-                : g.state === 'piste' ? '⛷️ auf der Piste'
+                : g.state === 'piste' ? (g.route && g.route.rodel ? '🛷 auf der Rodelbahn' : '⛷️ auf der Piste')
                 : g.state === 'walk' ? '🚶 unterwegs'
                 : g.state === 'visit' ? ({ hotel: '😴 schläft im Hotel', restaurant: '🍻 feiert vor der Hütte', imbiss: '🌭 isst einen Snack', chalet: '🏡 ruht sich aus', funpark: '🏂 ' + g.trick + ' im Funpark' }[g.visitType] || '🍻 feiert')
                 : g.state === 'stroll' ? '🚶 schlendert übers Gelände'
@@ -2282,7 +2280,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Funpark hebt die Laune — je größer, desto stärker; Toiletten ebenfalls
         const funMood = built.funpark_s * 4 + built.funpark * 9 + built.funpark_l * 16
             + built.kicker * 3 + built.halfpipe * 20 + built.racecourse * 26
-            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + built.skijump * 16 + Math.min(2, built.skywalk) * 14 + built.heliski * 10 + Math.min(12, loipen.list().length * 4) + Math.min(12, rodel.list().length * 6);
+            + built.biathlon * 8 + built.paraglide * 6 + built.heliport * 14 + built.skijump * 16 + Math.min(2, built.skywalk) * 14 + built.heliski * 10 + Math.min(12, loipen.list().length * 4) + Math.min(12, guestRoutes.filter(r => r.rodel).length * 6);
         const target = Math.max(20, Math.min(98, 55 + totalGastro() * 5 + funMood + totalHotels() * 2 + totalNight() * 4 + totalWell() * 5 + built.toilet * 3 + built.medical * 2 + built.hospital * 4 - overcrowd * 60 - groomPenalty));
         sim.satisfaction += (target - sim.satisfaction) * Math.min(1, dt * 0.3);
         // Lift-Auslastung -> besetzte Sessel/Bügel (nur wenn wirklich Gäste da sind)
@@ -6169,7 +6167,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // auf eine Piste, an der schon ein anderer Kurs sammelt
                 let best = null, bs = -1;
                 for (const r of pistes) {
-                    if (!r.path || r.path.length < 4 || skiClasses.some(c => c.route === r && c.mode === 'gather')) continue;
+                    if (!r.path || r.path.length < 4 || r.rodel || skiClasses.some(c => c.route === r && c.mode === 'gather')) continue;
                     let n = 0; for (const g of guestPool) if (g.state === 'piste' && g.route === r && g.mesh.visible) n++;
                     const tp = routeTop(r), w = worldPosSmooth(tp.gx, tp.gy);
                     const sc = n - Math.hypot(w.x - b.rec.x, w.z - b.rec.z) * 0.004;
@@ -6297,6 +6295,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (let i = 0; i < guestPool.length; i++) {
             const g = guestPool[i];
             g.mesh.visible = i < want && !g.carried;
+            if (g._sled && !(g.state === 'piste' && g.route && g.route.rodel && !g.hurt)) {      // runter vom Schlitten
+                g._sled = false; if (g.mesh.userData.sled) g.mesh.userData.sled.visible = false; ridePose(g.mesh, g.isBoarder);
+            }
             if (i >= want) { if (g.protest) endProtest(g); continue; }
             if (g.protest) {
                 // Protest: mit Schild um die Kasse ziehen. Sinkt der Preis unter die eigene Grenze, wird gekauft;
@@ -6795,6 +6796,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // sonst schert die Reihe auseinander.
             if (!g.classFollow) g.prog += dt * spd;
             if (g.prog >= 1 && !g.classFollow) {
+                if (g.state === 'piste' && r.rodel) { money += RODEL_FEE; sim.revenue += RODEL_FEE; sim.dayRevenue += RODEL_FEE; }   // Schlittenverleih
                 g.prog = 0;
                 if (g.state === 'lift') {
                     // Ausgestiegen — je nach Fahrtrichtung oben oder unten
@@ -6961,6 +6963,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Im Skikurs wird nicht frei gewedelt: die Schüler fahren dem
             // Lehrer in einer leicht versetzten Reihe nach.
             if (g.classFollow) sway = Math.sin(swPh) * 0.35 + (g.classLane || 0);
+            const onSled = g.state === 'piste' && !!r.rodel && !g.uphill;
+            if (onSled) sway = Math.sin(swPh * 0.45) * 0.22;      // der Schlitten läuft fast gerade
+            else if (g._sled) { g._sled = false; if (g.mesh.userData.sled) g.mesh.userData.sled.visible = false; ridePose(g.mesh, g.isBoarder); }
             // ===== DURCH DIE ANLAGE =====
             // Liegt auf dieser Piste eine Halfpipe, ein Funpark, Kicker oder
             // eine Rennstrecke im aktuellen Abschnitt, wird sie GENUTZT: die
@@ -7029,6 +7034,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (g.state === 'piste' && !g.isBoarder && !g.uphill) {
                 pos.y += (1 - Math.abs(Math.cos(swPh))) * 0.07;   // hoch am Wechsel, tief am Scheitel
             }
+            if (onSled) pos.y -= SLED_DROP + (1 - Math.abs(Math.cos(swPh))) * 0.07;   // sitzt tief, kein Hoch-Tief
             g.mesh.position.lerp(pos, g._run ? 0.8 : 0.35);          // in Anlagen straff folgen (Walls, Torbögen)
             const ah = worldPosSmooth(gx + dx * 0.03 + px * sway, gy + dy * 0.03 + py * sway);
             const m = new THREE.Matrix4().lookAt(g.mesh.position, ah, new THREE.Vector3(0, 1, 0));
@@ -7037,7 +7043,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // Snowboarder: Board zeigt in Fahrtrichtung, der Körper steht quer
                 // dazu. Beim Umkanten wechselt der Winkel die Seite (Front-/Backside)
                 // und der Fahrer neigt sich IN die Kurve — nicht dagegen.
-                if (g.isBoarder) {
+                if (onSled) {
+                    // ===== RODELN: sitzend auf dem Holzschlitten, Beine voraus, leicht zurückgelehnt =====
+                    const ud3 = g.mesh.userData;
+                    if (!ud3.sled) { ud3.sled = makeSled(); ud3.sled.position.y = SLED_DROP / (g.mesh.scale.y || 1); g.mesh.add(ud3.sled); }
+                    if (!g._sled) { g._sled = true; ridePose(g.mesh, g.isBoarder); }
+                    ud3.sled.visible = true;
+                    if (ud3.gear) ud3.gear.visible = false;
+                    if (ud3.board) ud3.board.visible = false;
+                    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.cos(swPh * 0.45) * 0.1));
+                    if (ud3.legL) { ud3.legL.rotation.set(-1.42, 0, 0.05); ud3.legR.rotation.set(-1.42, 0, -0.05); }
+                    if (ud3.torso) ud3.torso.rotation.set(-0.2 + Math.sin(swPh * 1.3) * 0.03, 0, 0);
+                    if (ud3.armL) { ud3.armL.rotation.set(-0.55, 0, 0.2); ud3.armR.rotation.set(-0.55, 0, -0.2); }
+                } else if (g.isBoarder) {
                     const carve = Math.cos(t * 3 + g.off * 10);      // -1..1 = Kantenwechsel
                     const ud3 = g.mesh.userData;
                     // Board bleibt längs zur Fahrtrichtung
@@ -7713,7 +7731,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -7973,10 +7991,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         pending = p;
         // Abriss vormerken: zeigen, WELCHES Gebäude gemeint ist
         if (demolishMark) { scene.remove(demolishMark); demolishMark.geometry.dispose(); demolishMark.material.dispose(); demolishMark = null; }
-        if (p && (p.kind === 'demolish' || p.kind === 'flood') && (p.piste || p.lift)) {   // (Mittelstation: keine Linie)
+        if (p && (p.kind === 'demolish' || p.kind === 'flood') && (p.piste || p.lift || p.loipe)) {   // (Mittelstation: keine Linie)
             // zum Abriss vorgemerkte Piste oder Bahn: rote Linie über ihre ganze Länge
             const pts3 = p.lift ? [p.lift.rm.a, p.lift.rm.b].map(w => new THREE.Vector3(w.x, w.y + 1.2, w.z))
-                : p.piste.path.map(q => { const w = worldPosSmooth(q.gx, q.gy); return new THREE.Vector3(w.x, w.y + 0.7, w.z); });
+                : (p.piste ? p.piste.path : p.loipe.mid).map(q => { const w = worldPosSmooth(q.gx, q.gy); return new THREE.Vector3(w.x, w.y + 0.7, w.z); });
             demolishMark = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts3),
                 new THREE.LineBasicMaterial({ color: p.kind === 'flood' ? 0xfcd34d : 0xff3b3b, depthTest: false, fog: false }));
             demolishMark.renderOrder = 999; demolishMark.frustumCulled = false;
@@ -8188,7 +8206,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Pistenbreiten (Flutlicht-Variante ist immer mittelbreit)
     // Pistenbreiten in Kacheln (Halbbreite des Schneebetts).
     // `xwide` = Talabfahrt/Autobahn: sehr breit, teurer, aber hohe Kapazität.
-    const PISTE_WIDTHS = { narrow: 1.8, medium: 2.6, wide: 3.8, xwide: 5.6 };
+    const PISTE_WIDTHS = { narrow: 1.8, medium: 2.6, wide: 3.8, xwide: 5.6, rodel: RODEL_W };
     let pisteWidth = 'medium';
     let pistePts = [];        // gesetzte Wegpunkte {gx,gy}
     let pistePreview = null;  // Vorschau-Polyline
@@ -9647,6 +9665,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             sm.push(pts[pts.length - 1]);
             pts = sm;
         }
+        const sceneMark = scene.children.length;
         const bedRec = buildPisteBand(pts, LOIPE_W, LOIPE_RGB);
         bedRec.noWear = true; bedRec.route = null;
         pisteBeds.push(bedRec);
@@ -9663,34 +9682,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             mk.position.copy(worldPosSmooth(rec.mid[i].gx - (b.gy - a.gy) / l * (LOIPE_W + 0.35), rec.mid[i].gy + (b.gx - a.gx) / l * (LOIPE_W + 0.35)));
             scene.add(mk);
         }
+        rec.parts = scene.children.slice(sceneMark).filter(m => m !== rec.tracks && !rec.skaters.some(k => k.fig === m));
+        { const w0 = pisteWidth; pisteWidth = 'loipe'; rec.cost = pisteCostForPts(pts0); pisteWidth = w0; }
         return rec;
     };
-    /**
-     * Rodelbahn: schmales Band talwärts. Tore, Banden, Laternen und Rodler kommen aus Rodel3D.js.
-     */
-    const buildRodelPath = (pts0) => {
-        let pts = pts0.map(q => ({ gx: q.gx, gy: q.gy }));
-        if (yAtSmooth(pts[0].gx, pts[0].gy) < yAtSmooth(pts[pts.length - 1].gx, pts[pts.length - 1].gy)) pts.reverse();
-        for (let round = 0; round < 2 && pts.length >= 3; round++) {
-            const sm = [pts[0]];
-            for (let i = 0; i < pts.length - 1; i++) {
-                const a = pts[i], b = pts[i + 1];
-                sm.push({ gx: a.gx * 0.75 + b.gx * 0.25, gy: a.gy * 0.75 + b.gy * 0.25 });
-                sm.push({ gx: a.gx * 0.25 + b.gx * 0.75, gy: a.gy * 0.25 + b.gy * 0.75 });
-            }
-            sm.push(pts[pts.length - 1]);
-            pts = sm;
-        }
-        const bedRec = buildPisteBand(pts, RODEL_W, RODEL_RGB);
-        bedRec.noWear = true; bedRec.route = null;
-        pisteBeds.push(bedRec);
-        clearForestAlongPath(pts);
-        if (rocks?.userData?.clearAlong) rocks.userData.clearAlong(pts, RODEL_W + 1.0);
-        snowifyGroundAlongPath(pts, 2.0);
-        const rec = rodel.add(pts, RODEL_W);
-        if (!rec) return null;
-        rec.bed = bedRec;
-        return rec;
+    /** Loipe abreißen: Band, Spuren, Schilder und Läufer verschwinden; 30 % Erstattung. */
+    const removeLoipe = (rec, refund = true) => {
+        if (!rec || !loipen.remove(rec)) return false;
+        for (const m of rec.parts || []) { scene.remove(m); m.traverse?.(o => { o.geometry?.dispose?.(); }); }
+        const bi = pisteBeds.indexOf(rec.bed); if (bi >= 0) pisteBeds.splice(bi, 1);
+        logAction({ a: 'dq', x: +rec.mid[0].gx.toFixed(2), y: +rec.mid[0].gy.toFixed(2) });
+        if (refund && !replaying) { money += Math.round((rec.cost || 0) * 0.3); if (onMoney) onMoney(money); }
+        emitStats();
+        return true;
     };
     // Baut das gefärbte Pistenband entlang der Wegpunkte; km je Schwierigkeit zählen.
     const buildPistePath = (rawPts) => {
@@ -9700,7 +9704,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (pts.length < 2) return null;
         if (pisteWidth === 'rail') return buildTrainPath(rawPts);
         if (pisteWidth === 'loipe' && !pisteLit) return buildLoipePath(pts);
-        if (pisteWidth === 'rodel') return buildRodelPath(pts);
+        const isRodel = pisteWidth === 'rodel' && !pisteLit;
         const sceneMark = scene.children.length;      // alles, was ab hier in die Szene kommt, gehört zu dieser Piste (für den Abriss)
         // so orientieren, dass Punkt 0 oben (höchster) ist
         if (yAtSmooth(pts[0].gx, pts[0].gy) < yAtSmooth(pts[pts.length-1].gx, pts[pts.length-1].gy)) pts.reverse();
@@ -9732,8 +9736,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 pts[i2] = { gx: pts[i2].gx + dxs * f, gy: pts[i2].gy + dys * f };
             }
         };
-        blendInto(false);
-        blendInto(true);
+        if (!isRodel) { blendInto(false); blendInto(true); }      // die Rodelbahn bleibt für sich
         // Ecken runden (Chaikin): aus jedem Knick werden zwei sanfte Punkte.
         // Das glättet sowohl die Klick-Ecken des Spielers als auch die
         // Übergänge an den Einfädelstellen.
@@ -9752,25 +9755,29 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Breite je nach gewählter Variante (Flutlicht = immer mittel)
         const snowW = PISTE_WIDTHS[pisteLit ? 'medium' : pisteWidth] || PISTE_WIDTHS.medium;
         // Durchschnittsgefälle der GESAMTEN Piste bestimmt die Schwierigkeit (wie im 2D)
-        const avgDiff = pisteDifficulty(pts);
+        const avgDiff = isRodel ? 'blue' : pisteDifficulty(pts);
         const diffLen = { blue: 0, red: 0, black: 0 }; let totalKm = 0;   // für Pisteninfo
         for (let seg = 0; seg < pts.length - 1; seg++) {
             const segDist = Math.hypot(pts[seg + 1].gx - pts[seg].gx, pts[seg + 1].gy - pts[seg].gy) || 1;
-            piste[avgDiff] += segDist * 0.02; piste.total += segDist * 0.02;
+            if (!isRodel) { piste[avgDiff] += segDist * 0.02; piste.total += segDist * 0.02; }
             diffLen[avgDiff] += segDist; totalKm += segDist * 0.02;
         }
         // Das Band: präparierter Schnee, Zustand je Abschnitt (1 = frisch gewalzt, 0 = völlig
         // verspurt) – so verschleißt die Piste abschnittsweise und die Raupe richtet gezielt
         // einzelne Stücke wieder her.
-        const bedRec = buildPisteBand(pts, snowW, PISTE_RGB[avgDiff]);
+        const bedRec = buildPisteBand(pts, snowW, isRodel ? RODEL_RGB : PISTE_RGB[avgDiff]);
         pisteBeds.push(bedRec);
         bedRec.route = null;                            // wird gleich verknüpft
-        attachWearFx(bedRec, pts, snowW);
+        if (isRodel) {
+            bedRec.noWear = true;                       // verspurt nicht, keine Raupe nötig
+            const deco = rodel.deco(pts);               // Starttor, Zielbogen, Banden, Laternen
+            if (deco) scene.add(deco);
+        } else attachWearFx(bedRec, pts, snowW);
         // Randstangen entlang der Piste — mit GLOBALEM Abstand über die ganze
         // Strecke. Vorher wurde pro Segment mindestens ein Paar gesetzt; seit
         // dem Kurvenrunden sind die Segmente viel kürzer und die Piste stand
         // voller Pfosten.
-        {
+        if (!isRodel) {
             const edge = snowW + 0.4;
             const SPACING = 6;                       // Kacheln zwischen den Stangenpaaren
             let travelled2 = 0, nextAt2 = 1.5;
@@ -9798,7 +9805,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Piste als befahrbare Gäste-Route (Gäste wählen sie selbst)
         // diff mitgeben: schwere Pisten führen häufiger zu Stürzen
         const rt = { top: pts[0], bottom: pts[pts.length - 1], path: pts.slice(), kind: 'piste', diff: avgDiff, bed: bedRec,
-                     width: pisteLit ? 'medium' : pisteWidth, snowW };
+                     width: pisteLit ? 'medium' : pisteWidth, snowW, rodel: isRodel };
         bedRec.route = rt;
         guestRoutes.push(rt);
         refreshPisteJoins();                 // Kreuzungen mit den bestehenden Pisten neu bestimmen
@@ -9807,10 +9814,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const domDiff = diffLen.black > diffLen.red && diffLen.black > diffLen.blue ? 'black'
             : diffLen.red > diffLen.blue ? 'red' : 'blue';
         const bot = pts[pts.length - 1];
-        addPisteSign(bot, pisteNo, PISTE_HEX[domDiff]);
+        addPisteSign(bot, pisteNo, isRodel ? RODEL_HEX : PISTE_HEX[domDiff]);
         const bw = worldPosSmooth(bot.gx, bot.gy);
         addSelectable({ type: 'piste', cost: 0, x: bw.x, z: bw.z, r: 3.2,
-            piste: { no: pisteNo, km: +totalKm.toFixed(1), diff: domDiff, width: pisteLit ? 'medium' : pisteWidth } });
+            piste: { no: pisteNo, km: +totalKm.toFixed(1), diff: domDiff, width: pisteLit ? 'medium' : pisteWidth, rodel: isRodel } });
         rt.no = pisteNo; rt.km = totalKm; rt.parts = scene.children.slice(sceneMark);
         if (pisteLit) lightPiste(rt, false);          // alte Spielstände: Piste samt Flutlicht in einem Zug gebaut
         return true;
@@ -9864,7 +9871,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         emitStats();
         return true;
     };
-    const pisteRefund = (rt) => Math.round(pisteCostForPts(rt.path) * 0.3);
+    const pisteRefund = (rt) => { const w0 = pisteWidth; pisteWidth = rt.width || 'medium'; const c = pisteCostForPts(rt.path); pisteWidth = w0; return Math.round(c * 0.3); };
     /**
      * Piste abreißen: Band, Stangen, Flutlicht und Schild verschwinden, Anlagen darauf (Funpark, Rennstrecke …) gehen
      * mit, Gäste auf der Piste planen neu. Der gerodete Wald und der Schnee am Boden bleiben, wie sie sind.
@@ -9880,7 +9887,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         const bi = pisteBeds.indexOf(rt.bed); if (bi >= 0) pisteBeds.splice(bi, 1);
         guestRoutes.splice(ri, 1);
-        piste[rt.diff] = Math.max(0, piste[rt.diff] - (rt.km || 0)); piste.total = Math.max(0, piste.total - (rt.km || 0));
+        if (!rt.rodel) { piste[rt.diff] = Math.max(0, piste[rt.diff] - (rt.km || 0)); piste.total = Math.max(0, piste.total - (rt.km || 0)); }
         const si = selectables.findIndex(q => q.type === 'piste' && q.piste && q.piste.no === rt.no); if (si >= 0) selectables.splice(si, 1);
         if (selectedSel && selectedSel.type === 'piste' && selectedSel.piste?.no === rt.no) { selectedSel = null; if (onSelect) onSelect(null); }
         for (const g of guestPool) if (g.route === rt) { g.route = null; g.state = null; g._run = null; }
@@ -10893,8 +10900,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const lrt = liftRouteAt(gq.gx, gq.gy, true) || (pisteRouteAt(gq.gx, gq.gy) ? null : liftRouteAt(gq.gx, gq.gy));
             if (lrt) { setPending({ kind: 'demolish', lift: lrt, cost: -liftRefund(lrt), ok: !lrt.broken, why: 'erst reparieren lassen', label: lrt.name || 'Bahn' }); return; }
             const prt = pisteRouteAt(gq.gx, gq.gy);
-            if (prt) setPending({ kind: 'demolish', piste: prt, cost: -pisteRefund(prt), ok: true, label: 'Piste ' + prt.no });
-            else if (isTouchEvent(e) || pending) setPending(null);
+            if (prt) setPending({ kind: 'demolish', piste: prt, cost: -pisteRefund(prt), ok: true, label: (prt.rodel ? 'Rodelbahn ' : 'Piste ') + prt.no });
+            else {
+                const lrec = loipen.at(gq.gx, gq.gy);
+                if (lrec) setPending({ kind: 'demolish', loipe: lrec, cost: -Math.round((lrec.cost || 0) * 0.3), ok: true, label: 'Loipe' });
+                else if (isTouchEvent(e) || pending) setPending(null);
+            }
             return;
         }
         // Finger: ein Fehltipper soll kein Hotel kosten – erst nachfragen
@@ -11227,7 +11238,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             return;
         }
         if (p.kind === 'piste') { finishPiste(); return; }
-        if (p.kind === 'demolish') { if (p.lift) { removeLift(p.lift); return; } if (p.piste) { removePiste(p.piste); return; } const i = placedBuildings.indexOf(p.building); if (i >= 0) demolishIndex(i); return; }
+        if (p.kind === 'demolish') { if (p.lift) { removeLift(p.lift); return; } if (p.piste) { removePiste(p.piste); return; } if (p.loipe) { removeLoipe(p.loipe); return; } const i = placedBuildings.indexOf(p.building); if (i >= 0) demolishIndex(i); return; }
         onUp({ __confirmed: true, __pt: p.pt, pointerType: 'touch', clientX: 0, clientY: 0 });
     };
     /** Vorgemerkte Aktion verwerfen; das Werkzeug bleibt aktiv, man kann neu antippen. */
@@ -11410,6 +11421,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         routes: () => guestRoutes,
         rinkAt,
         loipeAt: (wx, wz) => !!loipen.at((wx + half) / tile, (wz + half) / tile),
+        rodelAt: (wx, wz) => { const rt = pisteRouteAt((wx + half) / tile, (wz + half) / tile); return !!(rt && rt.rodel); },
         loipeTrack: (wx, wz) => { const q = loipen.trackAt((wx + half) / tile, (wz + half) / tile); return q ? { ang: q.ang, x: q.cx * tile - half, z: q.cy * tile - half, end: q.end } : null; },
         // eigene Einsätze mitzählen (für die Levelziele): 'max' hält den Bestwert, sonst wird addiert
         achieve: (k, v, max) => { sim[k] = max ? Math.max(sim[k] || 0, v) : (sim[k] || 0) + v; },
@@ -11704,7 +11716,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         let applied = 0, skipped = 0;
         const shifted = (a) => {
             if (!sh) return a;
-            if (a.a === 'b' || a.a === 'dp' || a.a === 't') return { ...a, x: +a.x + sh, y: +a.y + sh };
+            if (a.a === 'b' || a.a === 'dp' || a.a === 'dq' || a.a === 't') return { ...a, x: +a.x + sh, y: +a.y + sh };
             if (a.a === 'p') return { ...a, pts: (a.pts || []).map(q => [+q[0] + sh, +q[1] + sh]) };
             if (a.a === 'r') return { ...a, x0: +a.x0 + sh, y0: +a.y0 + sh, x1: +a.x1 + sh, y1: +a.y1 + sh };
             return a;
@@ -11752,6 +11764,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 } else if (a.a === 'dl') {
                     const lrt = guestRoutes.find(r => r.kind === 'lift' && r.rm && Math.hypot(r.rm.a.x - a.x, r.rm.a.z - a.z) < 1.5);
                     if (lrt) ok = !!removeLift(lrt, false);
+                } else if (a.a === 'dq') {
+                    const lrec = loipen.list().find(r => Math.hypot(r.mid[0].gx - a.x, r.mid[0].gy - a.y) < 1.5);
+                    if (lrec) ok = !!removeLoipe(lrec, false);
                 } else if (a.a === 'dp') {
                     const prt = guestRoutes.find(r => r.kind === 'piste' && r.parts && Math.hypot(r.path[0].gx - a.x, r.path[0].gy - a.y) < 1.5);
                     if (prt) ok = !!removePiste(prt, false);
@@ -11886,9 +11901,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             return {
                 N, h, lc, own, par, land: landState(), cell: G / (N - 1) * tile, half, span: G * tile,
                 lifts: guestRoutes.filter(r => r.kind === 'lift').map(r => ({ a: n(r.bottom), b: n(r.top), name: r.name || '', k: r.liftKind, broken: !!r.broken })),
-                pistes: guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length > 1).map(r => ({ pts: thin(r.path, 2), diff: r.diff || pisteDifficulty(r.path) })),
+                pistes: guestRoutes.filter(r => r.kind === 'piste' && !r.rodel && r.path && r.path.length > 1).map(r => ({ pts: thin(r.path, 2), diff: r.diff || pisteDifficulty(r.path) })),
                 loipen: loipen.list().map(r => thin(r.mid, 3)),
-                rodel: rodel.list().map(r => thin(r.mid, 3)),
+                rodel: guestRoutes.filter(r => r.rodel && r.path).map(r => thin(r.path, 2)),
                 roads: roadLines.filter(l => l.samples && l.samples.length > 1).map(l => thin(l.samples, 3)),
                 villages: villages.map(v => ({ p: n(v), name: v.name, main: !!v.main })),
                 peaks: mapPeaks.map(p => ({ p: n(p), name: p.name, alt: p.alt })),

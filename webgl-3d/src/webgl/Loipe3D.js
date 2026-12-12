@@ -165,6 +165,16 @@ export function createLoipen(deps) {
             list.push(rec);
             return rec;
         },
+        /** Loipe entfernen: Spuren und Läufer verschwinden (Band und Schilder räumt die Szene weg). */
+        remove(rec) {
+            const i = list.indexOf(rec);
+            if (i < 0) return false;
+            list.splice(i, 1);
+            scene.remove(rec.tracks); rec.tracks.geometry.dispose();
+            for (const k of rec.skaters) { scene.remove(k.fig); k.fig.traverse(o => { if (o.geometry) o.geometry.dispose(); }); total--; }
+            rec.skaters.length = 0;
+            return true;
+        },
         /** Loipe an dieser Stelle (Rasterkoordinaten) oder null. */
         at(gx, gy, margin = 0.3) {
             for (const rec of list) {

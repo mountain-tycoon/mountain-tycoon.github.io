@@ -721,14 +721,26 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   wie gelbe Flächen). `placeBuildingAt` hängt jedes Gebäude mit `setNight` an `nightLit`.
 
 ## Rodelbahn (Dez. 2026)
-- `Rodel3D.js` (`createRodel`, in der Szene `rodel`, `buildRodelPath`): gebaut wie die Loipe mit dem Pistenwerkzeug, Breite
-  `'rodel'` (Menü „Pisten", ab dem 2. Level, Spielstand-Aktion `p` mit `w: 'rodel'`), aber talwärts (oben = Start, je Abschnitt
-  höchstens 17°). Schmales Pistenband (`noWear`), dazu EIN Netz je Bahn: Starttor (grün), Zielbogen (rot), Schlittenständer,
-  Holzbanden an der Außenseite der Kurven, Laternen (eigenes Netz, leuchten im Dunkeln – gerodelt wird auch nachts). Rodler
-  (`makeSledRider`, je Figur ein Netz, höchstens `MAX_RIDERS`): Tempo aus dem Gefälle, vor Kurven langsamer, Fliehkraft trägt nach
-  außen, sie legen sich hinein; unten verschwinden sie und tauchen nach einer Pause oben wieder auf. Je Abfahrt `RODEL_FEE`, je
-  Bahn etwas Laune (höchstens zwei zählen). Steht nicht in `guestRoutes`, lässt sich (wie die Loipe) nicht abreißen, die
-  Spielfigur kann nicht rodeln. Pistenplan: `getMap().rodel`. Prüfen: `__mtCam.buildPiste(pts, 'rodel')`, `__mtCam.rodel()`.
+- Die Rodelbahn ist eine ECHTE PISTE (Urteil des Nutzers: „wie Piste – die Leute müssen hoch“; die erste Fassung mit eigener
+  Rodler-Schar, die oben von selbst wieder auftauchte, ist weg – nicht wieder einführen). Gebaut mit dem Pistenwerkzeug in der
+  Breite `'rodel'` (Menü „Pisten", ab dem 2. Level, Aktion `p` mit `w: 'rodel'`, je Abschnitt höchstens 17°): `buildPistePath`
+  legt eine normale Route an (`rt.rodel = true`, `PISTE_WIDTHS.rodel` = `RODEL_W`), nur ohne Einfädeln in andere Pisten, ohne
+  Randstangen, ohne Verschleiß (`noWear`) und ohne Pistenkilometer. Die Gäste wählen sie wie jede Piste – ohne Bahn zum Start
+  kommt also niemand. Abriss wie eine Piste (`removePiste`, Aktion `dp`).
+- `Rodel3D.js`: `createRodel().deco(pts)` = EIN Netz je Bahn (Starttor grün, Zielbogen rot, Schlittenständer, Holzbanden an der
+  Außenseite der Kurven) plus Laternen (eigenes Netz, leuchten im Dunkeln über `rodel.update(dt, Tageslicht)`); es hängt in
+  `rt.parts` und verschwindet mit der Bahn. `makeSled()` = der Holzschlitten (geteilte Form und Material).
+- Gäste (`onSled` in `updateGuests`): auf einer Rodel-Route sitzen sie auf dem Schlitten (Kind der Figur, beim ersten Mal
+  angelegt; Ski/Board ausgeblendet, Beine voraus, Figur um `SLED_DROP` tiefer, kaum Schwünge). `g._sled` merkt es; wer die Bahn
+  verlässt (auch über einen anderen Zweig – Prüfung am Anfang der Gästeschleife), schnallt über `ridePose` wieder an. Je Abfahrt
+  `RODEL_FEE` Leihgebühr, je Bahn etwas Laune (höchstens zwei zählen). Skikurse meiden die Rodelbahn.
+- Selbst rodeln (`sled` in `SkiRun.js`, `deps.rodelAt`): wer auf der Bahn fährt, sitzt nach einem Augenblick auf dem Schlitten
+  (`ud.setSled` in `SkiFigure.js`: Schlitten an, Ski und Stöcke aus; Haltung `setPose({ sit: 'sled' })`, Figur um `ud.sledDrop`
+  tiefer); daneben, zu Fuß, im Sturz und auf dem Eis steigt sie ab. REINE Darstellung – gefahren und gebremst wird wie auf Ski.
+  Prüfen: `__mtCam.buildPiste(pts, 'rodel')`, `ski().__state().sled`.
+- **Loipe abreißen** (`removeLoipe`, `loipen.remove`): Abriss-Werkzeug auf eine Loipe merkt sie vor (rote Linie, Bestätigung,
+  30 % Erstattung); Band und Schilder stehen in `rec.parts`, Spuren und Läufer räumt `Loipe3D.js` weg. Aktion `dq` (Anfangspunkt).
+  Prüfen: `__mtCam.removeLoipe(i)`.
 
 ## Gleitschirm mit Ski
 - `Paraglider3D.js`: `makeGliderLaunch` (Gebäude `paraglide`, Menü „Extras": Rampe, Windsack, ausgelegter Schirm)
@@ -1086,7 +1098,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote
   Linie, immer mit Bestätigung – auch mit der Maus), 30 % Erstattung. Entfernt wird alles, was `buildPistePath` in die
   Szene gelegt hat (`rt.parts` = die Szenen-Kinder ab `sceneMark`), dazu Anlagen auf der Piste; Gäste planen neu.
-  Spielstand-Aktion `dp` (Anfangspunkt der Piste). Loipen und Lifte lassen sich weiterhin nicht abreißen.
+  Spielstand-Aktion `dp` (Anfangspunkt der Piste). Loipen (`dq`), Rodelbahnen und Bahnen (`dl`) lassen sich inzwischen ebenfalls abreißen.
 - **Lawine** (Ereignis `EVENTS.avalanche`): `planAvalanche` sucht oberhalb einer Piste eine Falllinie, `startAvalanche`
   lässt die Staubwolke hinunterlaufen (`updateAvalanche` im Bildtakt), `avalancheDamage` setzt getroffene
   Pistenabschnitte auf Zustand 0, legt eine getroffene Bahn über den Pannen-Ablauf still (`startBreakdown(L,

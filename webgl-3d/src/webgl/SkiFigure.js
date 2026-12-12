@@ -11,6 +11,7 @@ import { attachBody, bodyModelOn } from './SkiBody.js';
 import { drawMark } from './BrandMarks.js';
 import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades, makeCap, HAT_K } from './SkiHeadgear.js';
 import * as THREE from 'three';
+import { makeSled } from './Rodel3D.js';
 import { composeOutfit } from './SkiOutfits.js';
 
 // Maße eines Erwachsenen (rund 7,5 Kopfhöhen, lange Beine) – die frühere Figur war gedrungen wie ein Spielzeug
@@ -568,8 +569,8 @@ export function makePlayerSkier(o = composeOutfit()) {
     /** Ski schultern (zu Fuß) oder wieder anschnallen. */
     ud.setCarry = (on) => {
         ud.carrying = !!on;
-        L.ski.visible = R.ski.visible = !on && !ud.onIce; carried.visible = !!on && !ud.onIce;
-        AL.pole.visible = AR.pole.visible = !on && !ud.onIce;
+        L.ski.visible = R.ski.visible = !on && !ud.onIce && !ud.onSled; carried.visible = !!on && !ud.onIce;
+        AL.pole.visible = AR.pole.visible = !on && !ud.onIce && !ud.onSled;
     };
     /**
      * Bein stellen: bend = Kniebeuge (0 gestreckt … 1.4 tief), swing = Vor-/Rückschwung der
@@ -603,7 +604,8 @@ export function makePlayerSkier(o = composeOutfit()) {
     ud.setPose = (p) => {
         if (p.sit) {
             for (const [leg, s] of [[L, -1], [R, 1]]) {
-                leg.hip.rotation.set(-1.45, 0, s * 0.03); leg.knee.rotation.x = 1.25; leg.ankle.rotation.set(0.2, 0, 0);
+                if (p.sit === 'sled') { leg.hip.rotation.set(-1.4, 0, s * 0.1); leg.knee.rotation.x = 0.3; leg.ankle.rotation.set(0.25, 0, 0); }   // Beine voraus
+                else { leg.hip.rotation.set(-1.45, 0, s * 0.03); leg.knee.rotation.x = 1.25; leg.ankle.rotation.set(0.2, 0, 0); }
             }
             body.position.y = 0;
         } else {
@@ -634,13 +636,19 @@ export function makePlayerSkier(o = composeOutfit()) {
         AR.elbow.add(stick); AR.stick = stick;
     }
     /** Stöcke ein-/ausblenden (am Gleitschirm bleiben die Hände an den Steuerleinen). */
-    ud.setPoles = (on) => { AL.pole.visible = AR.pole.visible = !!on && !ud.onIce && !ud.carrying; };
+    ud.setPoles = (on) => { AL.pole.visible = AR.pole.visible = !!on && !ud.onIce && !ud.carrying && !ud.onSled; };
     ud.onIce = false;
     ud.setIce = (on) => {
         ud.onIce = !!on;
         L.blade.visible = R.blade.visible = AR.stick.visible = ud.onIce;
         ud.setCarry(ud.carrying && !ud.onIce);
     };
+    // Rodelbahn: Holzschlitten unter der sitzenden Figur, Ski und Stöcke bleiben am Start
+    ud.onSled = false; ud.sledDrop = HIP_Y - 0.25;       // so weit sinkt die Figur, damit sie auf dem Schlitten sitzt
+    {
+        const sled = makeSled(); sled.position.y = ud.sledDrop; sled.visible = false; g.add(sled);
+        ud.setSled = (on) => { ud.onSled = !!on; sled.visible = ud.onSled; ud.setCarry(ud.carrying); };
+    }
     /** Beim Sturz lösen sich Ski und Stöcke (SkiTumble.js nimmt Kopien dieser Teile und blendet die echten aus). */
     ud.gear = [L.ski, R.ski, AL.pole, AR.pole];
     ud.hands = [AL.hand, AR.hand];                    // links (−x), rechts – für den Schneestaub an der Hand (Power Carve)
