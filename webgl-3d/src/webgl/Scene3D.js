@@ -35,7 +35,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { surface, SURF } from './Surface3D.js';
 import { HAZE, makeSnowPlumes } from './Atmo3D.js';
 import { makeBuildSite } from './Construction3D.js';
-import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki } from './Extras3D.js';
+import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki, makeSkiBridge, makeSkiTunnel, makeMidStation, BRIDGE, TUNNEL, bridgeDip } from './Extras3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -1385,7 +1385,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         hotel_pension: 0, hotel_budget: 0, hotel_mid: 0, hotel_resort: 0, hotel_lux: 0, hotel_mega: 0, chalet_s: 0, chalet_l: 0, chalet_lux: 0,
         huette: 0, bergrest: 0, panorama: 0, sterne: 0, apres: 0, partyzelt: 0, disco: 0, skybar: 0, souvenir: 0,
         medical: 0, hospital: 0, workshop: 0, reservoir: 0, reservoir_l: 0, cannon_s: 0, cannon_l: 0,
-        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0, skijump: 0, avaguard: 0, skywalk: 0, heliski: 0 };
+        sauna: 0, therme: 0, eisbahn: 0, kicker: 0, halfpipe: 0, racecourse: 0, biathlon: 0, paraglide: 0, heliport: 0, airport: 0, train: 0, skijump: 0, avaguard: 0, skywalk: 0, heliski: 0, skibridge: 0, skitunnel: 0 };
     // Sammelwerte über alle Klassen (für Statistik & Simulation)
     // ===== BETTEN =====
     // Jede Unterkunft hat eine echte Kapazität statt der pauschalen 40 Betten
@@ -1701,7 +1701,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const RIDE_THROUGH = ['kicker', 'halfpipe', 'racecourse'];
     // Laenge der Durchfahrt je Anlage (in Kacheln). Diese Anlagen werden
     // von oben nach unten durchfahren und richten sich in die Falllinie.
-    const DIRECTED = { funpark_s: 7, funpark: 10, funpark_l: 14, kicker: 8, halfpipe: 20, racecourse: 84 };
+    const DIRECTED = { funpark_s: 7, funpark: 10, funpark_l: 14, kicker: 8, halfpipe: 20, racecourse: 84, skibridge: 10, skitunnel: 11 };
+    const ANY_PISTE = { skibridge: true, skitunnel: true };          // gehen auf jeder Piste, nicht nur auf extrabreiten
     const isFunType = (t) => typeof t === 'string' && (t.startsWith('funpark') || RIDE_THROUGH.includes(t));
     // Verfügbare Gäste-Avatare (Dateien public/icons/guest_<key>.png).
     // Alle gerenderten Portraits — gemischt aus Gästen und Personal.
@@ -1921,6 +1922,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             avaguard:   { icon: '🛡️', name: 'Lawinenverbauung', desc: 'Stahlschneebrücken und ein Sprengmast am Steilhang. Im Umkreis von rund 100 m löst sich keine Lawine mehr – am besten oberhalb gefährdeter Pisten und Bahnen aufstellen.' },
             skywalk:    { icon: '🔭', name: 'Gipfelplattform', desc: 'Aussichtssteg aus Stahl und Glas, der über die Kante hinausragt, mit Gipfelkreuz und Fernrohr. Nur in Gipfelnähe – hebt Attraktivität und Laune deutlich.' },
             heliski:    { icon: '🚁', name: 'Heli-Skiing', desc: 'Basis mit einem alten, genieteten Hubschrauber: er fliegt Gäste auf einen unberührten Hang abseits der Pisten und setzt sie dort ab. Jeder Flug bringt gutes Geld.' },
+            skibridge:  { icon: '🌉', name: 'Skibrücke', desc: 'Holzbrücke mit Schneedecke: die Piste führt darüber, darunter bleibt ein Durchlass frei. Geht auf jeder Piste.' },
+            skitunnel:  { icon: '🚇', name: 'Skitunnel', desc: 'Betonröhre unter einem verschneiten Wall: die Piste führt hindurch. Geht auf jeder Piste.' },
             skijump:    { icon: '🎿', name: 'Skisprungschanze', desc: 'Anlaufturm, Schanzentisch und Aufsprunghang: Springer zeigen ihre Flüge, das hebt Laune und Attraktivität. Beim Selbstfahren springst du hier selbst – auf Weite und mit Telemark.' },
             paraglide:  { icon: '🪂', name: 'Gleitschirm-Startplatz', desc: 'Startrampe mit Windsack – beim Selbstfahren hebst du hier mit Ski und Schirm ab und gleitest ins Tal.' },
             biathlon:   { icon: '🎯', name: 'Biathlon-Schießstand', desc: 'Drei Stände, fünf Scheiben – beim Selbstfahren kannst du hier schießen. Hoher Puls lässt das Visier wackeln.' }
@@ -6720,11 +6723,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const car = g.carrier;
                 // Nach einem langen Bild (Hänger, Tab war im Hintergrund) kann das Fahrzeug die Bergstation schon
                 // durchlaufen haben und wieder unten einsetzen – dann ist der Gast oben, nicht noch einmal unterwegs.
-                if (g._lc !== car) { g._lc = car; g._la = car.along; }
+                if (g._lc !== car) { g._lc = car; g._la = car.along; g._mid = false; }
                 const wrapped = car.along < g._la - 0.3;
                 g._la = car.along;
                 g.prog = wrapped ? 1 : Math.max(0, Math.min(1, car.along));
                 if (wrapped) g._lc = null;
+                // Mittelstation: ein Teil steigt aus, wenn dort eine Piste beginnt
+                if (r.mid && !g.liftDown && !g._mid && !wrapped && g.prog >= r.mid.t && g.prog < r.mid.t + 0.08) {
+                    g._mid = true;
+                    if (Math.random() < MID.share && pistes.some(q => q.path && Math.hypot(q.path[0].gx - r.mid.gx, q.path[0].gy - r.mid.gy) < R_LINK)) {
+                        const i5 = car.slots.indexOf(g); if (i5 >= 0) car.slots.splice(i5, 1);
+                        g.carrier = null; g._lc = null; g.mesh.scale.set(1, 1, 1); g.mesh.visible = true; g.prog = 0;
+                        const mp = worldPosSmooth(r.mid.gx + 3.6 * Math.cos(r.mid.mesh.rotation.y), r.mid.gy - 3.6 * Math.sin(r.mid.mesh.rotation.y));
+                        g.mesh.position.set(mp.x, mp.y + 0.06, mp.z); if (g._prevPos) g._prevPos.copy(g.mesh.position);
+                        planNext(g, { gx: r.mid.gx, gy: r.mid.gy }, true, lifts, pistes);
+                        continue;
+                    }
+                }
                 if (g.prog < 0.985) {
                     r.model.seatPos(car, g.seatSlot || 0, _seatV);
                     g.mesh.position.copy(_seatV);
@@ -6989,6 +7004,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         const tables = (PARK[rn.type]?.jumps || []).map(jd => (jd[0] + 1) / 2);
                         // auf der glatten Schneeform fahren (sie liegt etwas über dem groben Gelände)
                         if (PARK[rn.type]) runLift += parkHeight(rn, gx + px * sway * 0.2, gy + py * sway * 0.2);
+                        if (rn.type === 'skibridge') runLift += bridgeHeight(rn, gx + px * sway, gy + py * sway);
                         const flight = 4.5 / Math.max(6, rn.s1 - rn.s0);
                         for (const tc of tables) {
                             const j = (u - tc) / flight;             // 0 Absprung .. 1 Landung
@@ -7690,7 +7706,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -7896,6 +7912,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         paraglide:    { cost: 68000, r: LAUNCH_R, make: () => makeGliderLaunch() },
         heliport:     { cost: 260000, r: 4.6, make: () => makeHeliport() },
         skijump:      { cost: 620000, r: HILL.r, make: () => makeSkiJump() },
+        skibridge:    { cost: 95000,  r: 2.4, make: () => makeSkiBridge() },
+        skitunnel:    { cost: 160000, r: 2.6, make: () => makeSkiTunnel() },
         avaguard:     { cost: 140000, r: 5, steep: true, make: () => makeAvaGuard() },
         skywalk:      { cost: 320000, r: 3, high: true, fall: true, make: () => makeSkywalk() },
         heliski:      { cost: 380000, r: 4.6, make: () => makeHeliskiBase() },
@@ -7947,7 +7965,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         pending = p;
         // Abriss vormerken: zeigen, WELCHES Gebäude gemeint ist
         if (demolishMark) { scene.remove(demolishMark); demolishMark.geometry.dispose(); demolishMark.material.dispose(); demolishMark = null; }
-        if (p && (p.kind === 'demolish' || p.kind === 'flood') && (p.piste || p.lift)) {
+        if (p && (p.kind === 'demolish' || p.kind === 'flood') && (p.piste || p.lift)) {   // (Mittelstation: keine Linie)
             // zum Abriss vorgemerkte Piste oder Bahn: rote Linie über ihre ganze Länge
             const pts3 = p.lift ? [p.lift.rm.a, p.lift.rm.b].map(w => new THREE.Vector3(w.x, w.y + 1.2, w.z))
                 : p.piste.path.map(q => { const w = worldPosSmooth(q.gx, q.gy); return new THREE.Vector3(w.x, w.y + 0.7, w.z); });
@@ -8539,13 +8557,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * passende Piste liegt bzw. die Anlage nicht mehr hineinpasst.
      */
     let runFailReason = '';                 // warum die letzte Prüfung scheiterte (für den Hinweis)
-    function pisteRunAt(gx, gy, len) {
+    function pisteRunAt(gx, gy, len, any = false) {
         let best = null, bd = Infinity, anyXW = false;
         for (const rt of guestRoutes) {
             if (rt.kind !== 'piste' || !rt.path) continue;
             // extrabreit: per Breitenkennung — oder (ältere Pisten) per Schneebettbreite
             const isXW = rt.width === 'xwide' || (rt.width == null && (rt.snowW || 0) >= PISTE_WIDTHS.xwide - 0.01);
-            if (!isXW) continue;
+            if (!isXW && !any) continue;
             anyXW = true;
             // Der Pistenpfad besteht nur aus den geklickten Wegpunkten (oft
             // nur 2). Deshalb NICHT auf den nächsten Wegpunkt springen, sondern
@@ -8562,9 +8580,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 sAcc += Math.sqrt(L2);
             }
         }
-        if (!best) { runFailReason = anyXW ? 'keine extrabreite Piste unter dem Cursor' : 'es gibt noch keine EXTRABREITE Piste — erst eine bauen (Piste → extrabreit)'; return null; }
+        if (!best) { runFailReason = any ? 'hier liegt keine Piste' : anyXW ? 'keine extrabreite Piste unter dem Cursor' : 'es gibt noch keine EXTRABREITE Piste — erst eine bauen (Piste → extrabreit)'; return null; }
         const rt = best.rt, path = rt.path;
-        if (bd > (rt.snowW || PISTE_WIDTHS.xwide) * 0.9) { runFailReason = 'Cursor liegt neben der extrabreiten Piste (' + bd.toFixed(0) + ' Kacheln)'; return null; }
+        if (bd > (rt.snowW || PISTE_WIDTHS.xwide) * 0.9 + (any ? 1.5 : 0)) { runFailReason = 'Cursor liegt neben der ' + (any ? '' : 'extrabreiten ') + 'Piste (' + bd.toFixed(0) + ' Kacheln)'; return null; }
         // Passt die Anlage der Länge nach noch auf die Piste? (halbe Länge
         // nach oben UND unten muss innerhalb des Pistenverlaufs liegen)
         // Bogenlänge entlang der Piste: die Anlage braucht len/2 + 1 nach
@@ -8706,7 +8724,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (A >= PIPE.lip + 0.2) return pipeY(along, a, pitch) - 0.06;
             return pipeFloor(along, tp, pipeLift(pitch)) + pipeArc(Math.max(0, A - 1.2)) * tp - 0.9 * Math.min(1, tp * 2.5) - 0.06;
         },
-        racecourse: (u, a) => 0                    // Rennstrecke: Piste bleibt, nur Tore
+        racecourse: (u, a) => 0,                   // Rennstrecke: Piste bleibt, nur Tore
+        skibridge: (u, a) => -bridgeDip(u * DIRECTED.skibridge * 0.5, a)     // Durchlass unter der Brücke
     };
     SCULPT.halfpipe.plane = true;
     // (Keine Einfärbung des Geländes mehr: über Kicker und Funpark liegt jetzt die glatte Schneeform.)
@@ -8720,6 +8739,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (Math.abs(along) > rn.hl) return 0;
         const h = parkShape(rn.type)(along / rn.hl, across);
         return h + 0.075 * Math.min(1, Math.abs(h) / 0.15);            // liegt knapp über dem Pistenband
+    };
+    /** Skibrücke: Höhe der Fahrbahn über dem (ausgehobenen) Gelände an dieser Stelle – 0 neben der Brücke. */
+    const bridgeHeight = (rn, fgx, fgy) => {
+        if (rn.yA == null) return 0;
+        const rx = fgx - rn.gx, ry = fgy - rn.gy, along = rx * rn.dx + ry * rn.dy, across = -rx * rn.dy + ry * rn.dx;
+        if (Math.abs(along) > BRIDGE.S || Math.abs(across) > BRIDGE.W + 0.15) return 0;
+        const line = rn.yA + (rn.yB - rn.yA) * (along + BRIDGE.S) / (2 * BRIDGE.S) + 0.08;
+        return Math.max(0, line - yAtSmooth(fgx, fgy));
     };
     const parkSnowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true });
     matchSnowLook(parkSnowMat, snowU, 'snow-look-park');
@@ -9826,6 +9853,27 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         emitStats();
         return true;
     };
+    // ===== MITTELSTATION =====
+    // Sessel- und Kabinenbahnen bekommen auf der Strecke einen Ausstieg: ein Teil der Fahrgäste steigt dort aus und
+    // nimmt eine Piste, die in der Nähe beginnt. Eingestiegen wird weiter nur unten.
+    const MID = { cost: 120000, lo: 0.25, hi: 0.75, share: 0.45 };
+    const midWhy = (rt, f) => !rt || !rt.rm || !rt.model || !rt.model.ropeAt || rt.model.surface ? 'nur an Sessel- und Kabinenbahnen'
+        : rt.mid ? 'diese Bahn hat schon eine Mittelstation' : (f < MID.lo || f > MID.hi) ? 'nur im mittleren Teil der Strecke' : null;
+    const liftFrac = (rt, gx, gy) => { const a = rt.bottom, b = rt.top, ex = b.gx - a.gx, ey = b.gy - a.gy; return ((gx - a.gx) * ex + (gy - a.gy) * ey) / (ex * ex + ey * ey || 1); };
+    const buildMid = (rt, f, log = true) => {
+        if (midWhy(rt, f)) return false;
+        const p = rt.model.ropeAt(f), p0 = rt.model.ropeAt(f - 0.02), p1 = rt.model.ropeAt(f + 0.02);
+        const gy0 = surfaceAt(p.x, p.z);
+        const run = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
+        const m = makeMidStation({ h: p.y - gy0, ga: rt.model.ga || 0.7, slope: (p1.y - p0.y) / run, color: rt.liftColor != null ? rt.liftColor : 0xd9381e });
+        m.position.set(p.x, gy0, p.z); m.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+        scene.add(m);
+        const g = worldToGrid(p.x, p.z);
+        rt.mid = { t: f, gx: g.gx, gy: g.gy, mesh: m };
+        clearForestAlongPath([{ gx: g.gx - 3, gy: g.gy }, { gx: g.gx + 3, gy: g.gy }]);
+        if (log) logAction({ a: 'ms', x: +rt.rm.a.x.toFixed(2), z: +rt.rm.a.z.toFixed(2), f: +f.toFixed(3) });
+        return true;
+    };
     const liftRefund = (rt) => Math.round(((rt.rm && rt.rm.cost) || 0) * 0.3);
     /** Bahn an dieser Stelle (Station oder Trasse) – nur selbst gebaute (`rm`). */
     const liftRouteAt = (gx, gy, stationsOnly = false) => {
@@ -9877,6 +9925,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (g._prevPos) g._prevPos.copy(g.mesh.position);
             }
         }
+        if (rt.mid) { scene.remove(rt.mid.mesh); rt.mid.mesh.traverse(o => { o.geometry?.dispose?.(); }); rt.mid = null; }
         scene.remove(grp);
         grp.traverse(o => { o.geometry?.dispose?.(); });
         for (const se of R.sels) { const si = selectables.indexOf(se); if (si >= 0) selectables.splice(si, 1); }
@@ -10175,7 +10224,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Fahrtrichtung anzeigen. Durchfahrts-Anlagen richten sich automatisch
         // in die Falllinie — der Pfeil zeigt deshalb bergab, nicht die Bau-Rotation.
         if (DIRECTED[ghost.userData.type]) {
-            const run = pisteRunAt(gr0.gx, gr0.gy, DIRECTED[ghost.userData.type]);
+            const run = pisteRunAt(gr0.gx, gr0.gy, DIRECTED[ghost.userData.type], !!ANY_PISTE[ghost.userData.type]);
             if (run) {
                 // mittig auf die Pistenachse, in Fahrtrichtung
                 const rx = run.gx * tile - half, rz = run.gy * tile - half;
@@ -10512,7 +10561,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         let wx = par.x, wz = par.z;
         if (!landOK(gr.gx, gr.gy)) { if (onBuildHint) onBuildHint(LAND_WHY); return false; }
         // Durchfahrts-Anlagen: nur auf extrabreiter Piste, Mitte auf der Pistenachse
-        const run = DIRECTED[type] ? pisteRunAt(gr0.gx, gr0.gy, DIRECTED[type]) : null;
+        const run = DIRECTED[type] ? pisteRunAt(gr0.gx, gr0.gy, DIRECTED[type], !!ANY_PISTE[type]) : null;
         if (DIRECTED[type]) {
             if (!run || money < def.cost) return false;
             gr = { gx: run.gx, gy: run.gy };
@@ -10582,6 +10631,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // mit blauen Kanten) IN der Geländemulde — die weiche Mulde allein
             // ist im Schnee kaum zu erkennen. Die Schale folgt dem Hang (Nicken/
             // Wanken), ihre Decks liegen auf dem Pistenniveau.
+            if (type === 'skibridge' || type === 'skitunnel') {
+                // Vorschau-Modell (eben) gegen das an den Hang angepasste tauschen
+                while (g.children.length) g.remove(g.children[0]);
+                const yOn = (al) => yAtSmooth(gr.gx + fall.dx * al, gr.gy + fall.dy * al);
+                placeY = yOn(0);
+                if (type === 'skibridge') g.add(makeSkiBridge({ yA: yOn(-BRIDGE.S) - placeY - 0.05, yB: yOn(BRIDGE.S) - placeY - 0.05 }));
+                else g.add(makeSkiTunnel({ yAt: (z) => Math.min(yOn(z), yAtSmooth(gr.gx + fall.dx * z - fall.dy * TUNNEL.W, gr.gy + fall.dy * z + fall.dx * TUNNEL.W), yAtSmooth(gr.gx + fall.dx * z + fall.dy * TUNNEL.W, gr.gy + fall.dy * z - fall.dx * TUNNEL.W)) - placeY - 0.05 }));
+            }
             if (PARK[type]) g.add(makeParkSnow({ type, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r }, placeY + 0.05));
             if (type === 'halfpipe') {
                 const shell = makePipeSnow(strip.pitch, strip.roll || 0);
@@ -10614,7 +10671,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // fahren DURCH die Anlage (Halfpipe-Walls, Sprünge, Torlauf).
             if (run?.rt) {
                 if (!run.rt.runs) run.rt.runs = [];
-                run.rt.runs.push({ type, s0: run.s0, s1: run.s1, sMid: run.sMid, mesh: g, strip, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r });
+                run.rt.runs.push({ type, s0: run.s0, s1: run.s1, sMid: run.sMid, mesh: g, strip, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r,
+                    yA: type === 'skibridge' ? yAtSmooth(gr.gx - fall.dx * BRIDGE.S, gr.gy - fall.dy * BRIDGE.S) : null, yB: type === 'skibridge' ? yAtSmooth(gr.gx + fall.dx * BRIDGE.S, gr.gy + fall.dy * BRIDGE.S) : null });
             }
         } else if (def.steep) {
             // Lawinenverbauung: steht IM Steilhang – nichts einebnen, in die Falllinie drehen, Teile einzeln aufsetzen
@@ -11097,6 +11155,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             setPending({ kind: 'flood', piste: prt, cost: fc, ok: !why, why, label: 'Piste ' + prt.no + ' · ' + floodMasts(prt) + ' Masten' });
             return;
         }
+        if (terraMode === 'mid') {
+            const lrt = liftRouteAt(g2.gx, g2.gy);
+            if (!lrt) { if (onToast) onToast('Mittelstation: die Trasse einer Bahn antippen'); setPending(null); return; }
+            const f = liftFrac(lrt, g2.gx, g2.gy);
+            const why = midWhy(lrt, f) || (!landOK(g2.gx, g2.gy) ? LAND_WHY : money < MID.cost ? 'zu wenig Geld' : null);
+            if (why && onToast) onToast('Geht hier nicht: ' + why);
+            setPending({ kind: 'mid', lift: lrt, f, cost: MID.cost, ok: !why, why, label: lrt.name || 'Bahn' });
+            return;
+        }
         const T = TERRA[terraMode];
         const why = terraWhy(terraMode, g2.gx, g2.gy) || (money < T.cost ? 'nicht genug Geld' : null);
         setTerraMark(pt, terraMode, !why);
@@ -11116,6 +11183,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (p.kind === 'flood') {
             const fc = floodCost(p.piste);
             if (money >= fc && lightPiste(p.piste)) { money -= fc; sim.dayCost += fc; if (onMoney) onMoney(money); if (onToast) onToast('Flutlicht steht – abends wird hier gefahren'); }
+            return;
+        }
+        if (p.kind === 'mid') {
+            if (money >= MID.cost && buildMid(p.lift, p.f)) { money -= MID.cost; sim.dayCost += MID.cost; if (onMoney) onMoney(money); if (onToast) onToast('Mittelstation steht – ein Teil der Gäste steigt hier aus'); }
             return;
         }
         if (p.kind === 'piste') { finishPiste(); return; }
@@ -11236,6 +11307,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const ri = rinkAt(wx, wz);
         if (ri && Math.abs(ri.lx) < ri.rink.hw && Math.abs(ri.lz) < ri.rink.hd) return ri.y;
         const q = skiRunAt(wx, wz);
+        if (q && q.type === 'skibridge') return base + bridgeHeight(q.rn, (wx + half) / tile, (wz + half) / tile);
         if (q && PARK[q.type]) {                       // Kicker/Funpark: auf der glatten Schneeform fahren, nicht auf dem groben Gelände
             return base + parkHeight(q.rn, (wx + half) / tile, (wz + half) / tile);
         }
@@ -11634,6 +11706,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     if (id >= 1 && id <= LAND_K && !landOwned[id]) { landOwned[id] = 1; landBought++; ok = true; }
                     else if (id >= 0 && id <= LAND_K && landOwned[id]) ok = true;
+                } else if (a.a === 'ms') {
+                    const lrt = guestRoutes.find(r => r.kind === 'lift' && r.rm && Math.hypot(r.rm.a.x - a.x, r.rm.a.z - a.z) < 1.5);
+                    if (lrt) ok = !!buildMid(lrt, a.f, false);
                 } else if (a.a === 'fl') {
                     const prt = guestRoutes.find(r => r.kind === 'piste' && r.parts && Math.hypot(r.path[0].gx - a.x, r.path[0].gy - a.y) < 1.5);
                     if (prt) ok = !!lightPiste(prt, false);
@@ -11709,7 +11784,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setBuild(type){ deselect(); currentBuild = type; demolishMode = false; endLift(); endPiste(); endRoad(); showParcelGrid(!!type); if (!type) { hideSnowRange(); hideDirArrow(); } if (type) makeGhost(type); else if (ghost) { scene.remove(ghost); ghost = null; } },
         deselect(){ deselect(); },
         /** Gelände-Werkzeug wählen: 'flat' | 'up' | 'down' oder null. */
-        setTerra(kind){ terraMode = (TERRA[kind] || kind === 'flood') ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
+        setTerra(kind){ terraMode = (TERRA[kind] || kind === 'flood' || kind === 'mid') ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
         setDemolish(on){ deselect(); demolishMode = on; currentBuild = null; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } },
         setLift(on, kind, cfg){
             deselect(); endLift(); endPiste(); endRoad();

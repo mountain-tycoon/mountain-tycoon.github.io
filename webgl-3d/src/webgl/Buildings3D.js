@@ -2172,6 +2172,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         masts: mastTops,                         // Stützenstandorte (Kollisionsmodell beim Selbstfahren)
         setOccupancy: () => {},                  // Quote wird nicht mehr benutzt
         carriers: gondolas,
+        ropeAt: (t) => curve.getPoint(Math.max(0, Math.min(1, t))),   // Seilpunkt (Mittelstation)
+        ga: GA, surface: !!surface,
         // Weltposition eines Sitzplatzes: Fahrzeugmitte + seitlicher Versatz.
         // Die Maße kommen je Bauart aus `info` (Bügel, Sessel, Kabine).
         seatPos: (carrier, slot, out) => {

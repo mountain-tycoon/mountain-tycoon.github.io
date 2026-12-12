@@ -601,6 +601,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
     (`makeSkier`), die in Schwüngen der Falllinie folgen und im Flachen, an einer Piste oder vor einem Hindernis verschwinden → heim.
     Je Flug 4 × 320 €. Fliegt nur tagsüber, ohne Sturm, ab 20 Gästen. Prüfen: `__mtCam.heliSki().force()`, `.state()`.
 
+- **Mittelstation** (`MID`, `midWhy`, `buildMid` in `Scene3D.js`, Modell `makeMidStation`): Werkzeug im Menü „Lifte“ (`tool: 'terra'`,
+  `kind: 'mid'`, 120.000 €) – Trasse einer Sessel- oder Kabinenbahn im mittleren Teil (25…75 %) anklicken, bestätigen. Eine je Bahn.
+  Das Modell (Bahnsteig auf Stützen unter dem Seil, Dach, Treppe, Dienstraum) richtet sich nach Seilhöhe und -steigung; `makeLift`
+  gibt dafür `ropeAt(t)`, `ga`, `surface` heraus. Wirkung in `updateGuests` (Zweig „MITFAHREN“): passiert ein Fahrgast `route.mid.t`,
+  steigt er mit 45 % aus, WENN in der Nähe (`R_LINK`) eine Piste beginnt – er wird neben die Station GESETZT und plant neu.
+  Eingestiegen wird nur unten. Spielstand-Aktion `ms` (Talstation + Anteil); mit der Bahn wird sie abgerissen. Prüfen: `__mtCam.buildMid(i, f)`.
+- **Skibrücke und Skitunnel** (`skibridge`, `skitunnel`; `makeSkiBridge`, `makeSkiTunnel`, `BRIDGE`, `TUNNEL`, `bridgeDip` in `Extras3D.js`):
+  Durchfahrtsanlagen wie Kicker und Funpark (`DIRECTED`), gehen aber auf JEDER Piste (`ANY_PISTE` → `pisteRunAt(…, any)`). Brücke:
+  `SCULPT.skibridge` hebt unter ihr einen Durchlass aus, die Fahrbahn ist die Gerade zwischen beiden Enden (`rn.yA`/`rn.yB`,
+  `bridgeHeight` – Fahrfläche für Gäste und Spielfigur, neben der Brücke fällt man in den Graben). Tunnel: Betonröhre mit verschneitem
+  Wall, verändert das Gelände nicht; das Modell folgt der Bodenhöhe längs der Achse. Beide werden beim Platzieren aus den Höhen am Ort
+  NEU gebaut (das Modell aus `BUILD_DEFS` ist nur die Vorschau). Gäste fahren in der Mitte hindurch (`sway × 0,2`).
+
 ## Wirtschaft, Gelände formen, Flugplatz (Dez. 2026)
 - **Warum das Geld früher explodierte:** der laufende Umsatz war `Gäste × Summe aller Betriebe` – er wuchs also quadratisch.
   Jetzt haben die Ausgaben je Gast einen abnehmenden Zuwachs (`2 + 13·(1 − e^(−Angebot/9))` in `simTick`), der

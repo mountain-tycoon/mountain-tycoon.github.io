@@ -46,7 +46,8 @@ function bin() {
 }
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n);
-const TINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.35 });
+const TINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.2 });
+const MATTE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
 const WOOD = 0x6b4a2f, SNOW = 0xf1f5fa, CONC = 0x9aa1ab, STEEL = 0x8d969e, RUST = 0x77503a, DARK = 0x2c3138, RED = 0xd9381e;
 
 // =====================================================================================================================
@@ -361,4 +362,143 @@ export function createHeliSki({ scene, heightAt, makeSkier }) {
         state: () => ({ flights, riders: riders.length, bases: [...bases.values()].map(T => ({ phase: T.phase, wait: T.wait, alt: T.alt })) }),
         force() { for (const T of bases.values()) if (T.phase === 'wait') { T.wait = 0; T.forced = true; } },
     };
+}
+
+// =====================================================================================================================
+// SKIBRÜCKE UND SKITUNNEL (liegen auf einer Piste; lokal +z = bergab, Maße in Welteinheiten)
+// =====================================================================================================================
+export const BRIDGE = { S: 4.6, W: 2.1, depth: 2.6, full: 2.4, end: 4.0, side: 2.4 };
+/** Tiefe des Durchlasses unter der Brücke (längs/quer in Kacheln, 0…depth) */
+export const bridgeDip = (along, across) => {
+    const sm = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+    return BRIDGE.depth * (1 - sm((Math.abs(along) - BRIDGE.full) / (BRIDGE.end - BRIDGE.full))) * (1 - sm((Math.abs(across) - BRIDGE.W - BRIDGE.side) / 2.6));
+};
+/**
+ * Skibrücke: Holz-Stahl-Brücke mit Schneedecke, Geländer und Fangnetz, zwei Steinpfeiler, Widerlager.
+ * `yA`/`yB` = Höhe der Fahrbahn am oberen/unteren Ende (bezogen auf den Ursprung der Gruppe).
+ */
+export function makeSkiBridge({ yA = 0, yB = 0 } = {}) {
+    const { S, W, depth } = BRIDGE, b = bin();
+    b.add(box(2 * W, 0.3, 2 * S), 0x7a5a3c, 0, -0.2, 0);                                   // Bohlenbelag
+    b.add(box(2 * W - 0.5, 0.12, 2 * S + 0.6), SNOW, 0, 0.0, 0);                           // gewalzter Schnee
+    for (const sx of [-W, W]) {
+        b.add(box(0.26, 0.75, 2 * S), 0x5b4026, sx, -0.22, 0);                             // Leimbinder
+        b.add(box(0.3, 0.1, 2 * S), SNOW, sx, 0.2, 0);
+        for (let z = -S + 0.3; z <= S; z += 1.55) b.add(box(0.12, 1.25, 0.12), 0x5b4026, sx, 0.75, z);
+        b.add(box(0.1, 0.12, 2 * S), 0x6b4a2f, sx, 1.36, 0).add(box(0.14, 0.05, 2 * S), SNOW, sx, 1.44, 0);
+        b.add(box(0.03, 0.8, 2 * S - 0.3), 0xe8742a, sx - Math.sign(sx) * 0.07, 0.72, 0);  // Fangnetz
+    }
+    for (let z = -S + 0.8; z < S; z += 1.5) b.add(box(2 * W, 0.22, 0.2), 0x4a3320, 0, -0.45, z);     // Querträger
+    for (const z of [-1.7, 1.7]) {                                                          // Steinpfeiler
+        b.add(box(2 * W - 0.5, depth + 0.6, 0.6), 0x8a8f96, 0, -0.5 - (depth + 0.6) / 2, z);
+        b.add(box(2 * W - 0.2, 0.25, 0.8), 0x9aa1ab, 0, -0.55, z);
+    }
+    for (const z of [-S + 0.2, S - 0.2]) b.add(box(2 * W + 1.0, depth * 0.7, 1.3), 0x8a8f96, 0, -0.3 - depth * 0.35, z);   // Widerlager
+    for (const z of [-S - 0.5, S + 0.5]) for (const sx of [-W - 0.2, W + 0.2]) {           // Warnstangen an der Einfahrt
+        b.add(cyl(0.05, 0.05, 1.7, 6), 0xf5c518, sx, 0.85, z).add(cyl(0.055, 0.055, 0.3, 6), DARK, sx, 1.2, z);
+    }
+    const geo = b.geo(), pos = geo.attributes.position, k = (yB - yA) / (2 * S), c = (yA + yB) / 2;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + c + k * pos.getZ(i));    // in die Neigung scheren
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, MATTE); m.castShadow = true; m.receiveShadow = true;
+    const g = new THREE.Group(); g.add(m); return g;
+}
+export const TUNNEL = { L: 5.5, W: 2.3, H: 3.0 };
+/**
+ * Skitunnel: Betonröhre über der Piste, außen ein verschneiter Wall, an beiden Enden ein Portal mit Warnstreifen,
+ * innen ein Lichtband. `yAt(z)` = Bodenhöhe längs der Achse (bezogen auf den Ursprung der Gruppe).
+ */
+export function makeSkiTunnel({ yAt = () => 0 } = {}) {
+    const { L, W, H } = TUNNEL, N = 14, SEG = 16;
+    const pos = [], col = [], idx = [];
+    const cc = new THREE.Color();
+    const ring = (z, R, Hh, color, drop) => {            // ein Bogen von Fuß zu Fuß, unten ein Stück in den Boden
+        const y0 = yAt(z), base = pos.length / 3; cc.set(color);
+        pos.push(-R, y0 - drop, z); col.push(cc.r, cc.g, cc.b);
+        for (let k = 0; k <= N; k++) { const a = Math.PI * k / N; pos.push(-R * Math.cos(a), y0 + Hh * Math.sin(a), z); col.push(cc.r, cc.g, cc.b); }
+        pos.push(R, y0 - drop, z); col.push(cc.r, cc.g, cc.b);
+        return base;
+    };
+    const strip = (a, b, flip) => { for (let k = 0; k < N + 2; k++) { if (flip) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1); else idx.push(a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k); } };
+    let pi = null, po = null;
+    for (let i = 0; i <= SEG; i++) {
+        const z = -L + 2 * L * i / SEG, e = Math.min(1, Math.min(i, SEG - i) / 1.5);      // der Wall läuft an den Portalen etwas ein
+        const ri = ring(z, W, H, i % 2 ? 0x8d939b : 0x9aa1ab, 1.2);
+        const ro = ring(z, W + 0.9 + e * 1.1, H + 0.55 + e * 0.35, SNOW, 1.6);
+        if (pi != null) { strip(pi, ri, true); strip(po, ro, false); }
+        pi = ri; po = ro;
+    }
+    for (const z of [-L, L]) {                             // Stirnflächen: Betonkranz zwischen innen und außen
+        const a = ring(z, W, H, 0xaab1b9, 1.2), o = ring(z, W + 0.95, H + 0.6, 0xaab1b9, 1.6);
+        strip(a, o, z > 0);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const g = new THREE.Group();
+    const shell = new THREE.Mesh(geo, MATTE); shell.castShadow = true; shell.receiveShadow = true; g.add(shell);
+    // Portale: gelb-schwarzer Warnbogen, Schneewulst obenauf; innen Lichtband
+    const d = bin();
+    for (const z of [-L - 0.08, L + 0.08]) {
+        const y0 = yAt(z);
+        for (let k = 0; k < N; k++) {
+            const a0 = Math.PI * k / N, a1 = Math.PI * (k + 1) / N, R = W + 0.12, Hh = H + 0.12;
+            d.beam([-R * Math.cos(a0), y0 + Hh * Math.sin(a0), z], [-R * Math.cos(a1), y0 + Hh * Math.sin(a1), z], 0.13, k % 2 ? 0xf5c518 : DARK, 6);
+        }
+        d.add(box(1.5, 0.5, 0.08), 0x1d6fd8, 0, y0 + H + 0.75, z);                         // Tafel
+        d.add(box(1.7, 0.12, 0.3), SNOW, 0, y0 + H + 1.06, z);
+    }
+    for (let z = -L + 1; z < L; z += 2) d.add(box(0.5, 0.06, 0.9), 0xfff3c4, 0, yAt(z) + H - 0.06, z);
+    const dm = d.mesh(MATTE); dm.castShadow = false; g.add(dm);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 2 * L - 1.4), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+    lamp.position.set(0, (yAt(-L) + yAt(L)) / 2 + H - 0.1, 0); lamp.rotation.x = -Math.atan2(yAt(L) - yAt(-L), 2 * L); g.add(lamp);
+    return g;
+}
+
+// =====================================================================================================================
+// MITTELSTATION (lokal +z = bergwärts entlang der Bahn; Ursprung am Boden unter dem Seil)
+// =====================================================================================================================
+/**
+ * Mittelstation einer Sessel- oder Kabinenbahn: Bahnsteig auf Stützen unter dem Seil, Dach darüber, Treppe zum Boden,
+ * Dienstraum. `h` = Seilhöhe über dem Boden, `ga` = halber Seilabstand, `slope` = Steigung des Seils, `color` = Bahnfarbe.
+ */
+export function makeMidStation({ h = 8, ga = 0.7, slope = 0, color = 0xd9381e } = {}) {
+    const g = new THREE.Group(), b = bin();
+    const HW = ga + 1.5, HL = 3.2, deck = Math.max(0.5, h - 3.15 - Math.abs(slope) * HL), top = h + 1.5 + Math.abs(slope) * HL;
+    const X1 = HW + 2.0;                                              // Bahnsteig reicht auf einer Seite weiter hinaus (Dienstraum, Treppe)
+    // Stützen mit Sockel und Verband
+    for (const [x, z] of [[-HW, -HL], [-HW, HL], [X1, -HL], [X1, HL]]) {
+        b.add(box(0.3, top + 3, 0.3), STEEL, x, (top - 3) / 2, z).add(box(0.8, 0.5, 0.8), CONC, x, 0.1, z);
+    }
+    if (deck > 2.4) for (const z of [-HL, HL]) b.beam([-HW, 0.3, z], [X1, deck - 0.3, z], 0.06, STEEL).beam([X1, 0.3, z], [-HW, deck - 0.3, z], 0.06, STEEL);
+    // Bahnsteig
+    b.add(box(X1 + HW + 0.4, 0.28, 2 * HL + 0.4), CONC, (X1 - HW) / 2, deck - 0.14, 0);
+    b.add(box(X1 + HW, 0.05, 2 * HL), 0x6c737b, (X1 - HW) / 2, deck + 0.02, 0);
+    for (const sx of [-ga, ga]) b.add(box(0.12, 0.03, 2 * HL), 0xf5c518, sx + Math.sign(sx) * 0.75, deck + 0.05, 0);   // Sicherheitslinie
+    // Geländer außen
+    const rail = (x0, z0, x1, z1) => { b.beam([x0, deck + 1.05, z0], [x1, deck + 1.05, z1], 0.04, STEEL).beam([x0, deck + 0.55, z0], [x1, deck + 0.55, z1], 0.03, STEEL);
+        const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.3)); for (let k = 0; k <= n; k++) b.add(box(0.06, 1.05, 0.06), STEEL, x0 + (x1 - x0) * k / n, deck + 0.52, z0 + (z1 - z0) * k / n); };
+    rail(-HW - 0.1, -HL, -HW - 0.1, HL); rail(X1 + 0.1, -HL, X1 + 0.1, HL * 0.2);
+    // Dach: flach gewölbt, in Seilrichtung geneigt, Farbband
+    const roofY = top + 0.2;
+    const rg = box(X1 + HW + 1.0, 0.22, 2 * HL + 1.6); b.add(rg, 0xc9d0d6, (X1 - HW) / 2, roofY, 0, -Math.atan(slope), 0, 0);
+    b.add(box(X1 + HW + 1.06, 0.3, 0.12), color, (X1 - HW) / 2, roofY - 0.05 - slope * (HL + 0.8), -HL - 0.8);
+    b.add(box(X1 + HW + 1.06, 0.3, 0.12), color, (X1 - HW) / 2, roofY - 0.05 + slope * (HL + 0.8), HL + 0.8);
+    b.add(box(X1 + HW + 0.9, 0.14, 2 * HL + 1.5), SNOW, (X1 - HW) / 2, roofY + 0.18, 0, -Math.atan(slope), 0, 0);
+    for (const z of [-HL, HL]) b.add(box(X1 + HW, 0.22, 0.22), STEEL, (X1 - HW) / 2, top - 0.1 + slope * z, z);
+    // Dienstraum
+    b.add(box(1.5, 2.1, 2.0), 0xe9edf1, X1 - 0.85, deck + 1.05, HL - 1.2).add(box(1.56, 0.6, 2.06), 0x23303f, X1 - 0.85, deck + 1.45, HL - 1.2);
+    b.add(box(1.7, 0.12, 2.2), color, X1 - 0.85, deck + 2.16, HL - 1.2);
+    // Tafel
+    b.add(box(2.2, 0.5, 0.08), 0x1d4f8f, 0, top - 0.55 - slope * HL, -HL - 0.2);
+    // Treppe zum Boden (zwei Läufe an der Außenseite)
+    if (deck > 0.7) {
+        const steps = Math.ceil(deck / 0.3), run = 0.34;
+        for (let k = 0; k < steps; k++) b.add(box(1.2, 0.1, run), 0x6c737b, X1 + 0.75, deck - (k + 1) * (deck / steps), HL * 0.2 - 0.2 - k * run);
+        const zE = HL * 0.2 - 0.2 - steps * run;
+        b.beam([X1 + 1.35, deck + 1.0, HL * 0.2], [X1 + 1.35, 1.0, zE], 0.04, STEEL).beam([X1 + 0.15, deck - 0.2, HL * 0.2], [X1 + 0.15, -0.2, zE], 0.07, STEEL).beam([X1 + 1.35, deck - 0.2, HL * 0.2], [X1 + 1.35, -0.2, zE], 0.07, STEEL);
+    }
+    g.add(b.mesh(TINT));
+    return g;
 }
