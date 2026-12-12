@@ -14,6 +14,8 @@ B = 'https://victor-ace-step-jam.hf.space/gradio_api'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'music')
 SIG = 'alpine lo-fi, plucked zither motif, warm tape saturation, vinyl crackle, '
 INS = '[instrumental]'
+# Gesang (Urteil des Nutzers, Dez. 2026): Männerstimme, verzerrt wie durch Megafon oder Telefon – kaum Frauenstimmen
+MV = 'distorted male vocals through a megaphone, telephone filtered lo-fi radio voice, low lazy baritone, male singer only, '
 YO = ('[intro]\nHol-la-di-o\n\n[chorus]\nHol-la-ra-di-ri, di-jo, di-jo\nHol-la-di-o, hol-la-ra-di-ri\n'
       'Jo-la-di-ho, la-ra-di-o\nHol-di-ri-di-jo, di-ri\n\n[instrumental break]\n\n[chorus]\n'
       'Hol-la-ra-di-ri, di-jo, di-jo\nHol-la-di-o, hol-la-ra-di-ri\nJo-la-di-ho, la-ra-di-o\n'
@@ -36,14 +38,14 @@ T = {
     # --- Album „Almrausch Tapes Vol. 2“: derselbe Zither-Lo-fi-Klang, dazu Dub-Bass, Melodica, schräge Synths und
     #     lässiger Sprechgesang (alternativer Hip-Hop / Trip-Hop); gejodelt wird nur noch in zwei Stücken als Refrain.
     'gondeldub':   (SIG + 'dub trip hop instrumental, deep wobbling dub bassline, melodica lead melody, offbeat skank guitar, lazy dusty drums, spring reverb, tape echo, quirky, 92 bpm', INS),
-    'talstation':  (SIG + 'alternative hip hop, lazy laid back male vocals, half sung half spoken, funky rubbery bassline, toy piano, detuned synth lead, dusty drum machine, melancholic but groovy, 94 bpm', V2A),
+    'talstation':  (SIG + MV + 'alternative hip hop, half sung half spoken, funky rubbery bassline, toy piano, detuned synth lead, dusty drum machine, melancholic but groovy, 94 bpm', V2A),
     'kuhfunk':     (SIG + 'lo-fi funk instrumental, cowbell groove, clavinet riff, slap bass, wonky detuned synth, hand claps, boom bap drums, playful, 102 bpm', INS),
-    'sesselblues': (SIG + 'melancholic trip hop, soft falsetto male vocals, dreamy choir oohs, detuned upright piano, slow heavy drums, deep sub bass, string machine, bittersweet, 78 bpm', V2B),
-    'bergfunk':    (SIG + 'alternative dance, electro funk, driving disco bassline, vocoder vocals, bright synth stabs, four on the floor drums, cowbell, catchy, energetic, 118 bpm', V2C),
-    'firnjodler':  (SIG + 'alternative hip hop, punchy drum machine, dub bass, melodica, catchy female yodel chorus hook, deadpan male spoken verses, wonky synth, cool, 112 bpm', V2D),
+    'sesselblues': (SIG + MV + 'melancholic trip hop, tired crooning, detuned upright piano, slow heavy drums, deep sub bass, string machine, bittersweet, 78 bpm', V2B),
+    'bergfunk':    (SIG + MV + 'alternative dance, electro funk, driving disco bassline, deadpan chanted hook, bright synth stabs, four on the floor drums, cowbell, catchy, energetic, 118 bpm', V2C),
+    'firnjodler':  (SIG + MV + 'alternative hip hop, punchy drum machine, dub bass, melodica, deadpan spoken verses, gruff male yodel hook, wonky synth, cool, 112 bpm', V2D),
     'schussfahrt': (SIG + 'electro punk funk instrumental, distorted synth bass riff, fast breakbeat drums, hammered dulcimer hook, sirens, gritty, downhill rush, 132 bpm', INS),
     'mondgondel':  (SIG + 'ambient dub instrumental, melodica far away, slow echoing rimshots, warm sub bass, glockenspiel, night sky, spacious, sleepy, 70 bpm', INS),
-    'huettendub':  (SIG + 'dub polka, accordion skank, tuba dub bassline, melodica, group chant vocals hey, boom bap drums, cheerful, mountain hut party, 104 bpm', V2E),
+    'huettendub':  (SIG + MV + 'dub polka, accordion skank, tuba dub bassline, melodica, rowdy male group chant hey, boom bap drums, cheerful, mountain hut party, 104 bpm', V2E),
     'stubenbeat':  (SIG + 'lo-fi polka beat, accordion, alpine yodeling vocals, boom bap drums with oom-pah bass, tuba, cheerful, mountain hut party, 108 bpm', YO),
 }
 

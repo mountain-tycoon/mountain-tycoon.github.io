@@ -525,6 +525,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Halfpipe:** keine Kastenschale mehr, sondern `makePipeSnow` (Szene): glatte Schneefläche in der Ebene der Anlage, an
   beiden Enden flach auslaufend, außen durchsichtig. Maße wie die Fahrfläche in `skiSurfaceAt`. `makeHalfpipeShell`
   in `Buildings3D.js` wird nicht mehr benutzt.
+- **Halfpipe, Ein- und Ausfahrt** (Dez. 2026, „bei Ein- und Ausgang nicht richtig integriert“; Block „HALFPIPE: EIN PROFIL FÜR
+  ALLES“ in `Scene3D.js`): Schneeform, Mulde im Gelände und Fahrfläche (Spielfigur UND Gäste) lesen jetzt EINE Formel
+  (`PIPE`, `pipeY(längs, quer, Neigung)`, `pipeWorldY`, `pipeAt`). Vorher endete die Schale bei 9,7 Kacheln, die Mulde lief
+  bis 14 weiter und die Fahrfläche blendete bei 7,5…9 um – daher die Stufe. Jetzt: oben `top` tief eingeschnitten mit langer
+  Rampe hinunter (`full` → `end`, reicht über die Anlagenlänge hinaus), der Boden läuft flacher als der Hang und liegt unten
+  nur noch `bot` unter der Piste (höchstens 60 % des Gefälles holt er auf – `pipeLift`, sonst liefe er auf flachem Hang
+  bergauf), die Wände stehen unten entsprechend höher und sinken an beiden Enden auf null; außen Böschungen. Die Schneeform
+  deckt alles bis `PIPE.L`/`PIPE.W` und ist in die Ebene GESCHERT (nicht gedreht – gedreht lag sie am Ende eine halbe Kachel
+  daneben). Das Gelände liegt überall knapp darunter (`SCULPT.halfpipe`). Prüfen: `__mtCam.skiSurface(x, z)`.
+- **Stationen von Sessel- und Kabinenbahnen** (Dez. 2026, `buildHall` in `makeLift`): die Holzhütte (`stationHouse`) stand
+  UNTER der Haube und stach mit dem Giebel hinein – sie bleibt nur noch bei Bodenliften. Jetzt: gepflasterter Bahnsteig,
+  Haube auf vier Stützen mit Betonsockeln und Querträgern, Seitenschürzen mit dunklem Fensterband, Traufband in Bahnfarbe,
+  Glasstirn über der Ausfahrt (liegt über dem Seil, stört die Fahrzeuge nicht), daneben ein Kommandoraum mit Flachdach,
+  Geländer, Drehkreuze, Infotafel, Fahne. Geteilte Materialien `ST_…`, die Halle wird verschmolzen (`bakeGroup`).
 - **Schnee aus der Nähe** (`SnowSurface.js`, nach GeoPeaks-Bildern): Harschplatten (`snCrust`, ein Zellmuster je Bildpunkt,
   nur nah), vereinzelte helle Eiskörner, grauer Hauch auf dünner Decke am Steilhang. Fels: Schlieren längs der Falllinie
   aus ZWEI festen Projektionen (x/Höhe und z/Höhe), nach der Hangrichtung gemischt – an der Normalen ausgerichtet verzog

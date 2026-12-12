@@ -1144,6 +1144,11 @@ export function makeFlagPole(height = 2.2, opts = {}) {
     return g;
 }
 
+// Geteilte Materialien der Stationen von Sessel- und Kabinenbahnen (Paneele, dunkles Glas, Beton, Geländer)
+const ST_PANEL = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.6, metalness: 0.1 });
+const ST_GLASS = new THREE.MeshStandardMaterial({ color: 0x1b2632, roughness: 0.18, metalness: 0.55 });
+const ST_CONC = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9 });
+const ST_RAIL = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.55 });
 function stationHouse(w, d, wallH, yaw = 0, seed = 0) {
     const g = new THREE.Group();
     // ===== VARIATION JE ANLAGE =====
@@ -1544,6 +1549,9 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         // Seed aus der Weltposition: dieselbe Bahn bekommt an beiden Stationen
         // denselben Stil, verschiedene Bahnen sehen verschieden aus.
         const seed = Math.round(Math.abs(a.x * 13.7) + Math.abs(a.z * 7.3));
+        // Nur Bodenlifte behalten die Hütte; Sessel- und Kabinenbahnen bekommen unten bei der Stationshalle
+        // Bahnsteig und Kommandoraum (die Hütte stand dort unter der Haube und stach mit dem Giebel hinein).
+        if (!(opts.kind === 'tbar' || opts.kind === 'platter')) return;
         const house = stationHouse(2.6, 3.2, 1.4, yaw, seed);
         house.position.copy(p); group.add(house);
     };
@@ -1681,10 +1689,11 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     const stationWheels = [];
     const buildHead = (cp, base) => {
         // Tragmast von der Station hoch zum Rad
-        const mastH = cp.y - (base.y + 1.3);
+        const foot = opts.kind === 'tbar' || opts.kind === 'platter' ? 1.3 : 0.3;      // Hütte bzw. Bahnsteig
+        const mastH = cp.y - (base.y + foot);
         if (mastH > 0.3) {
             const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, mastH, 8), M.metal);
-            mast.position.set(cp.x, base.y + 1.3 + mastH / 2, cp.z); mast.castShadow = true; group.add(mast);
+            mast.position.set(cp.x, base.y + foot + mastH / 2, cp.z); mast.castShadow = true; group.add(mast);
         }
         // Großes horizontales Umlenkrad mit Nabe & Speichen
         const wheel = new THREE.Group();
@@ -1713,11 +1722,10 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     // schlichten Stahlportal. Lokal zeigt +z von der Station auf die Strecke.
     const accent = new THREE.MeshStandardMaterial({ color: opts.cabinColor ?? 0x1d4ed8, roughness: 0.5, metalness: 0.2 });
     const shell = new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide });
-    const skirtGlass = new THREE.MeshStandardMaterial({ color: 0x8fb6d6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
     const groundLift = opts.kind === 'tbar' || opts.kind === 'platter';
     const buildHall = (cp, base, flip) => {
         const hall = new THREE.Group();
-        const gy = base.y - cp.y;                                   // Boden, von der Seilhöhe aus gesehen
+        const gy = base.y - cp.y, G0 = gy;                          // Boden, von der Seilhöhe aus gesehen
         const box = (mat, w, h, d, x, y, z, shadow = false) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = shadow; hall.add(m); return m; };
         if (groundLift) {
             for (const sx of [-1, 1]) box(M.metal, 0.16, -gy + 0.5, 0.16, sx * 1.15, gy / 2 + 0.25, -0.2, true);
@@ -1736,18 +1744,55 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             arch(M.snow, R + 0.05, L - 0.5, zc - 0.1, y0 + 0.02).scale.set(0.72, 1.06, 1);          // Schnee auf dem Scheitel
             arch(accent, R + 0.02, 0.5, L - back - 0.3);                                             // Farbband an der Ausfahrt
             arch(accent, R + 0.02, 0.22, -back + 0.5);
-            // Rückwand (Halbscheibe) und Glasschürzen
-            const cap = new THREE.Mesh(new THREE.CircleGeometry(R, 16, 0, Math.PI), shell); cap.scale.y = fy; cap.position.set(0, y0, -back); hall.add(cap);
+            // Stirnseiten: hinten geschlossen, vorn eine dunkle Glasstirn über der Ausfahrt (liegt über dem Seil)
+            const cap = new THREE.Mesh(new THREE.CircleGeometry(R, 16, 0, Math.PI), shell); cap.scale.y = fy; cap.position.set(0, y0, -back); cap.rotation.y = Math.PI; hall.add(cap);
+            const front = new THREE.Mesh(new THREE.CircleGeometry(R - 0.06, 16, 0, Math.PI), ST_GLASS); front.scale.y = fy; front.position.set(0, y0, L - back - 0.06); hall.add(front);
+            const pf = G0 + 0.3;                                                                    // Oberkante Bahnsteig
             for (const sx of [-1, 1]) {
-                box(shell, 0.1, 0.16, L, sx * R, y0, zc);                                           // Traufträger
-                box(skirtGlass, 0.04, 0.7, L * 0.62, sx * R, y0 - 0.43, -back + L * 0.31);
-                box(M.metal, 0.2, -gy + y0, 0.2, sx * R, (gy + y0) / 2, L - back - 0.35, true);     // Portalstützen an der Ausfahrt
-                box(M.metal, 0.2, -gy + y0, 0.2, sx * R, (gy + y0) / 2, -back + 0.3, true);
-                box(accent, 0.24, 0.3, 0.24, sx * R, gy + 0.5, L - back - 0.35);
+                box(accent, 0.14, 0.12, L + 0.06, sx * (R + 0.02), y0 + 0.02, zc);                  // Traufband in Bahnfarbe
+                box(shell, 0.08, 0.56, L - 0.1, sx * R, y0 - 0.3, zc);                              // Seitenschürze …
+                box(ST_GLASS, 0.1, 0.24, L * 0.78, sx * R, y0 - 0.3, zc);                           // … mit Fensterband
+                for (const z of [L - back - 0.4, -back + 0.35]) {
+                    box(M.metal, 0.24, y0 - pf, 0.24, sx * R, (y0 + pf) / 2, z, true);              // Stützen
+                    box(ST_CONC, 0.56, 0.36, 0.56, sx * R, pf + 0.18, z);                           // Betonsockel
+                    box(accent, 0.28, 0.2, 0.28, sx * R, pf + 0.9, z);
+                }
             }
-            // Antriebsgehäuse über dem Rad und Fahrgastinfo an der Ausfahrt
+            for (const z of [L - back - 0.4, -back + 0.35]) box(M.metal, R * 2, 0.2, 0.2, 0, y0 - 0.12, z);   // Querträger
+            // Antriebsgehäuse über dem Rad, Stationsschild über der Ausfahrt
             box(M.metal, 1.1, 0.34, 1.5, 0, 0.36, -0.2);
-            box(accent, R * 1.1, 0.34, 0.06, 0, y0 + R * fy + 0.14, L - back - 0.3);
+            box(accent, R * 1.05, 0.36, 0.08, 0, y0 + R * fy * 0.42, L - back - 0.02);
+            box(ST_PANEL, R * 0.86, 0.14, 0.1, 0, y0 + R * fy * 0.42, L - back + 0.01);
+            // ===== BAHNSTEIG UND KOMMANDORAUM =====
+            const side = 1, pw = R * 2 + 3.0, pl = L + 1.8, cx = side * (R + 0.95), cz = -back + 1.25;
+            box(M.stone, pw, 0.6, pl, side * 0.35, pf - 0.3, zc - 0.2).receiveShadow = true;        // Bahnsteig (steckt im Schnee)
+            box(M.snow, pw + 0.5, 0.2, pl + 0.5, side * 0.35, pf - 0.34, zc - 0.2);                 // Schneerand ringsum
+            // Kommandoraum: helle Paneele, umlaufendes Fensterband, Farbstreifen, Flachdach mit Schnee
+            box(ST_PANEL, 1.5, 1.7, 2.0, cx, pf + 0.85, cz, true);
+            box(ST_GLASS, 1.54, 0.6, 1.7, cx, pf + 1.15, cz);
+            box(ST_GLASS, 1.2, 0.6, 2.04, cx, pf + 1.15, cz);
+            box(accent, 1.53, 0.14, 2.03, cx, pf + 0.66, cz);
+            box(M.metal, 1.9, 0.1, 2.4, cx, pf + 1.75, cz, true);
+            box(M.snow, 1.8, 0.14, 2.3, cx, pf + 1.87, cz);
+            box(M.woodDark, 0.6, 1.25, 0.06, cx, pf + 0.63, cz - 1.01);                              // Tür auf der Zugangsseite
+            box(M.winGlow, 0.5, 0.3, 0.07, cx - side * 0.76, pf + 1.15, cz + 0.2).rotation.y = Math.PI / 2;   // Licht im Fenster zum Bahnsteig
+            // Geländer auf der freien Seite, Drehkreuze und Infotafel am Zugang (Rückseite)
+            const rx = -side * (R + 0.85);
+            box(ST_RAIL, 0.05, 0.05, pl - 0.6, rx, pf + 0.95, zc - 0.2);
+            box(ST_RAIL, 0.04, 0.04, pl - 0.6, rx, pf + 0.5, zc - 0.2);
+            for (let i = 0; i <= 5; i++) box(ST_RAIL, 0.06, 0.95, 0.06, rx, pf + 0.475, zc - 0.2 - (pl - 0.6) / 2 + i * (pl - 0.6) / 5);
+            for (const ox of [-0.7, 0, 0.7]) {
+                box(ST_RAIL, 0.14, 0.95, 0.14, ox, pf + 0.475, -back - 0.55);
+                if (ox < 0.5) box(ST_RAIL, 0.6, 0.04, 0.04, ox + 0.35, pf + 0.8, -back - 0.55);
+            }
+            box(ST_GLASS, 0.9, 0.6, 0.07, rx + side * 0.5, pf + 1.3, -back - 0.6);
+            box(ST_RAIL, 0.07, 1.0, 0.07, rx + side * 0.5, pf + 0.5, -back - 0.6);
+            box(ST_PANEL, 0.7, 0.08, 0.02, rx + side * 0.5, pf + 1.42, -back - 0.645);
+            box(ST_PANEL, 0.5, 0.06, 0.02, rx + side * 0.5, pf + 1.25, -back - 0.645);
+            // Landesfahne am Kommandoraum
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), M.metal); pole.position.set(cx + side * 0.6, pf + 1.3, cz + 0.85); hall.add(pole);
+            const flag = makeFlagCloth(0.56, 0.34, { country: _levelCountry }); flag.position.set(cx + side * 0.6, pf + 2.35, cz + 0.85); hall.add(flag);
+            bakeGroup(hall); bakeTint(hall);
         }
         hall.position.copy(cp); hall.rotation.y = yaw + (flip ? Math.PI : 0);
         group.add(hall);
@@ -5876,12 +5921,12 @@ export function makeRunDressing(type, len) {
         const bp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), RUN_POLE);
         g.add(groundEl(bp, -4.2, hl - 1.6, 1.1));
     } else if (type === 'halfpipe') {
-        g.add(groundEl(runBanner(name, 5.6, 0.9, 3.2, 0x1e3a8a, 0xffffff), 0, -hl + 0.5));
+        g.add(groundEl(runBanner(name, 5.6, 0.9, 3.2, 0x1e3a8a, 0xffffff), 0, -hl - 2.6));      // am Anfang der Einfahrtsrampe
         // Kantenmarker entlang beider Decks (Mulde ist ~4.3 breit je Seite)
         const n = Math.max(4, Math.round(len / 2.2));
         for (let i = 0; i < n; i++) {
             const z = -hl + 2 + (i + 0.5) * (len - 3) / n;
-            for (const sx of [-1, 1]) g.add(groundEl(runPole(0.9, RUN_BLUE), sx * 4.6, z));
+            for (const sx of [-1, 1]) g.add(groundEl(runPole(0.9, RUN_BLUE), sx * 5.1, z));
         }
         g.add(pennantRun(-5.6, -hl + 1, hl - 1));
         g.add(pennantRun(5.6, -hl + 1, hl - 1));

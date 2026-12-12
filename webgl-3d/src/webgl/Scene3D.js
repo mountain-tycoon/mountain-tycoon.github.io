@@ -6961,15 +6961,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!r.cum) { r.cum = [0]; for (let k = 1; k < r.path.length; k++) r.cum[k] = r.cum[k - 1] + Math.hypot(r.path[k].gx - r.path[k - 1].gx, r.path[k].gy - r.path[k - 1].gy); }
                 const sHere = arcAt(r, g.prog);
                 for (const rn of r.runs) {
-                    if (sHere < rn.s0 || sHere > rn.s1) continue;
+                    if (sHere < rn.s0 - (rn.type === 'halfpipe' ? 3 : 0) || sHere > rn.s1 + (rn.type === 'halfpipe' ? 3 : 0)) continue;
                     const u = (sHere - rn.s0) / Math.max(1, rn.s1 - rn.s0);     // 0..1 durch die Anlage
                     g._run = { rn, u, air: 0, turn: 0 };
                     if (rn.type === 'halfpipe') {
                         // von Wall zu Wall (die Mulde ist im Gelände, der Boden
                         // trägt), oben an der Kante ein Trick in der Luft
+                        // (auf den Rampen an beiden Enden wachsen Ausschlag und Sprünge erst mit den Wänden)
+                        const al = sHere - rn.sMid, wl = pipeTp(Math.abs(al));
                         const ph = u * Math.PI * 2 * 3 + g.off;
-                        sway = Math.sin(ph) * 3.1;
-                        const air = Math.max(0, (Math.abs(Math.sin(ph)) - 0.66) / 0.34);
+                        sway = sway * (1 - wl) * 0.5 + Math.sin(ph) * 3.1 * wl;
+                        const air = Math.max(0, (Math.abs(Math.sin(ph)) - 0.66) / 0.34) * (wl > 0.8 ? 1 : 0);
                         // Nicht jeder Hit ist gleich: an manchen Walls (je Gast und
                         // Wall zufällig, ~40 %) geht es RICHTIG hoch — 7 m über die
                         // Kante mit Double/Cork — sonst ein normaler Air (~3 m).
@@ -6978,20 +6980,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         const huge = (hs - Math.floor(hs)) < 0.4;
                         runLift = Math.sin(air * Math.PI * 0.5) * (huge ? 7.0 : 3.0);   // Luft über der Kante
                         g._run.air = air; g._run.jp = ((ph / Math.PI) % 1 + 1) % 1; g._run.big = true; g._run.huge = huge;
-                        // Höhe aus der SCHALE (Ebene + Bogen), nicht aus dem Gelände
-                        // darunter — die Mulde ist absichtlich tiefer/breiter als die
-                        // Schale, sonst führen die Walls unter die Fahrfläche.
-                        const st = rn.strip;
-                        if (st && Math.abs(u - 0.5) <= 0.45) {
-                            const al = (sHere - rn.sMid) * tile;
-                            const planeY = st.midY - Math.tan(st.pitch) * al + Math.tan(st.roll || 0) * sway * tile;
-                            const x = Math.abs(sway);
-                            const shellY = x <= 1.4 ? 0 : x >= 4.7 ? 3.3 : 3.3 - Math.sqrt(Math.max(0, 3.3 * 3.3 - (x - 1.4) * (x - 1.4)));
-                            const yShell = planeY - 3.29 + shellY + 0.05;
-                            // an den Schalenenden (u 0.375..0.45) weich auf die Geländehöhe übergehen
-                            const k = Math.min(1, Math.max(0, (Math.abs(u - 0.5) - 0.375) / 0.075));
-                            g._run.yOverride = k <= 0 ? yShell : yShell + (yAtSmooth(gx + px * sway, gy + py * sway) + 0.05 - yShell) * k;
-                        }
+                        // Höhe aus der Schneeform (dieselbe Formel wie Schale und Spielfigur), nicht aus dem
+                        // Gelände darunter – die Mulde ist absichtlich tiefer und breiter.
+                        if (rn.strip) g._run.yOverride = pipeWorldY(rn.strip, al, sway) + 0.05;
                     } else if (rn.type === 'racecourse') {
                         // Riesentorlauf: Schlangenlinie um die Tore (Tore alle
                         // ~3.3 Kacheln im Wechsel), tief in der Hocke, schnell
@@ -8677,41 +8668,52 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (const [c, wd, h] of P.rollers) y += bump(u, c, wd) * h;
         return y * w;
     };
+    // ===== HALFPIPE: EIN PROFIL FÜR ALLES =====
+    // Schneeform, Mulde im Gelände und Fahrfläche (Spielfigur, Gäste) lesen dieselbe Formel `pipeY` (Höhe über der
+    // Ebene der Anlage, längs/quer in Kacheln; längs > 0 = bergab). Der Boden läuft flacher als der Hang: oben ist
+    // die Rinne `top` tief eingeschnitten (Einfahrt = lange Rampe hinunter), unten liegt er – je nach Gefälle – nur noch `bot` unter
+    // der Piste, die Wände stehen dort entsprechend höher über dem Hang – so fährt man unten fast eben hinaus statt
+    // über einen Buckel. An beiden Enden (`full` → `end`) sinken die Wände auf null. Außen fallen die Decks als
+    // Böschung auf den Hang ab.
+    const PIPE = { R: 3.3, flat: 1.4, lip: 4.7, top: 2.2, bot: 0.7, deck: 6.0, W: 9.4, full: 6.0, end: 12.6, L: 13.3 };
+    const pipeTp = (Z) => 1 - smooth01((Z - PIPE.full) / (PIPE.end - PIPE.full));
+    const pipeArc = (A) => { const xr = Math.max(0, A - PIPE.flat); return xr >= PIPE.R ? PIPE.R : PIPE.R - Math.sqrt(PIPE.R * PIPE.R - xr * xr); };
+    // Um wie viel der Boden bis unten aufholt: höchstens 60 % dessen, was der Hang auf der Strecke fällt – sonst
+    // liefe die Rinne auf flachem Hang bergauf.
+    const pipeLift = (pitch) => Math.max(0, Math.min(PIPE.top - PIPE.bot, Math.tan(pitch || 0) * PIPE.full * 2 * 0.6));
+    const pipeFloor = (along, tp, lift) => -(PIPE.top - lift * Math.max(0, Math.min(1, (along + PIPE.full) / (PIPE.full * 2)))) * tp;
+    const pipeY = (along, across, pitch) => {
+        const A = Math.abs(across), tp = pipeTp(Math.abs(along)), fl = pipeFloor(along, tp, pipeLift(pitch));
+        if (A < PIPE.lip) return fl + pipeArc(A) * tp;
+        return (fl + PIPE.R * tp) * (1 - smooth01((A - PIPE.deck) / (PIPE.W - 0.5 - PIPE.deck)));
+    };
+    /** Halfpipe an diesem Rasterpunkt (auch auf den Rampen jenseits der Anlagenlänge): Anlage, längs, quer. */
+    const pipeAt = (gx, gy) => {
+        for (const rt of guestRoutes) {
+            if (!rt.runs) continue;
+            for (const rn of rt.runs) {
+                if (rn.type !== 'halfpipe' || !rn.strip) continue;
+                const ox = gx - rn.gx, oy = gy - rn.gy;
+                const along = ox * rn.dx + oy * rn.dy, across = -ox * rn.dy + oy * rn.dx;
+                if (Math.abs(along) < PIPE.L && Math.abs(across) < PIPE.W) return { rn, along, across };
+            }
+        }
+        return null;
+    };
+    /** Höhe der Pipe-Oberfläche in der Welt (ohne Überblendung am Rand). */
+    const pipeWorldY = (st, along, across) => st.midY - Math.tan(st.pitch) * along * tile + Math.tan(st.roll || 0) * across * tile + pipeY(along, across, st.pitch);
     const SCULPT = {
-        halfpipe: (u, a) => {
-            // Die Schale (makeHalfpipeShell, Länge 15 = u ±0.75) liegt IN der
-            // Mulde. Die Schneedecke wird darunter GROSSZÜGIG entfernt: Das
-            // Gelände wird zwischen seinen Stützpunkten linear interpoliert,
-            // und eine Gerade liegt bei einer Bogenform immer ÜBER dem Bogen —
-            // deshalb nach außen versetztes Profil und 0.8 m Extra-Tiefe,
-            // sonst ragt der Schnee durch Boden und Walls der Schale.
-            // Profil RELATIV ZUR EBENE der Schale (sculpt.plane): Boden 3.3 unter
-            // Deckniveau, Bogen nach außen versetzt und mit Extra-Tiefe, weil das
-            // Gelände zwischen den Stützpunkten linear läuft und eine Gerade
-            // immer über dem Bogen liegt.
-            // Bogen NACH INNEN versetzt (x = |a| − 1.2): die Mulde ist damit
-            // breiter als die Schale, das Gelände bleibt unter den Walls; ab der
-            // Wall-Oberkante (4.9) liegt es auf Deckniveau (unter dem Deckbrett).
-            const A = Math.abs(a);
-            if (A >= 4.9) return 0.05;
-            const x = Math.max(0, A - 1.2);
-            const shellY = x <= 1.4 ? 0 : x >= 4.7 ? 3.3 : 3.3 - Math.sqrt(Math.max(0, 3.3 * 3.3 - (x - 1.4) * (x - 1.4)));
-            return (shellY - 3.3) - 0.9 + 0.05;
+        // Gelände unter der Schneeform (längs, quer in Kacheln): überall knapp darunter. In der Rinne breiter und
+        // tiefer als die Form, weil das Gelände zwischen seinen Stützpunkten gerade läuft und eine Gerade immer
+        // über dem Bogen liegt; zum Rampenende hin geht der Abstand auf null.
+        halfpipe: (along, a, pitch) => {
+            const A = Math.abs(a), tp = pipeTp(Math.abs(along));
+            if (A >= PIPE.lip + 0.2) return pipeY(along, a, pitch) - 0.06;
+            return pipeFloor(along, tp, pipeLift(pitch)) + pipeArc(Math.max(0, A - 1.2)) * tp - 0.9 * Math.min(1, tp * 2.5) - 0.06;
         },
         racecourse: (u, a) => 0                    // Rennstrecke: Piste bleibt, nur Tore
     };
-    // Halfpipe: Mulde eisig-blau (je tiefer, desto kräftiger), Deckkante als
-    // blaue Linie; Kicker/Funpark: Tisch und Landung leicht angeblaut
     SCULPT.halfpipe.plane = true;
-    SCULPT.halfpipe.tint = (u, a, dh) => {
-        if (Math.abs(u) > 0.9) return 0;
-        const lip = Math.abs(Math.abs(a) - 4.9) < 0.6 ? 2.9 : 0;
-        // Boden der Mulde bleibt Schnee (kein Blau); nur die Walls werden
-        // nach oben hin eisig — der sichtbare Streifen zwischen Schale und Deck
-        const x = Math.abs(a);
-        const wall = x < 2.2 ? 0 : Math.min(1, (x - 2.2) / 2.2);
-        return Math.max(lip, wall * 0.55);
-    };
     // (Keine Einfärbung des Geländes mehr: über Kicker und Funpark liegt jetzt die glatte Schneeform.)
     // ===== GLATTE SCHNEEFORM DER PARK-ANLAGEN =====
     // Das Gelände hat nur einen Stützpunkt je Kachel – ein Sprung daraus sieht aus wie ein Zackenhaufen. Kicker und
@@ -8756,28 +8758,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return m;
     };
     /**
-     * Halfpipe als Schneeform: eine glatte Fläche in der Ebene der Anlage – Decks auf Pistenhöhe, runde Wände, ebener
-     * Boden. An beiden Enden läuft die Rinne über gut zwei Kacheln flach aus, außen an den Decks wird die Fläche
-     * durchsichtig: so wächst die Pipe aus der gewalzten Piste heraus, statt als Kasten darauf zu stehen.
-     * Dieselben Maße wie die Fahrfläche (`skiSurfaceAt`): Boden ±1,4, Radius 3,3, Kante bei 4,7.
+     * Halfpipe als Schneeform: eine glatte Fläche über der ganzen Anlage samt Rampen und Böschungen (`pipeY`),
+     * gleich in die Ebene der Anlage geschert (Nicken, Wanken) – so liegt jeder Punkt genau dort, wo Gelände und
+     * Fahrfläche ihn erwarten. Nur am äußersten Rand wird sie durchsichtig und läuft in Piste und Hang aus.
      */
-    const makePipeSnow = () => {
-        const STEP = 0.25, W = 7.2, L = 10, FULL = 7.4, R = 3.3;
+    const makePipeSnow = (pitch = 0, roll = 0) => {
+        const STEP = 0.25, W = PIPE.W, L = PIPE.L, R = PIPE.R, tp0 = Math.tan(pitch), tr = Math.tan(roll);
         const nx = Math.round(W * 2 / STEP), nz = Math.round(L * 2 / STEP);
         const pos = [], col = [], idx = [];
         for (let iz = 0; iz <= nz; iz++) for (let ix = 0; ix <= nx; ix++) {
-            const z = -L + iz * STEP, x = -W + ix * STEP, A = Math.abs(x), Z = Math.abs(z);
-            const xr = Math.max(0, A - 1.4);
-            const depth = A >= 4.7 ? 0 : R - (xr <= 0 ? 0 : R - Math.sqrt(Math.max(0, R * R - xr * xr)));
-            const tp = 1 - sm((Z - FULL) / (L - FULL - 0.3));
-            // kleine Schneewulst an der Kante (Coping) – nur im vollen Teil
-            const lipH = Math.max(0, 1 - Math.abs(A - 4.85) / 0.35) * 0.10 * tp;
-            pos.push(x * tile, -depth * tp + lipH, z * tile);
-            const wall = Math.min(1, depth / R) * (1 - Math.min(1, Math.max(0, (1.9 - A)) / 0.5)) * tp;   // Wände eisig, Boden Schnee
-            const alpha = Math.min(1, (W - A) / 0.9) * Math.min(1, (L - Z) / 0.8) * Math.max(Math.min(1, depth * tp / 0.12), A > 4.6 ? Math.min(1, tp * 1.4) * 0.92 : 0);
-            const edge = A > 4.72 && A < 4.98 && tp > 0.55;
-            if (edge) col.push(0.16, 0.42, 0.84, alpha);
-            else col.push(0.95 - wall * 0.07, 0.97 - wall * 0.04, 1.0, alpha);
+            const z = -L + iz * STEP, x = -W + ix * STEP, A = Math.abs(x), Z = Math.abs(z), tp = pipeTp(Z);
+            // kleine Schneewulst an der Kante (Coping)
+            const lipH = Math.max(0, 1 - Math.abs(A - PIPE.lip - 0.15) / 0.35) * 0.10 * tp;
+            pos.push(x * tile, pipeY(z, x, pitch) + lipH - tp0 * z * tile - tr * x * tile, z * tile);   // lokal +x = −quer
+            const wall = A < PIPE.lip ? Math.min(1, pipeArc(A) / R) * (1 - Math.min(1, Math.max(0, (1.9 - A)) / 0.5)) * tp : 0;   // Wände eisig, Boden Schnee
+            const alpha = Math.min(1, (W - A) / 0.9) * Math.min(1, (L - Z) / 0.9);
+            const edge = A > PIPE.lip + 0.02 && A < PIPE.lip + 0.28 ? Math.min(1, Math.max(0, (tp - 0.12) / 0.25)) : 0;
+            col.push(0.95 - wall * 0.07 + (0.16 - 0.95) * edge, 0.97 - wall * 0.04 + (0.42 - 0.97) * edge, 1.0 + (0.84 - 1.0) * edge, alpha);
         }
         for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
             const a = iz * (nx + 1) + ix, b = a + 1, c = a + nx + 1, d = c + 1;
@@ -8829,8 +8826,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!sculpt) return { midY, pitch, roll };
         // Ebenen-Anlagen (Halfpipe) bekommen lange, sanfte Ein-/Ausfahrtsrampen:
         // der Aushub reicht über die Anlagenlänge hinaus und läuft flach aus.
-        const ext = sculpt.plane ? halfLen * 0.4 : 0;
-        const rad = Math.ceil(Math.max(halfLen + ext, halfW)) + 3;
+        const ext = sculpt.plane ? PIPE.L + 2.4 - halfLen : 0, sideW = sculpt.plane ? PIPE.W + 2.2 : halfW + 3;
+        const rad = Math.ceil(Math.max(halfLen + ext, sideW - 3, halfW)) + 3;
         const x0 = Math.max(1, Math.floor(cgx - rad)), x1 = Math.min(gridSize - 2, Math.ceil(cgx + rad));
         const y0 = Math.max(1, Math.floor(cgy - rad)), y1 = Math.min(gridSize - 2, Math.ceil(cgy + rad));
         const changed = [];                                   // [vi, alteHöhe] — für den Abriss
@@ -8838,8 +8835,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const rx = gx - cgx, ry = gy - cgy;
             const along = rx * fall.dx + ry * fall.dy;          // längs zur Falllinie
             const across = -rx * fall.dy + ry * fall.dx;        // quer dazu
-            if (Math.abs(along) > halfLen + ext || Math.abs(across) > halfW + 3) continue;
-            const dh = sculpt(Math.max(-1, Math.min(1, along / halfLen)), across);
+            if (Math.abs(along) > halfLen + ext || Math.abs(across) > sideW) continue;
+            const dh = sculpt.plane ? sculpt(along, across, pitch) : sculpt(Math.max(-1, Math.min(1, along / halfLen)), across);
             const vi = gy * gridSize + gx;
             // Einfärbung: Mulde/Tisch eisig (nach Tiefe/Höhe), Deckkante als blaue Linie
             if (sculpt.tint) { const tv = sculpt.tint(along / halfLen, across, dh); if (tv > RUN_TINT[vi]) { RUN_TINT[vi] = tv; markDirty = true; } }
@@ -8853,10 +8850,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // an einer Kuppe der Schnee mitten durch Boden und Walls.
                 const planeY = midY - Math.tan(pitch) * along * tile + Math.tan(roll) * across * tile;
                 const target = (planeY + dh) / hScale;
-                const wA = 1 - smooth01((Math.abs(across) - 5.9) / 1.8);
-                // Rampe: volle Tiefe bis zum Schalenende (0.75·hl), dann über
-                // ~0.6·hl (Halfpipe: 6 Kacheln → ca. 19°) auf Pistenniveau
-                const wL = 1 - smooth01((Math.abs(along) - halfLen * 0.72) / (halfLen * 0.78));
+                // volle Form über die ganze Schneefläche, dahinter über gut zwei Kacheln zurück auf den Hang
+                const wA = 1 - smooth01((Math.abs(across) - PIPE.W) / 2.2);
+                const wL = 1 - smooth01((Math.abs(along) - PIPE.L) / 2.4);
                 const w = Math.max(0, Math.min(1, wA * wL));
                 if (w <= 0.01) continue;
                 nh = h + (target - h) * w;
@@ -10503,10 +10499,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Wanken), ihre Decks liegen auf dem Pistenniveau.
             if (PARK[type]) g.add(makeParkSnow({ type, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r }, placeY + 0.05));
             if (type === 'halfpipe') {
-                const shell = makePipeSnow();
-                shell.rotation.order = 'YXZ';
-                // Wanken NEGATIV: lokal +x zeigt nach −quer (siehe alignToSlope)
-                shell.rotation.x = strip.pitch; shell.rotation.z = -(strip.roll || 0);
+                const shell = makePipeSnow(strip.pitch, strip.roll || 0);
                 shell.position.set(0, 0.03, 0);   // Decks knapp über dem Pistenband (bündig im Schnee)
                 g.add(shell);
             }
@@ -10524,12 +10517,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     ? (gx2, gy2) => {
                         const ax = gx2 - gr.gx, ay = gy2 - gr.gy;
                         const along = ax * fall.dx + ay * fall.dy, across = -ax * fall.dy + ay * fall.dx;
-                        return Math.abs(along) <= hl + 3 && Math.abs(across) <= (type === 'halfpipe' ? 7.5 : def.r + 1.5);
+                        return type === 'halfpipe' ? Math.abs(along) <= PIPE.L - 0.4 && Math.abs(across) <= PIPE.W - 0.4 : Math.abs(along) <= hl + 3 && Math.abs(across) <= def.r + 1.5;
                     }
                     : null;
                 for (const rt2 of guestRoutes) {
                     if (rt2.kind !== 'piste' || !rt2.bed?.reseat) continue;
-                    rt2.bed.reseat(gr.gx, gr.gy, hl + def.r + 6, hideFn);
+                    rt2.bed.reseat(gr.gx, gr.gy, hl + def.r + 9, hideFn);
                 }
             }
             // An der Piste registrieren: Skifahrer, die hier vorbeikommen,
@@ -10753,7 +10746,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const inside = (gx2, gy2) => {
                     const ax = gx2 - rn.gx, ay = gy2 - rn.gy;
                     const along = ax * rn.dx + ay * rn.dy, across = -ax * rn.dy + ay * rn.dx;
-                    return Math.abs(along) <= rn.hl + 3 && Math.abs(across) <= (b.type === 'halfpipe' ? 7.5 : rn.r + 1.5);
+                    return b.type === 'halfpipe' ? Math.abs(along) <= PIPE.L - 0.4 && Math.abs(across) <= PIPE.W - 0.4 : Math.abs(along) <= rn.hl + 3 && Math.abs(across) <= rn.r + 1.5;
                 };
                 for (const rt3 of guestRoutes) {
                     if (rt3.kind !== 'piste' || !rt3.bed?.reseat) continue;
@@ -11138,15 +11131,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (q && PARK[q.type]) {                       // Kicker/Funpark: auf der glatten Schneeform fahren, nicht auf dem groben Gelände
             return base + parkHeight(q.rn, (wx + half) / tile, (wz + half) / tile);
         }
-        if (!q || q.type !== 'halfpipe' || !q.rn.strip) return base;
-        const u = Math.abs(q.along / q.hl), x = Math.abs(q.across) / tile;
-        if (u > 0.9 || x >= 4.9) return base;
-        const st = q.rn.strip;
-        const shellY = x <= 1.4 ? 0 : x >= 4.7 ? 3.3 : 3.3 - Math.sqrt(Math.max(0, 3.3 * 3.3 - (x - 1.4) * (x - 1.4)));
-        const yShell = st.midY - Math.tan(st.pitch) * q.along - 3.29 + shellY + 0.05;
-        const k = Math.min(1, Math.max(0, (u - 0.75) / 0.15));       // an den Enden weich aufs Gelände
-        return yShell + (base - yShell) * k;
+        const pp = pipeAt((wx + half) / tile, (wz + half) / tile);
+        if (!pp) return base;
+        // am äußersten Rand der Schneeform weich aufs Gelände
+        const k = Math.min(1, (PIPE.W - Math.abs(pp.across)) / 0.9) * Math.min(1, (PIPE.L - Math.abs(pp.along)) / 0.9);
+        const yShell = pipeWorldY(pp.rn.strip, pp.along, pp.across) + 0.05;
+        return base + (yShell - base) * Math.max(0, k);
     };
+    if (typeof window !== 'undefined' && window.__mtCam) window.__mtCam.skiSurface = skiSurfaceAt;      // Prüfen: Fahrfläche (Halfpipe, Park)
     const HUT_NAMES = { restaurant: 'Restaurant', imbiss: 'Imbiss', huette: 'Hütte', bergrest: 'Bergrestaurant', panorama: 'Panoramarestaurant', sterne: 'Sternerestaurant', apres: 'Après-Ski-Bar', skybar: 'Skybar' };
     // ===== KOLLISIONSMODELL (Selbstfahren) =====
     // Feste Hindernisse als Kreise: jeder Baumstamm (Standort aus dem Wald, gerodete zählen nicht) und jede
