@@ -539,6 +539,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Haube auf vier Stützen mit Betonsockeln und Querträgern, Seitenschürzen mit dunklem Fensterband, Traufband in Bahnfarbe,
   Glasstirn über der Ausfahrt (liegt über dem Seil, stört die Fahrzeuge nicht), daneben ein Kommandoraum mit Flachdach,
   Geländer, Drehkreuze, Infotafel, Fahne. Geteilte Materialien `ST_…`, die Halle wird verschmolzen (`bakeGroup`).
+- **Baustellen** (Dez. 2026, Wunsch: „Kräne und Bauarbeiten sollen geiler sein“; `Construction3D.js`, `makeBuildSite`, eingehängt in
+  `startConstruction` der Szene): eigene Gruppe in der SZENE, nicht mehr Kind des Gebäudes (das wächst über `scale.y`, die alten
+  Kräne wuchsen gestaucht mit). Gittermast-Kran mit Lastspiel (am Lagerplatz aufnehmen, schwenken, Laufkatze fahren, auf Höhe des
+  Rohbaus absetzen; drei Lasten im Wechsel; Blinkfeuer), Gerüst je Etage ein Netz – wächst dem Bau eine Etage voraus und wird ab
+  93 % von oben abgebaut –, Bagger mit Grabspiel, Betonmischer mit drehender Trommel, Baucontainer, Silo, Bauzaun mit Tor und
+  Blinkbaken, Flutlicht (`setNight`, hängt solange in `nightLit`), Arbeiter am Boden und auf dem Gerüst, Schweißfunken, ab 80 % ein
+  Richtbaum. Alles Feste ist EIN Netz mit Eckfarben (`SITE_MAT`), jedes Teil steht auf seiner Geländehöhe (`ground`). Der Grundriss
+  kommt aus den Ecken des Gebäudes, die über 30 % seiner Höhe liegen (mit der ganzen Hülle stand ein kleines Haus in einem
+  Riesengerüst). Bahnen: große Baustelle an der Talstation, kleine (`small`) an der Bergstation. Beim Nachbauen eines Spielstands
+  (`replaying`) entsteht keine. Bauzeit jetzt 12 s (Gebäude) bzw. 18 s (Bahnen). Ansehen: `__mtCam.placeSlow(art, gx, gy)`, dann
+  an `__mtCam.con()` `dur` groß und `t` setzen.
 - **Schnee aus der Nähe** (`SnowSurface.js`, nach GeoPeaks-Bildern): Harschplatten (`snCrust`, ein Zellmuster je Bildpunkt,
   nur nah), vereinzelte helle Eiskörner, grauer Hauch auf dünner Decke am Steilhang. Fels: Schlieren längs der Falllinie
   aus ZWEI festen Projektionen (x/Höhe und z/Höhe), nach der Hangrichtung gemischt – an der Normalen ausgerichtet verzog

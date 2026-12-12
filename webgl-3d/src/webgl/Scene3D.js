@@ -34,6 +34,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { surface, SURF } from './Surface3D.js';
 import { HAZE, makeSnowPlumes } from './Atmo3D.js';
+import { makeBuildSite } from './Construction3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -2738,101 +2739,45 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // ===== BAUPHASE: neu geplante Lifte/Gebäude wachsen mit Gerüst hoch =====
     const constructions = [];
     const startConstruction = (obj, dur, onDone, anchor = null, ropeLine = null) => {
-        // ===== BAUSTELLE =====
-        // Bauzaun, Materialstapel, Kran mit schwenkendem Ausleger und Haken —
-        // das Gebäude wächst stufenweise wie im Rohbau hoch statt gleichmäßig.
-        const scaffold = new THREE.Group();
-        const poleMat = new THREE.MeshStandardMaterial({ color: 0xf5b301, emissive: 0x7c4a00, emissiveIntensity: 0.35, roughness: 0.6 });
-        const fenceMat = new THREE.MeshStandardMaterial({ color: 0xd9dee5, roughness: 0.7, metalness: 0.3 });
-        // Gerüststangen an den Ecken
-        for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [1.3, 1.3], [-1.3, 1.3]]) {
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), poleMat);
-            pole.position.set(ox, 1.3, oz); scaffold.add(pole);
-        }
-        // Bauzaun rundum: Pfosten + Querlatten, ein Feld bleibt als Zufahrt offen
-        for (let i = 0; i < 8; i++) {
-            if (i === 6) continue;                        // Zufahrt
-            const a = (i / 8) * Math.PI * 2;
-            const fx = Math.cos(a) * 2.2, fz = Math.sin(a) * 2.2;
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 5), fenceMat);
-            post.position.set(fx, 0.45, fz); scaffold.add(post);
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.05, 0.03), fenceMat);
-            rail.position.set(Math.cos(a + Math.PI / 8) * 2.2, 0.72, Math.sin(a + Math.PI / 8) * 2.2);
-            rail.rotation.y = -a - Math.PI / 8 + Math.PI / 2; scaffold.add(rail);
-        }
-        // Materialstapel: Paletten mit Brettern und ein Sandhaufen
-        const pallet = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.32, 0.5),
-            new THREE.MeshStandardMaterial({ color: 0x9a6b3f, roughness: 0.9 }));
-        pallet.position.set(1.6, 0.16, -1.7); scaffold.add(pallet);
-        const pallet2 = pallet.clone(); pallet2.position.set(2.0, 0.14, -1.3);
-        pallet2.rotation.y = 0.5; scaffold.add(pallet2);
-        const sand = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.45, 10),
-            new THREE.MeshStandardMaterial({ color: 0xc9b28a, roughness: 1 }));
-        sand.position.set(-1.8, 0.22, 1.6); scaffold.add(sand);
-        // ===== TURMDREHKRÄNE =====
-        // Professionelle Gittermast-Kräne: hoher Turm aus Segmenten mit
-        // Diagonalstreben, Führerkabine, langer Ausleger mit Laufkatze,
-        // Gegenausleger mit Ballastblöcken und Spannseilen. Auf Gebäude-
-        // baustellen stehen ZWEI davon, die versetzt schwenken.
-        const ballastMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 });
-        const craneJibs = [];
-        const buildCrane = (cx, cz, height, jibLen, phase) => {
-            const crane = new THREE.Group();
-            crane.position.set(cx, 0, cz);
-            // Gittermast: schlanke Segmente mit sichtbaren Querstreben
-            const nSeg = Math.round(height / 0.9);
-            for (let si = 0; si < nSeg; si++) {
-                const seg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.9, 0.34), poleMat);
-                seg.position.y = si * 0.9 + 0.45; crane.add(seg);
-                const brace = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.4), fenceMat);
-                brace.position.y = si * 0.9 + 0.88; crane.add(brace);
-            }
-            // Führerkabine unterhalb der Drehbühne
-            const cab2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.42),
-                new THREE.MeshStandardMaterial({ color: 0xe8edf4, roughness: 0.6 }));
-            cab2.position.set(0.3, height - 0.5, 0); crane.add(cab2);
-            // Drehteil: Ausleger + Gegenausleger + Turmspitze mit Abspannung
-            const jg = new THREE.Group();
-            jg.position.y = height;
-            const jib = new THREE.Mesh(new THREE.BoxGeometry(jibLen, 0.14, 0.14), poleMat);
-            jib.position.x = -jibLen / 2 + 0.4; jg.add(jib);
-            const cJib = new THREE.Mesh(new THREE.BoxGeometry(jibLen * 0.35, 0.14, 0.14), poleMat);
-            cJib.position.x = jibLen * 0.175 + 0.3; jg.add(cJib);
-            for (let bi = 0; bi < 2; bi++) {
-                const ballast = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.4), ballastMat);
-                ballast.position.set(jibLen * 0.35 + 0.1 - bi * 0.34, -0.24, 0); jg.add(ballast);
-            }
-            const apex = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 4), poleMat);
-            apex.position.y = 0.5; jg.add(apex);
-            for (const tx of [-jibLen + 0.6, jibLen * 0.35]) {   // Spannseile zur Spitze
-                const span = Math.hypot(tx, 0.9);
-                const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, span, 3), fenceMat);
-                wire.position.set(tx / 2, 0.45, 0);
-                wire.rotation.z = Math.atan2(0.9, -tx) - Math.PI / 2; jg.add(wire);
-            }
-            // Laufkatze mit Seil und Last
-            const rope2 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 4), fenceMat);
-            rope2.position.set(-jibLen * 0.7, -0.5, 0); jg.add(rope2);
-            const load2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.32),
-                new THREE.MeshStandardMaterial({ color: 0x9a6b3f, roughness: 0.9 }));
-            load2.position.set(-jibLen * 0.7, -1.1, 0); jg.add(load2);
-            crane.add(jg);
-            scaffold.add(crane);
-            craneJibs.push({ jib: jg, rope: rope2, load: load2, phase, x: -jibLen * 0.7 });
+        // ===== BAUSTELLE (Construction3D.js) =====
+        // Steht als eigene Gruppe in der Szene, NICHT im Gebäude – das Gebäude wächst über seinen Höhenmaßstab, und
+        // früher wuchsen Kräne und Zaun gestaucht mit. Beim Nachbauen eines Spielstands entfällt sie.
+        const sites = [];
+        const addSite = (pos, ry, o) => {
+            const c = Math.cos(ry), sn = Math.sin(ry);
+            const ground = (lx, lz) => {
+                const wx2 = pos.x + lx * c + lz * sn, wz2 = pos.z - lx * sn + lz * c;
+                return Math.max(-2.5, Math.min(2.5, yAtSmooth((wx2 + half) / tile, (wz2 + half) / tile) - pos.y));
+            };
+            const site = makeBuildSite({ ...o, ground, dur, seed: Math.round(pos.x * 7.3 + pos.z * 3.1) });
+            site.position.copy(pos); site.rotation.y = ry;
+            scene.add(site); nightLit.push(site); sites.push(site);
         };
-        // Liftbaustellen (anchor gesetzt) bekommen einen SEHR großen Kran —
-        // dort werden Stützen und Stationen in luftiger Höhe montiert.
-        // Gebäudebaustellen bekommen zwei mittelgroße.
-        if (anchor) {
-            buildCrane(2.2, 2.2, 15.5, 8.0, 0);
-            buildCrane(-2.6, -2.0, 10.5, 5.5, 2.1);
-        } else {
-            buildCrane(1.8, 1.8, 10.5, 6.0, 0);
-            buildCrane(-2.2, -1.6, 7.6, 4.4, 2.1);
+        if (!replaying) {
+            try {
+                if (anchor) {
+                    const ry = ropeLine ? Math.atan2(ropeLine.b.x - ropeLine.a.x, ropeLine.b.z - ropeLine.a.z) : 0;
+                    addSite(anchor, ry, { hx: 2.3, hz: 3.0, h: 4.6, big: true });
+                    if (ropeLine) addSite(ropeLine.b, ry + Math.PI, { hx: 2.3, hz: 3.0, h: 4.6, small: true });
+                } else {
+                    // Grundriss und Höhe des fertigen Baus in seiner eigenen Ausrichtung messen
+                    const ry = obj.rotation.y; obj.rotation.y = 0; obj.updateMatrixWorld(true);
+                    const bb = new THREE.Box3().setFromObject(obj), p0 = obj.position, hh = Math.min(12, bb.max.y - p0.y);
+                    // Grundriss nur aus dem, was wirklich hoch ist (Terrassen, Vorplätze und Gärten zählen nicht mit –
+                    // sonst steht ein kleines Haus in einem riesigen Gerüst)
+                    const fb = new THREE.Box3(), v = new THREE.Vector3(), yMin = p0.y + Math.max(0.6, hh * 0.3);
+                    obj.traverse((ch) => {
+                        const pa = ch.isMesh && ch.visible && ch.geometry?.attributes?.position;
+                        if (!pa || pa.isInterleavedBufferAttribute) return;
+                        const step = Math.max(1, Math.floor(pa.count / 4000));
+                        for (let k = 0; k < pa.count; k += step) { v.fromBufferAttribute(pa, k).applyMatrix4(ch.matrixWorld); if (v.y > yMin) fb.expandByPoint(v); }
+                    });
+                    const use = fb.isEmpty() ? bb : fb;
+                    obj.rotation.y = ry; obj.updateMatrixWorld(true);
+                    addSite(p0.clone(), ry, { hx: (use.max.x - use.min.x) / 2, hz: (use.max.z - use.min.z) / 2, cx: (use.max.x + use.min.x) / 2 - p0.x, cz: (use.max.z + use.min.z) / 2 - p0.z, h: hh * 0.9 });
+                }
+            } catch (err) { console.warn('[Baustelle]', err); }
         }
-        scaffold.userData.cranes = craneJibs;
-        if (anchor) scaffold.position.copy(anchor);
-        obj.add(scaffold);
         const grow = !anchor; // Gebäude wachsen; Lifte nicht skalieren (nur Gerüst)
         if (grow) obj.scale.y = 0.04;
         // ===== SEILFLUG MIT DEM LASTENHELIKOPTER =====
@@ -2845,7 +2790,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             cargo.visible = false;
             scene.add(cargo);
         }
-        constructions.push({ obj, scaffold, t: 0, dur, onDone, grow, cargo, ropeLine });
+        constructions.push({ obj, sites, t: 0, dur, onDone, grow, cargo, ropeLine });
     };
     const updateConstructions = (dt) => {
         for (let i = constructions.length - 1; i >= 0; i--) {
@@ -2858,16 +2803,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const e = within * within * (3 - 2 * within);
                 c.obj.scale.y = 0.04 + ((st + e) / steps) * 0.96;
             }
-            // Kräne schwenken gemächlich und zeitversetzt, die Haken pendeln
-            const ud = c.scaffold.userData;
-            if (ud.cranes) {
-                for (const cr of ud.cranes) {
-                    cr.jib.rotation.y = Math.sin(c.t * 0.4 + cr.phase) * 1.4;
-                    const lift2 = 0.7 + Math.sin(c.t * 0.7 + cr.phase) * 0.55;
-                    cr.rope.scale.y = lift2; cr.rope.position.y = -lift2 / 2;
-                    cr.load.position.y = -lift2 - 0.12;
-                }
-            }
+            for (const st of c.sites) st.userData.update(c.t, p);
             // Lastenheli: pendelt über der Trasse und legt das Seil aus
             if (c.cargo) {
                 const LEG = c.dur / 3;                    // drei Flüge über die Bauzeit
@@ -2888,7 +2824,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (c.cargo.userData.update) c.cargo.userData.update(c.t);
             }
             if (p >= 1) {
-                c.obj.remove(c.scaffold);
+                for (const st of c.sites) { scene.remove(st); const k = nightLit.indexOf(st); if (k >= 0) nightLit.splice(k, 1); st.userData.dispose(); }
                 if (c.cargo) scene.remove(c.cargo);
                 if (c.grow) c.obj.scale.y = 1;
                 if (c.onDone) c.onDone();
@@ -7712,6 +7648,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             fastForward: (n, dt, each) => { let tt = clock.getElapsedTime(); for (let i = 0; i < n; i++) { tt += dt; for (const u of updaters) u(tt); updateGuests(tt, dt); loipen.update(dt, true); if (each) each(i); } clock.elapsedTime = tt; },   // die Uhr läuft mit: Fahrzeuge springen danach nicht zurück
             // Gebäude oder Anlage ohne Bauzeit hinstellen (Prüfungen)
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
+            placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
             buildLift: (kind, ax, az, bx, bz) => { liftKind = kind; const g0 = worldToGrid(ax, az); try { return constructLift({ pt: new THREE.Vector3(ax, surfaceAt(ax, az), az), gx: g0.gx, gy: g0.gy }, new THREE.Vector3(bx, surfaceAt(bx, bz), bz), 0); } finally { for (const c of constructions) c.t = c.dur; } },   // Bauzeit überspringen
             quality: { get: () => qTier, set: (n) => { qTier = Math.max(0, Math.min(Q_MAX, n | 0)); applyQuality(); } } });
@@ -10175,7 +10112,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             liftClock.last = tt;
             lift.update(tt - liftClock.off);
         };
-        startConstruction(lift.group, 14, () => { updaters.push(liftUpdate); if (lift.setOccupancy) liftHandles.push(lift); },
+        startConstruction(lift.group, 18, () => { updaters.push(liftUpdate); if (lift.setOccupancy) liftHandles.push(lift); },
             a.clone(), { a: a.clone(), b: b.clone() });
         // Felsen entlang der Trasse räumen — sonst verschwinden
         // Stützen und Stationen zwischen den Blöcken.
@@ -10581,7 +10518,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         // Bauphase: Gebäude wächst mit Gerüst hoch, danach Betrieb (Rauch/Animation)
-        startConstruction(g, 9, () => { if (g.userData.update) updaters.push(g.userData.update); });
+        startConstruction(g, 12, () => { if (g.userData.update) updaters.push(g.userData.update); });
         const rec = { x: wx, z: wz, r: def.r };
         // Parzelle belegen und am Gebäude vermerken, damit der Abriss sie
         // exakt wieder freigeben kann.
