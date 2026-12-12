@@ -75,6 +75,8 @@ function noMouth(scene) {
 }
 // dunkle Rückwand des Mundraums (hinter den Schneidezähnen) – ohne sie sähe man durch den offenen Mund in den Kopf
 const MOUTH_GEO = new THREE.CircleGeometry(0.5, 14).scale(0.052, 0.034, 1), MOUTH_MAT = new THREE.MeshBasicMaterial({ color: 0x1c0708 });
+// Zunge: flacher Ballen hinter den unteren Zähnen, fährt mit dem Unterkiefer; `JAW` = Mundöffnung in Metern am Modell
+const TONGUE_GEO = new THREE.SphereGeometry(0.5, 14, 8).scale(0.031, 0.011, 0.034), TONGUE_MAT = new THREE.MeshStandardMaterial({ color: 0xb04a52, roughness: 0.42, metalness: 0 }), JAW = 0.0125;
 /** Ecken nach Ort verschweißen: Nummer je Ecke und Anzahl. */
 function weld(P) {
     const W = new Map(), id = new Int32Array(P.count); let n = 0;
@@ -115,13 +117,15 @@ function teethMorph(n, ys, A) {
     const find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
     for (let i = 0; i < ix.count; i += 3) { const a = find(id[ix.getX(i)]); par[find(id[ix.getX(i + 1)])] = a; par[find(id[ix.getX(i + 2)])] = a; }
     const C = new Map(); for (let i = 0; i < P.count; i++) { const r = find(id[i]); let c = C.get(r); if (!c) C.set(r, c = { n: 0, y0: 9, y1: -9 }); c.n++; c.y0 = Math.min(c.y0, P.getY(i)); c.y1 = Math.max(c.y1, P.getY(i)); }
+    // die Zähne des Modells sind winzig (9 mm hoch): um den Lippenspalt herum in der Höhe strecken
+    for (let i = 0; i < P.count; i++) { const c = C.get(find(id[i])); if (c.y1 - c.y0 <= 0.03) P.setY(i, ys + (P.getY(i) - ys) * 1.32); }
     const T = [0, 1, 2, 3].map(() => new Float32Array(P.count * 3)), col = new Float32Array(P.count * 3);
     n.geometry.computeBoundingBox(); const zf = n.geometry.boundingBox.max.z;
     for (let i = 0; i < P.count; i++) { const c = C.get(find(id[i])), y = P.getY(i), gum = c.y1 - c.y0 > 0.03;
         const k = gum ? 1 - sm(ys + 0.001, ys + 0.005, y) : ((c.y0 + c.y1) / 2 < ys + 0.0035 ? 1 : 0);
         // die oberen Zähne kommen ein wenig herunter (sonst blieben sie hinter der Oberlippe), der Mundraum dahinter ist dunkel
-        T[3][i * 3 + 1] = k ? -A * k : -0.0022; T[3][i * 3 + 2] = -A * 0.3 * k;
-        const v = gum ? 0.1 + 0.75 * sm(zf - 0.014, zf - 0.003, P.getZ(i)) : 1; col[i * 3] = v; col[i * 3 + 1] = v * (gum ? 0.85 : 1); col[i * 3 + 2] = v * (gum ? 0.85 : 1); }
+        T[3][i * 3 + 1] = k ? -A * k : -0.001; T[3][i * 3 + 2] = -A * 0.3 * k;
+        const v = gum ? 0.3 + 0.6 * sm(zf - 0.022, zf - 0.005, P.getZ(i)) : 1; col[i * 3] = v; col[i * 3 + 1] = v * (gum ? 0.85 : 1); col[i * 3 + 2] = v * (gum ? 0.85 : 1); }
     n.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); n.material.vertexColors = true; n.userData.mouth = { y: ys, z: zf };
     n.geometry.morphAttributes.position = T.map(t => new THREE.Float32BufferAttribute(t, 3));
     n.geometry.morphTargetsRelative = true; n.updateMorphTargets(); n.userData.face = true;
@@ -143,7 +147,7 @@ function faceMorphs(scene) {
     const ym = (tb.min.y + tb.max.y) / 2, w = tb.max.x * 1.12, zf = tb.max.z;
     const er = (eb.max.y - eb.min.y) / 2, ex = eb.max.x - er, ey = (eb.min.y + eb.max.y) / 2, ez = eb.max.z - er;
     const g = (dx, dy, r) => Math.exp(-(dx * dx + dy * dy) / (r * r));
-    const JAW = 0.0125; let seamAll = null;
+    let seamAll = null;
     for (const n of faces) if (/body/i.test(n.material.name || '') && !seamAll) seamAll = lipSeam(n.geometry, ym, zf);
     if (seamAll) teethMorph(teeth, seamAll.ys, JAW);
     for (const n of faces) {
@@ -153,7 +157,7 @@ function faceMorphs(scene) {
         for (let i = 0; i < N; i++) {
             const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y < ym - 0.06 || z < zf - 0.1) continue;
             const sg = x < 0 ? -1 : 1, ax = Math.abs(x), front = sm(zf - 0.085, zf - 0.04, z), j = i * 3;
-            const kc = g(ax - w, y - ym, 0.021) * front, kch = g(ax - 0.044, y - (ym + 0.034), 0.03) * front;
+            const kc = g(ax - w, y - ym, 0.026) * front, kch = g(ax - 0.044, y - (ym + 0.034), 0.03) * front;
             const kl = g(ax - ex, y - (ey - 0.012), 0.012) * front, kb = Math.exp(-Math.pow((y - (ey + 0.017)) / 0.011, 2)) * front * (1 - sm(0.06, 0.08, ax));
             // Lidschlag: das Oberlid fährt über den Augapfel hinunter
             const kx = 1 - sm(er * 0.8, er * 1.35, Math.abs(ax - ex)), yl = ey - er * 0.32;
@@ -161,7 +165,7 @@ function faceMorphs(scene) {
             const by = (yl - y) * kyb, bz = 0.0022 * kyb;
             // 0 Lächeln
             const kmid = g(ax, y - (ym - 0.006), 0.012) * front;                                  // Mitte der Unterlippe: sinkt etwas, der Mund wird zum Bogen
-            T[0][j] = sg * 0.0125 * kc; T[0][j + 1] = 0.0145 * kc + 0.0085 * kch + 0.0042 * kl + 0.003 * kb - 0.0016 * kmid + by * 0.2;
+            T[0][j] = sg * 0.0135 * kc; T[0][j + 1] = 0.0105 * kc + 0.0085 * kch + 0.0042 * kl + 0.003 * kb - 0.0016 * kmid + by * 0.3;
             T[0][j + 2] = -0.0085 * kc + 0.0055 * kch + bz * 0.2;
             // 1 Autsch
             T[1][j] = sg * 0.003 * kc - sg * 0.002 * kb * (1 - sm(0.01, 0.035, ax));
@@ -171,9 +175,9 @@ function faceMorphs(scene) {
             // 3 Mund auf: Unterlippe und Kinn sinken (zum Mundwinkel und zum Hals hin auslaufend), die Oberlippe hebt sich
             if (seam) {
                 const { ys, wc } = seam;
-                if (seam.lower[i]) { const wE = wc * (1 + 1.1 * sm(0, 0.035, ys - y)), k = (1 - sm(0.3 * wE, wE, ax)) * sm(ys - 0.1, ys - 0.055, y) * front;
+                if (seam.lower[i]) { const wE = wc * (1 + 1.1 * sm(0, 0.035, ys - y)), k = Math.max(0, 1 - Math.pow(ax / (wE * 0.93), 2.4)) * sm(ys - 0.1, ys - 0.055, y) * front;
                     T[3][j + 1] = -JAW * k; T[3][j + 2] = -JAW * 0.3 * k; }
-                else { const k = (1 - sm(0.3 * wc, wc, ax)) * Math.exp(-Math.pow((y - ys) / 0.012, 2)) * front; T[3][j + 1] = 0.0045 * k; T[3][j + 2] = 0.0012 * k; }
+                else { const k = Math.max(0, 1 - Math.pow(ax / (wc * 0.88), 2.4)) * Math.exp(-Math.pow((y - ys) / 0.012, 2)) * front; T[3][j + 1] = 0.003 * k; T[3][j + 2] = 0.001 * k; }
             }
         }
         n.geometry.morphAttributes.position = T.map(t => new THREE.Float32BufferAttribute(t, 3));
@@ -568,10 +572,12 @@ export function attachBody(g, J, hide, o) {
         }).catch(() => { /* Haarmodell fehlt: die Formelhaare bleiben */ });
         for (const h of hide) h.visible = false;
         if (buzz) for (const f of J.hairForm || []) f.visible = false;                              // Stoppeln sind in die Kopfhaut gemalt
+        let tongue = null;
         // Zähne: sichtbar, sobald der Mund aufgeht (Morph-Ziel 3); die Zunge bleibt weg
         m.traverse((n) => { if (n.isMesh && /teeth|tongue/i.test(n.name + ' ' + (n.material.name || ''))) n.visible = !!n.userData.face;
             if (n.isMesh && n.userData.mouth && bones.head) { const w = new THREE.Mesh(MOUTH_GEO, MOUTH_MAT); w.matrixAutoUpdate = false;
-                w.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S)).multiply(new THREE.Matrix4().makeTranslation(0, n.userData.mouth.y - 0.008, n.userData.mouth.z - 0.021)); bones.head.add(w); } });
+                w.matrix.copy(rest.get(bones.head)).invert().multiply(new THREE.Matrix4().makeScale(S, S, S)).multiply(new THREE.Matrix4().makeTranslation(0, n.userData.mouth.y - 0.008, n.userData.mouth.z - 0.021)); bones.head.add(w);
+                const tg = new THREE.Mesh(TONGUE_GEO, TONGUE_MAT); tg.matrixAutoUpdate = false; tg.userData.base = w.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.002, -0.008)); tg.matrix.copy(tg.userData.base); bones.head.add(tg); tongue = tg; } });
         // Schultern auf das Maß des MODELLS (Abstand seiner Schultergelenke, mit Statur und Passform): die Formelfigur ist
         // dort gut drei Zentimeter je Seite breiter – so hinausgeschoben wirkten die Schultern wie Polster.
         for (const arm of J.arms) arm.sh.position.x = Math.sign(arm.sh.position.x) * shX * bw * looseT;
@@ -591,8 +597,9 @@ export function attachBody(g, J, hide, o) {
         // Mimik: `ud.face(t, { smile, ouch })` je Bild – Lächeln und Autsch laufen weich nach, geblinzelt wird von selbst
         const faceM = []; m.traverse((n) => { if (n.isMesh && n.userData.face && n.morphTargetInfluences) faceM.push(n); });
         const fc = { smile: 0.55, ouch: 0, open: 0, next: 1.5 + Math.random() * 3, t0: -1, last: null };
-        const faceSet = (a, b, c, d = 0) => { for (const n of faceM) { const q = n.morphTargetInfluences; q[0] = a; q[1] = b; q[2] = c; if (q.length > 3) q[3] = d; } };
-        faceSet(fc.smile, 0, 0, 0);
+        const faceSet = (a, b, c, d = 0) => { for (const n of faceM) { const q = n.morphTargetInfluences; q[0] = a; q[1] = b; q[2] = c; if (q.length > 3) q[3] = d; }
+            if (tongue) tongue.matrix.copy(tongue.userData.base).multiply(_m.makeTranslation(0, -JAW * d * 0.6, -JAW * d * 0.3)); };
+        faceSet(fc.smile, 0, 0, 0); ud.faceRaw = faceSet;
         ud.face = (t, f = {}) => {
             const dt = fc.last === null ? 0 : Math.max(0, Math.min(0.1, t - fc.last)); fc.last = t;
             const k = 1 - Math.exp(-dt * 7), ou = Math.max(0, Math.min(1, f.ouch ?? 0)), smT = Math.max(0, Math.min(1.15, f.smile ?? 0.5)) * (1 - ou);

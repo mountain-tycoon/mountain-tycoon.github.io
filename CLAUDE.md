@@ -290,6 +290,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Matrix wie bei den Haaren: Ruhelage⁻¹ · Maßstab `S`), sonst sieht man durch den Mund in den Kopf. Keine Zunge.
   `ud.face` öffnet von selbst: ab Lächeln 0,55 bis 1,05 ganz, beim Autsch zum Schrei (`open` gibt es vor). Das Lächeln
   selbst ist rund ein Drittel kräftiger. Fahren: Stand 0,55 (zu), mit Tempo und Kante bis über 1, Sprung/Power Carve 1,15.
+  Nachtrag („verbessern“): Zähne in der Höhe ×1,32 gestreckt (am Modell nur 9 mm), Zunge (`TONGUE_GEO`, fährt zu 60 % mit
+  dem Kiefer und mit ihm zurück – sonst sticht sie durch die unteren Zähne), der Mund öffnet als Bogen (Profil
+  `1 − (x/Breite)^2,4`, knapp vor den Mundwinkeln auf null – bis ganz hinaus gab es Zacken), Mundwinkel weniger hoch und
+  dafür breiter (vorher ein V), Oberlippe hebt sich nur 3 mm (mehr zeigte dunkles Zahnfleisch). `ud.faceRaw(a, b, c, d)`
+  setzt die vier Einflüsse direkt (für Standbilder).
 - Mützen und Brillen als Modelle (Dez. 2026, Wunsch: „verschiedene Mützen, Sonnenbrillen und co"; `HATS`, `SPECS` in
   `SkiOutfits.js`, Formen in `SkiHeadgear.js`): wie die Oberteile feste Stücke erfundener Hersteller. `makeBeanie` kennt
   `o.hatStyle` – `slouch` (lang, Zipfel hängt), `fisher` (kurz, hoher Umschlag, sitzt über den Ohren), `flap` (Ohrenklappen mit
