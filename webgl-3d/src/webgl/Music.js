@@ -219,6 +219,7 @@ const TAPES = [
     { id: 'pulver', title: 'Pulverrausch', artist: 'Kurbelkabine', in: ['ski'] },
     { id: 'nacht', title: 'Nachtschicht am Berg', artist: 'Sennerin Beats', in: ['build'], night: true },   // läuft nur bei Dunkelheit
     { id: 'mondgondel', title: 'Mondgondel', artist: 'Kabine 4', in: ['build'], night: true },
+    { id: 'huettendub', title: 'Hütten-Dub', artist: 'Kabine 4', in: ['hut'] },
     { id: 'stubenbeat', title: 'Stubenbeat', artist: 'Gamsbart Crew', in: ['hut'] },
 ];
 const TAPE_GAIN = 0.85;
