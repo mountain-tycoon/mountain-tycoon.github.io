@@ -159,7 +159,7 @@ const grade = (x) => (x >= 75 ? '#4ade80' : x >= 55 ? '#a3e635' : x >= 35 ? '#fb
  * `stats` fehlt beim Selbstfahren – dann bleiben Ereignis, Funk und Musik.
  * `radio` = { msg, person: { name, role, icon }, canJump, onJump, onClose }, `event` = { name, goal, left }.
  */
-export function GameIsland({ pos, radio, event, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
+export function GameIsland({ pos, radio, event, comp, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
     const Ico = icons;                                  // die Strichsymbole des HUD
     const { track: tr, mode, m } = useIsland();
     const [sel, setSel] = useState(null);
@@ -170,7 +170,7 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
         const close = (e) => { if (!e.target.closest?.('.mt-island')) setSel(null); };
         window.addEventListener('pointerdown', close); return () => window.removeEventListener('pointerdown', close);
     }, [sel]);
-    const view = radio ? 'radio' : sel === 'more' && !more ? null : sel === 'event' && !event ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
+    const view = radio ? 'radio' : sel === 'more' && !more ? null : sel === 'event' && !event ? null : sel === 'comp' && !comp ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
     const evT = event ? `${Math.floor(event.left / 60)}:${String(event.left % 60).padStart(2, '0')}` : '';
     const tone = radio ? (radio.msg.tone === 'warn' ? '#fcd34d' : radio.msg.tone === 'good' ? '#86efac' : '#9aa0a8') : '';
     const down = (e) => { if (!radio || e.target.closest('button')) return; drag.current = { x: e.clientX, id: e.pointerId, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ältere Browser */ } };
@@ -219,6 +219,12 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
                         <Seg k="event" view={view} pick={pick} title="Laufendes Ereignis">
                             <span style={{ width: 7, height: 7, borderRadius: 4, background: '#fcd34d' }} />
                             {!compact && <span style={{ maxWidth: 130, ...ellip }}>{event.name}</span>}<span style={{ color: '#fcd34d' }}>{evT}</span>
+                        </Seg>
+                    )}
+                    {comp && !comp.running && (
+                        <Seg k="comp" view={view} pick={pick} title="Nächster Wettkampf">
+                            <span style={{ width: 7, height: 7, borderRadius: 4, background: comp.needs.every(n => n.ok) ? '#4ade80' : comp.left <= 5 ? '#f87171' : '#fcd34d' }} />
+                            <span>{compact ? '' : 'Wettkampf '}{comp.left > 0 ? `in ${comp.left} T` : 'heute'}</span>
                         </Seg>
                     )}
                     <Seg k="music" view={view} pick={pick} title="Musik"><Cover track={tr} size={22} />{!compact && <Eq on={m.on} />}</Seg>
@@ -323,6 +329,16 @@ export function GameIsland({ pos, radio, event, compact, stats, money, fmt, leve
                                         {more.gfx.tier <= 2 && <div style={{ fontSize: 11, opacity: 0.6, marginTop: 8, textAlign: 'left', lineHeight: 1.35 }}>Auf dieser Stufe sind Oberflächenmuster, Schneefahnen und Umgebungsverdeckung abgeschaltet.</div>}
                                     </>
                                 )}
+                            </>
+                        )}
+                        {view === 'comp' && (
+                            <>
+                                <Head>Wettkampf · Tag {comp.day} (heute Tag {comp.today})</Head>
+                                <div style={{ display: 'flex', gap: 8, fontSize: 14, fontWeight: 700 }}><span style={{ flex: 1, textAlign: 'left' }}>{comp.name}</span><span style={{ color: '#fcd34d' }}>{comp.left > 0 ? `noch ${comp.left} ${comp.left === 1 ? 'Tag' : 'Tage'}` : 'heute'}</span></div>
+                                <div style={{ fontSize: 12.5, opacity: 0.75, margin: '4px 0 6px', textAlign: 'left', lineHeight: 1.4 }}>Bis zum Termin muss alles stehen, sonst sagt der Verband ab. Zu holen: {comp.prize.toLocaleString('de-DE')} €.</div>
+                                {comp.needs.map((n, i) => (
+                                    <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12.5, textAlign: 'left', padding: '2px 0' }}><span style={{ color: n.ok ? '#4ade80' : '#f87171', width: 14 }}>{n.ok ? '✓' : '✗'}</span><span style={{ flex: 1, opacity: n.ok ? 0.7 : 1 }}>{n.label}</span></div>
+                                ))}
                             </>
                         )}
                         {view === 'event' && (

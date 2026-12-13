@@ -14,7 +14,7 @@ import { shine } from './Buildings3D.js';
 
 // ---------- Baukasten: viele Teile, ein Netz mit Eckfarben ----------
 const _o = new THREE.Object3D(), _c = new THREE.Color(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-function bin() {
+export function bin() {
     const list = [];
     const tint = (geo, color) => {
         const g = geo.index ? geo.toNonIndexed() : geo;

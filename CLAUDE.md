@@ -1094,6 +1094,37 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Prüfen: `__mtCam.runAt(x, z)` liefert Tore und Richtzeit; eine Fahrt lässt sich mit `ski().start/setInput/step` vorspulen
   (zwischen zwei Fahrten `ski().stop()`).
 
+## Wettkampfstrecken und Wettkämpfe (Dez. 2026)
+- Wunsch des Nutzers: Wettkämpfe zu einem festen Datum, bis dahin muss die Infrastruktur stehen; die alte Rennstrecke sei
+  „nur so ein Touristending“ – sie heißt jetzt „Gäste-Rennstrecke“ und bleibt, wie sie ist.
+- **Strecken** (`RaceCourse3D.js`, Gebäude `race_sl` Slalom 84 Kacheln, `race_gs` Riesenslalom 150, `race_dh` Abfahrt 260;
+  Menü „Extras“ → „Wettkampfstrecke“, ab Level 3 / 4 / 6): Durchfahrtsanlagen auf EXTRABREITER Piste wie die
+  Gäste-Rennstrecke, aber sie FOLGEN dem Pistenverlauf – `pisteRunAt(…, curvy)` verlangt nur, dass die Piste über die Länge
+  höchstens 14 % seitlich von der Sehne abweicht, und liefert `bendA(längs) → quer` (Lage der Pistenmitte zur geraden
+  Achse). `COURSES` ist die EINE Tabelle für Torabstand, Versatz, Ideallinie (`courseGates`, `courseLine`): Modell,
+  Gäste-Linie (`updateGuests`, Zweig `COURSES[rn.type]`) und Zeitnahme (`raceSetup`) lesen sie. `makeCompCourse(type,
+  { bend, ground })` baut beim Platzieren neu (das Modell aus `BUILD_DEFS` ist nur die gerade Vorschau): alles Feste EIN
+  Netz mit Eckfarben (Starthaus, Fangzäune dem Boden nach, Zielbogen, Tribüne, Anzeigetafel, Kameraturm), Linien im Schnee
+  ein zweites Netz, einzeln nur die Stangen. ACHTUNG Name: `makeRaceCourse` in `Buildings3D.js` ist eine alte, andere Funktion.
+- **Kippstangen:** jede Stange (Slalom) bzw. jedes Flaggentor (RS, Abfahrt) hängt in einer eigenen Gruppe und kippt am Fuß:
+  `userData.knock(i, richtung, kraft)` gibt ihr einen Stoß, `userData.update(t)` lässt sie als gedämpfte Feder
+  zurückschwingen (schlägt bei 1,45 rad auf den Schnee). Die Spielfigur räumt ab, wenn sie näher als 0,75 an der Stange
+  vorbeifährt (`q.knock` aus `skiRunAt`), Slalom-Gäste an jedem Tor.
+- **Selbst fahren:** `skiRunAt` meldet Wettkampfstrecken als `type: 'racecourse'` mit `course`, `label`, `fin` (Ziellinie),
+  `knock`; die Tore tragen `sg` (auf welcher Seite außen ist) und `tol`. Quer wird zur geraden Achse gerechnet, die Tore
+  enthalten den Pistenbogen schon. Richtzeit: Formel der Gäste-Rennstrecke mal `COURSES[…].par`. NICHT an Probefahrten
+  abgeglichen (der Testhang war zu steil, die Selbstlenkung des Prüfskripts zu grob) – Urteil des Nutzers einholen.
+- **Wettkämpfe** (Block „WETTKÄMPFE“ vor `eventTick` in `Scene3D.js`): `sim.dayNo` zählt die Spieltage (30 s). Sobald Bahn
+  und Piste stehen, vergibt der Verband einen Termin (`sim.compDay`, `COMP_LEAD` 15 Tage voraus, beim ersten 18). Disziplin
+  reihum aus `COMP_DISC` (Slalom, Biathlon, Halfpipe, Riesenslalom, Skispringen, Abfahrt – nur was im Level baubar ist, `min`
+  = Level-Index wie `UNLOCK`), Klasse nach ausgerichteten Wettkämpfen (`COMP_TIERS`: Vereinsmeisterschaft … Weltcup, mit
+  Bettenzahl und Preisgeld). Am Termin: steht alles (`compNow().needs`: Anlage, Betten, Pistenzustand ≥ 55 %), läuft der
+  Wettkampf 120 s als Ereignis (`ev.comp`, Andrang ×1,5, Zuschauer an der Strecke über `userData.setCrowd`), danach
+  Preisgeld, Ruf, nächste Klasse; eine eigene Medaille auf der Strecke erhöht das Preisgeld. Fehlt etwas: Absage, Ruf sinkt.
+  Funk erinnert 5 Tage und 1 Tag vorher. HUD: Punkt „Wettkampf in N T“ in der `GameIsland` (`setOnComp`, Prop `comp`) mit
+  Abhakliste. Spielstand: `dayNo`, `compN`, `compDay`, `compWon` in `SIM_KEYS`. Level 1 hat keine Wettkämpfe.
+  Prüfen: `__mtCam.comp()`, `dayAdd(n)`, `compIn(tage)`, `compTick()`, `eventStep(dt)`.
+
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote
   Linie, immer mit Bestätigung – auch mit der Maus), 30 % Erstattung. Entfernt wird alles, was `buildPistePath` in die

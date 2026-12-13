@@ -58,7 +58,7 @@ const UNLOCK = {
     garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, rodel: 1, biathlon: 1, paraglide: 1, skijump: 3,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
-    garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2,
+    garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2, race_sl: 2, race_gs: 3, race_dh: 5,
     // ab dem 4. Level
     liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, hotel_mega: 5, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
@@ -192,7 +192,10 @@ const CATEGORIES = [
             { key: 'funpark_l', tool: 'build', icon: '🏂', name: 'Funpark', group: 'Funpark', variant: 'groß',   cost: 420000 },
             { key: 'kicker',     tool: 'build', icon: '⛷️', name: 'Kicker',      cost: 18500 },
             { key: 'halfpipe',   tool: 'build', icon: '🏂', name: 'Halfpipe',    cost: 186000 },
-            { key: 'racecourse', tool: 'build', icon: '🏁', name: 'Rennstrecke', cost: 340000 },
+            { key: 'racecourse', tool: 'build', icon: '🏁', name: 'Gäste-Rennstrecke', cost: 340000 },
+            { key: 'race_sl', tool: 'build', icon: '🚩', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Slalom', cost: 240000 },
+            { key: 'race_gs', tool: 'build', icon: '🏁', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Riesenslalom', cost: 420000 },
+            { key: 'race_dh', tool: 'build', icon: '⏱️', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Abfahrt', cost: 680000 },
             { key: 'biathlon',   tool: 'build', icon: '🎯', name: 'Biathlon-Schießstand', cost: 160000 },
             { key: 'paraglide',  tool: 'build', icon: '🪂', name: 'Gleitschirm-Startplatz', cost: 68000 },
             { key: 'heliport',   tool: 'build', icon: '🚁', name: 'Heliport (Rundflüge)', cost: 260000 },
@@ -1292,6 +1295,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [mapData, setMapData] = useState(null);    // geöffneter Pistenplan (Momentaufnahme aus getMap)
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
+    const [comp, setComp] = useState(null);             // anstehender Wettkampf { name, day, today, left, needs, prize, running }
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
     const radioAt = useRef(0);
@@ -1352,6 +1356,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnBuildDone(() => setActive(null));
         api.setOnBuildHint?.((h) => setBuildHint(h || ''));
         api.setOnEvent?.((e) => setGameEvent(e));
+        api.setOnComp?.((c) => setComp(c));
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
         api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c && c.i === 0 && c.tape) music.play(c.tape); });
@@ -1522,6 +1527,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             : 'Straße ziehen: 1. Klick Start, 2. Klick Ende · danach geht es am Endpunkt weiter';
         if (active === 'skibridge' || active === 'skitunnel')
             return (buildHint ? '⛔ ' + buildHint + ' · ' : '') + 'Auf eine fertige Piste setzen · rastet mittig ein, Fahrtrichtung bergab';
+        if (['race_sl', 'race_gs', 'race_dh'].includes(active))
+            return (buildHint ? '⛔ ' + buildHint + ' · ' : '') + `Wettkampfstrecke: braucht ${{ race_sl: 270, race_gs: 500, race_dh: 870 }[active]} m EXTRABREITE Piste · folgt dem Pistenverlauf`;
         if (['funpark_s', 'funpark', 'funpark_l', 'kicker', 'halfpipe', 'racecourse'].includes(active))
             return (buildHint ? '⛔ ' + buildHint + ' · ' : '') + 'Nur auf EXTRABREITEN Pisten baubar · rastet mittig ein, Fahrtrichtung bergab';
         return touch
@@ -1981,7 +1988,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            <GameIsland compact={compact} event={gameEvent} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+            <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
                         more={skiing ? null : { onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}

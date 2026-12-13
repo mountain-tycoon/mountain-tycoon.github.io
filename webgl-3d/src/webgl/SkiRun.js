@@ -1025,18 +1025,20 @@ export function createSkiRun(deps) {
         if (q && q.type === 'racecourse') {
             if (!race && q.along < -q.hl + 3 && v > 2) {
                 race = { key: q.key, t: 0, pen: 0, next: 0, hit: 0, gates: q.gates || [], prev: q.along, rec: [], recT: 0, par: q.par || 0 };
-                say(race.gates.length ? `Riesentorlauf – ${race.gates.length} Tore, außen herum · die Zeit läuft` : 'Riesentorlauf – die Zeit läuft', 3);
+                say(race.gates.length ? `${q.label || 'Riesentorlauf'} – ${race.gates.length} Tore, außen herum · die Zeit läuft` : 'Riesentorlauf – die Zeit läuft', 3);
                 sound.thump(0.25);
             } else if (race) {
                 // Tore: jedes muss auf seiner Seite AUSSEN umfahren werden; wer innen durchsticht, bekommt Strafzeit
                 while (race.next < race.gates.length && q.along >= race.gates[race.next].along) {
-                    const gt = race.gates[race.next], sg = Math.sign(gt.across) || 1;
-                    if (race.prev < gt.along + 2 && sg * q.across >= Math.abs(gt.across) - 0.5) { race.hit++; sound.thump(0.12); }
+                    const gt = race.gates[race.next], sg = gt.sg || Math.sign(gt.across) || 1;
+                    // Kippstange: wer dicht an der Stange vorbeifährt, räumt sie ab (sie federt zurück)
+                    if (q.knock && Math.abs(q.across - gt.across) < 0.75) { q.knock(gt.i ?? race.next, 0, clamp(v / 9, 0.5, 1.2)); sound.thump(0.2); }
+                    if (race.prev < gt.along + 2 && sg * (q.across - gt.across) >= -(gt.tol ?? 0.5)) { race.hit++; sound.thump(0.12); }
                     else { race.pen += RACE_PEN; say(`Tor ${race.next + 1} verpasst · +${fmtS(RACE_PEN)}`, 1.6); sound.thump(0.6); }
                     race.next++;
                 }
                 race.prev = q.along;
-                if (q.along > q.hl - 1.5) finishRace();
+                if (q.along > (q.fin ?? q.hl - 1.5)) finishRace();
             }
         } else if (race) { race = null; if (ghostMesh) ghostMesh.visible = false; }      // Strecke verlassen
         if (race) {
