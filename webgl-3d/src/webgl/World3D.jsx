@@ -862,7 +862,67 @@ const HutGames = ({ onScore, compact }) => {
 };
 
 /** Anzeige und Steuerung beim Selbstfahren. */
-const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onCatCtl, onInput, onShoot, onFire, onGlide, onCat, onScore }) => {
+/**
+ * Wertungslauf auf einer Wettkampfstrecke: Countdown im Starthaus, „LOS“, und im Ziel die Ergebnistafel
+ * (Zeit, Strafen, Medaille, Platz im Feld), während die Kamera um die Figur kreist.
+ */
+const RaceCard = ({ comp, touch, compact, onAgain, onEnd }) => {
+    const s1 = (t) => t.toFixed(2).replace('.', ',');
+    const cap = { fontSize: 10, fontWeight: 800, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#9aa0a8' };
+    if (comp.ph === 'count' || comp.ph === 'ready') {
+        const go = comp.ph === 'ready';
+        return (
+            <div style={{ position: 'fixed', left: 0, right: 0, top: '22%', zIndex: 26, pointerEvents: 'none', textAlign: 'center', color: '#e8eef6' }}>
+                <div style={cap}>{comp.label} · Starthaus</div>
+                <div key={go ? 'go' : comp.n} style={{ fontSize: compact ? 84 : 120, fontWeight: 900, lineHeight: 1.05, color: go ? '#86efac' : '#fcd34d', textShadow: '0 4px 24px rgba(0,0,0,0.55)', fontVariantNumeric: 'tabular-nums' }}>
+                    {go ? 'LOS!' : comp.n}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textShadow: '0 2px 10px rgba(0,0,0,0.7)' }}>
+                    {go ? (touch ? 'Bild antippen und halten = Start' : 'W drücken = Start') : 'Bereit machen …'}
+                </div>
+            </div>
+        );
+    }
+    const r = comp.res;
+    if (comp.ph !== 'show' || !r) return null;
+    const medalCol = { Gold: '#fcd34d', Silber: '#d5dbe3', Bronze: '#d99a5b' }[r.medal] || '#9aa0a8';
+    return (
+        <div style={{ position: 'fixed', ...(compact ? { left: '50%', transform: 'translateX(-50%)', bottom: `calc(12px + ${SAFE_B})` } : { right: 18, top: '50%', transform: 'translateY(-50%)' }), zIndex: 26, pointerEvents: 'auto',
+            width: compact ? 'min(340px, calc(100vw - 20px))' : 380, padding: '14px 16px', borderRadius: 18, color: '#e8eef6', ...glass }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <span style={cap}>{comp.label} · im Ziel</span>
+                {r.best && <span style={{ ...cap, color: '#86efac' }}>neue Bestzeit</span>}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, margin: '4px 0 8px' }}>
+                <div style={{ fontSize: 44, fontWeight: 900, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{s1(r.t)}<span style={{ fontSize: 16, fontWeight: 700, marginLeft: 4 }}>s</span></div>
+                <div style={{ flex: 1, textAlign: 'right' }}>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: r.place <= 3 ? medalCol : '#e8eef6' }}>Platz {r.place}<span style={{ fontSize: 12, fontWeight: 700, color: '#9aa0a8' }}> von {r.of}</span></div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: medalCol }}>{r.medal ? r.medal + '-Zeit' : 'keine Medaillenzeit'}{r.prize ? ` · +${r.prize.toLocaleString('de-DE')} €` : ''}</div>
+                </div>
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.5 }}>
+                {r.pen > 0 ? <>Fahrzeit {s1(r.raw)} s · <span style={{ color: '#fca5a5' }}>{r.miss} {r.miss === 1 ? 'Tor' : 'Tore'} verpasst, +{s1(r.pen)} s</span></> : <span style={{ color: '#86efac' }}>Alle {r.gates} Tore sauber</span>}
+                {' · '}{r.place > 1 ? `${s1(r.gap)} s hinter der Spitze` : r.lead ? `${s1(r.lead)} s Vorsprung` : ''}
+                {r.react > 0 ? ` · Start nach ${s1(r.react)} s` : ''}
+            </div>
+            <div style={{ margin: '8px 0 10px', borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: 6 }}>
+                {(compact ? r.rows.filter(w => w.p === 1 || Math.abs(w.p - r.place) <= 1) : r.rows).map((w, i, rows) => (
+                    <div key={w.p} style={{ display: 'flex', gap: 8, fontSize: 12.5, padding: '2px 0', fontWeight: w.me ? 800 : 500, color: w.me ? '#fcd34d' : '#e8eef6',
+                        borderTop: i > 0 && w.p - rows[i - 1].p > 1 ? '1px dashed rgba(255,255,255,0.18)' : 'none' }}>
+                        <span style={{ width: 22, textAlign: 'right', opacity: 0.7 }}>{w.p}.</span>
+                        <span style={{ flex: 1, textAlign: 'left' }}>{w.n}</span>
+                        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{s1(w.t)}</span>
+                    </div>
+                ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={onAgain} style={{ ...btn, flex: 1, border: '1px solid rgba(252,211,77,0.75)' }}>Noch einmal</button>
+                <button onClick={onEnd} style={{ ...btn, flex: 1 }}>Weiterfahren</button>
+            </div>
+        </div>
+    );
+};
+const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onCatCtl, onInput, onShoot, onFire, onGlide, onCat, onScore, onRace, onRaceEnd }) => {
     const musicOn = useMusic().on;
     // Zwei Lenktasten: eine = lenken, beide zugleich = bremsen
     const held = useRef({ l: false, r: false });
@@ -1006,6 +1066,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                         {ski.driving ? 'Aussteigen' : ski.cat === 'tour' ? 'Rundflug fliegen' : ski.cat === 'heli' ? 'Rettungsheli fliegen' : ski.cat === 'sled' ? 'Skidoo fahren' : ski.cat === 'car' ? 'Auto fahren' : 'Pistenraupe fahren'}{touch ? '' : ' (P)'}
                     </button>
                 )}
+                {ski.raceOffer && !ski.launch && !ski.hillOffer && (
+                    <button onClick={onRace} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
+                        {ski.raceOffer} fahren · ins Starthaus{touch ? '' : ' (G)'}
+                    </button>
+                )}
                 {ski.hillOffer && !ski.launch && (
                     <button onClick={onGlide} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
                         Auf die Schanze{touch ? '' : ' (G)'}
@@ -1054,6 +1119,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
             {steering && <SteerPad side="right" onHold={(v) => hold('r', v)} />}
             {touch && ski.heli && <HeliPad onInput={onInput} />}
             {ski.catCtl && <CatPad ctl={ski.catCtl} onCtl={onCatCtl} touch={touch} />}
+            {ski.comp && <RaceCard comp={ski.comp} touch={touch} compact={compact} onAgain={onRace} onEnd={onRaceEnd} />}
         </>
     );
 };
@@ -1557,6 +1623,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                         onLift={() => apiRef.current?.skiTakeLift?.()} onHut={() => apiRef.current?.skiToggleHut?.()} onScore={(n) => apiRef.current?.skiAddScore?.(n)}
                         onSound={(v) => apiRef.current?.skiSound?.(v)} onCam={() => apiRef.current?.skiCam?.()} onCatCtl={(w) => apiRef.current?.skiCatCtl?.(w)}
                         onGlide={() => apiRef.current?.skiGlide?.()} onCat={() => apiRef.current?.skiCat?.()}
+                        onRace={() => apiRef.current?.skiRace?.()} onRaceEnd={() => apiRef.current?.skiRaceEnd?.()}
                         onShoot={() => apiRef.current?.skiToggleShoot?.()} onFire={() => apiRef.current?.skiFire?.()} onInput={(part) => apiRef.current?.skiInput?.(part)} />
             ) : compact ? (
                 <div style={{ position: 'fixed', top: `calc(8px + ${SAFE_T})`, left: `calc(8px + ${SAFE_L})`, zIndex: 10, display: 'flex' }}>

@@ -1142,6 +1142,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   im Rennen auf einer Wettkampfstrecke zieht die Figur von selbst auf einen Punkt voraus auf der Linie außen von Tor zu Tor
   (80 % der Drehrate ohne Eingabe, 30 % wenn der Spieler lenkt). Gemessen auf sehr steilem Testhang ohne jede Eingabe: Slalom
   7 von 9 Toren, Riesenslalom 7 von 11 – eine Hilfe, kein Autopilot. Ob sie so gewollt ist: Urteil des Nutzers einholen.
+- **Wertungslauf als geführter Ablauf** (Dez. 2026, Wunsch: Lauf auswählen, im Starthaus stehen, Countdown, selbst starten, Stockschub,
+  im Ziel von selbst bremsen, Kamerakreis mit Zeit und Platz; `comp`, `beginComp`, `compStep` in `SkiRun.js`, `RaceCard` in
+  `World3D.jsx`): auf einer Wettkampfstrecke bietet das HUD „<Disziplin> fahren · ins Starthaus“ an (`raceOffer`, Taste G –
+  `skiGlide` fällt zuletzt auf `startRace` zurück; Schnittstelle `skiRace`, `skiRaceEnd`); wer sich dort absetzt, beginnt gleich
+  so (`dropSki` → `start(…, { comp: true })`). Phasen: `count` (3 s, Töne `sound.beep`, Kamera schräg von VORN aufs Starthaus) →
+  `ready` („LOS!“ – „vorwärts“ muss NEU gedrückt werden, die Reaktionszeit zählt mit zur Anzeige) → `run` (Stockschub `kickS`:
+  rund 1 s kräftiger Antritt mit Doppelstock-Haltung über `pushK`; wer die Strecke verlässt, bricht ab) → `brake` (dreht in die
+  Achse, bremst von selbst) → `show` (steht, die Kamera kreist in 11 s einmal um die Figur, Ergebnistafel). Ergebnis `comp.res`:
+  Zeit, Strafen, Medaille, Platz in einem Feld aus 29 ERFUNDENEN Namen (`FIELD`; Zeiten aus der Richtzeit gestreut, je Strecke für
+  die Sitzung fest – `fields`), Rückstand, Ausschnitt der Rangliste. Die Tafel steht am Rechner rechts, am Handy unten (mittig
+  verdeckte sie die Figur). Die Lenkhilfe zielt nach dem letzten Tor auf die Mitte der Ziellinie (`q.bend` aus `skiRunAt`).
+  Ohne Wertungslauf (einfach in die Strecke fahren) gilt weiter der alte Selbststart. Prüfen: `ski().__comp()`.
 
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote

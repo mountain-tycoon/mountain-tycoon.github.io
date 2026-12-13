@@ -139,6 +139,15 @@ export function createSkiSound() {
             const lift = s.ride ? (s.cabin ? 0.05 : 0.03) : 0;
             to(parts.lift.g.gain, lift, 0.4); to(parts.lift2.g.gain, lift * 0.6, 0.4);
         },
+        /** Kurzer Signalton (Countdown im Starthaus). */
+        beep(freq = 520, secs = 0.12) {
+            if (!ctx || !wanted) return;
+            const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+            o.type = 'square'; o.frequency.setValueAtTime(freq, t);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.01);
+            g.gain.setValueAtTime(0.09, t + secs); g.gain.exponentialRampToValueAtTime(0.0001, t + secs + 0.06);
+            o.connect(g); g.connect(master); o.start(t); o.stop(t + secs + 0.1);
+        },
         /** Dumpfer Schlag bei der Landung (strength 0…1). */
         thump(strength) {
             if (!ctx || !wanted) return;

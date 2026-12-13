@@ -11515,7 +11515,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const cs = COURSES[rn.type];
                 if (Math.abs(along) > rn.hl || Math.abs(across - (cs && rn.bendA ? rn.bendA(along) : 0)) > (rn.type === 'halfpipe' ? 6.5 : cs ? cs.w + 1.2 : rn.r + 1.5)) continue;
                 if ((rn.type === 'racecourse' || cs) && !rn.gates) raceSetup(rn);
-                if (cs) return { type: 'racecourse', course: rn.type, label: cs.name, fin: (rn.hl - COURSE_FIN) * tile, knock: rn.mesh.userData.knock || null,
+                if (cs) return { type: 'racecourse', course: rn.type, label: cs.name, fin: (rn.hl - COURSE_FIN) * tile, bend: rn.bendA ? (a) => rn.bendA(a / tile) * tile : null, knock: rn.mesh.userData.knock || null,
                          along: along * tile, across: across * tile, hl: rn.hl * tile, axis: Math.atan2(rn.dx, rn.dy), px: -rn.dy, pz: rn.dx, key: rn, rn, gates: rn.gates || null, par: rn.par || 0 };
                 return { type: rn.type, along: along * tile, across: across * tile, hl: rn.hl * tile, axis: Math.atan2(rn.dx, rn.dy), px: -rn.dy, pz: rn.dx, key: rn, rn,
                          gates: rn.gates || null, par: rn.par || 0 };
@@ -11707,7 +11707,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         let why;
         if (cq && cq.course) {
             const rn = cq.rn, al = -rn.hl + 0.5, ac = rn.bendA ? rn.bendA(al) : 0;
-            why = skiRun.start((rn.gx + rn.dx * al - rn.dy * ac) * tile - half, (rn.gy + rn.dy * al + rn.dx * ac) * tile - half, { th: cq.axis, drop: 0.25, say: `${cq.label}: du stehst im Starthaus – „vorwärts“ und los` });
+            why = skiRun.start((rn.gx + rn.dx * al - rn.dy * ac) * tile - half, (rn.gy + rn.dy * al + rn.dx * ac) * tile - half, { th: cq.axis, drop: 0.25, comp: true });
         } else why = skiRun.start(pt.x, pt.z);
         if (why) { if (onSki) onSki({ picking: true, hint: why }); return; }
         skiPick = false;
@@ -12026,7 +12026,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiCatCtl(what){ return skiRun.catCtl(what); },
         skiToggleShoot(){ return skiRun.toggleShoot(); },
         skiFire(){ return skiRun.fire(); },
-        skiGlide(){ return skiRun.launchGlider() || skiRun.startJump(); },
+        skiGlide(){ return skiRun.launchGlider() || skiRun.startJump() || skiRun.startRace(); },
+        skiRace(){ return skiRun.startRace(); },
+        skiRaceEnd(){ return skiRun.endRace(); },
         skiCat(){ return skiRun.toggleCat(); },
         setOnSki(cb){ onSki = cb; },
         dispose(){ cancelAnimationFrame(raf); skiRun.dispose(); orbit.dispose(); window.removeEventListener('resize',onResize); window.visualViewport?.removeEventListener('resize',onResize); canvas.removeEventListener('pointermove',onHover); canvas.removeEventListener('pointerdown',onDown); canvas.removeEventListener('pointerup',onUp); canvas.removeEventListener('pointerup',onDemolish); canvas.removeEventListener('pointerup',onPick); canvas.removeEventListener('pointerup',onTouchEnd); canvas.removeEventListener('pointercancel',onTouchEnd); canvas.removeEventListener('dblclick',onDblClick); renderer.dispose(); scene.traverse(o=>{o.geometry?.dispose?.(); if(o.material&&!Array.isArray(o.material))o.material.dispose?.();}); },
