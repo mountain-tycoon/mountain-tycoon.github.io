@@ -1154,6 +1154,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   die Sitzung fest – `fields`), Rückstand, Ausschnitt der Rangliste. Die Tafel steht am Rechner rechts, am Handy unten (mittig
   verdeckte sie die Figur). Die Lenkhilfe zielt nach dem letzten Tor auf die Mitte der Ziellinie (`q.bend` aus `skiRunAt`).
   Ohne Wertungslauf (einfach in die Strecke fahren) gilt weiter der alte Selbststart. Prüfen: `ski().__comp()`.
+- **Wertungslauf, Nachtrag** (Dez. 2026, Urteil des Nutzers: Start am Haus „klappt noch nicht so gut“, Startuhr soll piepen, Tore
+  zu eng für Vollgas, Hilfe soll man nicht merken, Abbremsen und Zeit kamen im Spiel nicht): (1) Der Lauf brach ab, sobald man
+  den schmalen Streckenstreifen verließ (weit ausholen genügte) – deshalb weder Bremsen noch Tafel. `skiRunAt(x, z, wide)` zählt
+  während eines Laufs 9 Kacheln seitlich und 10 hinter dem Ende noch dazu; und JEDER Lauf auf einer Wettkampfstrecke endet mit
+  Abschwingen und Tafel, auch ohne Starthaus (`finishRace` legt `comp` dann selbst an). (2) Startuhr: kurze Pause, fünf kurze
+  Pieptöne im Sekundentakt (800 Hz), Startton höher und lang (`COUNT_LEAD`, `COUNT_N`, `sound.beep` = reiner Sinus); wer die
+  Taste schon hält, kommt 0,4 s später weg statt hängen zu bleiben. Die Figur steht vorn an der Startschranke (`-hl + 1,25`).
+  (3) Tore weiter gesteckt (`COURSES.step`: Slalom 11, RS 18, Abfahrt 32 Kacheln) und großzügiger gewertet (`tol`).
+  (4) Unauffällige Hilfe im Lenkhilfe-Block: liegt die Figur innen von der Linie, wird sie quer leicht hinausgezogen (höchstens
+  rund 1,4 Einheiten/s, nahe am Tor mehr), und über dem Tempo, bei dem die Bögen gehen (`vEasy`: 10,5 / 14 / 19), bremst der
+  Schnee etwas mehr. Gemessen ohne jede Lenkeingabe bei Dauerschuss: Slalom 6 von 7 Toren. Nicht als sichtbaren Autopiloten ausbauen.
 
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote

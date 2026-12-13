@@ -456,6 +456,8 @@ export function createSkiRun(deps) {
         say(`Im Ziel: ${fmtS(total)}` + (R.pen ? ` (inkl. ${fmtS(R.pen)} Strafe)` : '') + (name ? ` · ${name}` : '') + (prize ? ` · +${prize.toLocaleString('de-DE')} €` : '')
             + (best === undefined ? '' : isBest ? ' · neue Bestzeit!' : ` · Bestzeit ${fmtS(best)}`), 5.5);
         sound.thump(rank ? 0.3 : 0.5);
+        // auch wer ohne Starthaus in die Strecke gefahren ist, schwingt im Ziel ab und bekommt die Ergebnistafel
+        if (!comp && curRun && curRun.course) comp = { q: curRun, ph: 'run', t: 9, n: 0, label: curRun.label || 'Rennen', react: 0, res: null, wait: false };
         if (comp && comp.ph === 'run') {
             // Platzierung im Feld: 29 andere, die Schnellsten knapp unter der Goldzeit, die Letzten gut 70 % darüber
             let F = fields.get(R.key);
@@ -485,30 +487,32 @@ export function createSkiRun(deps) {
     /** Ins Starthaus stellen und den Countdown beginnen. `q` = Auskunft von `runAt` über eine Wettkampfstrecke. */
     const beginComp = (q) => {
         if (!q || !q.course || !q.rn) return false;
-        const rn = q.rn, al = -rn.hl + 0.5, ac = rn.bendA ? rn.bendA(al) : 0;
+        const rn = q.rn, al = -rn.hl + 1.25, ac = rn.bendA ? rn.bendA(al) : 0;
         const x = (rn.gx + rn.dx * al - rn.dy * ac) * tile - half, z = (rn.gy + rn.dy * al + rn.dx * ac) * tile - half;
         sport = 'alpin'; sportT = 0; dress(sport);
         mesh.userData.setCarry(false);
         place(x, z, q.axis); race = null; crashT = 0; jump = null; kickS = 0; striding = false; skating = false; autoSk = false;
-        comp = { q, ph: 'count', t: 0, n: 3, label: q.label || 'Rennen', react: 0, res: null, wait: true };
-        sound.beep(520, 0.12); hintT = 0; emitT = 0;
+        comp = { q, ph: 'count', t: 0, n: 0, label: q.label || 'Rennen', react: 0, res: null, wait: true };
+        hintT = 0; emitT = 0;
         return true;
     };
+    const COUNT_LEAD = 1.2, COUNT_N = 5;
     const NO_IN = { left: false, right: false, brake: false, tuck: false, up: false, down: false, padL: false, padR: false, keyL: false, keyR: false };
     /** Je Bild vor dem Fahren: führt durch die Phasen und gibt die Eingabe zurück, die das Fahrmodell bekommt. */
     const compStep = (dt, inp) => {
         const c = comp; c.t += dt;
         if (c.ph === 'count') {
-            const n = 3 - Math.floor(c.t);
-            if (n !== c.n && n > 0) { c.n = n; sound.beep(520, 0.12); emitT = 0; }
-            if (c.t >= 3) { c.ph = 'ready'; c.t = 0; c.n = 0; c.wait = !!inp.tuck; sound.beep(1040, 0.45); emitT = 0; }
+            // Startuhr wie im Rennen: kurze Pause, dann fünf kurze Pieptöne im Sekundentakt, der Startton höher und lang
+            const n = c.t < COUNT_LEAD ? 0 : COUNT_N - Math.floor(c.t - COUNT_LEAD);
+            if (n !== c.n && n > 0) { c.n = n; sound.beep(800, 0.13); emitT = 0; }
+            if (c.t >= COUNT_LEAD + COUNT_N) { c.ph = 'ready'; c.t = 0; c.n = 0; c.wait = !!inp.tuck; sound.beep(1200, 0.6); emitT = 0; }
             v = 0; return NO_IN;
         }
         if (c.ph === 'ready') {
-            if (!inp.tuck) c.wait = false;                 // wer schon vorher drückt, muss neu drücken
-            if (!inp.tuck || c.wait) { v = 0; return NO_IN; }
+            if (!inp.tuck) c.wait = false;                 // wer schon vorher drückt, kommt einen Augenblick später weg
+            if (!inp.tuck || (c.wait && c.t < 0.4)) { v = 0; return NO_IN; }
             c.react = c.t; c.ph = 'run'; c.t = 0; kickS = 1; v = 2.6; emitT = 0;
-            const q = runAt(pos.x, pos.z); if (q) beginRace(q);
+            const q = runAt(pos.x, pos.z, true); if (q) beginRace(q);
             sound.thump(0.3);
         }
         if (c.ph === 'run') {
@@ -892,6 +896,20 @@ export function createSkiRun(deps) {
             const want = Math.atan2(Math.sin(curRun.axis) * dA + curRun.px * dC, Math.cos(curRun.axis) * dA + curRun.pz * dC);
             const d = Math.atan2(Math.sin(want - th), Math.cos(want - th)), k = (Math.abs(steerS) > 0.15 ? 0.3 : 0.8) * yawMax * dt;
             th += clamp(d, -k, k);
+            // UNAUFFÄLLIGE HILFE: (1) die Figur wird quer ein wenig zur Linie gezogen – nur wenn sie auf der falschen Seite der
+            // Linie liegt, höchstens rund eine Einheit je Sekunde; (2) über dem Tempo, bei dem die Bögen noch gehen, bremst der
+            // Schnee etwas mehr. Beides bleibt unter dem, was man als Eingriff spürt.
+            const al0 = curRun.along; let j1 = Math.min(n, G.length - 1), tn = out(G[j1]);
+            const j0 = j1 > 0 ? G[j1 - 1] : null;
+            if (n >= G.length) tn = curRun.across;
+            else if (j0 && al0 < G[j1].along) { const f = clamp((al0 - j0.along) / Math.max(0.1, G[j1].along - j0.along), 0, 1), w = 0.5 - 0.5 * Math.cos(Math.PI * f); tn = out(j0) * (1 - w) + tn * w; }
+            if (n < G.length) {
+                const sgn = G[j1].sg || 1, miss = (tn - curRun.across) * sgn;           // > 0: zu weit innen
+                const near = clamp(1 - (G[j1].along - al0) / 14, 0.25, 1);
+                if (miss > 0) { const sh = Math.min(miss, (0.5 + 0.9 * near) * dt) * sgn * clamp(v / 6, 0, 1); pos.x += curRun.px * sh; pos.z += curRun.pz * sh; }
+            }
+            const vEasy = curRun.course === 'race_sl' ? 10.5 : curRun.course === 'race_gs' ? 14 : 19;
+            if (v > vEasy) v -= (v - vEasy) * 0.9 * dt;
         }
         {   // Carving: passt der gefahrene Bogen zum Radius des Skis?
             const om = Math.abs(steerS) * yawMax, rT = om > 0.03 ? v / om : 1e6, R = skiT.r / M_U, rMin = R * 0.5 / (skiT.grip || 1), rMax = R * 1.7;
@@ -1110,7 +1128,7 @@ export function createSkiRun(deps) {
         } else { pos.y = ground; vy = gvy; }
         squat = Math.max(0, squat - dt * 2.2);
         // Rennstrecke: Zeit läuft vom ersten bis zum letzten Tor
-        const q = runAt(pos.x, pos.z);
+        const q = runAt(pos.x, pos.z, !!(race || comp));
         curRun = q;
         if (q && q.type === 'racecourse') {
             if (!race && !comp && q.along < -q.hl + 3 && v > 2) {
@@ -2386,7 +2404,7 @@ export function createSkiRun(deps) {
         startRace() {
             if (!on || ride || rest || shoot || glide || hill || drive || tumble.active) return false;
             if (comp) return comp.ph === 'show' ? beginComp(comp.q) : false;
-            return beginComp(runAt(pos.x, pos.z));
+            return beginComp(runAt(pos.x, pos.z, true));
         },
         /** Ergebnis schließen und frei weiterfahren. */
         endRace() { if (comp && comp.ph === 'show') { comp = null; emitT = 0; return true; } return false; },

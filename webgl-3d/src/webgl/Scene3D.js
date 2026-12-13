@@ -11505,7 +11505,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         rn.par = (len * tile) / (RACE_V0 + RACE_V1 * grade) + n * 0.12;
     };
     const RACE_V0 = 5.6, RACE_V1 = 13.3;      // Tempo der Richtzeit: Grundwert + Anteil je Gefälle (an Probefahrten abgeglichen)
-    const skiRunAt = (wx, wz) => {
+    // `wide`: während eines Laufs zählt auch ein Streifen neben und hinter der Strecke noch dazu (wer weit ausholt, bleibt im Rennen)
+    const skiRunAt = (wx, wz, wide) => {
         const gx = (wx + half) / tile, gy = (wz + half) / tile;
         for (const rt of guestRoutes) {
             if (!rt.runs) continue;
@@ -11513,7 +11514,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const ox = gx - rn.gx, oy = gy - rn.gy;
                 const along = ox * rn.dx + oy * rn.dy, across = -ox * rn.dy + oy * rn.dx;
                 const cs = COURSES[rn.type];
-                if (Math.abs(along) > rn.hl || Math.abs(across - (cs && rn.bendA ? rn.bendA(along) : 0)) > (rn.type === 'halfpipe' ? 6.5 : cs ? cs.w + 1.2 : rn.r + 1.5)) continue;
+                const wd = wide && cs ? 1 : 0;
+                if (Math.abs(along) > rn.hl + wd * 10 || Math.abs(across - (cs && rn.bendA ? rn.bendA(along) : 0)) > (rn.type === 'halfpipe' ? 6.5 : cs ? cs.w + 1.2 + wd * 9 : rn.r + 1.5)) continue;
                 if ((rn.type === 'racecourse' || cs) && !rn.gates) raceSetup(rn);
                 if (cs) return { type: 'racecourse', course: rn.type, label: cs.name, fin: (rn.hl - COURSE_FIN) * tile, bend: rn.bendA ? (a) => rn.bendA(a / tile) * tile : null, knock: rn.mesh.userData.knock || null,
                          along: along * tile, across: across * tile, hl: rn.hl * tile, axis: Math.atan2(rn.dx, rn.dy), px: -rn.dy, pz: rn.dx, key: rn, rn, gates: rn.gates || null, par: rn.par || 0 };

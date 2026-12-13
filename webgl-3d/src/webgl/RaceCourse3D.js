@@ -12,9 +12,9 @@ import { bin } from './Extras3D.js';
 
 export const COURSES = {
     // step = Torabstand, off = Stange neben der Mittellinie, amp = Ideallinie, w = Fangzaun, par = Faktor der Richtzeit
-    race_sl: { disc: 'sl', name: 'Slalom',       len: 84,  step: 8,   off: 0.75, amp: 1.2, w: 3.9, par: 1.5,  tol: 0.35 },
-    race_gs: { disc: 'gs', name: 'Riesenslalom', len: 150, step: 13,  off: 1.5,  amp: 2.5, w: 4.5, par: 1.0,  tol: 0.5 },
-    race_dh: { disc: 'dh', name: 'Abfahrt',      len: 260, step: 26,  off: 2.0,  amp: 3.0, w: 4.9, par: 0.86, tol: 0.6 },
+    race_sl: { disc: 'sl', name: 'Slalom',       len: 84,  step: 11,  off: 0.7,  amp: 1.1, w: 3.9, par: 1.42, tol: 0.75 },
+    race_gs: { disc: 'gs', name: 'Riesenslalom', len: 150, step: 18,  off: 1.4,  amp: 2.3, w: 4.5, par: 1.0,  tol: 0.9 },
+    race_dh: { disc: 'dh', name: 'Abfahrt',      len: 260, step: 32,  off: 1.9,  amp: 2.8, w: 4.9, par: 0.86, tol: 1.1 },
 };
 /**
  * Ausbaustufen der Tribünen im Zielraum: Plätze, Preis des Ausbaus auf diese Stufe, Reihen, Länge; `both` = an beiden

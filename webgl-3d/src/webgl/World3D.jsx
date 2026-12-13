@@ -875,7 +875,7 @@ const RaceCard = ({ comp, touch, compact, onAgain, onEnd }) => {
             <div style={{ position: 'fixed', left: 0, right: 0, top: '22%', zIndex: 26, pointerEvents: 'none', textAlign: 'center', color: '#e8eef6' }}>
                 <div style={cap}>{comp.label} · Starthaus</div>
                 <div key={go ? 'go' : comp.n} style={{ fontSize: compact ? 84 : 120, fontWeight: 900, lineHeight: 1.05, color: go ? '#86efac' : '#fcd34d', textShadow: '0 4px 24px rgba(0,0,0,0.55)', fontVariantNumeric: 'tabular-nums' }}>
-                    {go ? 'LOS!' : comp.n}
+                    {go ? 'LOS!' : comp.n || '·'}
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textShadow: '0 2px 10px rgba(0,0,0,0.7)' }}>
                     {go ? (touch ? 'Bild antippen und halten = Start' : 'W drücken = Start') : 'Bereit machen …'}
