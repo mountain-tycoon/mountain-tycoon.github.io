@@ -960,6 +960,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   je 90 s. Damit ist Vol. 2 vollständig; gehört hat die drei hier niemand – Urteil des Nutzers einholen.
   Drei weitere (13. Dez., Wunsch: „mehr Bassbeat, melodischer, progressiver, muss gut ins Ohr gehen“): `bassgipfel` (Fahren und
   Aufbau), `tiefschnee`, `abendrot` (mit Männerstimme, Text `V2F`) – melodischer Progressive/Deep House auf der Klangsignatur.
+  Zwei weitere (13. Dez., Wunsch: noch mehr alternativer Hip-Hop/Trip-Hop mit Comic-Band-Flair): `geisterbahn` („Geistergondel“, Text `V2G`:
+  gummiger Funkbass, Melodica, halb gesprochene Strophen, Falsett-Refrain) und `windrad` (`V2H`: melancholischer Downtempo-Pop mit
+  Dub-Bass). Wie immer nur Stilwörter im Prompt, kein Künstlername.
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
