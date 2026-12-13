@@ -219,7 +219,7 @@ export function makeCompCourse(type, o = {}) {
         const m = new THREE.Mesh(type === 'race_sl' ? slalomPoleGeo() : panelGateGeo(), POLE_MAT[col]);
         const p = P(gt.side * c.off, gt.z);
         const piv = new THREE.Group(); piv.position.set(p[0], p[1], p[2]);
-        if (type !== 'race_sl' && gt.side < 0) m.scale.x = -1;       // Flagge zeigt nach außen
+        if (type !== 'race_sl' && gt.side > 0) m.scale.x = -1;       // Flagge zeigt nach INNEN: die äußere Stange steht bei `off`, gefahren wird außen um sie herum
         m.castShadow = true; piv.add(m); piv.userData.keep = true; g.add(piv);
         poles.push({ piv, a: 0, w: 0, yaw: 0 });
     }

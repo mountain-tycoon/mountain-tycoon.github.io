@@ -533,6 +533,8 @@ export function createSkiRun(deps) {
     };
     const sound = createSkiSound();
     const runAt = deps.runAt || (() => null);
+    // Wer von oben auf ein Starthaus zufährt, bekommt den Wertungslauf schon vor der Strecke angeboten
+    const nearStart = () => { const q = runAt(pos.x, pos.z, true); return q && q.course && q.along < -q.hl + 6 ? q.label : null; };
     const fmtS = (t) => t.toFixed(1).replace('.', ',') + ' s';
     const fmtM = (m) => m.toFixed(1).replace('.', ',') + ' m';
     let emitT = 0, bumpT = 0, hintT = 0, hint = '';
@@ -671,7 +673,7 @@ export function createSkiRun(deps) {
             launch: !ride && !rest && !shoot && !glide && !hill && !!launchOffer,
             hillOffer: !ride && !rest && !shoot && !glide && !hill && !drive && !!jumpOffer,
             jumping: hill ? { ph: hill.ph, best: jumpBest } : null,
-            raceOffer: !comp && !race && !ride && !rest && !shoot && !glide && !hill && !drive && curRun && curRun.course ? curRun.label : null,
+            raceOffer: !comp && !race && !ride && !rest && !shoot && !glide && !hill && !drive ? (curRun && curRun.course ? curRun.label : nearStart()) : null,
             comp: comp ? { ph: comp.ph, n: comp.n, label: comp.label, res: comp.ph === 'show' ? comp.res : null, more: comp.t > 1.2 } : null,
             flying: glide ? { alt: Math.max(0, Math.round(glide.alt * 3.3)),
                 wind: glide.wind ? { kmh: Math.round(glide.wind.ws * KMH), gust: glide.wind.gust,
@@ -894,11 +896,12 @@ export function createSkiRun(deps) {
             else if (g0 && al < g1.along) { const f = clamp((al - g0.along) / Math.max(0.1, g1.along - g0.along), 0, 1), w = 0.5 - 0.5 * Math.cos(Math.PI * f); tc = out(g0) * (1 - w) + tc * w; }
             const dA = look, dC = tc - curRun.across;
             const want = Math.atan2(Math.sin(curRun.axis) * dA + curRun.px * dC, Math.cos(curRun.axis) * dA + curRun.pz * dC);
-            const d = Math.atan2(Math.sin(want - th), Math.cos(want - th)), k = (Math.abs(steerS) > 0.15 ? 0.3 : 0.8) * yawMax * dt;
+            const d = Math.atan2(Math.sin(want - th), Math.cos(want - th)), vEasy = curRun.course === 'race_sl' ? 10.5 : curRun.course === 'race_gs' ? 14 : 19,
+                hk = 1 - 0.85 * clamp((v - vEasy) / 3.5, 0, 1),          // wer zu schnell ist, bekommt kaum noch Hilfe – dann geht das Tor verloren
+                k = (Math.abs(steerS) > 0.15 ? 0.22 : 0.5) * hk * yawMax * dt;
             th += clamp(d, -k, k);
-            // UNAUFFÄLLIGE HILFE: (1) die Figur wird quer ein wenig zur Linie gezogen – nur wenn sie auf der falschen Seite der
-            // Linie liegt, höchstens rund eine Einheit je Sekunde; (2) über dem Tempo, bei dem die Bögen noch gehen, bremst der
-            // Schnee etwas mehr. Beides bleibt unter dem, was man als Eingriff spürt.
+            // UNAUFFÄLLIGE HILFE: liegt die Figur innen von der Linie, wird sie quer ein wenig hinausgezogen. Gebremst wird NICHT
+            // mehr, und über dem Tempo, bei dem die Bögen gehen (`vEasy`), lässt alle Hilfe nach (`hk`): Vollgas kostet Tore.
             const al0 = curRun.along; let j1 = Math.min(n, G.length - 1), tn = out(G[j1]);
             const j0 = j1 > 0 ? G[j1 - 1] : null;
             if (n >= G.length) tn = curRun.across;
@@ -906,10 +909,8 @@ export function createSkiRun(deps) {
             if (n < G.length) {
                 const sgn = G[j1].sg || 1, miss = (tn - curRun.across) * sgn;           // > 0: zu weit innen
                 const near = clamp(1 - (G[j1].along - al0) / 14, 0.25, 1);
-                if (miss > 0) { const sh = Math.min(miss, (0.5 + 0.9 * near) * dt) * sgn * clamp(v / 6, 0, 1); pos.x += curRun.px * sh; pos.z += curRun.pz * sh; }
+                if (miss > 0) { const sh = Math.min(miss, (0.3 + 0.5 * near) * hk * dt) * sgn * clamp(v / 6, 0, 1); pos.x += curRun.px * sh; pos.z += curRun.pz * sh; }
             }
-            const vEasy = curRun.course === 'race_sl' ? 10.5 : curRun.course === 'race_gs' ? 14 : 19;
-            if (v > vEasy) v -= (v - vEasy) * 0.9 * dt;
         }
         {   // Carving: passt der gefahrene Bogen zum Radius des Skis?
             const om = Math.abs(steerS) * yawMax, rT = om > 0.03 ? v / om : 1e6, R = skiT.r / M_U, rMin = R * 0.5 / (skiT.grip || 1), rMax = R * 1.7;
@@ -1120,7 +1121,7 @@ export function createSkiRun(deps) {
             if (miniTips < 4 && !jump.force.sd && !jump.force.sp) { miniTips++;
                 say(deps.touch?.() ? 'Trick: eine Seitentaste halten und die andere kurz antippen = Shifty · Bild halten und beide antippen = Spread Eagle'
                     : 'Trick: A oder D halten und S antippen = Shifty · W halten und S antippen = Spread Eagle', 5); }
-        } else if (v > 4 && gvy < vy - FALL * dt - (0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {       // je schneller, desto kleiner die Kante, die schon abhebt
+        } else if (v > 4 && gvy < vy - FALL * dt - (race ? 0.75 : 0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {      // im Rennen bleiben die Ski am Schnee (in der Luft lenkt niemand)       // je schneller, desto kleiner die Kante, die schon abhebt
             airT = 0; takeOff();
             vy += 0.3 * clamp((v - 7) / 7, 0, 1);            // bei Tempo trägt es über die Kante hinaus
             air = true; vy -= FALL * dt; pos.y += vy * dt;

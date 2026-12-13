@@ -1166,6 +1166,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   rund 1,4 Einheiten/s, nahe am Tor mehr), und über dem Tempo, bei dem die Bögen gehen (`vEasy`: 10,5 / 14 / 19), bremst der
   Schnee etwas mehr. Gemessen ohne jede Lenkeingabe bei Dauerschuss: Slalom 6 von 7 Toren. Nicht als sichtbaren Autopiloten ausbauen.
 
+- **Wertungslauf, zweiter Nachtrag** (Dez. 2026, Urteil des Nutzers: von oben ans Starthaus gefahren kam kein Angebot; „die fahren
+  mitten durch die Riesenslalom-Tore“; Hilfe „arg stark – man muss nur Gas geben“): (1) `nearStart()` in `SkiRun.js` bietet den Lauf
+  schon bis 10 Kacheln OBERHALB des Starts an (`runAt(…, true)`). (2) Die Flaggentore (RS, Abfahrt) zeigen jetzt nach INNEN: die
+  äußere Stange steht bei `off`, gefahren wird außen um sie herum – vorher lag das Tuch von `off` nach außen und die Ideallinie
+  (`amp`) ging mitten hindurch. Nicht wieder umdrehen. (3) Hilfe zurückgenommen: Selbstlenkung 50 % (22 % wenn der Spieler lenkt),
+  Querzug schwächer, KEINE Tempobremse mehr; über `vEasy` lässt alle Hilfe nach (`hk`, nach 3,5 Einheiten/s nur noch 15 %) – Vollgas
+  kostet Tore. Im Rennen heben kleine Kanten nicht mehr ab (Schwelle 0,75). Gemessen ohne Lenkeingabe auf steilem Testhang: Slalom
+  bei gezügeltem Tempo (um 9) 6 von 7 Toren, bei Dauerschuss 3 verpasst; Riesenslalom bei 12,5: 7 von 8. ACHTUNG beim Prüfen: kurzes
+  Antippen von „bremsen“ ist ein Hüpfer – ein Testfahrer, der die Bremse flattern lässt, hängt nur in der Luft.
+
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote
   Linie, immer mit Bestätigung – auch mit der Maus), 30 % Erstattung. Entfernt wird alles, was `buildPistePath` in die
