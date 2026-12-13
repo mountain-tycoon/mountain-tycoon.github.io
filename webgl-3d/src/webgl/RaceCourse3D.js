@@ -16,6 +16,18 @@ export const COURSES = {
     race_gs: { disc: 'gs', name: 'Riesenslalom', len: 150, step: 13,  off: 1.5,  amp: 2.5, w: 4.5, par: 1.0,  tol: 0.5 },
     race_dh: { disc: 'dh', name: 'Abfahrt',      len: 260, step: 26,  off: 2.0,  amp: 3.0, w: 4.9, par: 0.86, tol: 0.6 },
 };
+/**
+ * Ausbaustufen der Tribünen im Zielraum: Plätze, Preis des Ausbaus auf diese Stufe, Reihen, Länge; `both` = an beiden
+ * Seiten. Die Stufe bestimmt, wie große Wettkämpfe die Strecke ausrichten kann.
+ */
+export const STANDS = [
+    { name: 'Holztribüne',        seats: 300,   cost: 0,       rows: 4,  len: 9 },
+    { name: 'Stahlrohrtribüne',   seats: 1500,  cost: 150000,  rows: 6,  len: 16 },
+    { name: 'Doppeltribüne',      seats: 5000,  cost: 400000,  rows: 8,  len: 24, both: true },
+    { name: 'Zielstadion',        seats: 12000, cost: 900000,  rows: 11, len: 32, both: true },
+    { name: 'Großes Zielstadion', seats: 25000, cost: 1800000, rows: 14, len: 40, both: true },
+    { name: 'Arena',              seats: 40000, cost: 3200000, rows: 18, len: 48, both: true }
+];
 const LEAD = 5;          // Anlauf vom Start bis vor das erste Tor
 export const FINISH = 3; // Ziellinie so weit vor dem unteren Ende
 export const isCourse = (type) => !!COURSES[type];
@@ -90,9 +102,11 @@ function bannerTex(text, bg, fg) {
  * @param {object} [o]
  * @param {(z:number)=>number} [o.bend]    seitlicher Versatz der Pistenmitte bei z (Modell-x)
  * @param {(x:number,z:number)=>number} [o.ground]  Bodenhöhe relativ zum Ursprung der Gruppe
+ * @param {number} [o.stand]  Ausbaustufe der Tribünen (Index in STANDS)
  */
 export function makeCompCourse(type, o = {}) {
     const c = COURSES[type], hl = c.len / 2, bend = o.bend || (() => 0), gy = o.ground || (() => 0);
+    const lvl = Math.max(0, Math.min(STANDS.length - 1, o.stand | 0)), st = STANDS[lvl], seatAt = [];
     const g = new THREE.Group();
     const b = bin(), ln = bin();
     const P = (x, z, y = 0) => { const bx = x + bend(z); return [bx, gy(bx, z) + y, z]; };
@@ -127,12 +141,32 @@ export function makeCompCourse(type, o = {}) {
     for (const sx of [-1, 1]) { put(box(0.5, 4.2, 0.5), DARK, sx * (c.w - 0.5), zf, 2.1); put(box(0.7, 0.2, 0.7), SNOW, sx * (c.w - 0.5), zf, 4.3); }
     put(box(c.w * 2 - 0.5, 0.22, 0.3), DARK, 0, zf, 4.1);
     {
-        const tx = -(c.w + 2.6), tz = zf - 5;                       // Tribüne: vier Stufen, Blick zur Strecke
-        for (let k = 0; k < 4; k++) put(box(1.0, 0.5 + k * 0.5, 9), k % 2 ? STEEL : DARK, tx - k * 1.0 + 1.5, tz, (0.5 + k * 0.5) / 2);
-        put(box(0.12, 3.4, 9), STEEL, tx - 2.1, tz, 1.7);
-        put(box(4.6, 0.12, 9.4), netCol, tx, tz, 3.45);
-        put(box(4.7, 0.14, 9.5), SNOW, tx, tz, 3.58);
-        for (const dz of [-4.5, 4.5]) put(box(0.12, 3.4, 0.12), STEEL, tx + 2.0, tz + dz, 1.7);
+        // Tribünen am Hang: in Abschnitten gebaut, jeder steht auf seiner Geländehöhe – sie treppen sich den Hang hinunter.
+        // Reihen steigen nach außen an; hinten Rückwand, bei den kleinen Stufen ein Dach, bei den großen Lichtmasten.
+        const RW = 0.85, RH = 0.4, z1 = zf - 0.6, z0 = z1 - st.len, nSeg = Math.max(2, Math.round(st.len / 4.5)), sl = st.len / nSeg;
+        for (const sx of st.both ? [-1, 1] : [-1]) {
+            for (let k = 0; k < nSeg; k++) {
+                const zc = z0 + (k + 0.5) * sl, x0 = sx * (c.w + 1.4), base = P(x0, zc)[1], bx = bend(zc);
+                for (let r = 0; r < st.rows; r++) {
+                    const h = 0.45 + r * RH, x = x0 + sx * r * RW + bx;
+                    b.add(box(RW, h + 1.6, sl - 0.06), r % 2 ? 0xaab3bd : 0x8a949f, x, base + (h - 1.6) / 2, zc);
+                    for (let j = 0; j < Math.floor(sl / 0.72); j++) seatAt.push([x, base + h, zc - sl / 2 + 0.36 + j * 0.72]);
+                }
+                const top = 0.45 + st.rows * RH, xb = x0 + sx * (st.rows * RW - 0.3) + bx;
+                b.add(box(0.14, top + 2.9, sl - 0.06), k % 2 ? netCol : STEEL, xb, base + (top - 0.3) / 2, zc);       // Rückwand
+                if (lvl < 2) {
+                    const wR = st.rows * RW + 0.6;
+                    b.add(box(wR, 0.12, sl + 0.2), netCol, x0 + sx * (wR / 2 - 0.6) + bx, base + top + 1.25, zc);
+                    b.add(box(wR + 0.1, 0.14, sl + 0.3), SNOW, x0 + sx * (wR / 2 - 0.6) + bx, base + top + 1.38, zc);
+                    if (k === 0 || k === nSeg - 1) b.add(box(0.12, top + 1.3, 0.12), STEEL, x0 - sx * 0.5 + bx, base + (top + 1.3) / 2 - 0.2, zc + (k ? sl / 2 : -sl / 2));
+                } else if (k === 0 || k === nSeg - 1 || (lvl >= 4 && k === (nSeg >> 1))) {
+                    const mh = top + 5 + lvl;                                                                         // Lichtmast
+                    b.add(cyl(0.09, 0.14, mh, 6), STEEL, xb + sx * 0.3, base + mh / 2 - 0.5, zc);
+                    b.add(box(0.3, 0.9, 1.8), DARK, xb + sx * 0.2, base + mh - 0.4, zc);
+                    b.add(box(0.06, 0.7, 1.6), 0xfef3c7, xb + sx * 0.02, base + mh - 0.4, zc);
+                }
+            }
+        }
     }
     {
         const sx = c.w + 1.6;                                       // Anzeigetafel
@@ -195,10 +229,10 @@ export function makeCompCourse(type, o = {}) {
     let crowd = null, crowdN = 0;
     const crowdAt = [];
     {
-        const tx = -(c.w + 2.6), tz = zf - 5;
-        for (let k = 0; k < 4; k++) for (let j = 0; j < 12; j++) crowdAt.push([tx - k * 1.0 + 1.5, tz - 4.1 + j * 0.74, 0.5 + k * 0.5]);
-        for (let z = zf - 18; z < zf + 1; z += 0.8) crowdAt.push([c.w + 0.55, z, 0]);
-        for (let z = -hl + 8; z < zf - 20; z += type === 'race_dh' ? 5 : 3.1) crowdAt.push([(Math.round(z) % 2 ? 1 : -1) * (c.w + 0.6), z, 0]);
+        for (const q of seatAt) crowdAt.push(q);
+        const onG = (x, z) => crowdAt.push(P(x, z, 0));
+        for (let z = zf - 18; z < zf + 1; z += 0.8) if (!st.both) onG(c.w + 0.55, z);
+        for (let z = -hl + 8; z < zf - Math.max(20, st.len + 2); z += (type === 'race_dh' ? 5 : 3.1) / (1 + lvl * 0.5)) onG((Math.round(z * 3) % 2 ? 1 : -1) * (c.w + 0.6), z);
         crowdN = crowdAt.length;
         crowd = new THREE.InstancedMesh(crowdGeo(), CROWD_MAT, crowdN);
         const cols = [0xe11d48, 0x2563eb, 0xfacc15, 0x10b981, 0xf97316, 0xf1f5f9, 0x7c3aed, 0x0ea5e9], col = new THREE.Color();
@@ -208,7 +242,7 @@ export function makeCompCourse(type, o = {}) {
     const mtx = new THREE.Matrix4();
     const setCrowd = (t) => {
         for (let i = 0; i < crowdN; i++) {
-            const q = crowdAt[i], p = P(q[0], q[1], q[2]);
+            const p = crowdAt[i];
             const hop = Math.max(0, Math.sin(t * 5 + i * 1.7)) * (i % 3 === 0 ? 0.14 : 0.04);
             mtx.makeTranslation(p[0], p[1] + hop, p[2]); crowd.setMatrixAt(i, mtx);
         }
@@ -218,7 +252,7 @@ export function makeCompCourse(type, o = {}) {
 
     let last = 0, live = 0;
     g.userData.gates = gates.map(gt => ({ i: gt.i, z: gt.z, x: gt.side * c.off + bend(gt.z), side: gt.side }));
-    g.userData.course = type;
+    g.userData.course = type; g.userData.stand = lvl; g.userData.seats = st.seats;
     /** Stange i umstoßen; `dir` = Fahrtrichtung in Modellkoordinaten (Winkel um y, 0 = bergab). */
     g.userData.knock = (i, dir = 0, power = 1) => {
         const q = poles[i]; if (!q) return;

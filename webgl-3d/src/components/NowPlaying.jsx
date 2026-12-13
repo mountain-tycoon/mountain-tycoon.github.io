@@ -335,7 +335,7 @@ export function GameIsland({ pos, radio, event, comp, compact, stats, money, fmt
                             <>
                                 <Head>Wettkampf · Tag {comp.day} (heute Tag {comp.today})</Head>
                                 <div style={{ display: 'flex', gap: 8, fontSize: 14, fontWeight: 700 }}><span style={{ flex: 1, textAlign: 'left' }}>{comp.name}</span><span style={{ color: '#fcd34d' }}>{comp.left > 0 ? `noch ${comp.left} ${comp.left === 1 ? 'Tag' : 'Tage'}` : 'heute'}</span></div>
-                                <div style={{ fontSize: 12.5, opacity: 0.75, margin: '4px 0 6px', textAlign: 'left', lineHeight: 1.4 }}>Bis zum Termin muss alles stehen, sonst sagt der Verband ab. Zu holen: {comp.prize.toLocaleString('de-DE')} €.</div>
+                                <div style={{ fontSize: 12.5, opacity: 0.75, margin: '4px 0 6px', textAlign: 'left', lineHeight: 1.4 }}>Bis zum Termin muss alles stehen, sonst sagt der Verband ab. Zu holen: {comp.prize.toLocaleString('de-DE')} € Preisgeld{comp.gate ? ` und rund ${comp.gate.toLocaleString('de-DE')} € Eintritt (${(comp.crowd || 0).toLocaleString('de-DE')} Zuschauer)` : ''}.</div>
                                 {comp.needs.map((n, i) => (
                                     <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12.5, textAlign: 'left', padding: '2px 0' }}><span style={{ color: n.ok ? '#4ade80' : '#f87171', width: 14 }}>{n.ok ? '✓' : '✗'}</span><span style={{ flex: 1, opacity: n.ok ? 0.7 : 1 }}>{n.label}</span></div>
                                 ))}

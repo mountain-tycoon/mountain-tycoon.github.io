@@ -21,7 +21,7 @@ import { createSkiRun } from './SkiRun.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
-import { COURSES, makeCompCourse, courseGates, courseGateCount, FINISH as COURSE_FIN } from './RaceCourse3D.js';
+import { COURSES, STANDS, makeCompCourse, courseGates, courseGateCount, FINISH as COURSE_FIN } from './RaceCourse3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
@@ -5772,12 +5772,42 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         dh:   { name: 'Abfahrt',          need: 'race_dh',  what: 'Abfahrtsstrecke',      min: 5, race: true }
     };
     const COMP_TIERS = [
-        { name: 'Vereinsmeisterschaft', beds: 0,   prize: 25000 },
-        { name: 'Bezirkscup',           beds: 40,  prize: 60000 },
-        { name: 'Landesmeisterschaft',  beds: 120, prize: 120000 },
-        { name: 'Europacup',            beds: 260, prize: 240000 },
-        { name: 'Weltcup',              beds: 450, prize: 450000 }
+        { name: 'Vereinsmeisterschaft', beds: 0,    seats: 0,     prize: 25000,   ticket: 8 },
+        { name: 'Bezirkscup',           beds: 40,   seats: 300,   prize: 60000,   ticket: 12 },
+        { name: 'Landesmeisterschaft',  beds: 120,  seats: 1500,  prize: 120000,  ticket: 18 },
+        { name: 'Europacup',            beds: 260,  seats: 5000,  prize: 240000,  ticket: 28 },
+        { name: 'Weltcup',              beds: 450,  seats: 12000, prize: 450000,  ticket: 42 },
+        { name: 'Weltmeisterschaft',    beds: 700,  seats: 25000, prize: 800000,  ticket: 60 },
+        { name: 'Winterspiele',         beds: 1000, seats: 40000, prize: 1500000, ticket: 85 }
     ];
+    // Wie groß ein Gebiet werden darf: je zwei Level eine Klasse mehr (2. Level Bezirkscup … 11. Level Winterspiele)
+    const compCap = () => Math.min(COMP_TIERS.length - 1, Math.floor((compLvl() + 2) / 2));
+    /** Zuschauerplätze der größten Strecke dieser Art (Tribünen-Ausbau `STANDS`). */
+    const compSeats = (type) => { let n = 0; for (const b of placedBuildings) if (b.type === type) n = Math.max(n, STANDS[b.mesh.userData.stand | 0].seats); return n; };
+    const courseAt = (wx, wz) => { const q = skiRunAt(wx, wz); return q && q.course ? placedBuildings.find(b => b.mesh === q.rn.mesh) || null : null; };
+    /** Wald roden, wo die Tribünen stehen (Streifen längs der Strecke, je Seite). */
+    function standClear(b) {
+        let rn = null;
+        for (const rt of guestRoutes) if (rt.runs) for (const r of rt.runs) if (r.mesh === b.mesh) rn = r;
+        const cs = COURSES[b.type], st = STANDS[b.mesh.userData.stand | 0];
+        if (!rn || !cs) return;
+        const z1 = rn.hl - COURSE_FIN + 1, z0 = z1 - st.len - 3, bA = rn.bendA || (() => 0);
+        for (const sd of st.both ? [-1, 1] : [1]) for (let off = cs.w + 2; off < cs.w + st.rows * 0.85 + 5; off += 4) {
+            const pts = [];
+            for (let z = z0; z <= z1 + 0.1; z += 4) { const ac = sd * off + bA(z); pts.push({ gx: rn.gx + rn.dx * z - rn.dy * ac, gy: rn.gy + rn.dy * z + rn.dx * ac }); }
+            clearForestAlongPath(pts);
+        }
+    }
+    function upgradeStand(b, log = true) {
+        const lv = (b.mesh.userData.stand | 0) + 1;
+        if (!STANDS[lv] || !b.mesh.userData.setStand) return false;
+        b.mesh.userData.setStand(lv);
+        standClear(b);
+        if (ev && ev.comp && ev.comp.d.need === b.type) b.mesh.userData.setCrowd(true);
+        if (log) logAction({ a: 'su', x: +b.rec.x.toFixed(2), z: +b.rec.z.toFixed(2) });
+        compShown = '';
+        return true;
+    }
     const COMP_LEAD = 15, COMP_SECS = 120, COMP_GROOM = 55;
     let onComp = null, compShown = '', compSaid = -1;
     const compLvl = () => ((level && level.isSandbox) || !Number.isFinite(level?.index) ? 99 : level.index);
@@ -5785,12 +5815,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function compNow() {
         const el = Object.keys(COMP_DISC).filter(k => COMP_DISC[k].min <= compLvl());
         if (!el.length) return null;
-        const d = COMP_DISC[el[(sim.compN || 0) % el.length]], tier = COMP_TIERS[Math.min(COMP_TIERS.length - 1, sim.compWon || 0)];
+        const d = COMP_DISC[el[(sim.compN || 0) % el.length]], tier = COMP_TIERS[Math.min(compCap(), sim.compWon || 0)];
         const beds = Math.round(totalBeds());
         const needs = [{ label: `${d.what} gebaut`, ok: built[d.need] > 0 }];
         if (tier.beds) needs.push({ label: `${tier.beds} Gästebetten (jetzt ${beds})`, ok: beds >= tier.beds });
+        const seats = d.race ? compSeats(d.need) : 0, want = Math.max(300, tier.seats);
+        if (d.race && tier.seats) needs.push({ label: `Tribünen für ${tier.seats.toLocaleString('de-DE')} Zuschauer (jetzt ${seats.toLocaleString('de-DE')})`, ok: seats >= tier.seats });
+        // Zuschauer: an den Rennstrecken so viele, wie Plätze da sind (bis ein Viertel über dem Soll), sonst Stehplätze
+        const crowd = Math.round(d.race ? Math.min(Math.max(seats, 300), want * 1.25) : want * 0.4), gate = crowd * tier.ticket;
         needs.push({ label: `Pistenzustand mindestens ${COMP_GROOM} % (jetzt ${Math.round(sim.groom)} %)`, ok: sim.groom >= COMP_GROOM });
-        return { d, tier, needs, name: `${tier.name} ${d.name}` };
+        return { d, tier, needs, crowd, gate, name: `${tier.name} ${d.name}` };
     }
     const compCrowd = (type, on) => { for (const b of placedBuildings) if (b.type === type && b.mesh.userData.setCrowd) b.mesh.userData.setCrowd(on); };
     const eur = (n) => n.toLocaleString('de-DE') + ' €';
@@ -5808,10 +5842,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             start() { eventBoost = 1.5; compCrowd(c.d.need, true); evSay('good', `Heute ist es so weit: ${c.name} bei uns! Die Tribüne ist voll, das Fernsehen ist da.`); },
             end() {
                 eventBoost = 1; compCrowd(c.d.need, false);
-                const rk = c.d.race ? ev0rank : 0, sum = Math.round(c.tier.prize * (1 + rk * 0.15));
+                const rk = c.d.race ? ev0rank : 0, sum = Math.round(c.tier.prize * (1 + rk * 0.15)) + c.gate;
                 evPay(sum); sim.reput = Math.min(1, (sim.reput || 0) + 0.04);
                 sim.compWon = (sim.compWon || 0) + 1; sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
-                evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : ''}. ${eur(sum)} Preis- und Fernsehgelder, und unser Ruf steigt.`);
+                evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : ''}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
             }
         };
         ev = { def, key: 'comp', comp: c, left: def.secs, secs: def.secs };
@@ -5826,11 +5860,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (!guestRoutes.some(r => r.kind === 'lift') || !guestRoutes.some(r => r.kind === 'piste')) return;      // erst wenn das Gebiet läuft
             sim.compDay = day + COMP_LEAD + (sim.compN ? 0 : 3); compSaid = -1;
             const miss = c.needs.filter(n => !n.ok);
-            evSay('tip', `Post vom Skiverband: am Tag ${sim.compDay}, in ${sim.compDay - day} Tagen, sollen wir die ${c.name} ausrichten. ${miss.length ? 'Bis dahin brauchen wir: ' + miss.map(n => n.label).join(', ') + '.' : 'Es steht schon alles – nur die Pisten in Schuss halten.'} Zu holen: ${eur(c.tier.prize)}.`);
+            evSay('tip', `Post vom Skiverband: am Tag ${sim.compDay}, in ${sim.compDay - day} Tagen, sollen wir die ${c.name} ausrichten. ${miss.length ? 'Bis dahin brauchen wir: ' + miss.map(n => n.label).join(', ') + '.' : 'Es steht schon alles – nur die Pisten in Schuss halten.'} Zu holen: ${eur(c.tier.prize + c.gate)} mit Eintritt.`);
         }
         const left = running ? 0 : sim.compDay - day;
         if (onComp) {
-            const out = { name: running ? ev.comp.name : c.name, day: sim.compDay, today: day, left, running, prize: c.tier.prize, needs: running ? [] : c.needs };
+            const out = { name: running ? ev.comp.name : c.name, day: sim.compDay, today: day, left, running, prize: c.tier.prize, gate: c.gate, crowd: c.crowd, needs: running ? [] : c.needs };
             const key = JSON.stringify(out);
             if (key !== compShown) { compShown = key; onComp(out); }
         }
@@ -7832,7 +7866,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
+            comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z) => skiRunAt(x, z), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
@@ -10801,10 +10835,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 while (g.children.length) g.remove(g.children[0]);
                 placeY = yAtSmooth(gr.gx, gr.gy);
                 const sy0 = Math.sin(placeRot), cy0 = Math.cos(placeRot), bA = run && run.bendA ? run.bendA : (() => 0);
-                const m = makeCompCourse(type, { bend: (z) => -bA(z),
-                    ground: (lx, lz) => yAtSmooth((wx + lx * cy0 + lz * sy0 + half) / tile, (wz - lx * sy0 + lz * cy0 + half) / tile) - placeY - 0.05 });
-                while (m.children.length) g.add(m.children[0]);
-                Object.assign(g.userData, m.userData);
+                const y0 = placeY;
+                // Tribünen-Ausbau baut das Modell neu (`setStand`); `update` bleibt dieselbe Funktion, weil sie in `updaters` steht
+                const mk = (stand) => {
+                    while (g.children.length) g.remove(g.children[0]);
+                    const m = makeCompCourse(type, { stand, bend: (z) => -bA(z),
+                        ground: (lx, lz) => yAtSmooth((wx + lx * cy0 + lz * sy0 + half) / tile, (wz - lx * sy0 + lz * cy0 + half) / tile) - y0 - 0.05 });
+                    while (m.children.length) g.add(m.children[0]);
+                    Object.assign(g.userData, m.userData);
+                    g.userData.upd = m.userData.update; g.userData.update = (t) => g.userData.upd(t);
+                };
+                mk(0); g.userData.setStand = mk;
             }
             if (PARK[type]) g.add(makeParkSnow({ type, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r }, placeY + 0.05));
             if (type === 'halfpipe') {
@@ -11326,6 +11367,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             setPending({ kind: 'flood', piste: prt, cost: fc, ok: !why, why, label: 'Piste ' + prt.no + ' · ' + floodMasts(prt) + ' Masten' });
             return;
         }
+        if (terraMode === 'stand') {
+            // Tribünen ausbauen: Wettkampfstrecke antippen, die nächste Stufe kommt nach der Bestätigung
+            const cb = courseAt(pt.x, pt.z);
+            if (!cb) { if (onToast) onToast('Tribünen: eine Wettkampfstrecke antippen'); setPending(null); return; }
+            const lv = (cb.mesh.userData.stand | 0) + 1, S = STANDS[lv];
+            if (!S) { if (onToast) onToast('Hier steht schon die größte Arena'); setPending(null); return; }
+            const why = money < S.cost ? 'zu wenig Geld' : null;
+            if (why && onToast) onToast('Geht hier nicht: ' + why);
+            setPending({ kind: 'stand', b: cb, cost: S.cost, ok: !why, why, label: `${S.name} · ${S.seats.toLocaleString('de-DE')} Plätze` });
+            return;
+        }
         if (terraMode === 'mid') {
             const lrt = liftRouteAt(g2.gx, g2.gy);
             if (!lrt) { if (onToast) onToast('Mittelstation: die Trasse einer Bahn antippen'); setPending(null); return; }
@@ -11354,6 +11406,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (p.kind === 'flood') {
             const fc = floodCost(p.piste);
             if (money >= fc && lightPiste(p.piste)) { money -= fc; sim.dayCost += fc; if (onMoney) onMoney(money); if (onToast) onToast('Flutlicht steht – abends wird hier gefahren'); }
+            return;
+        }
+        if (p.kind === 'stand') {
+            const S = STANDS[(p.b.mesh.userData.stand | 0) + 1];
+            if (S && money >= S.cost && upgradeStand(p.b)) { money -= S.cost; sim.dayCost += S.cost; if (onMoney) onMoney(money); if (onToast) onToast(`${S.name} steht – Platz für ${S.seats.toLocaleString('de-DE')} Zuschauer`); }
             return;
         }
         if (p.kind === 'mid') {
@@ -11645,7 +11702,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (onSki) onSki(skiPick ? { picking: true, hint: '' } : null);
     };
     dropSki = (pt) => {
-        const why = skiRun.start(pt.x, pt.z);
+        // Auf einer Wettkampfstrecke abgesetzt: Start oben im Starthaus, Blick die Strecke hinunter
+        const cq = skiRunAt(pt.x, pt.z);
+        let why;
+        if (cq && cq.course) {
+            const rn = cq.rn, al = -rn.hl + 0.5, ac = rn.bendA ? rn.bendA(al) : 0;
+            why = skiRun.start((rn.gx + rn.dx * al - rn.dy * ac) * tile - half, (rn.gy + rn.dy * al + rn.dx * ac) * tile - half, { th: cq.axis, drop: 0.25, say: `${cq.label}: du stehst im Starthaus – „vorwärts“ und los` });
+        } else why = skiRun.start(pt.x, pt.z);
         if (why) { if (onSki) onSki({ picking: true, hint: why }); return; }
         skiPick = false;
         orbit.setEnabled(false);
@@ -11892,6 +11955,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     if (id >= 1 && id <= LAND_K && !landOwned[id]) { landOwned[id] = 1; landBought++; ok = true; }
                     else if (id >= 0 && id <= LAND_K && landOwned[id]) ok = true;
+                } else if (a.a === 'su') {
+                    const cb = placedBuildings.find(b => COURSES[b.type] && Math.hypot(b.rec.x - a.x, b.rec.z - a.z) < 1.5);
+                    if (cb) ok = !!upgradeStand(cb, false);
                 } else if (a.a === 'ms') {
                     const lrt = guestRoutes.find(r => r.kind === 'lift' && r.rm && Math.hypot(r.rm.a.x - a.x, r.rm.a.z - a.z) < 1.5);
                     if (lrt) ok = !!buildMid(lrt, a.f, false);
@@ -11973,7 +12039,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setBuild(type){ deselect(); currentBuild = type; demolishMode = false; endLift(); endPiste(); endRoad(); showParcelGrid(!!type); if (!type) { hideSnowRange(); hideDirArrow(); } if (type) makeGhost(type); else if (ghost) { scene.remove(ghost); ghost = null; } },
         deselect(){ deselect(); },
         /** Gelände-Werkzeug wählen: 'flat' | 'up' | 'down' oder null. */
-        setTerra(kind){ terraMode = (TERRA[kind] || kind === 'flood' || kind === 'mid') ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
+        setTerra(kind){ terraMode = (TERRA[kind] || kind === 'flood' || kind === 'mid' || kind === 'stand') ? kind : null; setTerraMark(null); if (terraMode) { deselect(); currentBuild = null; demolishMode = false; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } } else if (pending && pending.kind === 'terra') setPending(null); },
         setDemolish(on){ deselect(); demolishMode = on; currentBuild = null; endLift(); endPiste(); endRoad(); if (ghost) { scene.remove(ghost); ghost = null; } },
         setLift(on, kind, cfg){
             deselect(); endLift(); endPiste(); endRoad();

@@ -58,7 +58,7 @@ const UNLOCK = {
     garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, rodel: 1, biathlon: 1, paraglide: 1, skijump: 3,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
-    garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2, race_sl: 2, race_gs: 3, race_dh: 5,
+    garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2, race_sl: 2, race_gs: 3, race_dh: 5, stand: 2,
     // ab dem 4. Level
     liftmega: 3, lifttramxl: 3, sterne: 3, disco: 3, skybar: 2, hotel_resort: 3, hotel_lux: 3, hotel_mega: 5, chalet_lux: 3,
     garage5_4: 3, garage6_2: 3, garage6_4: 3, hospital: 3, therme: 3, funpark_l: 3,
@@ -196,6 +196,7 @@ const CATEGORIES = [
             { key: 'race_sl', tool: 'build', icon: '🚩', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Slalom', cost: 240000 },
             { key: 'race_gs', tool: 'build', icon: '🏁', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Riesenslalom', cost: 420000 },
             { key: 'race_dh', tool: 'build', icon: '⏱️', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Abfahrt', cost: 680000 },
+            { key: 'stand', tool: 'terra', kind: 'stand', icon: '🏟️', name: 'Tribünen ausbauen', cost: 'ab €150k' },
             { key: 'biathlon',   tool: 'build', icon: '🎯', name: 'Biathlon-Schießstand', cost: 160000 },
             { key: 'paraglide',  tool: 'build', icon: '🪂', name: 'Gleitschirm-Startplatz', cost: 68000 },
             { key: 'heliport',   tool: 'build', icon: '🚁', name: 'Heliport (Rundflüge)', cost: 260000 },
@@ -484,6 +485,7 @@ const ConfirmBar = ({ p, fmt, onOk, onCancel, onRotate, onUndo }) => {
     if (p.kind === 'liftStart') sub = 'Jetzt die Bergstation antippen';
     else if (p.kind === 'roadStart') sub = 'Jetzt das Ende antippen';
     else if (p.kind === 'demolish') sub = (p.label ? p.label + ' · ' : '') + 'Erstattung ' + fmt(Math.abs(p.cost || 0));
+    else if (p.kind === 'stand') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
     else if (p.kind === 'mid') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
     else if (p.kind === 'flood') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
     else if (p.kind === 'terra') sub = (p.label || '') + ' · ' + fmt(p.cost || 0);
@@ -1519,6 +1521,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         if (activeItem.tool === 'piste') return touch
             ? 'Piste: Punkt für Punkt bergab antippen, dann mit ✓ bauen'
             : 'Piste zeichnen: pro Klick ein Kurvenpunkt · Doppelklick beendet · Schwierigkeit ergibt sich aus dem Gefälle';
+        if (activeItem.tool === 'terra' && activeItem.kind === 'stand') return 'Tribünen ausbauen: eine Wettkampfstrecke ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – je Ausbau mehr Zuschauerplätze. Große Wettkämpfe verlangen große Tribünen.';
         if (activeItem.tool === 'terra' && activeItem.kind === 'mid') return 'Mittelstation: die Trasse einer Sessel- oder Kabinenbahn im mittleren Teil ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – dort steigt ein Teil der Gäste aus.';
         if (activeItem.tool === 'terra' && activeItem.kind === 'flood') return 'Flutlicht: eine fertige Piste ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – Masten an beiden Rändern, abends wird dort gefahren.';
         if (activeItem.tool === 'terra') return 'Gelände formen: Stelle ' + (touch ? 'antippen' : 'anklicken') + ', der gelbe Ring zeigt den Bereich – dann mit ✓ bestätigen. Nicht unter Gebäuden, im Wasser oder dicht an einer Bahn.';

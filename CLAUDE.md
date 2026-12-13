@@ -1124,6 +1124,24 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Funk erinnert 5 Tage und 1 Tag vorher. HUD: Punkt „Wettkampf in N T“ in der `GameIsland` (`setOnComp`, Prop `comp`) mit
   Abhakliste. Spielstand: `dayNo`, `compN`, `compDay`, `compWon` in `SIM_KEYS`. Level 1 hat keine Wettkämpfe.
   Prüfen: `__mtCam.comp()`, `dayAdd(n)`, `compIn(tage)`, `compTick()`, `eventStep(dt)`.
+- **Tribünen, Klassen bis „Winterspiele“, Start im Starthaus, Lenkhilfe** (Dez. 2026, Wunsch: Tribünen am Hang, Wettkämpfe je
+  Level verschieden groß „von Vereinsmeisterschaft bis Olympia“, Zuschauerkapazität und Preis nach Level, Start am Starthaus,
+  „ein bisschen adaptiver durch die Strecke“): `STANDS` in `RaceCourse3D.js` = sechs Ausbaustufen der Tribünen im Zielraum
+  (300 / 1.500 / 5.000 / 12.000 / 25.000 / 40.000 Plätze; Preis je Stufe 150.000 … 3,2 Mio. €). Gebaut in Abschnitten, jeder auf
+  seiner Geländehöhe (treppen sich den Hang hinunter), ab Stufe 2 beidseitig, kleine mit Dach, große mit Lichtmasten;
+  Zuschauer sitzen auf `seatAt`. Werkzeug „Tribünen ausbauen“ (Menü „Extras“, `tool: 'terra'`, `kind: 'stand'`, wie die
+  Mittelstation): Strecke anklicken → bestätigen → nächste Stufe (`upgradeStand` baut das Modell über `userData.setStand` neu
+  und rodet den Wald dort, `standClear`). `userData.update` der Strecke ist ein fester Umschlag um `upd` (die Funktion steht
+  in `updaters`). Spielstand-Aktion `su` (Ort der Strecke, je Stufe eine). `COMP_TIERS` hat sieben Klassen mit `seats`
+  (Tribünenplätze, nur bei Slalom/RS/Abfahrt verlangt), `beds`, `prize`, `ticket`; `compCap()` deckelt die Klasse nach Level
+  (je zwei Level eine mehr: 2. Level Bezirkscup … 11. Level und Sandbox Winterspiele). Der Name „Olympia“ wird NICHT benutzt
+  (geschützt) – es heißt „Winterspiele“. Einnahmen = Preisgeld + Eintritt (`crowd × ticket`; an Rennstrecken so viele
+  Zuschauer wie Plätze, höchstens ein Viertel über dem Soll). Prüfen: `__mtCam.standUp(n)`.
+  Selbst fahren: wer sich auf einer Wettkampfstrecke absetzt, steht oben im Starthaus mit Blick bergab (`dropSki` →
+  `skiRun.start(x, z, { th, drop, say })`; Prüfen: `__mtCam.dropSki(x, z)`). Lenkhilfe (`SkiRun.js`, nach der Lenkzeile):
+  im Rennen auf einer Wettkampfstrecke zieht die Figur von selbst auf einen Punkt voraus auf der Linie außen von Tor zu Tor
+  (80 % der Drehrate ohne Eingabe, 30 % wenn der Spieler lenkt). Gemessen auf sehr steilem Testhang ohne jede Eingabe: Slalom
+  7 von 9 Toren, Riesenslalom 7 von 11 – eine Hilfe, kein Autopilot. Ob sie so gewollt ist: Urteil des Nutzers einholen.
 
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote

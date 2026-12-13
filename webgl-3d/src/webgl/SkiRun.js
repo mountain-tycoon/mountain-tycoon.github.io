@@ -803,6 +803,21 @@ export function createSkiRun(deps) {
         // Lenken: im Stand auf der Stelle, mit dem Tempo weitere Bögen
         const yawMax = (1.75 / (1 + v * 0.05)) * skiT.agile;
         th -= steerS * yawMax * (air ? (jump && jump.tricks ? 0 : 0.25) : 1 - 0.35 * deepS * (1 - 0.7 * skiT.float)) * dt;
+        // LENKHILFE auf der Wettkampfstrecke: die Figur zieht von selbst sanft auf die Linie außen um das nächste Tor.
+        // Wer selbst lenkt, bestimmt – dann hilft sie nur noch wenig mit.
+        if (race && curRun && curRun.course && !air && v > 2 && race.next < race.gates.length) {
+            // Zielpunkt ein Stück voraus auf der Linie, die außen von Tor zu Tor schwingt (weicher Übergang dazwischen)
+            const G = race.gates, n = race.next, out = (g) => g.across + (g.sg || 1) * 0.8;
+            const look = Math.max(3, v * 0.38), al = curRun.along + look;
+            let k1 = n; while (k1 < G.length - 1 && G[k1].along < al) k1++;
+            const g1 = G[k1], g0 = k1 > 0 ? G[k1 - 1] : null;
+            let tc = out(g1);
+            if (g0 && al < g1.along) { const f = clamp((al - g0.along) / Math.max(0.1, g1.along - g0.along), 0, 1), w = 0.5 - 0.5 * Math.cos(Math.PI * f); tc = out(g0) * (1 - w) + tc * w; }
+            const dA = look, dC = tc - curRun.across;
+            const want = Math.atan2(Math.sin(curRun.axis) * dA + curRun.px * dC, Math.cos(curRun.axis) * dA + curRun.pz * dC);
+            const d = Math.atan2(Math.sin(want - th), Math.cos(want - th)), k = (Math.abs(steerS) > 0.15 ? 0.3 : 0.8) * yawMax * dt;
+            th += clamp(d, -k, k);
+        }
         {   // Carving: passt der gefahrene Bogen zum Radius des Skis?
             const om = Math.abs(steerS) * yawMax, rT = om > 0.03 ? v / om : 1e6, R = skiT.r / M_U, rMin = R * 0.5 / (skiT.grip || 1), rMax = R * 1.7;
             const turning = !air && !ice && v > 2.5 && Math.abs(steerS) > 0.1;
@@ -2080,7 +2095,7 @@ export function createSkiRun(deps) {
          * Die Figur an einer frei gewählten Stelle absetzen: sie fällt aus kurzer Höhe in den Schnee.
          * Liefert einen Grund (Text), wenn dort kein Platz ist – dann startet nichts.
          */
-        start(wx, wz) {
+        start(wx, wz, o = {}) {
             if (on) return null;
             const x = clamp(wx, -half + 3, half - 3), z = clamp(wz, -half + 3, half - 3);
             const why = blockedAt(x, z);
@@ -2089,13 +2104,14 @@ export function createSkiRun(deps) {
             sport = deps.loipeAt?.(x, z) ? 'nordic' : 'alpin'; sportT = 0;
             dress(sport);
             resetPose();
-            place(x, z, 0); th = camTh = deps.loipeDir?.(x, z) ?? fallLine(x, z);       // auf der Loipe gleich in Laufrichtung
+            place(x, z, 0); th = camTh = o.th ?? deps.loipeDir?.(x, z) ?? fallLine(x, z);       // auf der Loipe gleich in Laufrichtung
             const dx = Math.sin(th), dz = Math.cos(th);
             camPos.set(x - dx * 5, pos.y + 2.4, z - dz * 5); camLook.set(x + dx * 5, pos.y + 0.8, z + dz * 5);
-            pos.y += 4.5; air = true; vy = 0;             // fallen lassen
+            pos.y += o.drop ?? 4.5; air = true; vy = 0;             // fallen lassen (im Starthaus nur ein Hauch – dort ist ein Dach)
             scene.add(mesh); scene.add(dust); scene.add(tow); scene.add(trail); tow.visible = false; clearDust(); clearTrail(); fov0 = camera.fov; camRoll = 0;
             on = true; ride = null; offer = null; hutOffer = null; rest = null; shoot = null; rangeOffer = null; pulse = 68; skating = false; nordic = false; ice = false; sled = false; sledT = 0; iceTip = false; brakeHeld = false; autoSk = false; power = 0; spent = false; spentAcc = 0; powerTip = false; glide = null; launchOffer = null; jump = null; race = null; curRun = null; crashT = 0; score = 0; hintT = 0; bumpT = 0; emitT = 0;
             sound.start();
+            if (o.say) say(o.say, 4);
             keys.clear(); Object.assign(input, { left: false, right: false, brake: false, tuck: false, up: false, down: false });
             ac = new AbortController();
             const sig = { signal: ac.signal };
