@@ -25,6 +25,7 @@ V2B = ('[intro]\nOoh, ooh\n\n[verse]\nLast chair swinging in the evening light\n
 V2C = ('[verse]\nEdges sharp, the piste is clean\nMountain radio, turn it up to green\n\n[chorus]\nBerg-funk, on the radio\nBerg-funk, here we go\nBerg-funk, feel the snow\nNa na na na, here we go\n\n[instrumental break]\n\n[chorus]\nBerg-funk, on the radio\nBerg-funk, here we go\nBerg-funk, feel the snow\nNa na na na, here we go')
 V2D = ('[verse]\nSpring snow, sunglasses on\nOne more run and the day is gone\nKeep it cool, keep it slow\nThe mountain already knows\n\n[chorus]\nHol-la-di-o, di-ri\nHol-la-ra-di-ri, di-jo\n\n[verse]\nHut on the ridge, smoke in the air\nBoots unbuckled, I don\'t care\n\n[chorus]\nHol-la-di-o, di-ri\nHol-la-ra-di-ri, di-jo\n\n[outro]\nHol-la-di-o')
 V2E = ('[chorus]\nHey! Hey! One more round\nHey! Hey! Stomp the ground\nHey! Hey! La la la la\nHey! Hey! La la la\n\n[instrumental break]\n\n[chorus]\nHey! Hey! One more round\nHey! Hey! Stomp the ground\nHey! Hey! La la la la\nHey! Hey! La la la')
+V2F = ('[intro]\nOh-oh, oh-oh\n\n[verse]\nSun goes down behind the ridge\nBass comes up across the bridge\n\n[chorus]\nOh-oh, the mountain glows\nOh-oh, and the bassline rolls\nOh-oh, the mountain glows\nOh-oh, here we go\n\n[instrumental break]\n\n[chorus]\nOh-oh, the mountain glows\nOh-oh, and the bassline rolls\nOh-oh, the mountain glows\nOh-oh, here we go\n\n[outro]\nOh-oh, oh-oh')
 T = {
     'almtape':     (SIG + 'lo-fi chillhop instrumental, mellow rhodes electric piano, soft boom bap drums, round warm bass, relaxed, snowy mountain morning, 84 bpm', INS),
     'sennerin':    (SIG + 'lo-fi hip hop instrumental, chopped accordion sample, dusty boom bap drums, upright bass, cowbell, laid back, cozy, 80 bpm', INS),
@@ -46,6 +47,10 @@ T = {
     'schussfahrt': (SIG + 'electro punk funk instrumental, distorted synth bass riff, fast breakbeat drums, hammered dulcimer hook, sirens, gritty, downhill rush, 132 bpm', INS),
     'mondgondel':  (SIG + 'ambient dub instrumental, melodica far away, slow echoing rimshots, warm sub bass, glockenspiel, night sky, spacious, sleepy, 70 bpm', INS),
     'huettendub':  (SIG + MV + 'dub polka, accordion skank, tuba dub bassline, melodica, rowdy male group chant hey, boom bap drums, cheerful, mountain hut party, 104 bpm', V2E),
+    # --- Dez. 2026, Wunsch: „mehr Bassbeat, melodischer, progressiver, muss gut ins Ohr gehen“
+    'bassgipfel':  (SIG + 'melodic progressive house instrumental, deep punchy bassline, strong four on the floor kick, catchy memorable lead melody, plucked synth hook, long uplifting build up, warm pads, euphoric drop, 122 bpm', INS),
+    'tiefschnee':  (SIG + 'melodic deep house instrumental, heavy rolling sub bass groove, bouncy kick and bass, catchy whistled hook melody, hammered dulcimer riff, progressive arrangement, builds layer by layer, sunny, 118 bpm', INS),
+    'abendrot':    (SIG + MV + 'melodic progressive electronica, big warm bass beat, catchy sing along hook, arpeggiated synth melody, gradual build, emotional chord progression, hopeful, 110 bpm', V2F),
     'stubenbeat':  (SIG + 'lo-fi polka beat, accordion, alpine yodeling vocals, boom bap drums with oom-pah bass, tuba, cheerful, mountain hut party, 108 bpm', YO),
 }
 

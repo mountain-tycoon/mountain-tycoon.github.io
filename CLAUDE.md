@@ -958,6 +958,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `MV` (verzerrte Männerstimme wie durchs Megafon). Neu erzeugt sind bisher `firnjodler` und `talstation` (CPU-Space, je 40 s);
   `bergfunk`, `sesselblues` (beide mit `MV` neu) und `huettendub` („Hütten-Dub“, Lage Hütte, in `TAPES`) sind seit 13. Dez. erzeugt,
   je 90 s. Damit ist Vol. 2 vollständig; gehört hat die drei hier niemand – Urteil des Nutzers einholen.
+  Drei weitere (13. Dez., Wunsch: „mehr Bassbeat, melodischer, progressiver, muss gut ins Ohr gehen“): `bassgipfel` (Fahren und
+  Aufbau), `tiefschnee`, `abendrot` (mit Männerstimme, Text `V2F`) – melodischer Progressive/Deep House auf der Klangsignatur.
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
