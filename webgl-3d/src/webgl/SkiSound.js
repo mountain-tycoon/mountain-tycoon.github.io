@@ -110,8 +110,8 @@ export function createSkiSound() {
             const muffle = s.cabin ? 0.3 : 1;
             to(parts.wind.g.gain, (s.ride ? 0.05 : 0.015 + sp * sp * 0.36) * muffle + (s.air ? 0.05 : 0));
             to(parts.wind.f.frequency, s.cabin ? 260 : 320 + sp * 1500);
-            const grip = s.ride || s.air || !s.snow ? 0 : Math.min(1, s.carve) * (0.1 + sp * 0.5) + sp * 0.035;
-            to(parts.edge.g.gain, grip * 0.5, 0.06);
+            const grip = s.ride || s.air || !s.snow ? 0 : Math.min(1, s.carve) * (0.14 + sp * 0.56) + sp * 0.07;      // Schnee unter den Ski: auch geradeaus ein leises Rauschen
+            to(parts.edge.g.gain, grip * 0.78, 0.06);
             to(parts.edge.f.frequency, 1700 + sp * 2200);
             // Eis (Rennpiste, zerfahrene Piste): in der Kurve ein hartes, hohes Kratzen der Kanten, das mit dem Druck flattert
             const ice = (s.ice || 0) * (s.ride || s.air || !s.snow ? 0 : Math.min(1, Math.max(0, s.carve - 0.12) * 1.5) * (0.25 + sp * 0.75));

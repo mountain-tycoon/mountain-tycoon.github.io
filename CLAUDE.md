@@ -1237,6 +1237,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Strecke (Seite zur Streckenmitte, lange Brennweite), die Stange kippt noch einmal; danach `show` mit Tafel. Jede neue Eingabe
   überspringt. HUD: Zweig `replay` in `RaceCard` (Balken, „Die besten Momente“), die Klasse `mt-replay` an der Wurzel blendet das übrige
   HUD aus. Prüfen: `ski().__comp()` (`clip`, `ri`).
+- **Rennen: Kurvenlage, Schneefahne, Flaggenwerbung, früher Stangenschlag** (Dez. 2026, Wunsch des Nutzers; `asS`, `raceS`, `punchGate` in
+  `SkiRun.js`): die Lenkhilfe dreht `th` direkt, ohne `steerS` – die Figur stand deshalb im Rennen fast aufrecht. Ihr Ausschlag wird jetzt
+  als Lenkausschlag gemerkt (`asS`) und zählt im Rennen für Schräglage (kräftiger, Deckel 1,12 rad) und Staub mit. Scharfe Bögen im Rennen
+  (`sharp`) werfen eine dichtere, weiter seitliche, weiterhin FLACHE Fahne (Vorrat `DUST_N` 700, Staub rein weiß). Stangenschlag: beginnt
+  rund 0,36 s VOR dem Slalomtor (einmal je Tor: `punchGate`), dauert rund 0,8 s mit weicher Hüllkurve (Höhepunkt am Tor) – vorher ein
+  kurzer Ruck erst am Tor. Flaggentore (RS, Abfahrt) tragen in der Tuchmitte einen kleinen weißen Schriftzug einer erfundenen Marke
+  (`flagAdGeo`, `flagAdMat` in `RaceCourse3D.js`, aus `SPONSORS`; hängt am Kippgelenk). Schneegeräusch (`edge` in `SkiSound.js`) rund
+  die Hälfte lauter, auch geradeaus ein leises Rauschen – gehört hat es hier niemand.
 - **Nebelfetzen** (Dez. 2026, Wunsch: „ganz kleine, flaue Wolken bzw. Nebelfelder, die manchmal durch die Berge ziehen“; `Mist3D.js`,
   `updateMist` in der Szene, ab Stufe 3): neun Felder aus je 15 weichen, flachen Tafeln (EIN Netz, ein Zeichenaufruf, Lage der Felder als
   Uniform-Feld), entstehen an Hängen in mittlerer Höhe, ziehen mit dem Wind, lösen sich nach ein bis zwei Minuten auf und entstehen

@@ -73,6 +73,7 @@ export function createSkiRun(deps) {
     let striding = false;       // geht gerade Schritt für Schritt (auch auf Ski, im Stand oder bergauf)
     let lastGround = 0;
     let steerS = 0, tuckS = 0, brakeS = 0;
+    let asS = 0, raceS = 0, punchGate = -1;                      // Rennen: Lenkung der Lenkhilfe als Lenkausschlag (für Schräglage und Staub), Rennhaltung 0…1, Tor des laufenden Stangenschlags
     let wildS = 0, wildLast = 0, punch = 0, punchL = false;      // Slalom: wildes Lenken (0…1); Schlag gegen die Kippstange (1 → 0) und mit welcher Hand
     let stopS = 0, stopSide = 1;            // Querstopp: Ski quer zur Fahrt (0…1) und nach welcher Seite
     let camTh = 0;
@@ -246,7 +247,7 @@ export function createSkiRun(deps) {
     // ===== SCHNEESTAUB =====
     // Ein kleiner Vorrat an Flocken, die hinter den Skiern aufstieben: beim Fahren ein feiner
     // Schleier, in der Kurve und beim Bremsen eine Fahne zur Außenseite.
-    const DUST_N = 460;
+    const DUST_N = 700;
     const dustPos = new Float32Array(DUST_N * 3).fill(-1e5), dustVel = new Float32Array(DUST_N * 3), dustLife = new Float32Array(DUST_N);
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -257,7 +258,7 @@ export function createSkiRun(deps) {
         g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
         return new THREE.CanvasTexture(c);
     })();
-    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xeaf1fb, size: 0.42, sizeAttenuation: true, map: dustTex,
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.42, sizeAttenuation: true, map: dustTex,
         transparent: true, opacity: 0.7, depthWrite: false }));
     dust.frustumCulled = false;
     let dustNext = 0, dustAcc = 0;
@@ -283,7 +284,7 @@ export function createSkiRun(deps) {
             dustVel[i * 3] *= k; dustVel[i * 3 + 2] *= k; dustVel[i * 3 + 1] -= (3.4 - deepS * 1.2) * dt;      // Pulverschnee schwebt länger
             dustPos[i * 3] += dustVel[i * 3] * dt; dustPos[i * 3 + 1] += dustVel[i * 3 + 1] * dt; dustPos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
         }
-        dust.material.size = 0.3 + deepS * 0.16; dust.material.opacity = 0.7 + deepS * 0.2;
+        dust.material.size = 0.3 + deepS * 0.16 + 0.1 * raceS * Math.min(1, Math.abs(steerS + asS)); dust.material.opacity = 0.7 + deepS * 0.2;
         dustGeo.attributes.position.needsUpdate = true;
     };
     /** Power Carve: die Innenhand schleift durch den Schnee – kleine, flache Fahne an der Hand. */
@@ -556,6 +557,7 @@ export function createSkiRun(deps) {
         'V. Rifflkogel', 'O. Tannwald', 'I. Schneeberg', 'G. Pizolana', 'W. Kargletscher', 'U. Morgenthal', 'Y. Firnstett', 'Z. Hochegg',
         'Q. Lärchner', 'X. Blauspitz', 'A. Seewinkel', 'M. Kammlach', 'J. Rotwand', 'S. Edelgrat', 'T. Silberkar', 'L. Zirbner'];
     const beginRace = (q) => {
+        punchGate = -1;
         race = { key: q.key, t: 0, pen: 0, next: 0, hit: 0, gates: q.gates || [], prev: q.along, rec: [], recT: 0, par: q.par || 0 };
     };
     /** Ins Starthaus stellen und den Countdown beginnen. `q` = Auskunft von `runAt` über eine Wettkampfstrecke. */
@@ -977,6 +979,7 @@ export function createSkiRun(deps) {
         th -= steerS * yawMax * (air ? (jump && jump.tricks ? 0 : 0.25) : 1 - 0.35 * deepS * (1 - 0.7 * skiT.float)) * dt;
         // LENKHILFE auf der Wettkampfstrecke: die Figur zieht von selbst sanft auf die Linie außen um das nächste Tor.
         // Wer selbst lenkt, bestimmt – dann hilft sie nur noch wenig mit.
+        let asNow = 0;
         if (race && curRun && curRun.course && !air && v > 2 && race.gates.length > 1) {
             // Zielpunkt ein Stück voraus auf der Linie, die außen von Tor zu Tor schwingt (weicher Übergang dazwischen)
             const G = race.gates, n = race.next, sl = curRun.course === 'race_sl', out = (g) => g.across + (g.sg || 1) * (sl ? 0.5 : 0.8);
@@ -994,8 +997,8 @@ export function createSkiRun(deps) {
                 // Slalom: die Figur fährt von selbst dicht an jede Stange – es sei denn, sie ist viel zu schnell oder der Spieler
                 // reißt wild am Lenker (`wildS`: schnelle Lenkwechsel)
                 k = (sl ? (Math.abs(steerS) > 0.15 ? 0.55 : 0.95) * (1 - 0.8 * wildS) : (Math.abs(steerS) > 0.15 ? 0.22 : 0.5)) * hk * yawMax * dt;
-            th += clamp(d, -k, k);
-            if (sl && Math.abs(steerS) > 0.15) th += steerS * yawMax * 0.45 * (1 - wildS) * hk * dt;      // die eigene Lenkung zählt im Slalom nur noch halb – sonst lenkt man gegen die Hilfe an der Stange vorbei
+            th += clamp(d, -k, k); asNow = -clamp(d, -k, k) / Math.max(1e-5, yawMax * dt);
+            if (sl && Math.abs(steerS) > 0.15) { th += steerS * yawMax * 0.45 * (1 - wildS) * hk * dt; asNow -= steerS * 0.45 * (1 - wildS) * hk; }      // die eigene Lenkung zählt im Slalom nur noch halb – sonst lenkt man gegen die Hilfe an der Stange vorbei
             // UNAUFFÄLLIGE HILFE: liegt die Figur innen von der Linie, wird sie quer ein wenig hinausgezogen. Gebremst wird NICHT
             // mehr, und über dem Tempo, bei dem die Bögen gehen (`vEasy`), lässt alle Hilfe nach (`hk`): Vollgas kostet Tore.
             const al0 = curRun.along; let j1 = Math.min(n, G.length - 1), tn = out(G[j1]);
@@ -1129,15 +1132,19 @@ export function createSkiRun(deps) {
             if (snow && !walking && !ice && v > 0.5) { achieve(nordic ? 'aLoipe' : 'aSki', v * dt * 3.3);      // gefahrene Meter
                 if (wax.wax) { waxM += v * dt * 3.3; if (waxM > 250) { addWaxWear(waxM); waxM = 0; wax = getWax(); } } }
             // Schneestaub: mit dem Tempo mehr, in der Kurve und beim Bremsen eine Fahne
-            const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 * (0.3 + 2.4 * skidS + deepS) + brakeS * 18 + stopS * 46) * v) * (1 + 4.5 * deepS) : 0;       // geschnitten staubt es kaum, gerutscht kräftig
+            // RENNEN: die Lenkhilfe dreht die Figur, ohne dass gelenkt wird – ihr Ausschlag (`asS`) zählt für Schräglage und Staub mit;
+            // in scharfen Bögen wirft die Kante eine kräftige, flache Fahne zur Seite
+            asS += (asNow - asS) * ease(7, dt); raceS += ((race ? 1 : 0) - raceS) * ease(3, dt);
+            const turn = clamp(steerS + asS, -1.25, 1.25), sharp = raceS * clamp((Math.abs(turn) - 0.4) / 0.5, 0, 1);
+            const spray = snow && !ice && !walking && !striding && !skating && v > 1.5 ? (v * 8 + (Math.abs(steerS) * 14 * (0.3 + 2.4 * skidS + deepS) + brakeS * 18 + stopS * 46 + sharp * 44) * v) * (1 + 4.5 * deepS) : 0;       // geschnitten staubt es kaum, gerutscht kräftig
             // POWER CARVE: gut eine Sekunde sauber und schnell auf der Kante → die Innenhand geht in den Schnee
             const pc = snow && !air && !ice && !walking && !striding && !skating && !crashT && carveS > 0.42 && Math.abs(steerS) > 0.45 && v > 6 && tuckS < 0.3 && brakeS < 0.2;
             pcT = pc ? pcT + dt : air ? pcT : Math.max(0, pcT - dt * 4);          // ein kurzer Hüpfer bricht den Power Carve nicht ab
             pcS += ((pcT > 0.4 ? 1 : 0) - pcS) * ease(pcT > 0.4 ? 4 : 7, dt);
             if (pcS > 0.6) { pcM += v * dt * 3.3; if (pcM >= 25) { pcM -= 25; score += 10; } }       // je 25 m zehn Punkte
             handDust(dt);
-            stepDust(dt, Math.min(460, spray), clamp(steerS + stopSide * stopS * 1.2, -1.3, 1.3) * Math.min(1, v / 6));
-        } else { stepDust(dt, 0, 0); skating = false; autoSk = false; pcT = 0; pcS = 0; }
+            stepDust(dt, Math.min(460 + 240 * sharp, spray), clamp(turn * (1 + 0.6 * sharp) + stopSide * stopS * 1.2, -1.9, 1.9) * Math.min(1, v / 6));
+        } else { stepDust(dt, 0, 0); skating = false; autoSk = false; pcT = 0; pcS = 0; asS = 0; raceS = 0; }
         bumpT -= dt; boardT -= dt; brakeHeld = inp.brake;
         {   // Rodelbahn: aufsitzen, sobald man auf ihr fährt; absteigen erst nach einem Augenblick daneben
             const wantSled = !ride && !drive && !glide && !ice && !walking && !striding && !skating && !crashT && !tumble.active && rodelAt(pos.x, pos.z);
@@ -1252,6 +1259,11 @@ export function createSkiRun(deps) {
                 say(race.gates.length ? `${q.label || 'Riesentorlauf'} – ${race.gates.length} Tore, außen herum · die Zeit läuft` : 'Riesentorlauf – die Zeit läuft', 3);
                 sound.thump(0.25);
             } else if (race) {
+                // Slalom: der Schlag gegen die Stange beginnt gut eine Drittelsekunde VOR dem Tor – der Arm holt aus, trifft an der Stange und zieht durch
+                if (q.course === 'race_sl' && q.knock && race.next < race.gates.length && punchGate !== race.next && !air) {
+                    const gt = race.gates[race.next], dA = gt.along - q.along;
+                    if (dA < Math.max(1.2, v * 0.36) && Math.abs(q.across - gt.across) < 1.1) { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 1; punchGate = race.next; }
+                }
                 // Tore: jedes muss auf seiner Seite AUSSEN umfahren werden; wer innen durchsticht, bekommt Strafzeit
                 while (race.next < race.gates.length && q.along >= race.gates[race.next].along) {
                     const gt = race.gates[race.next], sg = gt.sg || Math.sign(gt.across) || 1;
@@ -1260,7 +1272,7 @@ export function createSkiRun(deps) {
                         q.knock(gt.i ?? race.next, 0, clamp(v / 9, 0.5, 1.2)); sound.thump(0.2);
                         // Slalom: die Stange steht innen – weggeschlagen wird sie mit der GEGENÜBERLIEGENDEN (äußeren) Hand quer vor dem Körper
                         if (race.ev) race.ev.push({ t: race.t, s: 10 + v, kind: 'gate', gi: gt.i ?? race.next, pw: clamp(v / 9, 0.5, 1.2), txt: `Tor ${race.next + 1}` });
-                        if (q.course === 'race_sl') { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 1; }
+                        if (q.course === 'race_sl' && punchGate !== race.next) { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 0.7; punchGate = race.next; }      // Notbehelf: der Schlag beginnt sonst schon VOR dem Tor (siehe unten)
                     }
                     if (race.prev < gt.along + 2 && sg * (q.across - gt.across) >= -(gt.tol ?? 0.5)) { race.hit++; sound.thump(0.12); }
                     else { race.pen += RACE_PEN; say(`Tor ${race.next + 1} verpasst · +${fmtS(RACE_PEN)}`, 1.6); sound.thump(0.6); }
@@ -1895,7 +1907,7 @@ export function createSkiRun(deps) {
         // im Tiefschnee sinkt die Figur ein – mit Tempo schwimmt sie auf
         mesh.position.set(pos.x, pos.y + 0.02 - (air ? 0 : deepS * 0.17 * (1 - 0.55 * Math.min(1, v / 9))), pos.z);
         const stK = stopS * stopS * (3 - 2 * stopS);
-        const lean = steerS * Math.min(0.68, 0.12 + v * 0.05) * (0.82 + 0.6 * carveS - 0.2 * skidS) * (1 + 0.28 * pcS) * (1 - stK)
+        const lean = clamp((steerS + asS * raceS) * Math.min(0.68 + 0.14 * raceS, (0.12 + v * 0.05) * (1 + 0.3 * raceS)) * (0.82 + 0.6 * Math.max(carveS, 0.7 * raceS) - 0.2 * skidS) * (1 + 0.28 * pcS), -1.12, 1.12) * (1 - stK)      // im Rennen liegt die Figur tiefer in der Kurve – auch wenn die Lenkhilfe dreht
             + stopSide * stK * Math.min(0.5, 0.2 + v * 0.03);                // Querstopp: gegen die Fahrt in den Hang gelehnt      // auf der Kante liegt die Figur tief in der Kurve, gerutscht steht sie aufrechter
         const pitch = ride || walking || striding ? 0 : -Math.atan(s) * (air ? 0.4 : 1);
         if (crashT > 0) {
@@ -2049,8 +2061,8 @@ export function createSkiRun(deps) {
         // Slalom: Schlag gegen die Kippstange – die äußere Faust schnellt quer vor den Körper nach vorn und zieht durch
         let crossL = 0, crossR = 0;
         if (punch > 0) {
-            punch = Math.max(0, punch - e * 3.4);
-            const k = Math.sin(Math.min(1, (1 - punch) * 1.8) * Math.PI);
+            punch = Math.max(0, punch - e * 1.25);                                 // rund 0,8 s: ausholen (bis zum Tor), treffen, weich zurück
+            const pp = 1 - punch, ss = (x) => x * x * (3 - 2 * x), k = pp < 0.45 ? ss(pp / 0.45) : 1 - ss((pp - 0.45) / 0.55);
             if (punchL) { armL += (-1.4 - armL) * k; elbL += (-0.7 - elbL) * k; poleL += (1.5 - poleL) * k; crossL = -1.25 * k; }
             else { armR += (-1.4 - armR) * k; elbR += (-0.7 - elbR) * k; poleR += (1.5 - poleR) * k; crossR = -1.25 * k; }
         }

@@ -101,6 +101,30 @@ function panelGateGeo() {
     GS_GEO = mergeSimple([a.toNonIndexed(), b.toNonIndexed(), f.toNonIndexed()]);
     return GS_GEO;
 }
+// Werbung auf der Torflagge: kleiner weißer Schriftzug einer erfundenen Marke in der Mitte des Tuchs, von beiden Seiten
+// lesbar (zwei Flächen knapp vor und hinter dem Tuch, EIN Netz). Hängt am Kippgelenk und kippt mit.
+let AD_GEO = null; const AD_MAT = [];
+function flagAdGeo() {
+    if (AD_GEO) return AD_GEO;
+    const a = new THREE.PlaneGeometry(0.66, 0.24), b = new THREE.PlaneGeometry(0.66, 0.24);
+    a.translate(0, 0, 0.016); b.rotateY(Math.PI); b.translate(0, 0, -0.016);
+    const pos = new Float32Array(36), nor = new Float32Array(36), uv = new Float32Array(24);
+    [a.toNonIndexed(), b.toNonIndexed()].forEach((q, i) => { pos.set(q.attributes.position.array, i * 18); nor.set(q.attributes.normal.array, i * 18); uv.set(q.attributes.uv.array, i * 12); });
+    AD_GEO = new THREE.BufferGeometry();
+    AD_GEO.setAttribute('position', new THREE.BufferAttribute(pos, 3)); AD_GEO.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); AD_GEO.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return AD_GEO;
+}
+function flagAdMat(i) {
+    if (AD_MAT[i]) return AD_MAT[i];
+    const c = document.createElement('canvas'); c.width = 280; c.height = 100;
+    const x = c.getContext('2d'), text = SPONSORS[i][0];
+    x.clearRect(0, 0, 280, 100); x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let px = 58; x.font = `900 ${px}px Arial, Helvetica, sans-serif`;
+    while (x.measureText(text).width > 262 && px > 18) { px -= 2; x.font = `900 ${px}px Arial, Helvetica, sans-serif`; }
+    x.fillText(text, 140, 50); x.fillRect(140 - 110, 50 + px * 0.58, 220, 5);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    return (AD_MAT[i] = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, roughness: 0.7, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 }));
+}
 function mergeSimple(list) {
     let n = 0; for (const g of list) n += g.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
@@ -375,6 +399,7 @@ export function makeCompCourse(type, o = {}) {
         const piv = new THREE.Group(); piv.position.set(p[0], p[1], p[2]);
         if (type !== 'race_sl' && gt.side > 0) m.scale.x = -1;       // Flagge zeigt nach INNEN: die äußere Stange steht bei `off`, gefahren wird außen um sie herum
         m.castShadow = true; piv.add(m); piv.userData.keep = true; g.add(piv);
+        if (type !== 'race_sl') { const ad = new THREE.Mesh(flagAdGeo(), flagAdMat((gt.i * 3 + 1) % SPONSORS.length)); ad.position.set(gt.side > 0 ? -0.4 : 0.4, 1.45, 0); piv.add(ad); }
         poles.push({ piv, a: 0, w: 0, yaw: 0 });
     }
     if (type !== 'race_sl') for (const q of poles) q.piv.children[0].material.side = THREE.DoubleSide;
