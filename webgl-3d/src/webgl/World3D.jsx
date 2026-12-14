@@ -883,6 +883,25 @@ const RaceCard = ({ comp, touch, compact, onAgain, onEnd }) => {
             </div>
         );
     }
+    if (comp.ph === 'replay') {
+        // Wiederholung der besten Momente: Breitbild-Balken, kleine Beschriftung
+        const bar = { position: 'fixed', left: 0, right: 0, height: compact ? '7vh' : '10vh', background: '#000', zIndex: 26, pointerEvents: 'none' };
+        return (
+            <div className="mt-replay-ui" style={{ position: 'fixed', inset: 0, zIndex: 26, pointerEvents: 'none' }}>
+                <style>{'.mt-replay > *:not(canvas):not(.mt-replay-ui){opacity:0 !important;pointer-events:none !important}'}</style>
+                <div style={{ ...bar, top: 0 }} />
+                <div style={{ ...bar, bottom: 0 }} />
+                <div style={{ position: 'fixed', left: compact ? 14 : 28, top: compact ? 'calc(7vh + 10px)' : 'calc(10vh + 14px)', zIndex: 27, pointerEvents: 'none', color: '#e8eef6', textShadow: '0 2px 10px rgba(0,0,0,0.7)' }}>
+                    <div style={{ ...cap, color: '#fcd34d' }}>Wiederholung · {comp.label}</div>
+                    <div style={{ fontSize: compact ? 18 : 24, fontWeight: 900 }}>Die besten Momente{comp.clip ? ` · ${comp.clip.i}/${comp.clip.of}` : ''}</div>
+                    {comp.clip && comp.clip.txt && <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.9 }}>{comp.clip.txt}</div>}
+                </div>
+                <div style={{ position: 'fixed', right: compact ? 14 : 28, bottom: compact ? 'calc(7vh + 10px)' : 'calc(10vh + 14px)', zIndex: 27, pointerEvents: 'none', ...cap, color: '#e8eef6', textShadow: '0 2px 8px rgba(0,0,0,0.8)' }}>
+                    {touch ? 'Antippen = überspringen' : 'Taste = überspringen'}
+                </div>
+            </div>
+        );
+    }
     const r = comp.res;
     if (comp.ph !== 'show' || !r) return null;
     const medalCol = { Gold: '#fcd34d', Silber: '#d5dbe3', Bronze: '#d99a5b' }[r.medal] || '#9aa0a8';
@@ -1610,7 +1629,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const sheetMaxH = Math.max(150, Math.round(narrow ? vp.h * 0.46 : vp.h - BAR_H - 96));
 
     return (
-        <div className={cine ? 'mt-cine' : undefined} style={{ position: 'fixed', inset: 0, background: '#0b1a30', overflow: 'hidden',
+        <div className={cine ? 'mt-cine' : ski && ski.comp && ski.comp.ph === 'replay' ? 'mt-replay' : undefined} style={{ position: 'fixed', inset: 0, background: '#0b1a30', overflow: 'hidden',
                       // Die Seite selbst soll weder zoomen noch scrollen noch Text markieren – nur das Spiel reagiert.
                       touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none',
                       WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent' }}>

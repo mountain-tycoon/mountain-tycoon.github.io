@@ -12,7 +12,7 @@ import { bin } from './Extras3D.js';
 
 export const COURSES = {
     // step = Torabstand, off = Stange neben der Mittellinie, amp = Ideallinie, w = Fangzaun, par = Faktor der Richtzeit
-    race_sl: { disc: 'sl', name: 'Slalom',       len: 84,  step: 11,  off: 0.7,  amp: 1.1, w: 3.9, par: 1.42, tol: 0.75 },
+    race_sl: { disc: 'sl', name: 'Slalom',       len: 84,  step: 11,  off: 0.7,  amp: 1.1, w: 3.9, par: 1.42, tol: 0.3 },
     race_gs: { disc: 'gs', name: 'Riesenslalom', len: 150, step: 18,  off: 1.4,  amp: 2.3, w: 4.5, par: 1.0,  tol: 0.9 },
     race_dh: { disc: 'dh', name: 'Abfahrt',      len: 260, step: 32,  off: 1.9,  amp: 2.8, w: 4.9, par: 0.86, tol: 1.1 },
 };
@@ -430,6 +430,7 @@ export function makeCompCourse(type, o = {}) {
     g.userData.gates = gates.map(gt => ({ i: gt.i, z: gt.z, x: gt.side * c.off + bend(gt.z), side: gt.side }));
     g.userData.course = type; g.userData.stand = lvl; g.userData.seats = st.seats;
     /** Stange i umstoßen; `dir` = Fahrtrichtung in Modellkoordinaten (Winkel um y, 0 = bergab). */
+    g.userData.poles = poles;
     g.userData.knock = (i, dir = 0, power = 1) => {
         const q = poles[i]; if (!q) return;
         q.yaw = dir; q.w = Math.max(q.w, 15 * power); live = 3;

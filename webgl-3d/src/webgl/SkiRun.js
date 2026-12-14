@@ -441,6 +441,77 @@ export function createSkiRun(deps) {
         ghostMesh.position.set(r[a] + (r[b] - r[a]) * k, r[a + 1] + (r[b + 1] - r[a + 1]) * k, r[a + 2] + (r[b + 2] - r[a + 2]) * k);
         ghostMesh.rotation.y = r[a + 3];
     };
+    // ---------- DIE BESTEN MOMENTE: Aufzeichnung des Laufs und kurze Wiederholung im Ziel ----------
+    // Je Bild des Laufs: Ort, Drehung und die ganze Haltung der Figur (das Argument von `setPose`). Im Ziel werden die drei
+    // besten Augenblicke herausgesucht (Stangenkontakt bei Tempo, Sprünge, Höchsttempo) und je gut anderthalb Sekunden leicht
+    // verlangsamt aus einer festen Kamera am Pistenrand gezeigt – zusammen rund fünf Sekunden.
+    const REP = { pre: 0.8, post: 0.6, slow: 0.8, n: 3 };
+    const recFrame = (dt) => {
+        const R = race, ud = mesh.userData;
+        if (!R.fr) { R.fr = []; R.ev = []; R.airT0 = -1; }
+        if (ud.setPose && !ud.__recPose) { const f = ud.setPose; ud.setPose = (a) => { ud.__lastPose = a; return f(a); }; ud.__recPose = true; }
+        R.frT = (R.frT || 0) - dt;
+        if (air && R.airT0 < 0) R.airT0 = R.t;
+        if (!air && R.airT0 >= 0) { if (R.t - R.airT0 > 0.45) R.ev.push({ t: (R.t + R.airT0) / 2, s: 6 + (R.t - R.airT0) * 14, kind: 'jump', txt: 'Sprung' }); R.airT0 = -1; }
+        if (R.frT > 0 || R.fr.length > 4000) return;
+        R.frT = 1 / 30;
+        R.fr.push({ t: R.t, p: mesh.position.clone(), q: mesh.quaternion.clone(), pose: ud.__lastPose ? { ...ud.__lastPose } : null, v });
+    };
+    const pickMoments = (R) => {
+        const F = R.fr, T = F[F.length - 1].t, ev = R.ev.slice();
+        let top = F[0]; for (const f of F) if (f.v > top.v) top = f;
+        ev.push({ t: top.t, s: 5 + top.v * 0.5, kind: 'speed', txt: `${Math.round(top.v * KMH)} km/h` });
+        ev.sort((a, b) => b.s - a.s);
+        const out = [];
+        for (const e of ev) { if (out.length >= REP.n) break; if (e.t > REP.pre * 0.6 && out.every(o => Math.abs(o.t - e.t) > REP.pre + REP.post)) out.push(e); }
+        for (let k = 1; out.length < REP.n && k < 8; k++) { const t = T * k / 8; if (t > REP.pre && out.every(o => Math.abs(o.t - t) > REP.pre + REP.post)) out.push({ t, s: 0, kind: 'run', txt: '' }); }
+        return out.sort((a, b) => a.t - b.t);
+    };
+    const frameAt = (F, t) => { let lo = 0, hi = F.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (F[m].t <= t) lo = m; else hi = m; } return [F[lo], F[hi], clamp((t - F[lo].t) / Math.max(1e-4, F[hi].t - F[lo].t), 0, 1)]; };
+    const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rf = new THREE.Vector3();
+    /** Wiederholung starten; false, wenn der Lauf zu kurz war. */
+    const beginReplay = (c) => {
+        const R = c.rec;
+        if (!R || !R.fr || R.fr.length < 60) return false;
+        const clips = pickMoments(R);
+        if (!clips.length) return false;
+        c.rp = { clips, i: -1, t: 0, home: { p: mesh.position.clone(), q: mesh.quaternion.clone() }, cam: new THREE.Vector3(), fov: camera.fov, done: false };
+        return true;
+    };
+    const endReplay = (c) => {
+        if (!c.rp) return;
+        camera.fov = fov0; camera.updateProjectionMatrix();
+        c.rp = null; c.rec = null; camPos.copy(camera.position);
+    };
+    /** Je Bild NACH der Haltung: Figur auf den aufgezeichneten Augenblick setzen. */
+    const stepReplay = (c, dt, t) => {
+        const P = c.rp, F = c.rec.fr, ud = mesh.userData, len = REP.pre + REP.post;
+        P.t += dt * REP.slow;
+        if (P.i < 0 || P.t > len) {
+            P.i++; P.t = 0;
+            if (P.i >= P.clips.length) { P.done = true; return; }
+            // feste Kamera am Pistenrand: ein Stück voraus und seitlich vom Augenblick, tief über dem Schnee, lange Brennweite
+            const e = P.clips[P.i], [a, b, k] = frameAt(F, e.t), [a2] = frameAt(F, Math.max(0, e.t - 0.3));
+            _rp.copy(a.p).lerp(b.p, k); _rf.copy(_rp).sub(a2.p); _rf.y = 0; if (_rf.lengthSq() < 1e-4) _rf.set(Math.sin(th), 0, Math.cos(th)); _rf.normalize();
+            // auf der Seite zur Streckenmitte hin – sonst stünde sie hinter dem Fangzaun
+            const ah = e.kind === 'jump' ? 7.5 : 5.2, off = e.kind === 'jump' ? 3.4 : 2.1;
+            const at = (sd) => { const x = _rp.x + _rf.x * ah + _rf.z * off * sd, z = _rp.z + _rf.z * ah - _rf.x * off * sd, q = runAt(x, z, true, c.q.rn); return { x, z, d: q ? Math.abs(q.across - (q.bend ? q.bend(q.along) : 0)) : 99 }; };
+            const c1 = at(1), c2 = at(-1), cc = c1.d <= c2.d ? c1 : c2, cx = cc.x, cz = cc.z;
+            P.cam.set(cx, surfaceAt(cx, cz) + (P.i === 1 ? 0.6 : 1.05), cz);
+            P.knocked = false; emitT = 0;
+        }
+        const e = P.clips[P.i], tt = e.t - REP.pre + P.t, [a, b, k] = frameAt(F, tt);
+        mesh.visible = true;
+        mesh.position.copy(a.p).lerp(b.p, k); mesh.quaternion.copy(a.q).slerp(b.q, k);
+        const ps = (k < 0.5 ? a : b).pose; if (ps && ud.setPose) ud.setPose(ps);
+        if (ud.setWind) ud.setWind(a.v / 16, t, { side: 0, fwd: 0, up: 0 });
+        // die Stange kippt in der Wiederholung noch einmal
+        if (e.kind === 'gate' && !P.knocked && tt >= e.t - 0.02) { P.knocked = true; if (c.q.knock) c.q.knock(e.gi, 0, e.pw); }
+        camera.position.copy(P.cam); camera.up.set(0, 1, 0);
+        camera.lookAt(mesh.position.x, mesh.position.y + 0.45, mesh.position.z);
+        const fv = e.kind === 'jump' ? 30 : 24;
+        if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+    };
     const finishRace = () => {
         const R = race, total = R.t + R.pen;
         const best = bestTimes.get(R.key);
@@ -473,6 +544,7 @@ export function createSkiRun(deps) {
             const rows = all.map((r, i) => ({ p: i + 1, n: r.n, t: r.t, me: !!r.me })).filter((r, i) => i < 3 || (pl > 3 && i >= lo && i < lo + 3));
             comp.res = { t: total, raw: R.t, pen: R.pen, miss: Math.max(0, R.gates.length - R.hit), gates: R.gates.length, medal: name, rank, prize,
                 place: pl, of: all.length, gap: pl > 1 ? total - all[0].t : 0, lead: pl === 1 && all[1] ? all[1].t - total : 0, best: isBest && best !== undefined, react: comp.react, rows, pts };
+            comp.rec = R.fr ? { fr: R.fr, ev: R.ev } : null;
             comp.ph = 'brake'; comp.t = 0; emitT = 0;
         }
         race = null; if (ghostMesh) ghostMesh.visible = false;
@@ -514,7 +586,7 @@ export function createSkiRun(deps) {
             if (!inp.tuck) c.wait = false;                 // wer schon vorher drückt, kommt einen Augenblick später weg
             if (!inp.tuck || (c.wait && c.t < 0.4)) { v = 0; return NO_IN; }
             c.react = c.t; c.ph = 'run'; c.t = 0; kickS = 1; v = 2.6; emitT = 0;
-            const q = runAt(pos.x, pos.z, true); if (q) beginRace(q);
+            const q = runAt(pos.x, pos.z, true, c.q.rn); if (q) beginRace(q);
             sound.thump(0.3);
         }
         if (c.ph === 'run') {
@@ -527,8 +599,15 @@ export function createSkiRun(deps) {
             const d = Math.atan2(Math.sin(c.q.axis - th), Math.cos(c.q.axis - th));
             th += clamp(d, -1.2 * dt, 1.2 * dt);
             v = Math.max(0, v - 7 * dt);                    // kräftig abschwingen – der Auslauf ist kurz
-            if (v < 0.7 || c.t > 8) { c.ph = 'show'; c.t = 0; v = 0; emitT = 0; }
+            if (v < 0.7 || c.t > 8) { v = 0; emitT = 0; c.t = 0; c.ph = beginReplay(c) ? 'replay' : 'show'; c.skip = true; }
             return { ...NO_IN, brake: true };
+        }
+        if (c.ph === 'replay') {
+            // Wiederholung: läuft von selbst ab; eine NEUE Eingabe überspringt sie
+            const any = inp.tuck || inp.brake || inp.left || inp.right;
+            if (!any) c.skip = false;
+            if (!c.rp || c.rp.done || (any && !c.skip && c.t > 0.4)) { if (c.rp) { mesh.position.copy(c.rp.home.p); mesh.quaternion.copy(c.rp.home.q); } endReplay(c); c.ph = 'show'; c.t = 0; emitT = 0; }
+            v = 0; return NO_IN;
         }
         v = 0;                                              // Ergebnis: stehen bleiben, die Kamera kreist
         return NO_IN;
@@ -681,7 +760,8 @@ export function createSkiRun(deps) {
             hillOffer: !ride && !rest && !shoot && !glide && !hill && !drive && !!jumpOffer,
             jumping: hill ? { ph: hill.ph, best: jumpBest } : null,
             raceOffer: !comp && !race && !ride && !rest && !shoot && !glide && !hill && !drive ? (curRun && curRun.course ? curRun.label : nearStart()) : null,
-            comp: comp ? { ph: comp.ph, n: comp.n, label: comp.label, res: comp.ph === 'show' ? comp.res : null, more: comp.t > 1.2 } : null,
+            comp: comp ? { ph: comp.ph, n: comp.n, label: comp.label, res: comp.ph === 'show' ? comp.res : null, more: comp.t > 1.2,
+                clip: comp.ph === 'replay' && comp.rp && comp.rp.i >= 0 && comp.rp.clips[comp.rp.i] ? { i: comp.rp.i + 1, of: comp.rp.clips.length, txt: comp.rp.clips[comp.rp.i].txt } : null } : null,
             flying: glide ? { alt: Math.max(0, Math.round(glide.alt * 3.3)),
                 wind: glide.wind ? { kmh: Math.round(glide.wind.ws * KMH), gust: glide.wind.gust,
                     from: Math.abs(glide.wind.tail) > Math.abs(glide.wind.side) ? (glide.wind.tail > 0 ? 'Rückenwind' : 'Gegenwind') : (glide.wind.side > 0 ? 'Wind von links' : 'Wind von rechts') } : null } : null,
@@ -899,7 +979,7 @@ export function createSkiRun(deps) {
         // Wer selbst lenkt, bestimmt – dann hilft sie nur noch wenig mit.
         if (race && curRun && curRun.course && !air && v > 2 && race.gates.length > 1) {
             // Zielpunkt ein Stück voraus auf der Linie, die außen von Tor zu Tor schwingt (weicher Übergang dazwischen)
-            const G = race.gates, n = race.next, sl = curRun.course === 'race_sl', out = (g) => g.across + (g.sg || 1) * (sl ? 0.34 : 0.8);
+            const G = race.gates, n = race.next, sl = curRun.course === 'race_sl', out = (g) => g.across + (g.sg || 1) * (sl ? 0.5 : 0.8);
             const look = Math.max(3, v * 0.38), al = curRun.along + look;
             let k1 = Math.min(n, G.length - 1); while (k1 < G.length - 1 && G[k1].along < al) k1++;
             const g1 = G[k1], g0 = k1 > 0 ? G[k1 - 1] : null;
@@ -926,7 +1006,11 @@ export function createSkiRun(deps) {
                 const sgn = G[j1].sg || 1, miss = (tn - curRun.across) * sgn;           // > 0: zu weit innen
                 const near = clamp(1 - (G[j1].along - al0) / 14, 0.25, 1);
                 if (sl) {       // Slalom: quer in BEIDE Richtungen an die Linie dicht an der Stange ziehen (innen = Tor verpasst, zu weit außen = kein Stangenkontakt)
-                    const e = tn - curRun.across, sh = clamp(e, -1, 1) * Math.min(1, (0.9 + 1.6 * near) * hk * (1 - 0.8 * wildS) * dt) * clamp(v / 6, 0, 1);
+                    const nr = clamp(1 - (G[j1].along - al0) / 5, 0, 1), hw = hk * (1 - 0.8 * wildS) * clamp(v / 6, 0, 1);
+                    let sh = clamp(tn - curRun.across, -1, 1) * Math.min(1, (1.6 + 4.5 * nr) * hw * dt);
+                    // kurz vor der Stange nie auf der FALSCHEN (inneren) Seite ankommen: was bis zur Linie fehlt, wird zügig nachgeholt
+                    const lack = (G[j1].across + sgn * 0.3 - (curRun.across + sh)) * sgn;
+                    if (nr > 0.3 && lack > 0) sh += sgn * Math.min(lack, 7 * nr * hw * dt);
                     pos.x += curRun.px * sh; pos.z += curRun.pz * sh;
                 } else
                 if (miss > 0) { const sh = Math.min(miss, (0.3 + 0.5 * near) * hk * dt) * sgn * clamp(v / 6, 0, 1); pos.x += curRun.px * sh; pos.z += curRun.pz * sh; }
@@ -1151,7 +1235,7 @@ export function createSkiRun(deps) {
             if (!jump.race && miniTips < 4 && !jump.force.sd && !jump.force.sp) { miniTips++;
                 say(deps.touch?.() ? 'Trick: eine Seitentaste halten und die andere kurz antippen = Shifty · Bild halten und beide antippen = Spread Eagle'
                     : 'Trick: A oder D halten und S antippen = Shifty · W halten und S antippen = Spread Eagle', 5); }
-        } else if (v > 4 && gvy < vy - FALL * dt - (race ? 0.75 : 0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {      // im Rennen bleiben die Ski am Schnee (in der Luft lenkt niemand)       // je schneller, desto kleiner die Kante, die schon abhebt
+        } else if (v > 4 && gvy < vy - FALL * dt - (race ? (curRun && curRun.course === 'race_sl' ? 99 : 0.75) : 0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {      // im Rennen bleiben die Ski am Schnee (in der Luft lenkt niemand)       // je schneller, desto kleiner die Kante, die schon abhebt
             airT = 0; takeOff();
             edgeAt = curRun && curRun.course === 'race_dh' ? { x: pos.x, z: pos.z } : null;      // Sprungkante der Abfahrt: Weite ansagen
             vy += 0.3 * clamp((v - 7) / 7, 0, 1);            // bei Tempo trägt es über die Kante hinaus
@@ -1160,7 +1244,7 @@ export function createSkiRun(deps) {
         } else { pos.y = ground; vy = gvy; }
         squat = Math.max(0, squat - dt * 2.2);
         // Rennstrecke: Zeit läuft vom ersten bis zum letzten Tor
-        const q = runAt(pos.x, pos.z, !!(race || comp));
+        const q = runAt(pos.x, pos.z, !!(race || comp), race ? race.key : comp ? comp.q.rn : null);
         curRun = q;
         if (q && q.type === 'racecourse') {
             if (!race && !comp && q.along < -q.hl + 3 && v > 2) {
@@ -1175,6 +1259,7 @@ export function createSkiRun(deps) {
                     if (q.knock && Math.abs(q.across - gt.across) < 0.75) {
                         q.knock(gt.i ?? race.next, 0, clamp(v / 9, 0.5, 1.2)); sound.thump(0.2);
                         // Slalom: die Stange steht innen – weggeschlagen wird sie mit der GEGENÜBERLIEGENDEN (äußeren) Hand quer vor dem Körper
+                        if (race.ev) race.ev.push({ t: race.t, s: 10 + v, kind: 'gate', gi: gt.i ?? race.next, pw: clamp(v / 9, 0.5, 1.2), txt: `Tor ${race.next + 1}` });
                         if (q.course === 'race_sl') { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 1; }
                     }
                     if (race.prev < gt.along + 2 && sg * (q.across - gt.across) >= -(gt.tol ?? 0.5)) { race.hit++; sound.thump(0.12); }
@@ -2525,7 +2610,9 @@ export function createSkiRun(deps) {
                 const hurt = crashT > 0 || tumble.active;
                 mesh.userData.face(t, { ouch: hurt ? 1 : 0, smile: air || pcS > 0.3 ? 1.15 : 0.55 + 0.35 * Math.min(1, v / 11) + 0.25 * carveS });
             }
-            stepCamera(dt); kickCamera(dt);
+            if (race && curRun && curRun.course) recFrame(dt);
+            const rpl = comp && comp.ph === 'replay' && comp.rp && !comp.rp.done;
+            if (rpl) stepReplay(comp, dt, t); else { stepCamera(dt); kickCamera(dt); }
             hintT -= dt; emitT -= dt;
             if (emitT <= 0) { emitT = 0.15; emit(); }
         },
@@ -2538,7 +2625,7 @@ export function createSkiRun(deps) {
         __mesh: () => mesh,
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __mesh: () => mesh,
-        __comp: () => comp && { ph: comp.ph, t: +comp.t.toFixed(2), n: comp.n, v: +v.toFixed(2), res: comp.res },
+        __comp: () => comp && { clip: comp.rp && comp.rp.clips.map(e => [e.kind, +e.t.toFixed(2), e.txt]), ri: comp.rp && comp.rp.i, ph: comp.ph, t: +comp.t.toFixed(2), n: comp.n, v: +v.toFixed(2), res: comp.res },
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
         __state: () => ({ punch, wild: wildS, stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, rough: roughS, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */

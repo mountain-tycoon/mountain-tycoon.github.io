@@ -1224,6 +1224,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Testhang: 7 von 7 Toren, auch im Dauerschuss. Schlag: an jedem Tor mit Stangenkontakt `punch` – die ÄUSSERE Faust geht quer vor den
   Körper (`crossL/R` auf `armOutL/R`). Schützer: `ud.setGuards` in `SkiFigure.js` (helle Schienbeinschalen bis übers Knie, Faustschutz
   am Stockgriff), an nur im Rennen auf der Slalomstrecke. RS und Abfahrt sind unverändert. Prüfen: `__state().punch`, `.wild`.
+- **Slalom-Seite, Ziel bei mehreren Strecken, Wiederholung** (Dez. 2026, Urteil des Nutzers: Figur fuhr auf der „falschen Seite“ der
+  Slalomstange; im Ziel kamen weder Bremsung noch Zeit; Wunsch: bei jedem Zieleinlauf die besten Momente als 5-Sekunden-Video):
+  (1) Die Figur kam oft knapp INNEN an der Stange an (wegen `tol` 0,75 trotzdem gewertet). Jetzt Ziellinie 0,5 außen, kurz vor der Stange
+  wird Fehlendes zügig nachgeholt (`lack`), `tol` im Slalom 0,3, und im Slalomrennen hebt die Figur gar nicht mehr ab (in der Luft half
+  niemand). Gemessen: bei gezügeltem Tempo alle Tore rund 0,3 außen neben der Stange. (2) Lagen zwei Strecken hintereinander auf EINER
+  Piste, griff während des Laufs der breite Streifen der Nachbarstrecke – der Lauf lief ohne Ziel in die nächste Strecke weiter.
+  `skiRunAt(x, z, wide, pref)`: der laufende Lauf (`pref` = `rn`) geht vor, dann wer wirklich auf einer Anlage steht, zuletzt der breite
+  Streifen. (3) Wiederholung (`REP`, `recFrame`, `pickMoments`, `beginReplay`, `stepReplay` in `SkiRun.js`): im Lauf wird 30-mal je
+  Sekunde Ort, Drehung und das Argument von `setPose` gemerkt (`setPose` ist dafür umhüllt), dazu Ereignisse (Stangenkontakt, Sprung,
+  Höchsttempo). Nach dem Abschwingen Phase `replay`: die drei besten Augenblicke je 1,4 s bei 80 % Tempo aus fester Kamera INNERHALB der
+  Strecke (Seite zur Streckenmitte, lange Brennweite), die Stange kippt noch einmal; danach `show` mit Tafel. Jede neue Eingabe
+  überspringt. HUD: Zweig `replay` in `RaceCard` (Balken, „Die besten Momente“), die Klasse `mt-replay` an der Wurzel blendet das übrige
+  HUD aus. Prüfen: `ski().__comp()` (`clip`, `ri`).
 - **Nebelfetzen** (Dez. 2026, Wunsch: „ganz kleine, flaue Wolken bzw. Nebelfelder, die manchmal durch die Berge ziehen“; `Mist3D.js`,
   `updateMist` in der Szene, ab Stufe 3): neun Felder aus je 15 weichen, flachen Tafeln (EIN Netz, ein Zeichenaufruf, Lage der Felder als
   Uniform-Feld), entstehen an Hängen in mittlerer Höhe, ziehen mit dem Wind, lösen sich nach ein bis zwei Minuten auf und entstehen

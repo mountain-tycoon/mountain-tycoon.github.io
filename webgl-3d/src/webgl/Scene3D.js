@@ -11611,15 +11611,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     const RACE_V0 = 5.6, RACE_V1 = 13.3;      // Tempo der Richtzeit: Grundwert + Anteil je Gefälle (an Probefahrten abgeglichen)
     // `wide`: während eines Laufs zählt auch ein Streifen neben und hinter der Strecke noch dazu (wer weit ausholt, bleibt im Rennen)
-    const skiRunAt = (wx, wz, wide) => {
+    // Liegen mehrere Strecken hintereinander auf einer Piste, überlappen sich ihre breiten Streifen: der laufende Lauf (`pref`)
+    // geht deshalb vor, dann zählt, wer wirklich AUF einer Anlage steht, und erst zuletzt der breite Streifen.
+    const skiRunAt = (wx, wz, wide, pref) => {
         const gx = (wx + half) / tile, gy = (wz + half) / tile;
+        for (let pass = pref ? 0 : 1; pass < (wide ? 3 : 2); pass++)
         for (const rt of guestRoutes) {
             if (!rt.runs) continue;
             for (const rn of rt.runs) {
+                if (pass === 0 && rn !== pref) continue;
                 const ox = gx - rn.gx, oy = gy - rn.gy;
                 const along = ox * rn.dx + oy * rn.dy, across = -ox * rn.dy + oy * rn.dx;
                 const cs = COURSES[rn.type];
-                const wd = wide && cs ? 1 : 0;
+                const wd = wide && cs && pass !== 1 ? 1 : 0;
                 if (Math.abs(along) > rn.hl + wd * 10 || Math.abs(across - (cs && rn.bendA ? rn.bendA(along) : 0)) > (rn.type === 'halfpipe' ? 6.5 : cs ? cs.w + 1.2 + wd * 9 : rn.r + 1.5)) continue;
                 if ((rn.type === 'racecourse' || cs) && !rn.gates) raceSetup(rn);
                 if (cs) return { type: 'racecourse', course: rn.type, label: cs.name, fin: (rn.hl - COURSE_FIN) * tile, bend: rn.bendA ? (a) => rn.bendA(a / tile) * tile : null, knock: rn.mesh.userData.knock || null,
