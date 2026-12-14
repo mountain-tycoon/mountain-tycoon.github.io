@@ -1262,7 +1262,7 @@ export function createSkiRun(deps) {
                 // Slalom: der Schlag gegen die Stange beginnt gut eine Drittelsekunde VOR dem Tor – der Arm holt aus, trifft an der Stange und zieht durch
                 if (q.course === 'race_sl' && q.knock && race.next < race.gates.length && punchGate !== race.next && !air) {
                     const gt = race.gates[race.next], dA = gt.along - q.along;
-                    if (dA < Math.max(1.2, v * 0.36) && Math.abs(q.across - gt.across) < 1.1) { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 1; punchGate = race.next; }
+                    if (dA < Math.max(1.2, v * 0.36) && Math.abs(q.across - gt.across) < 1.1) { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side < 0;      /* die Hand, die der Stange GEGENÜBER liegt (gemessen: mit > 0 schlug die torseitige Hand vom Tor weg) */ punch = 1; punchGate = race.next; }
                 }
                 // Tore: jedes muss auf seiner Seite AUSSEN umfahren werden; wer innen durchsticht, bekommt Strafzeit
                 while (race.next < race.gates.length && q.along >= race.gates[race.next].along) {
@@ -1272,7 +1272,7 @@ export function createSkiRun(deps) {
                         q.knock(gt.i ?? race.next, 0, clamp(v / 9, 0.5, 1.2)); sound.thump(0.2);
                         // Slalom: die Stange steht innen – weggeschlagen wird sie mit der GEGENÜBERLIEGENDEN (äußeren) Hand quer vor dem Körper
                         if (race.ev) race.ev.push({ t: race.t, s: 10 + v, kind: 'gate', gi: gt.i ?? race.next, pw: clamp(v / 9, 0.5, 1.2), txt: `Tor ${race.next + 1}` });
-                        if (q.course === 'race_sl' && punchGate !== race.next) { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 0.7; punchGate = race.next; }      // Notbehelf: der Schlag beginnt sonst schon VOR dem Tor (siehe unten)
+                        if (q.course === 'race_sl' && punchGate !== race.next) { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side < 0;      /* die Hand, die der Stange GEGENÜBER liegt (gemessen: mit > 0 schlug die torseitige Hand vom Tor weg) */ punch = 0.7; punchGate = race.next; }      // Notbehelf: der Schlag beginnt sonst schon VOR dem Tor (siehe unten)
                     }
                     if (race.prev < gt.along + 2 && sg * (q.across - gt.across) >= -(gt.tol ?? 0.5)) { race.hit++; sound.thump(0.12); }
                     else { race.pen += RACE_PEN; say(`Tor ${race.next + 1} verpasst · +${fmtS(RACE_PEN)}`, 1.6); sound.thump(0.6); }
@@ -1907,7 +1907,8 @@ export function createSkiRun(deps) {
         // im Tiefschnee sinkt die Figur ein – mit Tempo schwimmt sie auf
         mesh.position.set(pos.x, pos.y + 0.02 - (air ? 0 : deepS * 0.17 * (1 - 0.55 * Math.min(1, v / 9))), pos.z);
         const stK = stopS * stopS * (3 - 2 * stopS);
-        const lean = clamp((steerS + asS * raceS) * Math.min(0.68 + 0.14 * raceS, (0.12 + v * 0.05) * (1 + 0.3 * raceS)) * (0.82 + 0.6 * Math.max(carveS, 0.7 * raceS) - 0.2 * skidS) * (1 + 0.28 * pcS), -1.12, 1.12) * (1 - stK)      // im Rennen liegt die Figur tiefer in der Kurve – auch wenn die Lenkhilfe dreht
+        const rcC = race && curRun ? curRun.course : null, leanCap = rcC === 'race_sl' ? 0.6 : rcC === 'race_dh' ? 0.8 : 1.0;      // Slalom: kurze Schwünge, die Beine pendeln unter ruhigem Oberkörper; RS: tief in der Kurve
+        const lean = clamp((steerS + asS * raceS) * Math.min(0.68 + 0.14 * raceS, (0.12 + v * 0.05) * (1 + 0.3 * raceS)) * (0.82 + 0.6 * Math.max(carveS, 0.7 * raceS) - 0.2 * skidS) * (1 + 0.28 * pcS), -1.12, 1.12) * (1 - (1 - leanCap) * raceS) * (1 - stK)      // im Rennen liegt die Figur tiefer in der Kurve – auch wenn die Lenkhilfe dreht
             + stopSide * stK * Math.min(0.5, 0.2 + v * 0.03);                // Querstopp: gegen die Fahrt in den Hang gelehnt      // auf der Kante liegt die Figur tief in der Kurve, gerutscht steht sie aufrechter
         const pitch = ride || walking || striding ? 0 : -Math.atan(s) * (air ? 0.4 : 1);
         if (crashT > 0) {
@@ -2000,9 +2001,10 @@ export function createSkiRun(deps) {
         // Anschieben: wer aus dem Stand losfährt, stößt sich mit beiden Stöcken ab, statt sofort in der Hocke zu sitzen
         const pushK = Math.max(air ? 0 : Math.min(1, kickS * 1.6), (1 - clamp((v - 1.5) / 5, 0, 1)) * clamp(tuckS * 1.6, 0, 1) * (air ? 0 : 1) * (1 - stK));
         if (pushK > 0.02) pushPh += dt * (4.2 + v * 0.5); else pushPh = 0;
-        const pol = 0.5 - 0.5 * Math.cos(pushPh), tk = tuckS * (1 - pushK);
+        const slK = rcC === 'race_sl' ? raceS * (1 - pushK) : 0;                 // Slalom-Rennhaltung: aufrecht, Hände vorn, keine Hocke
+        const pol = 0.5 - 0.5 * Math.cos(pushPh), tk = tuckS * (1 - pushK) * (1 - 0.8 * slK);
         const spd = clamp(v / 14, 0, 1), go = clamp(v / 2.5, 0, 1);            // go: 0 = steht locker da, 1 = Fahrstellung
-        const gF = clamp(Math.abs(steerS) * v * 0.075, 0, 1);                   // Druck im Schwung
+        const gF = clamp(Math.abs(steerS + asS * raceS) * v * 0.075, 0, 1);                   // Druck im Schwung
         const inL = lean > 0;                     // Schräglage nach −x: das Bein bei −x (L) ist innen
         if (dt > 0) {
             // Boden: wie schnell hebt/senkt er sich unter den Füßen → Beine als Feder
@@ -2016,7 +2018,7 @@ export function createSkiRun(deps) {
             if (hop > 0.95 && D.plant <= 0 && !tk) { D.plant = 1; D.plantL = edgeSide > 0; }
             D.plant = Math.max(0, D.plant - dt * 2.6);
             // nachschwingender Oberkörper und Arme
-            const rollT = -lean * (0.5 + 0.25 * gF);
+            const rollT = -lean * (raceS > 0.5 ? (slK > 0.5 ? 0.92 : 0.7) : 0.5 + 0.25 * gF);      // Rennen: starker Hüftknick – die Beine liegen, die Schultern bleiben fast waagrecht
             D.rollV += ((rollT - D.roll) * 95 - D.rollV * 11) * dt; D.roll += D.rollV * dt;
             const armT = -D.acc * 0.03 + D.bumpV * 0.25;
             D.armV += ((armT - D.arm) * 60 - D.armV * 7) * dt; D.arm = clamp(D.arm + D.armV * dt, -0.5, 0.5);
@@ -2057,14 +2059,17 @@ export function createSkiRun(deps) {
             if (D.plantL) { armL -= pl * 0.55; elbL += pl * 0.3; poleL = poleL * (1 - pl) + 0.05 * pl; }
             else { armR -= pl * 0.55; elbR += pl * 0.3; poleR = poleR * (1 - pl) + 0.05 * pl; }
         }
-        let outIn = Math.abs(lean) * 0.55 * (1 - tk); const outOut = Math.abs(lean) * 0.2;
+        if (slK > 0.01) {                                                      // Slalom: beide Fäuste vorn vor der Brust, Stöcke zeigen nach hinten oben
+            armL += (-0.95 - armL) * slK; armR += (-0.95 - armR) * slK; elbL += (-0.95 - elbL) * slK; elbR += (-0.95 - elbR) * slK; poleL += (1.25 - poleL) * slK * 0.7; poleR += (1.25 - poleR) * slK * 0.7;
+        }
+        let outIn = Math.abs(lean) * 0.55 * (1 - tk) * (1 - 0.7 * slK); const outOut = Math.abs(lean) * 0.2 * (1 - slK);
         // Slalom: Schlag gegen die Kippstange – die äußere Faust schnellt quer vor den Körper nach vorn und zieht durch
         let crossL = 0, crossR = 0;
         if (punch > 0) {
             punch = Math.max(0, punch - e * 1.25);                                 // rund 0,8 s: ausholen (bis zum Tor), treffen, weich zurück
             const pp = 1 - punch, ss = (x) => x * x * (3 - 2 * x), k = pp < 0.45 ? ss(pp / 0.45) : 1 - ss((pp - 0.45) / 0.55);
-            if (punchL) { armL += (-1.4 - armL) * k; elbL += (-0.7 - elbL) * k; poleL += (1.5 - poleL) * k; crossL = -1.25 * k; }
-            else { armR += (-1.4 - armR) * k; elbR += (-0.7 - elbR) * k; poleR += (1.5 - poleR) * k; crossR = -1.25 * k; }
+            if (punchL) { armL += (-1.5 - armL) * k; elbL += (-0.45 - elbL) * k; poleL += (1.6 - poleL) * k; crossL = -1.25 * k; }
+            else { armR += (-1.5 - armR) * k; elbR += (-0.45 - elbR) * k; poleR += (1.6 - poleR) * k; crossR = -1.25 * k; }
         }
         if (pcS > 0.01) {                                                       // Power Carve: Innenarm gestreckt seitlich hinunter, Hand im Schnee, Stock liegt nach hinten
             const k = pcS * pcS * (3 - 2 * pcS);

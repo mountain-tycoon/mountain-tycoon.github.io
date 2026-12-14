@@ -398,11 +398,12 @@ export function makeCompCourse(type, o = {}) {
         const p = P(gt.side * c.off, gt.z);
         const piv = new THREE.Group(); piv.position.set(p[0], p[1], p[2]);
         if (type !== 'race_sl' && gt.side > 0) m.scale.x = -1;       // Flagge zeigt nach INNEN: die äußere Stange steht bei `off`, gefahren wird außen um sie herum
-        m.castShadow = true; piv.add(m); piv.userData.keep = true; g.add(piv);
-        if (type !== 'race_sl') { const ad = new THREE.Mesh(flagAdGeo(), flagAdMat((gt.i * 3 + 1) % SPONSORS.length)); ad.position.set(gt.side > 0 ? -0.4 : 0.4, 1.45, 0); piv.add(ad); }
+        // `tip` kippt (children[0] des Gelenks) – Stangen UND Werbung hängen darin, sonst bleibt die Schrift beim Umkippen in der Luft stehen
+        const tip = new THREE.Group(); tip.add(m);
+        m.castShadow = true; piv.add(tip); piv.userData.keep = true; g.add(piv);
+        if (type !== 'race_sl') { m.material.side = THREE.DoubleSide; const ad = new THREE.Mesh(flagAdGeo(), flagAdMat((gt.i * 3 + 1) % SPONSORS.length)); ad.position.set(gt.side > 0 ? -0.4 : 0.4, 1.45, 0); tip.add(ad); }
         poles.push({ piv, a: 0, w: 0, yaw: 0 });
     }
-    if (type !== 'race_sl') for (const q of poles) q.piv.children[0].material.side = THREE.DoubleSide;
 
     // ---------- Zuschauer: nur während eines Wettkampfs ----------
     let crowd = null, crowdN = 0;

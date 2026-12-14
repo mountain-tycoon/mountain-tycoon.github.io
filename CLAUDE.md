@@ -1245,6 +1245,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   kurzer Ruck erst am Tor. Flaggentore (RS, Abfahrt) tragen in der Tuchmitte einen kleinen weißen Schriftzug einer erfundenen Marke
   (`flagAdGeo`, `flagAdMat` in `RaceCourse3D.js`, aus `SPONSORS`; hängt am Kippgelenk). Schneegeräusch (`edge` in `SkiSound.js`) rund
   die Hälfte lauter, auch geradeaus ein leises Rauschen – gehört hat es hier niemand.
+- **Rennhaltung, Schlaghand, Werbung kippt mit** (Dez. 2026, Urteil des Nutzers: Haltung „nicht ganz authentisch“, geschlagen wird mit der
+  dem Tor GEGENÜBERLIEGENDEN Hand, die Werbung löste sich vom umkippenden Tor): (1) `punchL = side < 0` – gemessen schlug vorher die
+  torseitige Hand vom Tor weg. Nicht wieder umdrehen; prüfen über die Lage beider `ud.hands` zur Stange. (2) Schräglage je Disziplin
+  (`leanCap` in `poseSkier`: Slalom 0,6 · RS 1,0 · Abfahrt 0,8) und starker Hüftknick im Rennen (`rollT`: Slalom 92 %, sonst 70 % der
+  Schräglage zurück) – mit voller Schräglage lag die Slalomfigur wie gestürzt neben der Stange. Slalom (`slK`): keine Hocke, beide
+  Fäuste vorn vor der Brust, Stöcke nach hinten oben; der Schlagarm streckt sich waagrecht nach vorn quer zur Stange. RS/Abfahrt:
+  Hocke mit flachem Rücken zwischen den Toren, am Tor tief mit der Innenhand am Schnee. (3) Stangen und Werbung hängen gemeinsam in
+  `tip` (= `piv.children[0]`, das Teil, das kippt). Fotos echter Rennen ließen sich hier nicht laden – Haltung nach Kenntnis gebaut.
 - **Nebelfetzen** (Dez. 2026, Wunsch: „ganz kleine, flaue Wolken bzw. Nebelfelder, die manchmal durch die Berge ziehen“; `Mist3D.js`,
   `updateMist` in der Szene, ab Stufe 3): neun Felder aus je 15 weichen, flachen Tafeln (EIN Netz, ein Zeichenaufruf, Lage der Felder als
   Uniform-Feld), entstehen an Hängen in mittlerer Höhe, ziehen mit dem Wind, lösen sich nach ein bis zwei Minuten auf und entstehen
