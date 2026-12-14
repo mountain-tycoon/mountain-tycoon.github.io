@@ -26,7 +26,7 @@ const MOTORS = {
 };
 
 export function createSkiSound() {
-    let ctx = null, master = null, parts = null, noise = null, engine = null, rev = 0;
+    let ctx = null, master = null, parts = null, noise = null, engine = null, rev = 0, iceT = 0;
     let wanted = skiSoundWanted();
 
     const noiseBuffer = (c) => {
@@ -73,7 +73,7 @@ export function createSkiSound() {
         const whine = ctx.createOscillator(); whine.type = 'sine'; whine.frequency.value = 900;
         const whineG = ctx.createGain(); whineG.gain.value = 0; whine.connect(whineG); whineG.connect(master); whine.start();
         engine = { mix, lp, e1, e2, pulse, pulseG, rotor, rf, chop, whine, whineG };
-        parts = { wind: band('lowpass', 400, 0.4), edge: band('bandpass', 2600, 0.9), lift: hum(58), lift2: hum(87.5) };
+        parts = { wind: band('lowpass', 400, 0.4), edge: band('bandpass', 2600, 0.9), ice: band('bandpass', 5200, 5), ice2: band('highpass', 7000, 0.7), lift: hum(58), lift2: hum(87.5) };
         return true;
     };
     const to = (param, value, t = 0.12) => { param.setTargetAtTime(value, ctx.currentTime, t); };
@@ -97,7 +97,7 @@ export function createSkiSound() {
         stop() {
             if (!ctx) return;
             to(master.gain, 0, 0.15);
-            for (const k of ['wind', 'edge', 'lift', 'lift2']) to(parts[k].g.gain, 0, 0.1);
+            for (const k of ['wind', 'edge', 'ice', 'ice2', 'lift', 'lift2']) to(parts[k].g.gain, 0, 0.1);
             to(engine.mix.gain, 0, 0.1); to(engine.rotor.gain, 0, 0.1); to(engine.whineG.gain, 0, 0.1); rev = 0;
         },
         /**
@@ -113,6 +113,13 @@ export function createSkiSound() {
             const grip = s.ride || s.air || !s.snow ? 0 : Math.min(1, s.carve) * (0.1 + sp * 0.5) + sp * 0.035;
             to(parts.edge.g.gain, grip * 0.5, 0.06);
             to(parts.edge.f.frequency, 1700 + sp * 2200);
+            // Eis (Rennpiste, zerfahrene Piste): in der Kurve ein hartes, hohes Kratzen der Kanten, das mit dem Druck flattert
+            const ice = (s.ice || 0) * (s.ride || s.air || !s.snow ? 0 : Math.min(1, Math.max(0, s.carve - 0.12) * 1.5) * (0.25 + sp * 0.75));
+            iceT += (s.dt || 0.016) * (38 + sp * 30);
+            const chat = 0.62 + 0.38 * Math.sin(iceT) * Math.sin(iceT * 0.37 + 1);
+            to(parts.ice.g.gain, ice * 0.85 * chat, 0.02);
+            to(parts.ice.f.frequency, 4200 + sp * 2600 + Math.sin(iceT * 0.21) * 500, 0.03);
+            to(parts.ice2.g.gain, ice * 0.16, 0.04);
             // ---- Motor: Drehzahl folgt träge Tempo und Gas ----
             const E = engine, m = s.motor;
             if (m) {

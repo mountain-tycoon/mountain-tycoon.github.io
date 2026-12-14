@@ -7895,6 +7895,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             fastForward: (n, dt, each) => { let tt = clock.getElapsedTime(); for (let i = 0; i < n; i++) { tt += dt; for (const u of updaters) u(tt); updateGuests(tt, dt); loipen.update(dt, true); rodel.update(dt, 1); if (each) each(i); } clock.elapsedTime = tt; },   // die Uhr läuft mit: Fahrzeuge springen danach nicht zurück
             // Gebäude oder Anlage ohne Bauzeit hinstellen (Prüfungen)
             why: () => runFailReason,
+            wearAll: (g = 0) => { for (const bed of pisteBeds) if (bed.groom && !bed.noWear) bed.groom.fill(g); },
             venue: (type, on = true, dark = 1) => { compCrowd(type, on, 'TEST'); setEventNight(dark); return venueKits.length; },
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
@@ -11695,6 +11696,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         routes: () => guestRoutes,
         rinkAt,
         loipeAt: (wx, wz) => !!loipen.at((wx + half) / tile, (wz + half) / tile),
+        // Präparierzustand der Piste unter diesem Punkt (0 zerfahren … 1 frisch gewalzt), `null` = keine Piste
+        pisteGroom: (wx, wz) => {
+            const gx = (wx + half) / tile, gy = (wz + half) / tile; let sum = 0, n = 0;
+            for (const bed of pisteBeds) {
+                if (!bed.groom || bed.noWear || !bed.grid) continue;
+                const grid = bed.grid, gi = bed.gIdx, last = bed.groom.length - 1;
+                for (let v = 0, k = 0; v < gi.length; v++, k += 2) if (Math.abs(grid[k] - gx) < 2.5 && Math.abs(grid[k + 1] - gy) < 2.5) { sum += bed.groom[Math.min(last, gi[v])]; n++; }
+            }
+            return n ? sum / n : null;
+        },
         rodelAt: (wx, wz) => { const rt = pisteRouteAt((wx + half) / tile, (wz + half) / tile); return !!(rt && rt.rodel); },
         loipeTrack: (wx, wz) => { const q = loipen.trackAt((wx + half) / tile, (wz + half) / tile); return q ? { ang: q.ang, x: q.cx * tile - half, z: q.cy * tile - half, end: q.end } : null; },
         // eigene Einsätze mitzählen (für die Levelziele): 'max' hält den Bestwert, sonst wird addiert

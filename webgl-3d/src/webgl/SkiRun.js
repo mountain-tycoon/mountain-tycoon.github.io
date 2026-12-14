@@ -320,6 +320,7 @@ export function createSkiRun(deps) {
     let rest = null;            // Einkehr: { name, a } – die Kamera kreist um die Terrasse
     let jump = null;            // laufender Sprung: Drehung und Salto (vom Spieler gesteuert), Halfpipe-Hilfe
     let curRun = null;          // Anlage, auf der man gerade ist
+    let roughS = 0, roughGoal = 0, roughT = 0;   // zerfahrene Piste unter den Ski (0…1)
     let crashT = 0;             // gestürzt: so lange liegt die Figur im Schnee
     // Wilde Stürze (SkiTumble.js): ab WIPE_V überschlägt sich die Figur, statt nur umzufallen
     const WIPE_V = 4, _wv = new THREE.Vector3();
@@ -615,6 +616,8 @@ export function createSkiRun(deps) {
         jump = { t: 0, spin: 0, flip: 0, pipe: null, tricks: (!!q && q.type !== 'racecourse') || vy > 3, sh: 0, gr: 0, sp: 0, shMax: 0, grT: 0, spT: 0 };
         jump.held = { l: !!input.left, r: !!input.right, b: !!input.brake, t: !!input.tuck };      // was beim Absprung schon gedrückt war, zählt nicht als Trick
         jump.mini = !jump.tricks;                           // kleiner Hüpfer: nur Stil-Tricks (Shifty, Grab, Spread), kein Sturzrisiko
+        // Im Rennen gibt es keine Tricks: die Figur bleibt in der Hocke und rudert mit den Armen (Wunsch des Nutzers, Dez. 2026)
+        if (race || (comp && comp.ph === 'run')) { jump.tricks = false; jump.mini = false; jump.race = true; }
         if (q && q.type === 'halfpipe' && Math.abs(q.across) > 3) {
             const sgn = Math.sign(q.across), ax = Math.sin(q.axis), az = Math.cos(q.axis);
             jump.pipe = { ix: -sgn * q.px, iz: -sgn * q.pz, ax, az };
@@ -934,6 +937,15 @@ export function createSkiRun(deps) {
             // Loipe: „vorwärts" ist der Skatingschritt – in der Ebene zügig, bergauf zäh; bergab läuft der Ski von selbst
             // Tiefschnee: nur abseits von Piste und Loipe – dort liegt, was das Wetter gebracht hat
             const onP = onPisteAt(pos.x, pos.z);
+            // Pistenzustand: zerfahrene Piste macht die Fahrt unruhig (nur alle 0,3 s nachsehen)
+            roughT -= dt;
+            if (roughT <= 0) { roughT = 0.3; const gq = onP && snow && deps.pisteGroom ? deps.pisteGroom(pos.x, pos.z) : null; roughGoal = gq == null ? 0 : clamp((0.6 - gq) / 0.45, 0, 1); }
+            roughS += (roughGoal - roughS) * ease(2.5, dt);
+            if (roughS > 0.02 && !air && v > 2.5) {             // Schläge in den Ski: die Spur zittert, es bremst ein wenig
+                const tt = performance.now() * 0.001, k = roughS * clamp(v / 12, 0.2, 1);
+                th += (Math.sin(tt * 9.1) * 0.5 + Math.sin(tt * 15.7 + 1.1) * 0.3 + Math.sin(tt * 23.3) * 0.2) * 0.16 * k * dt;
+                v *= 1 - 0.035 * roughS * dt;
+            }
             deepS += ((snow && !onP ? clamp(deps.powder?.() ?? 0, 0, 1) : 0) - deepS) * ease(4, dt);
             nordic = snow && loipeAt(pos.x, pos.z);
             // Auf der Loipe übernimmt die Figur das Lenken, sobald man in Laufrichtung losläuft. Wer selbst
@@ -1118,10 +1130,10 @@ export function createSkiRun(deps) {
             else { airT += dt; if (jump) jump.t += dt; }
         } else if (hopNow) {                                // angetippt: kleiner Hüpfer aus den Knien
             airT = 0; vy = gvy + 2.2; takeOff(); air = true; pos.y = ground + 2.2 * dt; sound.thump(0.15);       // flach: rund 25 cm über dem Hang
-            jump.tricks = false; jump.mini = true; jump.held.b = false;
+            jump.tricks = false; jump.mini = !jump.race; jump.held.b = false;
             // was beim Antippen gehalten wird, wählt den Trick – er läuft von selbst ab
             jump.force = { sd: (inp.left ? 1 : 0) - (inp.right ? 1 : 0), sp: inp.tuck ? 1 : 0 };
-            if (miniTips < 4 && !jump.force.sd && !jump.force.sp) { miniTips++;
+            if (!jump.race && miniTips < 4 && !jump.force.sd && !jump.force.sp) { miniTips++;
                 say(deps.touch?.() ? 'Trick: eine Seitentaste halten und die andere kurz antippen = Shifty · Bild halten und beide antippen = Spread Eagle'
                     : 'Trick: A oder D halten und S antippen = Shifty · W halten und S antippen = Spread Eagle', 5); }
         } else if (v > 4 && gvy < vy - FALL * dt - (race ? 0.75 : 0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {      // im Rennen bleiben die Ski am Schnee (in der Luft lenkt niemand)       // je schneller, desto kleiner die Kante, die schon abhebt
@@ -1789,6 +1801,15 @@ export function createSkiRun(deps) {
             ud.setPose({ bendL: 0.5, bendR: 0.2, lean: 0.1, armX: -1.4 * k, elbow: -0.3, armOut: 0.6 });
             return;
         }
+        if (air && jump && jump.race) {
+            // Rennsprung: tief in der Hocke, Ski zusammen, die Arme rudern wild ums Gleichgewicht
+            const a = jump.t * 15, k = Math.min(1, jump.t / 0.12), wob = Math.sin(a * 0.43) * 0.07 * k;
+            mesh.rotation.set(pitch - 0.1 * k, th, wob);
+            ud.setPose({ bendL: 0.86 + Math.sin(a * 0.5) * 0.05, bendR: 0.86 + Math.sin(a * 0.5 + 2) * 0.05, lean: 0.62 + Math.sin(a * 0.37) * 0.06,
+                armX: -0.75 + Math.sin(a) * 0.75 * k, armXR: -0.75 + Math.sin(a + 2.4) * 0.75 * k, elbow: -0.35 + Math.sin(a * 1.3) * 0.25, elbowR: -0.35 + Math.sin(a * 1.3 + 1.7) * 0.25,
+                armOut: 0.55, armOutL: Math.cos(a) * 0.5 * k, armOutR: Math.cos(a + 2.4) * 0.5 * k, pole: 1.1 + Math.sin(a) * 0.5, poleR: 1.1 + Math.sin(a + 2.4) * 0.5, roll: -wob, look: 0 });
+            return;
+        }
         const trick = air && jump && (jump.spin || jump.flip);
         mesh.rotation.set(trick ? pitch * 0.3 + jump.flip : pitch, th + (trick ? jump.spin : 0), trick ? 0 : lean);
         if (trick) {
@@ -1890,15 +1911,15 @@ export function createSkiRun(deps) {
         const bend = (0.1 + 0.26 * go) + tk * 0.55 + spd * 0.1 + airB + gF * 0.13 + Math.abs(lean) * 0.08 - hop * 0.2 * go + squat * 0.5 + D.bump + brakeS * 0.06 + stK * 0.2 + pushK * pol * 0.1;
         const edge = Math.abs(lean) * (0.5 + 0.2 * gF);                        // langes Außenbein, kurzes Innenbein
         const lead = Math.abs(lean) * 0.2 * go;                                 // Innenski läuft vor
-        const un = air ? 0.35 : clamp(0.25 + v * 0.05 + deepS * 0.9 + Math.abs(steerS) * 0.3 - carveS * 0.35 + flutS * 1.3 + skidS * 0.4, 0, 2.2) * (1 - tk * 0.5) * go;
+        const un = air ? 0.35 : clamp(0.25 + v * 0.05 + roughS * 1.1 + deepS * 0.9 + Math.abs(steerS) * 0.3 - carveS * 0.35 + flutS * 1.3 + skidS * 0.4, 0, 2.2) * (1 - tk * 0.5) * go;
         const w1 = Math.sin(t * 6.1) * 0.6 + Math.sin(t * 9.7 + 1.3) * 0.4, w2 = Math.sin(t * 4.3 + 2.1) * 0.6 + Math.sin(t * 11.9) * 0.4, w3 = Math.sin(t * 7.7 + 0.6);
         const breath = Math.sin(t * 1.6) * (1 - go);                            // im Stand: ruhig atmen, Gewicht verlagern
         // nie tiefer als eine echte Hocke – ungedeckelt saß die Figur in der Kurve als Kugel auf den Skiern
         const cap = 0.95 + tk * 0.2 + squat * 0.25 + pcS * 0.3;
         // kleinste Wackler: feines Zittern der Ski und Hände (schneller als die Ausgleichsbewegungen), dazu ab und zu ein Ruck, den der Körper abfängt
-        const mi = clamp(v * 0.09, 0, 1) * go * (air ? 0.3 : 1) * (1 + skidS + flutS * 1.5 + deepS);
+        const mi = clamp(v * 0.09, 0, 1) * go * (air ? 0.3 : 1) * (1 + skidS + flutS * 1.5 + deepS + roughS * 1.6);
         const m1 = Math.sin(t * 23.1) * 0.55 + Math.sin(t * 37.3 + 0.7) * 0.45, m2 = Math.sin(t * 19.3 + 1.9) * 0.55 + Math.sin(t * 31.7) * 0.45, m3 = Math.sin(t * 27.7 + 2.6);
-        if (go > 0.3 && !air && t > joltNext) { joltNext = t + 0.7 + Math.random() * 2.6; joltSide = Math.random() < 0.5 ? -1 : 1; joltV += (0.5 + Math.random()) * 5.5 * Math.min(1, 0.4 + un * 0.5); }
+        if (go > 0.3 && !air && t > joltNext) { joltNext = t + (0.7 + Math.random() * 2.6) / (1 + roughS * 2.5); joltSide = Math.random() < 0.5 ? -1 : 1; joltV += (0.5 + Math.random()) * 5.5 * Math.min(1, 0.4 + un * 0.5); }
         joltV += (-jolt * 120 - joltV * 11) * e; jolt = clamp(jolt + joltV * e, -0.6, 0.6);
         const jk = jolt * joltSide;
         const bIn = clamp(bend + edge * (0.55 + 0.35 * pcS) + w2 * 0.035 * un + m1 * 0.012 * mi + Math.max(0, jk) * 0.12, 0.02, cap), bOut = clamp(bend - edge * 0.45 - w2 * 0.03 * un + w3 * 0.02 * un + m2 * 0.012 * mi + Math.max(0, -jk) * 0.12, 0.02, cap - 0.2);
@@ -2461,7 +2482,7 @@ export function createSkiRun(deps) {
             if (comp && (rest || shoot || drive || glide || hill || ride)) comp = null;
             if (wrecks.length) stepWrecks(dt);
             const inM = drive ? readInput() : null;
-            sound.update({ v, dt, carve: glide ? 0 : Math.abs(steerS) + brakeS, air: air || !!glide, snow: !walking && !drive, ride: !!ride, cabin: !!(ride && ride.inside),
+            sound.update({ v, dt, ice: race || (comp && comp.ph === 'run') ? 1 : roughS * 0.5, carve: glide ? 0 : Math.abs(steerS) + brakeS, air: air || !!glide, snow: !walking && !drive, ride: !!ride, cabin: !!(ride && ride.inside),
                 motor: drive ? { kind: isHeli(drive.kind) ? 'heli' : drive.kind === 'car' ? 'car' : drive.kind === 'cat' ? 'cat' : 'sled', v: isHeli(drive.kind) ? Math.abs(v) + (drive.alt > 0.3 ? 14 : 0) : v,
                     gas: !!(inM.tuck || inM.up), air: !!drive.air } : null });
             stepPulse(dt, s);
@@ -2492,7 +2513,7 @@ export function createSkiRun(deps) {
         __mesh: () => mesh,
         __comp: () => comp && { ph: comp.ph, t: +comp.t.toFixed(2), n: comp.n, v: +v.toFixed(2), res: comp.res },
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
-        __state: () => ({ stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
+        __state: () => ({ stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, rough: roughS, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
         dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }

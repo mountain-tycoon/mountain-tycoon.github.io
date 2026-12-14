@@ -1206,6 +1206,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Höhen vor dem Eingriff). Vorher lag die Anlage an welligen Steilhängen als Platte mit Stufen an allen vier Kanten. Im Randstreifen
   wird das Gelände etwas abgesenkt (`sink`), sonst stechen seine Kanten durch die Form.
 
+- **Rennsprung, Eiskanten, zerfahrene Piste** (Dez. 2026, Urteil des Nutzers: im Rennen machte die Figur beim Sprung einen Trick):
+  solange ein Rennen läuft (`race` bzw. `comp.ph === 'run'`), ist jeder Sprung `jump.race` – keine Tricks, auch keine kleinen; die
+  Figur bleibt in der Hocke und rudert mit den Armen (Zweig `jump.race` in `poseSkier`). Nicht wieder Tricks zulassen. Ton: im Rennen
+  kratzen die Kanten in der Kurve eisig (`ice`, `ice2` in `SkiSound.js`: schmales hohes Rauschband, das flattert; `sound.update({ ice })`),
+  auf zerfahrener Piste halb so stark. Pistenzustand: `deps.pisteGroom(x, z)` (Szene) → `roughS` in `SkiRun.js` (ab Zustand unter 60 %,
+  voll bei 15 %): mehr Ausgleichsbewegungen und Rucke, die Spur zittert leicht, es bremst etwas. Gemessen bei Zustand 10 %: Abfahrt
+  weiter fahrbar, alle Tore, rund 2,4 s langsamer. Prüfen: `__mtCam.wearAll(0…1)`, `ski().__state().rough`. Den Ton hat hier niemand gehört.
+
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote
   Linie, immer mit Bestätigung – auch mit der Maus), 30 % Erstattung. Entfernt wird alles, was `buildPistePath` in die
