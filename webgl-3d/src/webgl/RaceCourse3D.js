@@ -45,6 +45,36 @@ export function courseLine(type, z) {
     return c.amp * Math.cos(Math.PI * u * n - Math.PI / 2);
 }
 
+// ===== SPRUNGKANTEN DER ABFAHRT =====
+// Geländeübergänge wie auf echten Abfahrten: der Schnee steigt über `rise` Kacheln sanft an und bricht an der Kante
+// über `drop` Kacheln ab – mit Renntempo fliegt man dort 20 bis 30 m weit. Die Kanten liegen kurz NACH einem Tor
+// (dort läuft die Linie gerade), damit bis zum nächsten Tor Platz zum Landen bleibt. Reine Schneeform über der
+// Piste: Modell (Zäune, Tore, Schneefläche), Fahrfläche der Spielfigur und der Gäste lesen `courseBump`.
+export const DH_JUMP = { h: 1.8, rise: 24, drop: 3.2, after: 6, at: [1, 4] };
+const sm01 = (t) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+const JUMPS = {};
+/** Lage der Sprungkanten längs (Modell-z). */
+export function courseJumps(type) {
+    if (JUMPS[type]) return JUMPS[type];
+    const out = [];
+    if (type === 'race_dh') { const gs = courseGates(type); for (const i of DH_JUMP.at) if (gs[i]) out.push(gs[i].z + DH_JUMP.after); }
+    return (JUMPS[type] = out);
+}
+/** Höhe der Schneeform über der Piste: z längs, x quer zur Pistenmitte (beides in Kacheln). */
+export function courseBump(type, z, x) {
+    const js = courseJumps(type);
+    if (!js.length) return 0;
+    const wf = 1 - sm01((Math.abs(x) - (COURSES[type].w - 0.9)) / 1.5);
+    if (wf <= 0) return 0;
+    let y = 0;
+    for (const zc of js) {
+        const d = z - zc;
+        if (d < -DH_JUMP.rise || d > DH_JUMP.drop) continue;
+        y += d <= 0 ? DH_JUMP.h * (1 + d / DH_JUMP.rise) ** 2 : DH_JUMP.h * (1 - sm01(d / DH_JUMP.drop));
+    }
+    return y * wf;
+}
+
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0, r1, h, n = 8) => new THREE.CylinderGeometry(r0, r1, h, n);
 const TINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 });
@@ -96,6 +126,113 @@ function bannerTex(text, bg, fg) {
     const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
 }
 
+// ===== WETTKAMPF-AUSSTATTUNG =====
+// Was nur am Wettkampftag steht: Werbebanden (erfundene Marken), Fahnen, aufgeblasene Bögen, Flutlichtmasten mit
+// Lichtkegeln, Videowand. `eventKit` baut daraus EINE Gruppe (wenige Netze); `setNight` regelt die Lichtkegel.
+const SPONSORS = [['ALMRAUSCH', '#0f766e'], ['GIPFELBRÄU', '#b45309'], ['KABINE 4', '#7c3aed'], ['FIRNWERK', '#1d4ed8'], ['SCHNEEFUNK TV', '#be123c'], ['ATOMIK', '#111827'], ['VÖLKEL', '#15803d']];
+const SPON_MAT = [];
+const sponMat = (i) => SPON_MAT[i] || (SPON_MAT[i] = new THREE.MeshBasicMaterial({ map: bannerTex(SPONSORS[i][0], SPONSORS[i][1], '#ffffff'), side: THREE.DoubleSide }));
+const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+const LAMP = new THREE.MeshBasicMaterial({ color: 0xfff6d5 });
+const FLAGS = [0xe11d48, 0xfacc15, 0x2563eb, 0xf8fafc, 0x10b981, 0xf97316];
+const _up = new THREE.Vector3(0, 1, 0), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _q = new THREE.Quaternion(), _m4 = new THREE.Matrix4(), _s1 = new THREE.Vector3(1, 1, 1);
+/** Viereck-Netz mit UVs aus [p0, p1, Höhe] (Unterkante von p0 nach p1). */
+function quadGeo(list) {
+    const pos = [], uv = [], idx = [];
+    list.forEach(([a, b, h], k) => {
+        pos.push(a[0], a[1], a[2], b[0], b[1], b[2], b[0], b[1] + h, b[2], a[0], a[1] + h, a[2]);
+        uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    return g;
+}
+/**
+ * @param {object} o  boards: [[p0, p1]] · masts: [[Fuß, Ziel am Boden]] · flags: [Fuß] · arches: [[Fuß, Radius, Farbe, Drehung]]
+ *                    screen: [links unten, rechts unten, Höhe, Text]
+ */
+export function eventKit(o) {
+    const g = new THREE.Group(), b = bin(), gl = bin(), lamps = [];
+    const per = SPONSORS.map(() => []);
+    (o.boards || []).forEach((q, k) => per[(k * 3 + (k >> 2)) % SPONSORS.length].push([q[0], q[1], 0.85]));
+    per.forEach((l, i) => { if (l.length) { const m = new THREE.Mesh(quadGeo(l), sponMat(i)); g.add(m); } });
+    for (const [f, t] of o.masts || []) {
+        const H = 7.2, top = [f[0], f[1] + H, f[2]];
+        b.add(cyl(0.07, 0.12, H, 6), STEEL, f[0], f[1] + H / 2, f[2]);
+        b.add(box(1.5, 0.12, 0.12), STEEL, top[0], top[1], top[2]);
+        _va.set(top[0], top[1], top[2]); _vb.set(t[0], t[1], t[2]);
+        const len = _va.distanceTo(_vb), dir = _va.clone().sub(_vb).normalize();
+        _q.setFromUnitVectors(_up, dir);
+        const head = box(1.3, 0.34, 0.5); head.applyMatrix4(_m4.compose(_va.clone().addScaledVector(dir, -0.2), _q, _s1)); lamps.push(head.toNonIndexed());
+        const cone = cyl(0.3, 3.4, len, 14, 1, true); cone.applyMatrix4(_m4.compose(_va.clone().add(_vb).multiplyScalar(0.5), _q, _s1)); gl.add(cone, 0xfff0c0);
+        const pool = new THREE.CircleGeometry(3.6, 18); pool.rotateX(-Math.PI / 2); gl.add(pool, 0xfff0c0, t[0], t[1] + 0.12, t[2]);
+    }
+    (o.flags || []).forEach((f, k) => {
+        b.add(cyl(0.035, 0.045, 3.4, 5), STEEL, f[0], f[1] + 1.7, f[2]);
+        b.add(box(0.03, 0.62, 0.95), FLAGS[k % FLAGS.length], f[0], f[1] + 3.0, f[2] + 0.5);
+    });
+    for (const [f, r, col, ry] of o.arches || []) {
+        const t = new THREE.TorusGeometry(r, 0.34, 7, 22, Math.PI);
+        b.add(t, col, f[0], f[1] - 0.1, f[2], 0, ry || 0, 0);
+        for (const sx of [-1, 1]) b.add(cyl(0.44, 0.5, 0.5, 8), 0xf8fafc, f[0] + Math.cos(ry || 0) * sx * r, f[1] + 0.25, f[2] - Math.sin(ry || 0) * sx * r);
+    }
+    if (o.screen) {
+        const [a, q, h, text, lift = 3] = o.screen;
+        for (const p of [a, q]) b.add(box(0.22, h + lift + 0.6, 0.22), DARK, p[0], p[1] + (h - lift - 0.6) / 2, p[2]);
+        const m = new THREE.Mesh(quadGeo([[a, q, h]]), new THREE.MeshBasicMaterial({ map: screenTex(text), side: THREE.DoubleSide }));
+        g.add(m);
+    }
+    const solid = b.mesh(TINT); solid.castShadow = false; g.add(solid);
+    if (lamps.length) g.add(new THREE.Mesh(mergeSimple(lamps), LAMP));
+    if ((o.masts || []).length) { const m = new THREE.Mesh(gl.geo(), GLOW); m.renderOrder = 3; g.add(m); }
+    g.traverse(q => { q.userData.keep = true; });
+    return g;
+}
+/** Helligkeit der Lichtkegel: tagsüber ein Hauch, bei Dunkelheit kräftig. */
+export const setEventNight = (dark) => { GLOW.opacity = 0.035 + 0.19 * Math.max(0, Math.min(1, dark)); };
+function screenTex(text) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192;
+    const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 512, 192);
+    gr.addColorStop(0, '#0b1220'); gr.addColorStop(1, '#1e3a8a'); c.fillStyle = gr; c.fillRect(0, 0, 512, 192);
+    c.fillStyle = '#ef4444'; c.beginPath(); c.arc(46, 46, 14, 0, 7); c.fill();
+    c.fillStyle = '#ffffff'; c.font = '900 40px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText('LIVE', 72, 48);
+    c.font = '900 58px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(text, 256, 124, 480);
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
+}
+/**
+ * Ausstattung für Anlagen ohne eigene Strecke (Schießstand, Halfpipe, Schanze): Zuschauer, Banden, Fahnen und
+ * Flutlicht im Ring um die Anlage. `ground(x, z)` = Bodenhöhe relativ zur Gruppe, `skip(x, z)` = dort steht niemand.
+ */
+export function makeVenueDressing(R, ground, skip, text) {
+    const g = new THREE.Group(), at = [], boards = [], masts = [], flags = [];
+    const P = (x, z, y = 0) => [x, ground(x, z) + y, z];
+    for (let row = 0; row < 3; row++) {
+        const r = R + 0.8 + row * 0.75, n = Math.floor(r * 6.28 / 0.72);
+        for (let k = 0; k < n; k++) { const a = (k + row * 0.5) / n * 6.283, x = Math.sin(a) * r, z = Math.cos(a) * r; if (!skip(x, z)) at.push(P(x, z)); }
+    }
+    const nb = Math.max(8, Math.round(R * 6.28 / 5.2));
+    for (let k = 0; k < nb; k++) {
+        const a0 = (k + 0.08) / nb * 6.283, a1 = (k + 0.92) / nb * 6.283, mx = Math.sin((a0 + a1) / 2) * R, mz = Math.cos((a0 + a1) / 2) * R;
+        if (skip(mx, mz)) continue;
+        boards.push([P(Math.sin(a0) * R, Math.cos(a0) * R, 0.1), P(Math.sin(a1) * R, Math.cos(a1) * R, 0.1)]);
+        if (k % 2 === 0) flags.push(P(Math.sin(a0) * (R + 0.2), Math.cos(a0) * (R + 0.2)));
+    }
+    for (let k = 0; k < 6; k++) { const a = (k + 0.5) / 6 * 6.283, x = Math.sin(a) * (R + 3.2), z = Math.cos(a) * (R + 3.2); if (!skip(x, z)) masts.push([P(x, z), P(x * 0.45, z * 0.45)]); }
+    let scr = null;
+    for (let k = 0; k < 12 && !scr; k++) { const a = k / 12 * 6.283 + 0.4, x = Math.sin(a) * (R + 4.2), z = Math.cos(a) * (R + 4.2); if (!skip(x, z)) scr = [P(x - Math.cos(a) * 2.6, z + Math.sin(a) * 2.6, 2.4), P(x + Math.cos(a) * 2.6, z - Math.sin(a) * 2.6, 2.4), 2.0, text, 2.4]; }
+    g.add(eventKit({ boards, masts, flags, screen: scr }));
+    const crowd = new THREE.InstancedMesh(crowdGeo(), CROWD_MAT, at.length), col = new THREE.Color(), mtx = new THREE.Matrix4();
+    for (let i = 0; i < at.length; i++) crowd.setColorAt(i, col.set(CROWD_COLS[(i * 7 + (i >> 2)) % CROWD_COLS.length]));
+    crowd.frustumCulled = false; g.add(crowd);
+    g.userData.update = (t) => {
+        for (let i = 0; i < at.length; i++) { const p = at[i]; mtx.makeTranslation(p[0], p[1] + Math.max(0, Math.sin(t * 5 + i * 1.7)) * (i % 3 === 0 ? 0.14 : 0.04), p[2]); crowd.setMatrixAt(i, mtx); }
+        crowd.instanceMatrix.needsUpdate = true;
+    };
+    g.userData.update(0); g.userData.count = at.length;
+    return g;
+}
+const CROWD_COLS = [0xe11d48, 0x2563eb, 0xfacc15, 0x10b981, 0xf97316, 0xf1f5f9, 0x7c3aed, 0x0ea5e9];
+
 /**
  * Wettkampfstrecke bauen.
  * @param {string} type      'race_sl' | 'race_gs' | 'race_dh'
@@ -109,7 +246,7 @@ export function makeCompCourse(type, o = {}) {
     const lvl = Math.max(0, Math.min(STANDS.length - 1, o.stand | 0)), st = STANDS[lvl], seatAt = [];
     const g = new THREE.Group();
     const b = bin(), ln = bin();
-    const P = (x, z, y = 0) => { const bx = x + bend(z); return [bx, gy(bx, z) + y, z]; };
+    const P = (x, z, y = 0) => { const bx = x + bend(z); return [bx, gy(bx, z) + courseBump(type, z, x) + y, z]; };
     const put = (geo, col, x, z, y = 0, ry = 0) => { const p = P(x, z, y); b.add(geo, col, p[0], p[1], p[2], 0, ry, 0); };
     const netCol = type === 'race_dh' ? NET_A : NET_B, netH = type === 'race_dh' ? 1.5 : 1.0;
 
@@ -187,6 +324,23 @@ export function makeCompCourse(type, o = {}) {
 
     const solid = b.mesh(TINT); solid.userData.keep = true; g.add(solid);
 
+    // ---------- Sprungkanten: glatte Schneeform über der Piste, am Rand durchsichtig auslaufend ----------
+    if (o.snowMat) for (const zc of courseJumps(type)) {
+        const ST = 0.5, z0 = zc - DH_JUMP.rise - 1, nz = Math.round((DH_JUMP.rise + DH_JUMP.drop + 2) / ST), W = c.w + 1, nx = Math.round(W * 2 / ST);
+        const pos = [], col = [], idx = [];
+        for (let iz = 0; iz <= nz; iz++) for (let ix = 0; ix <= nx; ix++) {
+            const z = z0 + iz * ST, x = -W + ix * ST, h = courseBump(type, z, x), bx = x + bend(z), d = z - zc;
+            pos.push(bx, gy(bx, z) + h + 0.07 * Math.min(1, h / 0.15), z);
+            const lip = d > -0.6 && d <= 0.05 && Math.abs(x) < c.w - 0.9, ice = Math.min(1, h * 0.2);
+            if (lip) col.push(0.16, 0.42, 0.84, Math.min(1, h / 0.14)); else col.push(0.95 - ice * 0.07, 0.97 - ice * 0.03, 1.0, Math.min(1, h / 0.14));
+        }
+        for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) { const a = iz * (nx + 1) + ix, q = a + 1, e = a + nx + 1, f = e + 1; idx.push(a, e, q, q, e, f); }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+        geo.setIndex(idx); geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, o.snowMat); m.receiveShadow = true; m.renderOrder = 2; m.userData.keep = true; g.add(m);
+    }
+
     // ---------- Linien im Schnee: gestrichelte Ideallinie, Start- und Ziellinie ----------
     {
         const dash = (x0, z0, x1, z1, wd, col) => {
@@ -232,10 +386,17 @@ export function makeCompCourse(type, o = {}) {
         for (const q of seatAt) crowdAt.push(q);
         const onG = (x, z) => crowdAt.push(P(x, z, 0));
         for (let z = zf - 18; z < zf + 1; z += 0.8) if (!st.both) onG(c.w + 0.55, z);
-        for (let z = -hl + 8; z < zf - Math.max(20, st.len + 2); z += (type === 'race_dh' ? 5 : 3.1) / (1 + lvl * 0.5)) onG((Math.round(z * 3) % 2 ? 1 : -1) * (c.w + 0.6), z);
+        // an der Strecke: beidseitig am Zaun, in Trauben (Lücken dazwischen), mit der Ausbaustufe dichter und in zwei Reihen
+        const gap = (type === 'race_dh' ? 1.5 : 1.0) / (1 + lvl * 0.25), zEnd = zf - Math.max(20, st.len + 2);
+        for (const sx of [-1, 1]) for (let z = -hl + 5, k = 0; z < zEnd; z += gap, k++) {
+            if (Math.sin(z * 0.37 + sx * 1.3) + Math.sin(z * 0.11 + sx) < -0.75) continue;
+            onG(sx * (c.w + 0.55 + (k % 3) * 0.12), z);
+            if (lvl >= 1 && k % 2) onG(sx * (c.w + 1.25), z + 0.3);
+        }
+        for (let x = -2.4; x <= 2.4; x += 0.75) { onG(x, -hl - 1.9); onG(x + 0.3, -hl - 2.6); }      // Betreuer hinter dem Starthaus
         crowdN = crowdAt.length;
         crowd = new THREE.InstancedMesh(crowdGeo(), CROWD_MAT, crowdN);
-        const cols = [0xe11d48, 0x2563eb, 0xfacc15, 0x10b981, 0xf97316, 0xf1f5f9, 0x7c3aed, 0x0ea5e9], col = new THREE.Color();
+        const cols = CROWD_COLS, col = new THREE.Color();
         for (let i = 0; i < crowdN; i++) crowd.setColorAt(i, col.set(cols[(i * 7 + (i >> 2)) % cols.length]));
         crowd.visible = false; crowd.userData.keep = true; crowd.frustumCulled = false; g.add(crowd);
     }
@@ -250,6 +411,21 @@ export function makeCompCourse(type, o = {}) {
     };
     setCrowd(0);
 
+    // ---------- Wettkampftag: Banden, Fahnen, Bögen, Flutlicht, Videowand (nur solange der Wettkampf läuft) ----------
+    let evG = null;
+    const buildEvent = () => {
+        const boards = [], masts = [], flags = [], arches = [];
+        for (const sx of [-1, 1]) for (let z = -hl + 7 + (sx > 0 ? 4.5 : 0), k = 0; z < zf - 6; z += 9, k++) {
+            boards.push([P(sx * (c.w - 0.06), z - 2, 0.12), P(sx * (c.w - 0.06), z + 2, 0.12)]);
+            if (k % 2 === 0) flags.push(P(sx * (c.w + 0.3), z + 4.5));
+        }
+        for (let z = -hl + 10, k = 0; z < zf + 1; z += type === 'race_sl' ? 17 : 24, k++) { const sx = k % 2 ? 1 : -1; masts.push([P(sx * (c.w + 2.2 + (st.both || sx < 0 ? st.rows * 0.85 * (z > zf - st.len - 2 ? 1 : 0) : 0)), z), P(0, z + 1.5)]); }
+        arches.push([P(0, -hl + LEAD - 0.5), c.w - 0.5, RED, 0]);
+        if (type !== 'race_sl') arches.push([P(0, 4), c.w - 0.4, BLUE, 0]);
+        evG = eventKit({ boards, masts, flags, arches, screen: [P(-c.w + 0.2, hl + 1.2, 3.1), P(c.w - 0.2, hl + 1.2, 3.1), 2.4, c.name.toUpperCase(), 3.1] });
+        evG.userData.keep = true; (crowd.parent || g).add(evG);       // die Szene hängt die Teile in ihre eigene Gruppe um
+    };
+
     let last = 0, live = 0;
     g.userData.gates = gates.map(gt => ({ i: gt.i, z: gt.z, x: gt.side * c.off + bend(gt.z), side: gt.side }));
     g.userData.course = type; g.userData.stand = lvl; g.userData.seats = st.seats;
@@ -258,7 +434,9 @@ export function makeCompCourse(type, o = {}) {
         const q = poles[i]; if (!q) return;
         q.yaw = dir; q.w = Math.max(q.w, 15 * power); live = 3;
     };
-    g.userData.setCrowd = (on) => { crowd.visible = !!on; };
+    g.userData.setCrowd = (on) => { crowd.visible = !!on; if (on && !evG) buildEvent(); if (evG) evG.visible = !!on; };
+    g.userData.setNight = (dark) => { if (evG && evG.visible) setEventNight(dark); };
+    g.userData.jumps = courseJumps(type);
     g.userData.update = (t) => {
         const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
         if (crowd.visible) setCrowd(t);

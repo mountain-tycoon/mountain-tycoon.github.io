@@ -148,8 +148,14 @@ export const OBJECTIVE_TYPES = {
     glider_flights: { label: (t) => (t === 1 ? 'Einen Gleitschirmflug landen' : `${t} Gleitschirmflüge landen`), unit: '', self: true },
     glider_loops:   { label: (t) => (t === 1 ? 'Einen Looping am Gleitschirm fliegen' : `${t} Loopings am Gleitschirm fliegen`), unit: '', self: true },
     trick_points:   { label: (t) => `${t.toLocaleString()} Trickpunkte sammeln`, unit: '', self: true },
-    race_medal:     { label: (t) => `${['', 'Bronze', 'Silber', 'Gold'][t] || 'Medaille'} auf der Rennstrecke holen`, unit: '', self: true }
+    race_medal:     { label: (t) => `${['', 'Bronze', 'Silber', 'Gold'][t] || 'Medaille'} auf der Rennstrecke holen`, unit: '', self: true },
+    // ----- Wettkämpfe: der Verband vergibt Termine, bis dahin muss die Infrastruktur stehen -----
+    comps_held:     { label: (t) => (t === 1 ? 'Einen Wettkampf erfolgreich ausrichten' : `${t} Wettkämpfe erfolgreich ausrichten`), unit: '' },
+    comp_tier:      { label: (t) => `${COMP_GOAL[t] || 'Einen Wettkampf'} ausrichten`, unit: '' }
 };
+// Klassen der Wettkämpfe (Reihenfolge wie COMP_TIERS in Scene3D.js; Wert im Ziel = Nummer ab 1)
+const COMP_GOAL = ['', 'Eine Vereinsmeisterschaft', 'Einen Bezirkscup', 'Eine Landesmeisterschaft', 'Einen Europacup', 'Einen Weltcup', 'Eine Weltmeisterschaft', 'Die Winterspiele'];
+const COMP_NAME = ['–', 'Vereinsmeisterschaft', 'Bezirkscup', 'Landesmeisterschaft', 'Europacup', 'Weltcup', 'Weltmeisterschaft', 'Winterspiele'];
 
 /**
  * Evaluate one objective against manager.getMissionStats().
@@ -189,6 +195,8 @@ export function evaluateObjective(obj, stats) {
         case 'glider_loops':   current = stats.gliderLoops || 0; break;
         case 'trick_points':   current = stats.trickPoints || 0; break;
         case 'race_medal':     current = stats.raceMedal || 0; break;
+        case 'comps_held':     current = stats.compsHeld || 0; break;
+        case 'comp_tier':      current = stats.compTier || 0; break;
         default: current = 0;
     }
     const target = obj.target;
@@ -209,6 +217,7 @@ export function objectiveLabel(obj) {
 export function formatObjectiveValue(obj, value) {
     if (obj.type.startsWith('piste_km') || obj.type.endsWith('_km')) return `${value.toFixed(1)} km`;
     if (obj.type === 'self_groom_m') return `${Math.round(value)} m`;
+    if (obj.type === 'comp_tier') return COMP_NAME[Math.round(value)] || '–';
     if (obj.type === 'race_medal') return ['–', 'Bronze', 'Silber', 'Gold'][Math.round(value)] || '–';
     if (obj.type === 'satisfaction') return `${Math.round(value)}%`;
     if (OBJECTIVE_TYPES[obj.type]?.unit === '€') return `€${Math.round(value).toLocaleString()}`;
@@ -311,7 +320,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 60000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_loipe_km', target: 0.5 },
-            { type: 'biathlon_hits', target: 3 }
+            { type: 'biathlon_hits', target: 3 },
+            { type: 'comps_held', target: 1 }
         ]
     },
     {
@@ -362,7 +372,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 250000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_rescues', target: 1 },
-            { type: 'glider_flights', target: 1 }
+            { type: 'glider_flights', target: 1 },
+            { type: 'comps_held', target: 2 }
         ]
     },
     {
@@ -414,7 +425,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 400000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_groom_m', target: 300 },
-            { type: 'trick_points', target: 500 }
+            { type: 'trick_points', target: 500 },
+            { type: 'comp_tier', target: 2 }
         ]
     },
     {
@@ -466,7 +478,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 280000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_rescues', target: 3 },
-            { type: 'biathlon_hits', target: 5 }
+            { type: 'biathlon_hits', target: 5 },
+            { type: 'comp_tier', target: 3 }
         ]
     },
     {
@@ -515,7 +528,8 @@ export const CAMPAIGN_LEVELS = [
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'glider_loops', target: 1 },
             { type: 'hockey_goals', target: 3 },
-            { type: 'race_medal', target: 1 }
+            { type: 'race_medal', target: 1 },
+            { type: 'comp_tier', target: 4 }
         ]
     },
     {
@@ -567,7 +581,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 180000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_loipe_km', target: 2 },
-            { type: 'self_groom_m', target: 600 }
+            { type: 'self_groom_m', target: 600 },
+            { type: 'comp_tier', target: 4 }
         ]
     },
     {
@@ -615,7 +630,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 350000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'trick_points', target: 2000 },
-            { type: 'self_rescues', target: 4 }
+            { type: 'self_rescues', target: 4 },
+            { type: 'comp_tier', target: 5 }
         ]
     },
     {
@@ -667,7 +683,8 @@ export const CAMPAIGN_LEVELS = [
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'glider_flights', target: 3 },
             { type: 'hockey_goals', target: 5 },
-            { type: 'race_medal', target: 2 }
+            { type: 'race_medal', target: 2 },
+            { type: 'comp_tier', target: 5 }
         ]
     },
     {
@@ -718,7 +735,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'revenue_total', target: 1000000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_ski_km', target: 8 },
-            { type: 'glider_loops', target: 2 }
+            { type: 'glider_loops', target: 2 },
+            { type: 'comp_tier', target: 6 }
         ]
     },
     {
@@ -774,7 +792,8 @@ export const CAMPAIGN_LEVELS = [
             { type: 'profit_day', target: 15000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_rescues', target: 6 },
-            { type: 'trick_points', target: 4000 }
+            { type: 'trick_points', target: 4000 },
+            { type: 'comp_tier', target: 7 }
         ]
     }
 ];

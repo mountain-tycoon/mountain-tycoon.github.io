@@ -21,7 +21,7 @@ import { createSkiRun } from './SkiRun.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
-import { COURSES, STANDS, makeCompCourse, courseGates, courseGateCount, FINISH as COURSE_FIN } from './RaceCourse3D.js';
+import { COURSES, STANDS, makeCompCourse, courseGates, courseGateCount, courseBump, makeVenueDressing, setEventNight, FINISH as COURSE_FIN } from './RaceCourse3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
@@ -1803,7 +1803,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Bediente Gäste verteilen sich auf die Aussichtspunkte (POI-Besucher)
             selfSkiM: sim.aSki || 0, selfLoipeM: sim.aLoipe || 0, selfGroomM: sim.aGroom || 0, selfRescues: sim.aRescue || 0,
             biathlonBest: sim.aBiath || 0, hockeyGoals: sim.aGoals || 0, gliderFlights: sim.aFlights || 0, gliderLoops: sim.aLoops || 0,
-            trickPoints: sim.aTricks || 0, raceMedal: sim.aRace || 0, day: sim.dayNo || 0, compsHeld: sim.compWon || 0, liftBroken: breakdown ? (breakdown.L.name || 'Bahn') : '',
+            trickPoints: sim.aTricks || 0, raceMedal: sim.aRace || 0, day: sim.dayNo || 0, compsHeld: sim.compWon || 0, compTier: sim.compTop || 0, liftBroken: breakdown ? (breakdown.L.name || 'Bahn') : '',
             poiSummit: Math.floor(sim.served * 0.35),
             poiValley: Math.floor(sim.served * 0.3),
             poiLake:   Math.floor(sim.served * 0.3),
@@ -5781,6 +5781,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         { name: 'Winterspiele',         beds: 1000, seats: 40000, prize: 1500000, ticket: 85 }
     ];
     // Wie groß ein Gebiet werden darf: je zwei Level eine Klasse mehr (2. Level Bezirkscup … 11. Level Winterspiele)
+    // Jedes Gebiet beginnt zwei Klassen unter seiner höchsten (ein Weltcup-Gebiet fängt nicht beim Vereinsrennen an)
+    const compTierNow = () => Math.min(compCap(), Math.max(0, compCap() - 2) + (sim.compWon || 0));
     const compCap = () => Math.min(COMP_TIERS.length - 1, Math.floor((compLvl() + 2) / 2));
     /** Zuschauerplätze der größten Strecke dieser Art (Tribünen-Ausbau `STANDS`). */
     const compSeats = (type) => { let n = 0; for (const b of placedBuildings) if (b.type === type) n = Math.max(n, STANDS[b.mesh.userData.stand | 0].seats); return n; };
@@ -5815,7 +5817,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function compNow() {
         const el = Object.keys(COMP_DISC).filter(k => COMP_DISC[k].min <= compLvl());
         if (!el.length) return null;
-        const d = COMP_DISC[el[(sim.compN || 0) % el.length]], tier = COMP_TIERS[Math.min(compCap(), sim.compWon || 0)];
+        const d = COMP_DISC[el[(sim.compN || 0) % el.length]], ti = compTierNow(), tier = COMP_TIERS[ti];
         const beds = Math.round(totalBeds());
         const needs = [{ label: `${d.what} gebaut`, ok: built[d.need] > 0 }];
         if (tier.beds) needs.push({ label: `${tier.beds} Gästebetten (jetzt ${beds})`, ok: beds >= tier.beds });
@@ -5824,9 +5826,22 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Zuschauer: an den Rennstrecken so viele, wie Plätze da sind (bis ein Viertel über dem Soll), sonst Stehplätze
         const crowd = Math.round(d.race ? Math.min(Math.max(seats, 300), want * 1.25) : want * 0.4), gate = crowd * tier.ticket;
         needs.push({ label: `Pistenzustand mindestens ${COMP_GROOM} % (jetzt ${Math.round(sim.groom)} %)`, ok: sim.groom >= COMP_GROOM });
-        return { d, tier, needs, crowd, gate, name: `${tier.name} ${d.name}` };
+        return { d, tier, ti, needs, crowd, gate, name: `${tier.name} ${d.name}` };
     }
-    const compCrowd = (type, on) => { for (const b of placedBuildings) if (b.type === type && b.mesh.userData.setCrowd) b.mesh.userData.setCrowd(on); };
+    // Anlagen ohne eigene Strecke (Schießstand, Halfpipe, Schanze) bekommen am Wettkampftag einen Ring aus Zuschauern,
+    // Banden, Fahnen und Flutlicht (`makeVenueDressing`) – er steht in der Szene und verschwindet danach wieder.
+    const venueKits = [];
+    function venueDress(b, text) {
+        const R = Math.max(7, (BUILD_DEFS[b.type]?.r || 6) + (b.type === 'halfpipe' ? 6 : 2.5)), wx = b.mesh.position.x, wz = b.mesh.position.z, y0 = b.mesh.position.y;
+        const gOf = (x, z) => [(wx + x + half) / tile, (wz + z + half) / tile];
+        const kit = makeVenueDressing(R, (x, z) => { const q = gOf(x, z); return yAtSmooth(q[0], q[1]) - y0; },
+            (x, z) => { const q = gOf(x, z), gx = Math.round(q[0]), gy = Math.round(q[1]); return gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3 || !!pisteRouteAt(gx, gy) || isWaterAt(gx, gy) || occAt(gx, gy) === OCC_BUILD || !!pipeAt(q[0], q[1]); }, text);
+        kit.position.set(wx, y0, wz); scene.add(kit); venueKits.push(kit);
+    }
+    const compCrowd = (type, on, text = '') => {
+        while (venueKits.length) { const k = venueKits.pop(); scene.remove(k); k.traverse(q => { if (q.geometry) q.geometry.dispose(); }); }
+        for (const b of placedBuildings) if (b.type === type) { if (b.mesh.userData.setCrowd) b.mesh.userData.setCrowd(on); else if (on) venueDress(b, text); }
+    };
     const eur = (n) => n.toLocaleString('de-DE') + ' €';
     function compStart(c) {
         const miss = c.needs.filter(n => !n.ok);
@@ -5839,11 +5854,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const def = {
             name: c.name, secs: COMP_SECS,
             goal: c.d.race ? 'Der Wettkampf läuft. Fahr selbst mit: eine Medaillenzeit auf der Strecke erhöht das Preisgeld.' : 'Der Wettkampf läuft – Zuschauer strömen ins Gebiet.',
-            start() { eventBoost = 1.5; compCrowd(c.d.need, true); evSay('good', `Heute ist es so weit: ${c.name} bei uns! Die Tribüne ist voll, das Fernsehen ist da.`); },
+            start() { eventBoost = 1.5; compCrowd(c.d.need, true, c.d.name.toUpperCase()); evSay('good', `Heute ist es so weit: ${c.name} bei uns! Die Tribüne ist voll, das Fernsehen ist da.`); },
             end() {
                 eventBoost = 1; compCrowd(c.d.need, false);
                 const rk = c.d.race ? ev0rank : 0, sum = Math.round(c.tier.prize * (1 + rk * 0.15)) + c.gate;
                 evPay(sum); sim.reput = Math.min(1, (sim.reput || 0) + 0.04);
+                sim.compTop = Math.max(sim.compTop || 0, c.ti + 1);
                 sim.compWon = (sim.compWon || 0) + 1; sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
                 evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : ''}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
             }
@@ -7151,6 +7167,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         const tables = (PARK[rn.type]?.jumps || []).map(jd => (jd[0] + 1) / 2);
                         // auf der glatten Schneeform fahren (sie liegt etwas über dem groben Gelände)
                         if (PARK[rn.type]) runLift += parkHeight(rn, gx + px * sway * 0.2, gy + py * sway * 0.2);
+                        if (rn.type === 'race_dh') runLift += courseHeight(rn, gx, gy);
                         if (rn.type === 'skibridge') runLift += bridgeHeight(rn, gx + px * sway, gy + py * sway);
                         const flight = 4.5 / Math.max(6, rn.s1 - rn.s0);
                         for (const tc of tables) {
@@ -7708,6 +7725,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         {
             const dark = 1 - day;
             for (const g2 of nightLit) g2.userData.setNight(dark, t);
+            if (ev && ev.comp) { setEventNight(dark); for (const k of venueKits) k.userData.update(t); }
             // Fahrzeuge: Pistenraupen und Rettungsheli schalten nachts ihre
             // Arbeits- und Suchscheinwerfer ein.
             // (Helis und Skidoos tragen sich beim Anlegen selbst in
@@ -7876,6 +7894,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Gäste und Anlagen vorspulen (Prüfungen): n Schritte zu je dt Sekunden; `each` wird nach jedem Schritt gerufen
             fastForward: (n, dt, each) => { let tt = clock.getElapsedTime(); for (let i = 0; i < n; i++) { tt += dt; for (const u of updaters) u(tt); updateGuests(tt, dt); loipen.update(dt, true); rodel.update(dt, 1); if (each) each(i); } clock.elapsedTime = tt; },   // die Uhr läuft mit: Fahrzeuge springen danach nicht zurück
             // Gebäude oder Anlage ohne Bauzeit hinstellen (Prüfungen)
+            why: () => runFailReason,
+            venue: (type, on = true, dark = 1) => { compCrowd(type, on, 'TEST'); setEventNight(dark); return venueKits.length; },
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
@@ -8765,14 +8785,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Cursorstelle wird deshalb die Lage gesucht, an der die Piste über die
         // Anlagenlänge am geradesten UND am ebensten ist (seitliche Abweichung
         // der Pistenachse von der Sekante + Höhenabweichung vom Hang).
-        const fitAt = (sm) => {
-            const a = at(sm - len * 0.5), b = at(sm + len * 0.5);
+        const fitAt = (sm, ha = len * 0.5) => {
+            const a = at(sm - ha), b = at(sm + ha);
             const ddx = b.gx - a.gx, ddy = b.gy - a.gy, L = Math.hypot(ddx, ddy) || 1;
             const ux = ddx / L, uy = ddy / L;
             const ya = yAtSmooth(a.gx, a.gy), yb = yAtSmooth(b.gx, b.gy);
             let lat = 0, vert = 0;
             for (let k = 0; k <= 10; k++) {
-                const sv = sm - len * 0.5 + len * k / 10, pq = at(sv);
+                const sv = sm - ha + ha * 2 * k / 10, pq = at(sv);
                 lat = Math.max(lat, Math.abs(-(pq.gx - a.gx) * uy + (pq.gy - a.gy) * ux));
                 const yp = ya + (yb - ya) * (k / 10);
                 vert = Math.max(vert, Math.abs(yAtSmooth(pq.gx, pq.gy) - yp));
@@ -8781,15 +8801,38 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         };
         const sCur = Math.max(need, Math.min(total - need, best.s));
         // Bereits gebaute Anlagen auf dieser Piste: keine Überlappung (2 Kacheln Luft)
-        const clash = (sm) => (rt.runs || []).some(rn => sm + len * 0.5 > rn.s0 - 2 && sm - len * 0.5 < rn.s1 + 2);
+        const clash = (sm, ha = len * 0.5) => (rt.runs || []).some(rn => sm + ha > rn.s0 - 2 && sm - ha < rn.s1 + 2);
+        // Wettkampfstrecken folgen der Piste auch durch Kurven: der Pistenbogen wird so weit gefasst, dass seine SEHNE
+        // die Streckenlänge hat (in der Kurve also mehr Pistenmeter). Zu eng ist es erst, wenn die Piste irgendwo mehr
+        // als gut 40° von der Sehne wegdreht oder seitlich über 30 % der Länge ausschert.
+        const spans = new Map();
+        const spanAt = (sm) => {
+            if (spans.has(sm)) return spans.get(sm);
+            let out = null;
+            for (let ha = len * 0.5; ha <= len * 0.8; ha += 0.5) {
+                if (sm - ha < 0.5 || sm + ha > total - 0.5) break;
+                const f = fitAt(sm, ha);
+                if (f.L < len - 0.3) continue;
+                let ok = f.lat <= len * 0.3 && !clash(sm, ha), prev = null;
+                for (let k = 0; k <= 24 && ok; k++) {
+                    const pq = at(sm - ha + ha * 2 * k / 24), al = pq.gx * f.ux + pq.gy * f.uy;
+                    if (prev != null && al - prev < ha * 2 / 24 * 0.74) ok = false;
+                    prev = al;
+                }
+                if (ok) { f.ha = ha; out = f; }
+                break;
+            }
+            spans.set(sm, out); return out;
+        };
         // ===== WO GENAU? =====
         // Grundsatz: die Anlage bleibt DORT, wo der Spieler klickt. Verschoben
         // wird nur, wenn es dort wirklich nicht geht (zu kurvig/uneben oder
         // schon belegt) — dann zur NÄCHSTEN Stelle, an der es geht.
         const tolOK = (rt.snowW || 5.6) * 0.8 + 0.5;          // großzügig: Gelände wird ohnehin modelliert
-        const okAt = (sm) => !clash(sm) && (curvy ? fitAt(sm).lat <= len * 0.14 && fitAt(sm).L >= len * 0.9 : fitAt(sm).score <= tolOK);      // Wettkampfstrecken folgen der Piste
+        const okAt = (sm) => curvy ? !!spanAt(sm) : !clash(sm) && fitAt(sm).score <= tolOK;
         let sMid = sCur, best2 = null;
-        if (okAt(sCur)) best2 = fitAt(sCur);
+        const fitOf = (sm) => curvy ? spanAt(sm) : fitAt(sm);
+        if (okAt(sCur)) best2 = fitOf(sCur);
         else {
             for (let off = 1; off <= total; off += 1) {
                 let any = false;
@@ -8797,28 +8840,34 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const sm = sCur + off * sg;
                     if (sm < need || sm > total - need) continue;
                     any = true;
-                    if (okAt(sm)) { sMid = sm; best2 = fitAt(sm); break; }
+                    if (okAt(sm)) { sMid = sm; best2 = fitOf(sm); break; }
                 }
                 if (best2 || !any) break;
             }
         }
         if (!best2) {
-            runFailReason = (rt.runs || []).length ? 'kein freier, gerader Abschnitt mehr auf dieser Piste' : 'Piste zu kurvig/uneben für diese Anlage (' + len + ' Kacheln gerade nötig)';
+            runFailReason = curvy ? ((rt.runs || []).length ? 'kein freier Abschnitt mehr auf dieser Piste' : 'die Piste dreht hier zu eng für diese Strecke – sanftere Kurven oder ein anderer Abschnitt')
+                : (rt.runs || []).length ? 'kein freier, gerader Abschnitt mehr auf dieser Piste' : 'Piste zu kurvig/uneben für diese Anlage (' + len + ' Kacheln gerade nötig)';
             return null;
         }
         runFailReason = '';
-        const c0 = at(sMid);
+        const hA = curvy ? best2.ha : len * 0.5;
+        let c0 = at(sMid);
+        if (curvy) { const a = at(sMid - hA), b = at(sMid + hA); c0 = { gx: (a.gx + b.gx) / 2, gy: (a.gy + b.gy) / 2 }; }      // Mitte der Sehne: so reicht die Strecke längs genau von Bogenanfang bis -ende
         let dx = best2.ux, dy = best2.uy;
         if (best2.ya < best2.yb) { dx = -dx; dy = -dy; }               // Sicherheit: immer bergab
         // Wettkampfstrecken: seitliche Lage der Pistenmitte gegenüber der geraden Achse (längs → quer), damit Tore und Zäune der Piste folgen
         let bendA = null;
         if (curvy) {
             const smp = [];
-            for (let k = 0; k <= 32; k++) { const pq = at(sMid - len * 0.5 + len * k / 32), ox = pq.gx - c0.gx, oy = pq.gy - c0.gy; smp.push([ox * dx + oy * dy, -ox * dy + oy * dx]); }
+            const NS = 64, sg = best2.ya < best2.yb ? -1 : 1;
+            for (let k = 0; k <= NS; k++) { const pq = at(sMid + sg * (-hA + hA * 2 * k / NS)), ox = pq.gx - c0.gx, oy = pq.gy - c0.gy; smp.push([ox * dx + oy * dy, -ox * dy + oy * dx]); }
             for (let k = 1; k < smp.length; k++) if (smp[k][0] <= smp[k - 1][0]) smp[k][0] = smp[k - 1][0] + 1e-3;
+            // Knicke der gezeichneten Piste ausrunden – Zäune und Torlinie sollen in Bögen laufen
+            for (let it = 0; it < 6; it++) { const o = smp.map(q => q[1]); for (let k = 1; k < NS; k++) smp[k][1] = (o[k - 1] + o[k] * 2 + o[k + 1]) / 4; }
             bendA = (al) => { let k = 0; while (k < smp.length - 2 && smp[k + 1][0] < al) k++; const f = Math.max(0, Math.min(1, (al - smp[k][0]) / (smp[k + 1][0] - smp[k][0]))); return smp[k][1] + (smp[k + 1][1] - smp[k][1]) * f; };
         }
-        return { gx: c0.gx, gy: c0.gy, dx, dy, rot: Math.atan2(dx, dy), rt, s0: sMid - len * 0.5, s1: sMid + len * 0.5, sMid, bendA };
+        return { gx: c0.gx, gy: c0.gy, dx, dy, rot: Math.atan2(dx, dy), rt, s0: sMid - hA, s1: sMid + hA, sMid, bendA };
     }
     /**
      * GELÄNDEMODELLIERUNG der Durchfahrts-Anlagen: Höhenänderung (Weltmeter)
@@ -8874,6 +8923,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (A < PIPE.lip) return fl + pipeArc(A) * tp;
         return (fl + PIPE.R * tp) * (1 - smooth01((A - PIPE.deck) / (PIPE.W - 0.5 - PIPE.deck)));
     };
+    // Anteil der starren Ebene: im Kern 1, zum Rand der Schneeform hin 0 – dort gilt wieder der gewachsene Hang. Ohne das
+    // lag die Anlage an welligen und steilen Hängen als Platte mit Stufen an allen vier Kanten im Gelände (Dez. 2026).
+    const pipeK = (along, across) => (1 - smooth01((Math.abs(across) - PIPE.deck) / (PIPE.W - 0.3 - PIPE.deck)))
+        * (1 - smooth01((Math.abs(along) - PIPE.full - 1.5) / (PIPE.L - 0.3 - PIPE.full - 1.5)));
     /** Halfpipe an diesem Rasterpunkt (auch auf den Rampen jenseits der Anlagenlänge): Anlage, längs, quer. */
     const pipeAt = (gx, gy) => {
         for (const rt of guestRoutes) {
@@ -8888,7 +8941,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return null;
     };
     /** Höhe der Pipe-Oberfläche in der Welt (ohne Überblendung am Rand). */
-    const pipeWorldY = (st, along, across) => st.midY - Math.tan(st.pitch) * along * tile + Math.tan(st.roll || 0) * across * tile + pipeY(along, across, st.pitch);
+    const pipeWorldY = (st, along, across) => {
+        const y = st.midY - Math.tan(st.pitch) * along * tile + Math.tan(st.roll || 0) * across * tile + pipeY(along, across, st.pitch);
+        if (!st.hill) return y;
+        const k = pipeK(along, across);
+        return k >= 1 ? y : st.hill(along, across) + (y - st.hill(along, across)) * k;
+    };
     const SCULPT = {
         // Gelände unter der Schneeform (längs, quer in Kacheln): überall knapp darunter. In der Rinne breiter und
         // tiefer als die Form, weil das Gelände zwischen seinen Stützpunkten gerade läuft und eine Gerade immer
@@ -8913,6 +8971,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (Math.abs(along) > rn.hl) return 0;
         const h = parkShape(rn.type)(along / rn.hl, across);
         return h + 0.075 * Math.min(1, Math.abs(h) / 0.15);            // liegt knapp über dem Pistenband
+    };
+    /** Wettkampfstrecke: Höhe der Sprungkanten (Abfahrt) über der Piste an dieser Stelle. */
+    const courseHeight = (rn, fgx, fgy) => {
+        const rx = fgx - rn.gx, ry = fgy - rn.gy, along = rx * rn.dx + ry * rn.dy, across = -rx * rn.dy + ry * rn.dx;
+        if (Math.abs(along) > rn.hl) return 0;
+        const h = courseBump(rn.type, along, across - (rn.bendA ? rn.bendA(along) : 0));
+        return h + 0.075 * Math.min(1, h / 0.15);
     };
     /** Skibrücke: Höhe der Fahrbahn über dem (ausgehobenen) Gelände an dieser Stelle – 0 neben der Brücke. */
     const bridgeHeight = (rn, fgx, fgy) => {
@@ -8958,7 +9023,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * gleich in die Ebene der Anlage geschert (Nicken, Wanken) – so liegt jeder Punkt genau dort, wo Gelände und
      * Fahrfläche ihn erwarten. Nur am äußersten Rand wird sie durchsichtig und läuft in Piste und Hang aus.
      */
-    const makePipeSnow = (pitch = 0, roll = 0) => {
+    const makePipeSnow = (pitch = 0, roll = 0, st = null) => {
         const STEP = 0.25, W = PIPE.W, L = PIPE.L, R = PIPE.R, tp0 = Math.tan(pitch), tr = Math.tan(roll);
         const nx = Math.round(W * 2 / STEP), nz = Math.round(L * 2 / STEP);
         const pos = [], col = [], idx = [];
@@ -8966,9 +9031,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const z = -L + iz * STEP, x = -W + ix * STEP, A = Math.abs(x), Z = Math.abs(z), tp = pipeTp(Z);
             // kleine Schneewulst an der Kante (Coping)
             const lipH = Math.max(0, 1 - Math.abs(A - PIPE.lip - 0.15) / 0.35) * 0.10 * tp;
-            pos.push(x * tile, pipeY(z, x, pitch) + lipH - tp0 * z * tile - tr * x * tile, z * tile);   // lokal +x = −quer
+            let yv = pipeY(z, x, pitch) + lipH - tp0 * z * tile - tr * x * tile;
+            if (st && st.hill) { const k = pipeK(z, -x); if (k < 1) { const yh = st.hill(z, -x) - st.midY + 0.05; yv = yh + (yv - yh) * k; } }   // am Rand auf den gewachsenen Hang
+            pos.push(x * tile, yv, z * tile);   // lokal +x = −quer
             const wall = A < PIPE.lip ? Math.min(1, pipeArc(A) / R) * (1 - Math.min(1, Math.max(0, (1.9 - A)) / 0.5)) * tp : 0;   // Wände eisig, Boden Schnee
-            const alpha = Math.min(1, (W - A) / 0.9) * Math.min(1, (L - Z) / 0.9);
+            const alpha = smooth01((W - A) / 1.8) * smooth01((L - Z) / 1.8);
             const edge = A > PIPE.lip + 0.02 && A < PIPE.lip + 0.28 ? Math.min(1, Math.max(0, (tp - 0.12) / 0.25)) : 0;
             col.push(0.95 - wall * 0.07 + (0.16 - 0.95) * edge, 0.97 - wall * 0.04 + (0.42 - 0.97) * edge, 1.0 + (0.84 - 1.0) * edge, alpha);
         }
@@ -9027,6 +9094,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const x0 = Math.max(1, Math.floor(cgx - rad)), x1 = Math.min(gridSize - 2, Math.ceil(cgx + rad));
         const y0 = Math.max(1, Math.floor(cgy - rad)), y1 = Math.min(gridSize - 2, Math.ceil(cgy + rad));
         const changed = [];                                   // [vi, alteHöhe] — für den Abriss
+        // gewachsener Hang vor dem Eingriff (für die Überblendung am Rand der Halfpipe): Ausschnitt der Höhenkarte
+        const bx0 = Math.max(0, x0 - 2), by0 = Math.max(0, y0 - 2), bw = Math.min(gridSize - 1, x1 + 2) - bx0 + 1, bh = Math.min(gridSize - 1, y1 + 2) - by0 + 1;
+        const orig = new Float32Array(bw * bh);
+        for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) orig[j * bw + i] = heightmap[(by0 + j) * gridSize + bx0 + i] * hScale;
+        const hillG = (fx, fy) => {
+            const u = Math.max(0, Math.min(bw - 1.001, fx - bx0)), v = Math.max(0, Math.min(bh - 1.001, fy - by0)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * bw + i;
+            return (orig[q] * (1 - a) + orig[q + 1] * a) * (1 - b) + (orig[q + bw] * (1 - a) + orig[q + bw + 1] * a) * b;
+        };
+        const hill = sculpt.plane ? (al, ac) => hillG(cgx + al * fall.dx - ac * fall.dy, cgy + al * fall.dy + ac * fall.dx) : null;
         for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
             const rx = gx - cgx, ry = gy - cgy;
             const along = rx * fall.dx + ry * fall.dy;          // längs zur Falllinie
@@ -9045,7 +9121,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // ODER angehoben) — nicht relativ zum welligen Hang, sonst ragt
                 // an einer Kuppe der Schnee mitten durch Boden und Walls.
                 const planeY = midY - Math.tan(pitch) * along * tile + Math.tan(roll) * across * tile;
-                const target = (planeY + dh) / hScale;
+                const kP = pipeK(along, across);
+                // im Randstreifen liegt die Schneeform auf dem gewachsenen Hang: das Gelände darunter etwas absenken, sonst stechen seine Kanten durch
+                const sink = 0.3 * (1 - kP) * smooth01((PIPE.W - Math.abs(across)) / 1.6) * smooth01((PIPE.L - Math.abs(along)) / 1.6);
+                const target = (h * hScale + (planeY + dh - h * hScale) * kP - sink) / hScale;
                 // volle Form über die ganze Schneefläche, dahinter über gut zwei Kacheln zurück auf den Hang
                 const wA = 1 - smooth01((Math.abs(across) - PIPE.W) / 2.2);
                 const wL = 1 - smooth01((Math.abs(along) - PIPE.L) / 2.4);
@@ -9069,7 +9148,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // deckt es die Mulde wie eine alte Schneedecke zu.
         if (glacier?.userData?.reseat) glacier.userData.reseat(cgx, cgy, Math.max(len, width) + 6);
         if (sculpt.tint) repaintSnowCover();                 // Einfärbung sofort sichtbar
-        return { midY, pitch, roll, changed, rad };
+        return { midY, pitch, roll, changed, rad, hill };
     }
     /** Geländeänderung einer Anlage rückgängig machen (Abriss). */
     function restoreRunStrip(cgx, cgy, strip) {
@@ -10839,7 +10918,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // Tribünen-Ausbau baut das Modell neu (`setStand`); `update` bleibt dieselbe Funktion, weil sie in `updaters` steht
                 const mk = (stand) => {
                     while (g.children.length) g.remove(g.children[0]);
-                    const m = makeCompCourse(type, { stand, bend: (z) => -bA(z),
+                    const m = makeCompCourse(type, { stand, snowMat: parkSnowMat, bend: (z) => -bA(z),
                         ground: (lx, lz) => yAtSmooth((wx + lx * cy0 + lz * sy0 + half) / tile, (wz - lx * sy0 + lz * cy0 + half) / tile) - y0 - 0.05 });
                     while (m.children.length) g.add(m.children[0]);
                     Object.assign(g.userData, m.userData);
@@ -10849,7 +10928,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
             if (PARK[type]) g.add(makeParkSnow({ type, gx: gr.gx, gy: gr.gy, dx: fall.dx, dy: fall.dy, hl: DIRECTED[type] * 0.5, r: def.r }, placeY + 0.05));
             if (type === 'halfpipe') {
-                const shell = makePipeSnow(strip.pitch, strip.roll || 0);
+                const shell = makePipeSnow(strip.pitch, strip.roll || 0, strip);
                 shell.position.set(0, 0.03, 0);   // Decks knapp über dem Pistenband (bündig im Schnee)
                 g.add(shell);
             }
@@ -11550,6 +11629,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (ri && Math.abs(ri.lx) < ri.rink.hw && Math.abs(ri.lz) < ri.rink.hd) return ri.y;
         const q = skiRunAt(wx, wz);
         if (q && q.type === 'skibridge') return base + bridgeHeight(q.rn, (wx + half) / tile, (wz + half) / tile);
+        if (q && q.course === 'race_dh') return base + courseHeight(q.rn, (wx + half) / tile, (wz + half) / tile);      // Sprungkanten der Abfahrt
         if (q && PARK[q.type]) {                       // Kicker/Funpark: auf der glatten Schneeform fahren, nicht auf dem groben Gelände
             return base + parkHeight(q.rn, (wx + half) / tile, (wz + half) / tile);
         }
@@ -11727,7 +11807,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                       // eigene Einsätze des Spielers (Levelziele)
                       'aSki', 'aLoipe', 'aGroom', 'aRescue', 'aBiath', 'aGoals', 'aFlights', 'aLoops', 'aTricks', 'aRace', 'aJump',
                       // Kalender: laufender Tag, Wettkämpfe (Zahl der Termine, nächster Termin, ausgerichtete)
-                      'dayNo', 'compN', 'compDay', 'compWon'];
+                      'dayNo', 'compN', 'compDay', 'compWon', 'compTop'];
     /** Aktueller Spielstand als schlichtes Objekt (JSON-tauglich). */
     /**
      * ===== GRUNDSTÜCKE =====

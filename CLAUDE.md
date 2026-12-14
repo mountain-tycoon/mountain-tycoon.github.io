@@ -1182,6 +1182,30 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   bei gezügeltem Tempo (um 9) 6 von 7 Toren, bei Dauerschuss 3 verpasst; Riesenslalom bei 12,5: 7 von 8. ACHTUNG beim Prüfen: kurzes
   Antippen von „bremsen“ ist ein Hüpfer – ein Testfahrer, der die Bremse flattern lässt, hängt nur in der Luft.
 
+- **Sprungkanten, kurvige Strecken, Wettkampftag, Ziele** (Dez. 2026, Wunsch: Abfahrt mit Kanten und weiten Sprüngen, Strecken sollen
+  Kurven folgen, am Wettkampftag „soll was los sein“, Levelziele an Wettkämpfe koppeln):
+  (1) Kanten: `DH_JUMP`, `courseJumps`, `courseBump` in `RaceCourse3D.js` – nur `race_dh`, zwei Geländekanten (6 Kacheln nach Tor 1
+  und 4: langer flacher Anstieg, kurzer Abbruch, blaue Absprunglinie). Eine glatte Schneefläche AUF der Piste wie beim Kicker
+  (`o.snowMat`), das Gelände bleibt. Fahrfläche: `courseHeight` in der Szene (Spielfigur über `skiSurfaceAt`, Gäste über `runLift`).
+  Gemessen im Wallis bei Dauerschuss: erste Kante rund 10 m (Tempo 10), zweite rund 32 m (Tempo 18), danach alle Tore getroffen.
+  (2) Kurven: `spanAt` in `pisteRunAt` fasst den Pistenbogen so weit, dass seine SEHNE die Streckenlänge hat; abgelehnt wird erst,
+  wenn die Piste mehr als gut 40° von der Sehne wegdreht oder seitlich über 30 % der Länge ausschert. Grund der letzten Ablehnung:
+  `__mtCam.why()`.
+  (3) Wettkampftag: `eventKit` (Werbebanden erfundener Marken `SPONSORS`, Flutlichtmasten mit Lichtkegeln, Fahnen, aufgeblasene
+  Bögen, Videowand), an Strecken über `buildEvent` in `setCrowd(true)`, dazu dichtes Publikum am Zaun. Anlagen ohne Strecke
+  (Schießstand, Halfpipe, Schanze) bekommen einen Ring `makeVenueDressing` (`venueDress`/`compCrowd` in der Szene, `venueKits`).
+  `setEventNight(dunkel)` regelt die Kegel (tags ein Hauch). ACHTUNG: die Szene hängt die Teile der Strecke in ihre eigene Gruppe
+  um – Nachträgliches gehört an `crowd.parent`, nicht an `g` (so war die ganze Ausstattung erst unsichtbar). Prüfen:
+  `__mtCam.venue(art, an, dunkel)`, an Strecken `mesh.userData.setCrowd(true)`.
+  (4) Klassen und Ziele: jedes Gebiet beginnt zwei Klassen unter seiner höchsten (`compTierNow`), `sim.compTop` merkt die höchste
+  ausgerichtete Klasse (1 = Vereinsmeisterschaft … 7 = Winterspiele; `getStats().compTier`, `compsHeld`). Zieltypen `comps_held`
+  und `comp_tier` in `constants/campaign.js`; Level 2…11 tragen je eines (2: ein Wettkampf … 10: Weltmeisterschaft, 11: Winterspiele).
+  Ein Ziel darf nie über `compCap()` des Levels liegen.
+- **Halfpipe am Rand** (Dez. 2026, „smoother integrieren“; `pipeK` in `Scene3D.js`): die starre Ebene gilt nur noch im Kern; zum Rand
+  der Schneeform hin gehen Gelände, Schneeform und Fahrfläche (`pipeWorldY`) GEMEINSAM in den gewachsenen Hang über (`strip.hill` =
+  Höhen vor dem Eingriff). Vorher lag die Anlage an welligen Steilhängen als Platte mit Stufen an allen vier Kanten. Im Randstreifen
+  wird das Gelände etwas abgesenkt (`sink`), sonst stechen seine Kanten durch die Form.
+
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote
   Linie, immer mit Bestätigung – auch mit der Maus), 30 % Erstattung. Entfernt wird alles, was `buildPistePath` in die

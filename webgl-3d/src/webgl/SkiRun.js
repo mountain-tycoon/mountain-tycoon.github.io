@@ -626,8 +626,11 @@ export function createSkiRun(deps) {
                 : 'In der Luft: A / D drehen · W Salto vorwärts · S Salto rückwärts', 3.2);
         }
     };
+    let edgeAt = null;
     const land = (ground, gvy) => {
         const hard = airT > 0.25;
+        if (edgeAt && airT > 0.4 && !crashT) say(`Sprung über die Kante · ${Math.round(Math.hypot(pos.x - edgeAt.x, pos.z - edgeAt.z) * M_U)} m`, 2.4);
+        edgeAt = null;
         if (hard) { burstDust(Math.min(70, 20 + airT * 60)); squat = Math.min(1, airT * 1.6); sound.thump(Math.min(1, airT)); }
         if (jump && jump.mini && !crashT) {                 // kleine Tricks: was im Hüpfer gezeigt wurde, zählt ein wenig
             const names = [];
@@ -1123,6 +1126,7 @@ export function createSkiRun(deps) {
                     : 'Trick: A oder D halten und S antippen = Shifty · W halten und S antippen = Spread Eagle', 5); }
         } else if (v > 4 && gvy < vy - FALL * dt - (race ? 0.75 : 0.6 - 0.48 * clamp((v - 6) / 7, 0, 1))) {      // im Rennen bleiben die Ski am Schnee (in der Luft lenkt niemand)       // je schneller, desto kleiner die Kante, die schon abhebt
             airT = 0; takeOff();
+            edgeAt = curRun && curRun.course === 'race_dh' ? { x: pos.x, z: pos.z } : null;      // Sprungkante der Abfahrt: Weite ansagen
             vy += 0.3 * clamp((v - 7) / 7, 0, 1);            // bei Tempo trägt es über die Kante hinaus
             air = true; vy -= FALL * dt; pos.y += vy * dt;
             if (pos.y <= ground) { pos.y = ground; air = false; vy = gvy; }
