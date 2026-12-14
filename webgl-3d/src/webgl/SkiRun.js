@@ -73,6 +73,7 @@ export function createSkiRun(deps) {
     let striding = false;       // geht gerade Schritt für Schritt (auch auf Ski, im Stand oder bergauf)
     let lastGround = 0;
     let steerS = 0, tuckS = 0, brakeS = 0;
+    let wildS = 0, wildLast = 0, punch = 0, punchL = false;      // Slalom: wildes Lenken (0…1); Schlag gegen die Kippstange (1 → 0) und mit welcher Hand
     let stopS = 0, stopSide = 1;            // Querstopp: Ski quer zur Fahrt (0…1) und nach welcher Seite
     let camTh = 0;
     const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
@@ -885,6 +886,12 @@ export function createSkiRun(deps) {
             if (on && stopS < 0.05) stopSide = Math.abs(steerS) > 0.1 ? Math.sign(steerS) : (edgeSide || 1);
             stopS += ((on ? 1 : 0) - stopS) * ease(on ? 7 : 4, dt);
         }
+        {   // wie wild wird gelenkt? schnelle Richtungswechsel der Eingabe füllen `wildS`, es klingt in gut einer Sekunde ab
+            const sg0 = inp.left && !inp.right ? -1 : inp.right && !inp.left ? 1 : 0;
+            if (sg0 && wildLast && sg0 !== wildLast) wildS = Math.min(1, wildS + 0.34);
+            if (sg0) wildLast = sg0;
+            wildS = Math.max(0, wildS - dt * 0.55);
+        }
         // Lenken: im Stand auf der Stelle, mit dem Tempo weitere Bögen
         const yawMax = (1.75 / (1 + v * 0.05)) * skiT.agile;
         th -= steerS * yawMax * (air ? (jump && jump.tricks ? 0 : 0.25) : 1 - 0.35 * deepS * (1 - 0.7 * skiT.float)) * dt;
@@ -892,7 +899,7 @@ export function createSkiRun(deps) {
         // Wer selbst lenkt, bestimmt – dann hilft sie nur noch wenig mit.
         if (race && curRun && curRun.course && !air && v > 2 && race.gates.length > 1) {
             // Zielpunkt ein Stück voraus auf der Linie, die außen von Tor zu Tor schwingt (weicher Übergang dazwischen)
-            const G = race.gates, n = race.next, out = (g) => g.across + (g.sg || 1) * 0.8;
+            const G = race.gates, n = race.next, sl = curRun.course === 'race_sl', out = (g) => g.across + (g.sg || 1) * (sl ? 0.34 : 0.8);
             const look = Math.max(3, v * 0.38), al = curRun.along + look;
             let k1 = Math.min(n, G.length - 1); while (k1 < G.length - 1 && G[k1].along < al) k1++;
             const g1 = G[k1], g0 = k1 > 0 ? G[k1 - 1] : null;
@@ -902,10 +909,13 @@ export function createSkiRun(deps) {
             else if (g0 && al < g1.along) { const f = clamp((al - g0.along) / Math.max(0.1, g1.along - g0.along), 0, 1), w = 0.5 - 0.5 * Math.cos(Math.PI * f); tc = out(g0) * (1 - w) + tc * w; }
             const dA = look, dC = tc - curRun.across;
             const want = Math.atan2(Math.sin(curRun.axis) * dA + curRun.px * dC, Math.cos(curRun.axis) * dA + curRun.pz * dC);
-            const d = Math.atan2(Math.sin(want - th), Math.cos(want - th)), vEasy = curRun.course === 'race_sl' ? 10.5 : curRun.course === 'race_gs' ? 14 : 19,
-                hk = 1 - 0.85 * clamp((v - vEasy) / 3.5, 0, 1),          // wer zu schnell ist, bekommt kaum noch Hilfe – dann geht das Tor verloren
-                k = (Math.abs(steerS) > 0.15 ? 0.22 : 0.5) * hk * yawMax * dt;
+            const d = Math.atan2(Math.sin(want - th), Math.cos(want - th)), vEasy = sl ? 13.5 : curRun.course === 'race_gs' ? 14 : 19,
+                hk = 1 - 0.85 * clamp((v - vEasy) / (sl ? 4.5 : 3.5), 0, 1),          // wer zu schnell ist, bekommt kaum noch Hilfe – dann geht das Tor verloren
+                // Slalom: die Figur fährt von selbst dicht an jede Stange – es sei denn, sie ist viel zu schnell oder der Spieler
+                // reißt wild am Lenker (`wildS`: schnelle Lenkwechsel)
+                k = (sl ? (Math.abs(steerS) > 0.15 ? 0.55 : 0.95) * (1 - 0.8 * wildS) : (Math.abs(steerS) > 0.15 ? 0.22 : 0.5)) * hk * yawMax * dt;
             th += clamp(d, -k, k);
+            if (sl && Math.abs(steerS) > 0.15) th += steerS * yawMax * 0.45 * (1 - wildS) * hk * dt;      // die eigene Lenkung zählt im Slalom nur noch halb – sonst lenkt man gegen die Hilfe an der Stange vorbei
             // UNAUFFÄLLIGE HILFE: liegt die Figur innen von der Linie, wird sie quer ein wenig hinausgezogen. Gebremst wird NICHT
             // mehr, und über dem Tempo, bei dem die Bögen gehen (`vEasy`), lässt alle Hilfe nach (`hk`): Vollgas kostet Tore.
             const al0 = curRun.along; let j1 = Math.min(n, G.length - 1), tn = out(G[j1]);
@@ -915,6 +925,10 @@ export function createSkiRun(deps) {
             if (n < G.length) {
                 const sgn = G[j1].sg || 1, miss = (tn - curRun.across) * sgn;           // > 0: zu weit innen
                 const near = clamp(1 - (G[j1].along - al0) / 14, 0.25, 1);
+                if (sl) {       // Slalom: quer in BEIDE Richtungen an die Linie dicht an der Stange ziehen (innen = Tor verpasst, zu weit außen = kein Stangenkontakt)
+                    const e = tn - curRun.across, sh = clamp(e, -1, 1) * Math.min(1, (0.9 + 1.6 * near) * hk * (1 - 0.8 * wildS) * dt) * clamp(v / 6, 0, 1);
+                    pos.x += curRun.px * sh; pos.z += curRun.pz * sh;
+                } else
                 if (miss > 0) { const sh = Math.min(miss, (0.3 + 0.5 * near) * hk * dt) * sgn * clamp(v / 6, 0, 1); pos.x += curRun.px * sh; pos.z += curRun.pz * sh; }
             }
         }
@@ -1052,6 +1066,7 @@ export function createSkiRun(deps) {
         if (mesh.userData.carrying !== walking) mesh.userData.setCarry(walking);
         if (mesh.userData.onIce !== ice) mesh.userData.setIce(ice);
         if (mesh.userData.onSled !== sled && mesh.userData.setSled) mesh.userData.setSled(sled);
+        { const gd = !!(curRun && curRun.course === 'race_sl' && (race || comp)); if (mesh.userData.setGuards && !!mesh.userData.guards !== gd) mesh.userData.setGuards(gd); }
         // Weiterfahren, sofern nichts im Weg steht
         // v ist das Tempo entlang der Schneeoberfläche: am Steilhang (Halfpipe-Wand) geht davon wenig in die Waagerechte
         if (!air) hCos = 1 / Math.sqrt(1 + s * s);
@@ -1157,7 +1172,11 @@ export function createSkiRun(deps) {
                 while (race.next < race.gates.length && q.along >= race.gates[race.next].along) {
                     const gt = race.gates[race.next], sg = gt.sg || Math.sign(gt.across) || 1;
                     // Kippstange: wer dicht an der Stange vorbeifährt, räumt sie ab (sie federt zurück)
-                    if (q.knock && Math.abs(q.across - gt.across) < 0.75) { q.knock(gt.i ?? race.next, 0, clamp(v / 9, 0.5, 1.2)); sound.thump(0.2); }
+                    if (q.knock && Math.abs(q.across - gt.across) < 0.75) {
+                        q.knock(gt.i ?? race.next, 0, clamp(v / 9, 0.5, 1.2)); sound.thump(0.2);
+                        // Slalom: die Stange steht innen – weggeschlagen wird sie mit der GEGENÜBERLIEGENDEN (äußeren) Hand quer vor dem Körper
+                        if (q.course === 'race_sl') { const rx = Math.cos(th), rz = -Math.sin(th), side = (q.px * rx + q.pz * rz) * (gt.across - q.across); punchL = side > 0; punch = 1; }
+                    }
                     if (race.prev < gt.along + 2 && sg * (q.across - gt.across) >= -(gt.tol ?? 0.5)) { race.hit++; sound.thump(0.12); }
                     else { race.pen += RACE_PEN; say(`Tor ${race.next + 1} verpasst · +${fmtS(RACE_PEN)}`, 1.6); sound.thump(0.6); }
                     race.next++;
@@ -1942,6 +1961,14 @@ export function createSkiRun(deps) {
             else { armR -= pl * 0.55; elbR += pl * 0.3; poleR = poleR * (1 - pl) + 0.05 * pl; }
         }
         let outIn = Math.abs(lean) * 0.55 * (1 - tk); const outOut = Math.abs(lean) * 0.2;
+        // Slalom: Schlag gegen die Kippstange – die äußere Faust schnellt quer vor den Körper nach vorn und zieht durch
+        let crossL = 0, crossR = 0;
+        if (punch > 0) {
+            punch = Math.max(0, punch - e * 3.4);
+            const k = Math.sin(Math.min(1, (1 - punch) * 1.8) * Math.PI);
+            if (punchL) { armL += (-1.4 - armL) * k; elbL += (-0.7 - elbL) * k; poleL += (1.5 - poleL) * k; crossL = -1.25 * k; }
+            else { armR += (-1.4 - armR) * k; elbR += (-0.7 - elbR) * k; poleR += (1.5 - poleR) * k; crossR = -1.25 * k; }
+        }
         if (pcS > 0.01) {                                                       // Power Carve: Innenarm gestreckt seitlich hinunter, Hand im Schnee, Stock liegt nach hinten
             const k = pcS * pcS * (3 - 2 * pcS);
             // Innenarm lang und weit zur Seite hinaus, Hand flach am Schnee; Außenarm vorn und hoch als Gegengewicht
@@ -1956,7 +1983,7 @@ export function createSkiRun(deps) {
             lean: leanT,
             armX: armL, armXR: armR, elbow: elbL, elbowR: elbR, pole: poleL, poleR,
             armOut: 0.14 + 0.08 * go + brakeS * 0.25 + stK * 0.2 + (air ? 0.4 : 0) - tk * 0.12 + Math.abs(w1) * 0.06 * un + Math.abs(D.bumpV) * 0.05,
-            armOutL: (inL ? outIn : outOut) + Math.max(0, w1) * 0.12 * un + m1 * 0.02 * mi + Math.max(0, -jk) * 0.45, armOutR: (inL ? outOut : outIn) + Math.max(0, -w1) * 0.12 * un + m3 * 0.02 * mi + Math.max(0, jk) * 0.45,
+            armOutL: crossL + (inL ? outIn : outOut) + Math.max(0, w1) * 0.12 * un + m1 * 0.02 * mi + Math.max(0, -jk) * 0.45, armOutR: crossR + (inL ? outOut : outIn) + Math.max(0, -w1) * 0.12 * un + m3 * 0.02 * mi + Math.max(0, jk) * 0.45,
             // Hüftknick: die Beine liegen in der Kurve, der Oberkörper bleibt aufrechter und schaut ins Tal
             roll: D.roll * (1 - 0.55 * pcS) + w1 * 0.035 * un + breath * 0.01 + m3 * 0.008 * mi + jk * 0.09, twist: lean * 0.45 + w2 * 0.03 * un - D.dSteer * 0.03 + stopSide * stK * STOP_TW,
             look: -steerS * 0.3 * go * (1 - tk * 0.6) * (1 - stK) + stopSide * stK * STOP_LOOK, nod: tk * 0.25 - spd * 0.05
@@ -2513,7 +2540,7 @@ export function createSkiRun(deps) {
         __mesh: () => mesh,
         __comp: () => comp && { ph: comp.ph, t: +comp.t.toFixed(2), n: comp.n, v: +v.toFixed(2), res: comp.res },
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
-        __state: () => ({ stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, rough: roughS, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
+        __state: () => ({ punch, wild: wildS, stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, rough: roughS, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
         dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }

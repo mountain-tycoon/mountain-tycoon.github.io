@@ -1216,6 +1216,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   auf zerfahrener Piste halb so stark. Pistenzustand: `deps.pisteGroom(x, z)` (Szene) → `roughS` in `SkiRun.js` (ab Zustand unter 60 %,
   voll bei 15 %): mehr Ausgleichsbewegungen und Rucke, die Spur zittert leicht, es bremst etwas. Gemessen bei Zustand 10 %: Abfahrt
   weiter fahrbar, alle Tore, rund 2,4 s langsamer. Prüfen: `__mtCam.wearAll(0…1)`, `ski().__state().rough`. Den Ton hat hier niemand gehört.
+- **Slalom: an die Stange, Stangenschlag, Schützer** (Dez. 2026, Urteil des Nutzers: Slalomtore „fast nicht zu bekommen“, die Figur soll
+  immer direkt an die Tore heranfahren und die Kippstange mit der gegenüberliegenden Hand wegschlagen): nur `race_sl` (`sl` im
+  Lenkhilfe-Block von `SkiRun.js`) – Ziellinie 0,34 neben der Stange statt 0,8, Selbstlenkung 95 % (55 % wenn der Spieler lenkt, dessen
+  Lenkung zählt dann nur halb), Querzug in BEIDE Richtungen auf die Linie; Hilfe lässt erst ab 13,5 Einheiten/s nach (`vEasy`) und bei
+  wildem Hin-und-her-Lenken (`wildS`: jeder schnelle Richtungswechsel +0,34, klingt ab). Gemessen ohne Lenkeingabe auf sehr steilem
+  Testhang: 7 von 7 Toren, auch im Dauerschuss. Schlag: an jedem Tor mit Stangenkontakt `punch` – die ÄUSSERE Faust geht quer vor den
+  Körper (`crossL/R` auf `armOutL/R`). Schützer: `ud.setGuards` in `SkiFigure.js` (helle Schienbeinschalen bis übers Knie, Faustschutz
+  am Stockgriff), an nur im Rennen auf der Slalomstrecke. RS und Abfahrt sind unverändert. Prüfen: `__state().punch`, `.wild`.
+- **Nebelfetzen** (Dez. 2026, Wunsch: „ganz kleine, flaue Wolken bzw. Nebelfelder, die manchmal durch die Berge ziehen“; `Mist3D.js`,
+  `updateMist` in der Szene, ab Stufe 3): neun Felder aus je 15 weichen, flachen Tafeln (EIN Netz, ein Zeichenaufruf, Lage der Felder als
+  Uniform-Feld), entstehen an Hängen in mittlerer Höhe, ziehen mit dem Wind, lösen sich nach ein bis zwei Minuten auf und entstehen
+  woanders neu. Gegen die Sonne leuchtet der Dunst in der Sonnenfarbe auf (`vSun`). Menge: morgens/abends am meisten, bei Sturm und
+  nachts kaum. Auf weißem Schnee sind sie nur ein Hauch – deutlich vor Wald und Fels; der Grundton ist deshalb leicht blaugrau.
+  Prüfen: `__mtCam.mist(0…1)` (feste Menge, gibt das Netz zurück; `userData.fields` = Orte).
 
 ## Pisten abreißen, Lawine, Luftverkehr
 - **Piste abreißen** (`removePiste` in `Scene3D.js`): Abriss-Werkzeug auf eine Piste (`pisteRouteAt`) merkt sie vor (rote

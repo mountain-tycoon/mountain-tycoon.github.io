@@ -36,6 +36,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { surface, SURF } from './Surface3D.js';
 import { HAZE, makeSnowPlumes } from './Atmo3D.js';
+import { makeMist } from './Mist3D.js';
 import { makeBuildSite } from './Construction3D.js';
 import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki, makeSkiBridge, makeSkiTunnel, makeMidStation, BRIDGE, TUNNEL, bridgeDip } from './Extras3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -7828,6 +7829,29 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * ATMOSPHÄRE (Atmo3D.js): Talnebel – am Talboden am dichtesten, morgens, abends und bei Schneefall kräftiger, am
      * hellen Mittag nur ein Hauch – und Schneefahnen an den Gipfeln, sobald der Wind auffrischt (ab Qualitätsstufe 3).
      */
+    // NEBELFETZEN (Mist3D.js, ab Stufe 3): kleine flaue Felder, die an den Hängen entstehen und mit dem Wind ziehen – am
+    // meisten morgens und abends, bei Schneefall etwas mehr, nachts und bei Sturm kaum. `__mtCam.mist(0…1)` stellt sie fest.
+    let mist = null, mistTest = null;
+    const mistDir = new THREE.Vector3(), mistTint = new THREE.Color(), mistGlow = new THREE.Color();
+    const updateMist = (t, relief) => {
+        if (qTier < 3) { if (mist) mist.visible = false; return; }
+        if (!mist) {
+            mist = makeMist(() => {
+                for (let k = 0; k < 12; k++) {
+                    const gx = IN0 + 6 + Math.random() * (INS - 12), gy = IN0 + 6 + Math.random() * (INS - 12), y = yAtSmooth(gx, gy);
+                    const h = (y - hazeY0) / relief;
+                    if (h > 0.12 && h < 0.85) return { x: gx * tile - half, y: y + 9 + Math.random() * 14, z: gy * tile - half };
+                }
+                return null;
+            });
+            scene.add(mist);
+        }
+        const amt = mistTest ?? Math.min(1, (0.3 + 2.6 * dayNow * (1 - dayNow) + 0.5 * Math.min(1, weather.snowfall * 2)) * (0.15 + 0.85 * Math.min(1, dayNow * 3)) * Math.max(0.25, 1 - wind.strength * 0.9));
+        mistDir.copy(sun.position).sub(sun.target.position).normalize();
+        mistTint.setRGB(0.8, 0.85, 0.94).multiplyScalar(0.25 + 0.75 * dayNow);
+        mistGlow.copy(sun.color).multiplyScalar(0.9 * dayNow);
+        mist.userData.update(t, wind, amt, mistDir, mistTint, mistGlow);
+    };
     let hazeY0 = null, plumes = null, plumeTest = null;   // plumeTest: feste Stärke zum Ausprobieren (`__mtCam.plume(0…1)`)
     const updateAtmo = (t) => {
         if (hazeY0 == null) hazeY0 = worldPos(BASE_GX, BASE_GY).y;
@@ -7837,6 +7861,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         HAZE.v[1] = hazeY0;
         HAZE.v[2] = 1 / Math.max(5, relief * 0.09);
         HAZE.v[3] = 0.62;
+        updateMist(t, relief);
         if (qTier < 3 || !plumeSpots.length) { if (plumes) plumes.visible = false; return; }
         if (!plumes) { plumes = makeSnowPlumes(plumeSpots); scene.add(plumes); }
         const str = plumeTest ?? Math.max(0, Math.min(1, (wind.strength - 0.12) * 2 + (wind.gustF || 0) * 0.6)) * (0.25 + 0.75 * dayNow) * Math.max(0.3, 1 - weather.snowfall * 2);
@@ -7879,7 +7904,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let shadowTick = 0;
     let skipRender = false;   // nur beim Entwickeln: Bild auslassen, um die Rechenzeit je Bild zu messen
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
-        Object.assign(window.__mtCam, { cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
+        Object.assign(window.__mtCam, { cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, mist: (v) => { mistTest = v; return mist; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },

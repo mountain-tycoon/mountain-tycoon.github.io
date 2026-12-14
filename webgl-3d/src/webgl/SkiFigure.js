@@ -643,6 +643,31 @@ export function makePlayerSkier(o = composeOutfit()) {
         L.blade.visible = R.blade.visible = AR.stick.visible = ud.onIce;
         ud.setCarry(ud.carrying && !ud.onIce);
     };
+    // Slalom-Schützer: Schienbeinschoner (harte Schale vorn am Unterschenkel bis übers Knie) und Faustschutz am Stockgriff –
+    // damit schlägt man die Kippstangen weg. Nur auf der Slalomstrecke sichtbar (`ud.setGuards`).
+    {
+        const gm = new THREE.MeshStandardMaterial({ color: 0x15181f, roughness: 0.35, metalness: 0.1 }), gm2 = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: 0.4 });
+        const parts = [];
+        // Schale: halber, nach unten schmaler Zylinder, vorn am Schienbein
+        const shinGeo = new THREE.CylinderGeometry(0.058, 0.047, SHIN * 0.82, 10, 1, true, -1.15, 2.3);
+        for (const lg of [L, R]) {
+            const sh = new THREE.Mesh(shinGeo, gm2); sh.material.side = THREE.DoubleSide; sh.position.set(0, -SHIN * 0.47, 0.012); lg.knee.add(sh);
+            const cp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 6, -1.15, 2.3, 0, Math.PI * 0.5), gm2); cp.scale.set(1, 0.9, 1); cp.position.set(0, -SHIN * 0.06, 0.012); lg.knee.add(cp);
+            const st = new THREE.Mesh(new THREE.BoxGeometry(0.03, SHIN * 0.5, 0.004), gm); st.position.set(0, -SHIN * 0.45, 0.07); lg.knee.add(st);
+            parts.push(sh, cp, st);
+        }
+        // Faustschutz: gebogene Platte vor den Knöcheln, oben und unten am Stock befestigt
+        const plate = new THREE.CylinderGeometry(0.05, 0.05, 0.115, 8, 1, true, -0.85, 1.7);
+        for (const ar of [AL, AR]) {
+            const pg = new THREE.Mesh(plate, gm); pg.position.set(0, -0.01, 0.012); ar.pole.add(pg);
+            const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.008, 0.06), gm); b1.position.set(0, 0.05, 0.03); ar.pole.add(b1);
+            const b2 = b1.clone(); b2.position.y = -0.07; ar.pole.add(b2);
+            parts.push(pg, b1, b2);
+        }
+        for (const m of parts) m.visible = false;
+        ud.guards = false;
+        ud.setGuards = (on) => { on = !!on; if (on === ud.guards) return; ud.guards = on; for (const m of parts) m.visible = on; };
+    }
     // Rodelbahn: Holzschlitten unter der sitzenden Figur, Ski und Stöcke bleiben am Start
     ud.onSled = false; ud.sledDrop = HIP_Y - 0.25;       // so weit sinkt die Figur, damit sie auf dem Schlitten sitzt
     {
