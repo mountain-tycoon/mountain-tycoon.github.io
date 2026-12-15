@@ -1605,3 +1605,24 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   der Astspitzen im Eckpunkt-Shader (Krone, Stamm, Schneehaube; `uTW` setzt `updateWind`), Kronenrand per `aRim` in Zähne aufgelöst
   (`discard`, in der Ferne aus). Dreieckszahl unverändert. Schneeflocken und Nebeltafeln kleiner (`capPoints` deckelt die Punktgröße;
   `Mist3D.js` mehr, kleinere Tafeln; Schneefahnen in `Atmo3D.js` gedeckelt) – nicht wieder vergrößern.
+
+## Lastausgleich bei viel Betrieb (Dez. 2026)
+- Klage des Nutzers: „hakelt irgendwann, wenn viel los ist“. Gemessen (14 Bahnen, 70 Gebäude, 260 sichtbare Gäste): in der Übersicht
+  rund 8.500 Zeichenaufrufe je Bild (leeres Gebiet 320) – Sessel/Kabinen 2.000, Randstangen der Pisten 1.700 (zwei je Stange!),
+  Gäste 800 (+ Schatten), Gebäude 900, Stationen 700. Die Spiellogik bleibt klein. Dagegen:
+  (1) Randstangen: je Piste/Loipe EIN Netz (`makePisteMarkers` in `Vehicles3D.js`) – nicht wieder einzeln in die Szene stellen.
+  (2) `Lod3D.js` (`createLod`, in `animate` als `lod.step(rawDt)`): Kleinteile (Netze bis Radius 2,6), die im Bild kleiner als
+  2,2 Bildpunkte sind, werden ausgelassen – über `layers` (Ebene 1 zeichnet die Kamera nicht, auch nicht im Schattendurchgang);
+  `visible` bleibt der Spiellogik. Die Liste entsteht alle 2,5 s neu aus der ganzen Szene (verschmolzene, abgerissene, neue Teile
+  kommen von selbst hinein bzw. heraus), geprüft werden je Bild 700 reihum. Netze mit `frustumCulled = false`, Instanzen und
+  SkinnedMesh bleiben unberührt. Ferne Gäste (unter 11 Bildpunkten Höhe) zeichnet EIN Instanz-Netz als schlichte Figur in
+  Jackenfarbe; ihre eigenen Netze liegen solange auf Ebene 1 (`g._far`, `userData.lodFig`).
+  (3) Regler `load` 0…1 nach geglätteter Bildrate (unter 48 Bilder/s hinauf, über 56,5 nach 6 s langsam zurück): schiebt die
+  Grenzen bis 7 bzw. 30 Bildpunkte. Nichts wird neu angelegt – kein Stocken wie beim Stufenwechsel. Die Qualitätsstufe sinkt
+  erst, wenn `load` ≥ 0,9 ist (`lodRef` in `qualityFrame`).
+  Gemessen danach: Übersicht 7.050 → 2.450 Aufrufe, unter Volllast 900; nah am Ort 4.800 → 2.300 → 1.370. Im Bild aus mittlerer
+  Nähe kein sichtbarer Unterschied. NICHT gemessen: echte Bildrate auf Handy/Tablet (hier nur Software-Zeichner).
+- Messen: `__mtCam.perf()` (`calls`, `tris`, `sim`/`draw` in ms je Bild aufsummiert, `n` Bilder; `renderer.info.autoReset` ist jetzt
+  aus und wird je Bild in `animate` zurückgesetzt), `__mtCam.lod().state()` (`load`, `hidden`, `far`), `lod().set({ on: false })`
+  bzw. `{ fix: 0…1 }` (fester Lastwert). Größter Rest: Sessel und Kabinen (3–4 große Netze je Fahrzeug; ließe sich je Bahn als
+  Instanzen zeichnen), Gebäude (rund 12 Netze je Haus), 15 Mio. Dreiecke je Bild in der Übersicht (Gelände + Wald, auch im Schatten).

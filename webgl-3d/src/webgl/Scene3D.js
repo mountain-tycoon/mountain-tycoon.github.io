@@ -14,7 +14,8 @@ import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift
     makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
     setLevelCountry, setWindGust, bakeBuilding, setLiftLook, setLiftEnv, setLiftDay } from './Buildings3D.js';
 import { PEAK_NAMES } from './PeakNames.js';
-import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
+import { createLod } from './Lod3D.js';
+import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makePisteMarkers, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
 import { makeClouds, makeSkyDome, makeMoon } from './Sky3D.js';
 import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
@@ -3930,6 +3931,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         });
 
         // ===== PISTENRAND-STANGEN entlang der Route =====
+        const startMarks = [];
         for (let i = 4; i < routePts.length - 3; i += 6) {
             const rp = routePts[i];
             // seitlicher Versatz (senkrecht zur Fahrtrichtung)
@@ -3937,12 +3939,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const dx = nxt.gx - rp.gx, dy = nxt.gy - rp.gy;
             const len = Math.hypot(dx, dy) || 1;
             const px = -dy / len, py = dx / len;
-            for (const side of [-3.2, 3.2]) {
-                const marker = makePisteMarker();
-                marker.position.copy(worldPosSmooth(rp.gx + px * side, rp.gy + py * side));
-                scene.add(marker);
-            }
+            for (const side of [-3.2, 3.2]) startMarks.push(worldPosSmooth(rp.gx + px * side, rp.gy + py * side).clone());
         }
+        { const mk = makePisteMarkers(startMarks); if (mk) scene.add(mk); }
 
         // ===== SKIFAHRER wedeln die Piste hinunter =====
         const skiers = [];
@@ -4282,6 +4281,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // nicht gehalten hat, bleibt für diese Sitzung tabu.
     let qFrames = 0, qTime = 0, qGood = 0, qNeed = 4, qWarm = 0, qProbe = 0, qLong = 0, qCap = Q_MAX;
     const qFails = new Array(Q_MAX + 1).fill(0);
+    let lodRef = null;
     const qualityFrame = (rawDt) => {
         if (qFix >= 0) return;                               // vom Spieler fest gewählt
         if (document.visibilityState !== 'visible' || rawDt > 0.4) { qFrames = 0; qTime = 0; qLong = 0; return; }
@@ -4293,6 +4293,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         qFrames = 0; qTime = 0; qLong = 0;
         const probing = qProbe > 0;
         if (probing) qProbe--;
+        if (!probing && lodRef && lodRef.state().load < 0.9 && fps > 14) { qGood = 0; return; }      // erst vereinfacht der Lastausgleich – das stockt nicht
         if (qTier > 0 && (fps < 30 || jerky || (probing && fps < 45))) {
             if (probing) {                                              // der Schritt hinauf war zu viel
                 qNeed = Math.min(150, qNeed * 4); qProbe = 0;
@@ -6465,6 +6466,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const want = haveRoutes ? Math.max(16, Math.min(170 + Math.round((sim.reput || 0) * 90), Math.round(sim.active / 1.2))) : 0;
         while (guestPool.length < want) {
             const sk = makeSkier(guestPool.length);
+            sk.userData.lodFig = true;          // ferne Gäste zeichnet der Lastausgleich als Instanz
             scene.add(sk);
             // Hinweiszeichen über dem Kopf (Sackgasse / Sturz)
             const mark = makeAlertMark();
@@ -7964,7 +7966,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
         Object.assign(window.__mtCam, { cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, mist: (v) => { mistTest = v; return mist; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
-            guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
+            perf: () => PERF, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
@@ -7987,7 +7989,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             buildLift: (kind, ax, az, bx, bz) => { liftKind = kind; const g0 = worldToGrid(ax, az); try { return constructLift({ pt: new THREE.Vector3(ax, surfaceAt(ax, az), az), gx: g0.gx, gy: g0.gy }, new THREE.Vector3(bx, surfaceAt(bx, bz), bz), 0); } finally { for (const c of constructions) c.t = c.dur; } },   // Bauzeit überspringen
             quality: { get: () => qTier, set: (n) => { qTier = Math.max(0, Math.min(Q_MAX, n | 0)); applyQuality(); } } });
     }
+    for (const g of guestPool) g.mesh.userData.lodFig = true;
+    const lod = createLod(scene, camera, { guests: () => guestPool }); lodRef = lod;
+    const PERF = { n: 0, sim: 0, draw: 0, calls: 0, tris: 0, parts: {} };      // Zeitmessung je Bild (Lastregler, Prüfen)
     const animate=()=>{
+        const pf0 = performance.now();
+        renderer.info.autoReset = false; renderer.info.reset();
         const t=clock.getElapsedTime();
         const rawDt=t-lastT;
         // Nie rückwärts: eine negative Zeitspanne ließe Gäste „vor" den Anfang ihrer Strecke laufen.
@@ -8053,6 +8060,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateGustVeil(t);
         updateDiamondDust(t);
         updateAtmo(t);
+        lod.step(rawDt, false);          // Lastausgleich: Kleinteile und ferne Gäste vereinfachen (Lod3D.js)
+        const pf1 = performance.now();
         if (skipRender) { /* nur rechnen (Zeitmessung beim Entwickeln) */ }
         else if (composer) {
             snowU.uTime.value = t % 1000;
@@ -8069,6 +8078,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         } else {
             renderer.render(scene, camera);
         }
+        { const pf2 = performance.now(); PERF.n++; PERF.sim += pf1 - pf0; PERF.draw += pf2 - pf1; PERF.calls = renderer.info.render.calls; PERF.tris = renderer.info.render.triangles; }
         raf=requestAnimationFrame(animate);
     };
     animate();
@@ -9987,12 +9997,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!rec) return null;
         rec.bed = bedRec;
         // Loipenschilder: an beiden Enden und alle rund 25 Kacheln ein Pfosten am Rand
+        const loipeMarks = [];
         for (let i = 0; i < rec.mid.length; i += 25) {
             const a = rec.mid[Math.max(0, i - 1)], b = rec.mid[Math.min(rec.mid.length - 1, i + 1)], l = Math.hypot(b.gx - a.gx, b.gy - a.gy) || 1;
-            const mk = makePisteMarker(LOIPE_HEX);
-            mk.position.copy(worldPosSmooth(rec.mid[i].gx - (b.gy - a.gy) / l * (LOIPE_W + 0.35), rec.mid[i].gy + (b.gx - a.gx) / l * (LOIPE_W + 0.35)));
-            scene.add(mk);
+            loipeMarks.push(worldPosSmooth(rec.mid[i].gx - (b.gy - a.gy) / l * (LOIPE_W + 0.35), rec.mid[i].gy + (b.gx - a.gx) / l * (LOIPE_W + 0.35)).clone());
         }
+        { const mk = makePisteMarkers(loipeMarks, LOIPE_HEX); if (mk) scene.add(mk); }
         rec.parts = scene.children.slice(sceneMark).filter(m => m !== rec.tracks && !rec.skaters.some(k => k.fig === m));
         { const w0 = pisteWidth; pisteWidth = 'loipe'; rec.cost = pisteCostForPts(pts0); pisteWidth = w0; }
         return rec;
@@ -10121,6 +10131,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!isRodel) {
             const edge = snowW + 0.4;
             const SPACING = 6;                       // Kacheln zwischen den Stangenpaaren
+            const edgeMarks = [];
             let travelled2 = 0, nextAt2 = 1.5;
             for (let seg = 0; seg < pts.length - 1; seg++) {
                 const a = pts[seg], b = pts[seg + 1];
@@ -10129,15 +10140,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 while (nextAt2 <= travelled2 + len) {
                     const t = (nextAt2 - travelled2) / len;
                     const cx = a.gx + dx * t, cy = a.gy + dy * t;
-                    for (const side of [edge, -edge]) {
-                        const mk = makePisteMarker(PISTE_HEX[avgDiff]);
-                        mk.position.copy(worldPosSmooth(cx + px * side, cy + py * side));
-                        scene.add(mk);
-                    }
+                    for (const side of [edge, -edge]) edgeMarks.push(worldPosSmooth(cx + px * side, cy + py * side).clone());
                     nextAt2 += SPACING;
                 }
                 travelled2 += len;
             }
+            { const mk = makePisteMarkers(edgeMarks, PISTE_HEX[avgDiff]); if (mk) scene.add(mk); }
         }
         // Bäume unter der Piste roden + Boden weiß einfärben (Schnee)
         clearForestAlongPath(pts);

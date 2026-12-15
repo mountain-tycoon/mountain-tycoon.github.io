@@ -728,6 +728,35 @@ export function makePisteMarker(tipColor = 0xf97316) {
     return g;
 }
 
+// Alle Randstangen EINER Piste als ein Netz (Eckfarben, ein geteiltes Material): einzeln waren es zwei Zeichenaufrufe
+// je Stange – in einem ausgebauten Gebiet weit über tausend je Bild.
+const MARKER_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+const MARKER_POLE = new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6, 1).translate(0, 0.5, 0).toNonIndexed();
+const MARKER_TIP = new THREE.CylinderGeometry(0.055, 0.055, 0.28, 6, 1).translate(0, 1.0, 0).toNonIndexed();
+export function makePisteMarkers(points, tipColor = 0xf97316) {
+    if (!points.length) return null;
+    const np = MARKER_POLE.attributes.position.count, nt = MARKER_TIP.attributes.position.count, per = np + nt;
+    const pos = new Float32Array(points.length * per * 3), nor = new Float32Array(points.length * per * 3), col = new Float32Array(points.length * per * 3);
+    const tc = new THREE.Color(tipColor); tc.multiplyScalar(1.25);
+    const pc = new THREE.Color(0xf1f5f9);
+    let o = 0;
+    for (const p of points) {
+        for (const [geo, c, n] of [[MARKER_POLE, pc, np], [MARKER_TIP, tc, nt]]) {
+            const gp = geo.attributes.position.array, gn = geo.attributes.normal.array;
+            for (let i = 0; i < n; i++, o += 3) {
+                pos[o] = gp[i * 3] + p.x; pos[o + 1] = gp[i * 3 + 1] + p.y; pos[o + 2] = gp[i * 3 + 2] + p.z;
+                nor[o] = gn[i * 3]; nor[o + 1] = gn[i * 3 + 1]; nor[o + 2] = gn[i * 3 + 2];
+                col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
+            }
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return new THREE.Mesh(g, MARKER_MAT);
+}
+
 // ============================================================
 // FUSSGÄNGER (Gäste): laufende Figur mit Bein-Wackeln
 // ============================================================
