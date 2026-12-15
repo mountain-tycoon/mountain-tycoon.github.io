@@ -1626,3 +1626,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   aus und wird je Bild in `animate` zurückgesetzt), `__mtCam.lod().state()` (`load`, `hidden`, `far`), `lod().set({ on: false })`
   bzw. `{ fix: 0…1 }` (fester Lastwert). Größter Rest: Sessel und Kabinen (3–4 große Netze je Fahrzeug; ließe sich je Bahn als
   Instanzen zeichnen), Gebäude (rund 12 Netze je Haus), 15 Mio. Dreiecke je Bild in der Übersicht (Gelände + Wald, auch im Schatten).
+- **Nachtrag** (Dez. 2026, Urteil des Nutzers: „besser, aber die Leute sind nicht mehr da … die Abfahrt hakt schon ganz schön“):
+  (1) Fernfigur der Gäste bunter und später: Jacke, Hose und Helm in den Farben des Gasts (`userData.cols` aus `makeSkier`,
+  Instanz-Attribute `iPants`/`iHead`, Eckattribut `aPart`), mit Armen und zwei Ski; vereinfacht wird erst unter 8 (unter Last 16)
+  Bildpunkten Höhe – mit 30 standen beim Selbstfahren fast nur noch Fernfiguren am Hang. Weil ferne Gäste kaum noch kosten,
+  dürfen es mehr sein (Vorrat bis 325 statt 260). Fernfiguren von nah ansehen: `lod().set({ fix: 1, gpx: 200 })`.
+  (2) Ruckler im Takt, mit CPU-Profil gefunden (`noRender`, Abfahrt): Fahnen waren ein Drittel der Rechenzeit
+  (`computeVertexNormals` je Fahne) – `makeFlagCloth` rechnet die Normalen jetzt selbst aus dem Gitter, und nur Fahnen bis 110
+  Einheiten vor der Kamera wehen in jedem Durchgang. Schneedecke: Tauen/Neuschnee und das Hochladen von `aSnow` liefen alle
+  2,5 s am Stück über das ganze Raster (bis 32 ms) – jetzt als Auftrag in Scheiben (`startSnowJob`, `snowJobStep` im Bildtakt,
+  `SNOW_SLICE` Punkte je Bild), hochgeladen wird nur bei Änderung; `repaintSnowCover` bleibt für alles, was sofort neu färben
+  muss. Die Kleinteil-Suche des Lastausgleichs geht die Szene ebenfalls in Scheiben ab (`scanStep`, `SCAN_N`).
+  Gemessen: Sekundentakt 11–32 ms → 3–6 ms, mittlere Rechenzeit je Bild 6,0 → 5,2 ms bei einem Viertel mehr Gästen.
+  Wer wieder Ruckler sucht: `__mtCam.perf()` – `log` (Schwelle in ms) füllt `spikes` mit Abschnittszeiten je Bild, `tick` zeigt
+  den Sekundentakt, `acc` die Summen. Etwas, das über das ganze Raster oder die ganze Szene läuft, gehört in Scheiben.

@@ -9,62 +9,86 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 const R_MAX = 2.6;            // nur Netze bis zu dieser Größe (Kugelradius, Modellmaß) kommen als Kleinteil in Frage
 const PX = [2.2, 7];          // Kleinteil weg unter so vielen Bildpunkten Durchmesser (entspannt … unter Last)
-const GPX = [11, 30];         // Gast als einfache Figur unter so vielen Bildpunkten Höhe
+const GPX = [8, 16];          // Gast als einfache Figur unter so vielen Bildpunkten Höhe (30 war zu viel: beim Selbstfahren
+                              // standen dann fast nur noch Fernfiguren am Hang)
 const G_H = 0.95;             // Höhe einer Gästefigur in Welteinheiten
 const STRIDE = 700;           // so viele Kleinteile werden je Bild geprüft
+const SCAN_N = 1800;          // so viele Knoten der Szene sieht die Suche je Bild an (am Stück gab das alle 2,5 s einen Ruck)
 
-const tint = (geo, v) => {
+// Fernfigur: Rumpf und Arme (Teil 0, Jackenfarbe), Beine (1, Hosenfarbe), Kopf (2, Helmfarbe), Ski (3, fest dunkel).
+const part = (geo, k, v = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo;
-    const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(v);
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+    const n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(v), 3));
+    g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n).fill(k), 1));
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aPart'].includes(name)) g.deleteAttribute(name);
     return g;
 };
 const figureGeo = () => mergeGeometries([
-    tint(new THREE.CapsuleGeometry(0.105, 0.13, 2, 6).scale(1.1, 1, 0.9).translate(0, 0.5, 0), 1),          // Jacke: Farbe der Instanz
-    tint(new THREE.BoxGeometry(0.17, 0.34, 0.11).translate(0, 0.2, 0), 0.42),                                  // Hose
-    tint(new THREE.SphereGeometry(0.1, 6, 5).translate(0, 0.78, 0), 0.75),                                     // Kopf mit Helm
-    tint(new THREE.BoxGeometry(0.2, 0.025, 0.95).translate(0, 0.02, 0.05), 0.3)                                // Ski
+    part(new THREE.CapsuleGeometry(0.115, 0.15, 2, 7).scale(1.12, 1, 0.92).translate(0, 0.52, 0), 0),
+    part(new THREE.CapsuleGeometry(0.04, 0.2, 1, 5).rotateX(-0.5).translate(-0.165, 0.5, 0.05), 0),
+    part(new THREE.CapsuleGeometry(0.04, 0.2, 1, 5).rotateX(-0.5).translate(0.165, 0.5, 0.05), 0),
+    part(new THREE.BoxGeometry(0.085, 0.36, 0.11).translate(-0.055, 0.2, 0), 1),
+    part(new THREE.BoxGeometry(0.085, 0.36, 0.11).translate(0.055, 0.2, 0), 1),
+    part(new THREE.SphereGeometry(0.108, 7, 6).translate(0, 0.81, 0), 2),
+    part(new THREE.BoxGeometry(0.07, 0.022, 0.95).translate(-0.06, 0.015, 0.05), 3, 0.2),
+    part(new THREE.BoxGeometry(0.07, 0.022, 0.95).translate(0.06, 0.015, 0.05), 3, 0.2)
 ], false);
 
 export function createLod(scene, camera, { guests }) {
     const st = { load: 0, fix: null, on: true, small: 0, hidden: 0, far: 0, fps: 60 };
     let list = [], at = 0, scanT = 0, ema = 1 / 60, relax = 0;
-    const v = new THREE.Vector3(), cp = new THREE.Vector3(), col = new THREE.Color();
+    const v = new THREE.Vector3(), cp = new THREE.Vector3();
     const CAP = 400;
-    const inst = new THREE.InstancedMesh(figureGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CAP);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
+    mat.onBeforeCompile = (sh) => {
+        sh.vertexShader = 'attribute float aPart;\nattribute vec3 iPants;\nattribute vec3 iHead;\n' + sh.vertexShader.replace('#include <color_vertex>',
+            `#include <color_vertex>
+            #ifdef USE_INSTANCING_COLOR
+                vColor.xyz = color.rgb * (aPart < 0.5 ? instanceColor.xyz : aPart < 1.5 ? iPants : aPart < 2.5 ? iHead : vec3(1.0));
+            #endif`);
+    };
+    const geo0 = figureGeo();
+    const aPants = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3), aHead = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
+    aPants.setUsage(THREE.DynamicDrawUsage); aHead.setUsage(THREE.DynamicDrawUsage);
+    geo0.setAttribute('iPants', aPants); geo0.setAttribute('iHead', aHead);
+    const inst = new THREE.InstancedMesh(geo0, mat, CAP);
     inst.count = 0; inst.frustumCulled = false; inst.castShadow = true;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    inst.setColorAt(0, col.set(0xffffff));
+    inst.setColorAt(0, new THREE.Color(0xffffff));
     scene.add(inst);
 
-    const scan = () => {
-        const next = [];
-        const walk = (o) => {
-            if (!o.visible || o.userData.lodFig || o === inst) return;
+    // Suche nach Kleinteilen: geht die Szene in Scheiben ab (`SCAN_N` Knoten je Bild) und tauscht die Liste erst am Ende.
+    let stack = null, next = null;
+    const scanStep = () => {
+        if (!stack) { stack = scene.children.slice(); next = []; }
+        for (let n = SCAN_N; n > 0 && stack.length; n--) {
+            const o = stack.pop();
+            if (!o.visible || o.userData.lodFig || o === inst) continue;
             if (o.isMesh && o.frustumCulled && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry && o.geometry.attributes.position) {
                 if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
                 const r = o.geometry.boundingSphere.radius; if (r > 1e-4 && r <= R_MAX) next.push(o);
             }
-            for (const c of o.children) walk(c);
-        };
-        for (const r of scene.children) walk(r);
+            const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i]);
+        }
+        if (stack.length) return false;
         // was nicht mehr geführt wird, wieder zeigen
         const keep = new Set(next);
         for (const o of list) if (!keep.has(o) && o.layers.mask !== 1) o.layers.set(0);
-        list = next; st.small = list.length;
+        list = next; st.small = list.length; stack = next = null;
+        let h = 0; for (const o of list) if (o.layers.mask !== 1) h++;
+        st.hidden = h;
         if (at >= list.length) at = 0;
+        return true;
     };
     const setFigure = (g, far) => {
         g._far = far; g.mesh.userData.lodFig = true;
         g.mesh.traverse(o => { if (o.isMesh) o.layers.set(far ? 1 : 0); });
     };
-    const jacket = (g) => {
-        if (g._jc) return g._jc;
-        let c = 0x3b82f6;
-        const t = g.mesh.userData.torso;
-        if (t) t.traverse(o => { const a = o.isMesh && o.geometry.attributes.color; if (a && c === 0x3b82f6) c = new THREE.Color(a.getX(0), a.getY(0), a.getZ(0)).getHex(); });
-        return (g._jc = new THREE.Color(c));
+    const cols = (g) => {
+        if (g._lodC) return g._lodC;
+        const c = g.mesh.userData.cols || {};
+        return (g._lodC = { j: new THREE.Color(c.jacket ?? 0x3b82f6), p: new THREE.Color(c.pants ?? 0x1f2937), h: new THREE.Color(c.helmet ?? 0x374151) });
     };
     const showAll = () => {
         for (const o of list) o.layers.set(0);
@@ -86,7 +110,7 @@ export function createLod(scene, camera, { guests }) {
         const focal = (window.innerHeight * 0.5) / Math.tan(camera.fov * Math.PI / 360);
         // ----- Kleinteile (reihum) -----
         scanT -= rawDt;
-        if (scanT <= 0) { scanT = 2.5; scan(); for (const g of guests()) if (g._far) setFigure(g, true); }
+        if (scanT <= 0 && scanStep()) { scanT = 2.5; for (const g of guests()) if (g._far) setFigure(g, true); }
         const k = (PX[0] + (PX[1] - PX[0]) * L) / (2 * focal), k2 = k * k, kOn2 = k2 / (1.18 * 1.18);
         for (let i = Math.min(STRIDE, list.length); i > 0; i--) {
             if (at >= list.length) at = 0;
@@ -98,19 +122,23 @@ export function createLod(scene, camera, { guests }) {
             else if (q > kOn2) { o.layers.set(0); st.hidden--; }
         }
         // ----- Gäste -----
-        const dFar = G_H * focal / (GPX[0] + (GPX[1] - GPX[0]) * L), dFar2 = dFar * dFar, dNear2 = dFar2 * 0.85 * 0.85;
+        const dFar = G_H * focal / (st.gpx || (GPX[0] + (GPX[1] - GPX[0]) * L)), dFar2 = dFar * dFar, dNear2 = dFar2 * 0.85 * 0.85;
         let n = 0;
         for (const g of guests()) {
             const m = g.mesh; if (!m) continue;
             const d2 = m.position.distanceToSquared(cp);
             if (g._far) { if (d2 < dNear2) setFigure(g, false); }
             else if (d2 > dFar2) setFigure(g, true);
-            if (g._far && m.visible && n < CAP) {
+            // Maßstab 0 (im Fahrzeug versteckt) darf NICHT ins Instanz-Netz: die Normalen werden durch den Maßstab geteilt –
+            // das gab ungültige Lichtwerte, die das Glühen zu einer schwarzen Fläche im Bild aufzog.
+            if (g._far && m.visible && n < CAP && m.scale.x > 0.05 && m.scale.y > 0.05 && m.scale.z > 0.05) {
                 m.updateMatrix();
-                inst.setMatrixAt(n, m.matrix); inst.setColorAt(n, jacket(g)); n++;
+                const c = cols(g);
+                inst.setMatrixAt(n, m.matrix); inst.setColorAt(n, c.j);
+                c.p.toArray(aPants.array, n * 3); c.h.toArray(aHead.array, n * 3); n++;
             }
         }
-        if (n || inst.count) { inst.count = n; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; }
+        if (n || inst.count) { inst.count = n; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; aPants.needsUpdate = true; aHead.needsUpdate = true; }
         st.far = n;
     };
     return { step, state: () => st, mesh: inst, set: (o) => Object.assign(st, o) };

@@ -1137,7 +1137,8 @@ export function makeFlagCloth(w = 0.9, h = 0.56, opts = {}) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = true;
     // Ruhelage der Stützpunkte merken — die Welle rechnet immer darauf.
-    const pos = geo.attributes.position;
+    const pos = geo.attributes.position, P = pos.array;
+    const nrm = geo.attributes.normal, N = nrm.array;
     const base = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) { base[i * 2] = pos.getX(i); base[i * 2 + 1] = pos.getY(i); }
     mesh.userData.isFlag = true;
@@ -1179,12 +1180,27 @@ export function makeFlagCloth(w = 0.9, h = 0.56, opts = {}) {
             const hangX = (0.10 + f * 0.10) * w * (1 + calmSw) + y0 * 0.55;
             const hangY = -x0 * (0.94 + calmSw * 0.4) + y0 * 0.30;
             const hangZ = fold * (0.5 + f) + y0 * 0.25;
-            pos.setX(i, flyX + (hangX - flyX) * limp);
-            pos.setY(i, flyY + (hangY - flyY) * limp);
-            pos.setZ(i, flyZ + (hangZ - flyZ) * limp);
+            const j = i * 3;
+            P[j] = flyX + (hangX - flyX) * limp;
+            P[j + 1] = flyY + (hangY - flyY) * limp;
+            P[j + 2] = flyZ + (hangZ - flyZ) * limp;
         }
         pos.needsUpdate = true;
-        geo.computeVertexNormals();
+        // Normalen aus dem Gitter (Nachbarn links/rechts und oben/unten) statt `computeVertexNormals`: das rechnete je
+        // Dreieck mit Vektor-Objekten und war bei vielen Fahnen ein Drittel der Rechenzeit je Bild (Dez. 2026).
+        const W1 = SX + 1, H1 = SY + 1;
+        for (let r = 0; r < H1; r++) for (let c = 0; c < W1; c++) {
+            const i = r * W1 + c;
+            const a = (r * W1 + (c > 0 ? c - 1 : c)) * 3, b2 = (r * W1 + (c < SX ? c + 1 : c)) * 3;
+            const u = ((r > 0 ? r - 1 : r) * W1 + c) * 3, d = ((r < SY ? r + 1 : r) * W1 + c) * 3;
+            const tx = P[b2] - P[a], ty = P[b2 + 1] - P[a + 1], tz = P[b2 + 2] - P[a + 2];
+            const sx = P[u] - P[d], sy = P[u + 1] - P[d + 1], sz = P[u + 2] - P[d + 2];
+            let nx = ty * sz - tz * sy, ny = tz * sx - tx * sz, nz = tx * sy - ty * sx;
+            const l = Math.hypot(nx, ny, nz);
+            if (l < 1e-9) { nx = 0; ny = 0; nz = 1; } else { nx /= l; ny /= l; nz /= l; }      // nie eine Null-Normale (gäbe ungültige Lichtwerte)
+            N[i * 3] = nx; N[i * 3 + 1] = ny; N[i * 3 + 2] = nz;
+        }
+        nrm.needsUpdate = true;
     };
     return mesh;
 }

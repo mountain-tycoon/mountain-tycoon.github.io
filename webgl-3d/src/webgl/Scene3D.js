@@ -2324,12 +2324,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (sim.snowAcc >= 2.5) {
             const sdt = sim.snowAcc;
             sim.snowAcc = 0;
-            stepSnowCover(sdt);            // Naturschnee legt sich hin, Kunstschnee taut
-            applySnowmaking();             // Kanonen schneien ihren Sektor nach
-            repaintSnowCover();
+            // Schneefall, Tauen und Hochladen laufen als Auftrag über mehrere Bilder (`snowJobStep` im Bildtakt) –
+            // am Stück war das alle 2,5 s ein Ruck (Dez. 2026).
+            startSnowJob(sdt);
         } else if (lineMoved && (sim.repaintAcc = (sim.repaintAcc || 0) + dt) >= 1.5) {
             sim.repaintAcc = 0;
-            repaintSnowCover();            // Schneegrenze gewandert -> nachfärben
+            _lastPaintedLine = weather.snowLine;      // die Grenze selbst wandert stufenlos im Material; hier nur Bänder und Platten
+            repaintPisteBeds(); repaintBuildingPads();
         } else {
             // Pistenbänder häufiger auffrischen als das ganze Gelände — nur so
             // sieht man die Raupe beim Arbeiten wirklich aufbessern.
@@ -2949,7 +2950,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (f.wave) {
                 // Die Tuchwelle rechnet jede Fahne neu (samt Normalen) – bei vielen Stationen ein Fünftel der Rechenzeit
                 // je Bild. Deshalb reihum: jede Fahne nur in jedem dritten Bild.
-                if (flagI++ % 3 === flagTurn) f.wave(t, wind.strength);
+                // Nur Fahnen in der Nähe wehen wirklich: weiter weg sieht man die Welle nicht (dort selten, damit das Tuch
+                // der Windstärke folgt).
+                if (flagI++ % 3 === flagTurn) {
+                    if (!f.wp) { f.mesh.updateWorldMatrix(true, false); f.wp = new THREE.Vector3().setFromMatrixPosition(f.mesh.matrixWorld); }
+                    const fd = f.wp.distanceToSquared(camera.position);
+                    if (fd < 110 * 110 || ((f.skip = (f.skip || 0) + 1) % 24 === 0)) f.wave(t, wind.strength);
+                }
                 f.mesh.rotation.z = Math.sin(t * 1.7 + f.phase) * 0.04 * wind.strength;
             } else {
                 // Fallback für einfache Brett-Fahnen ohne Tuchgeometrie
@@ -6463,7 +6470,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         const haveRoutes = lifts.length + pistes.length > 0;
-        const want = haveRoutes ? Math.max(16, Math.min(170 + Math.round((sim.reput || 0) * 90), Math.round(sim.active / 1.2))) : 0;
+        const want = haveRoutes ? Math.max(16, Math.min(215 + Math.round((sim.reput || 0) * 110), Math.round(sim.active / 1.2))) : 0;
         while (guestPool.length < want) {
             const sk = makeSkier(guestPool.length);
             sk.userData.lodFig = true;          // ferne Gäste zeichnet der Lastausgleich als Instanz
@@ -7991,7 +7998,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     }
     for (const g of guestPool) g.mesh.userData.lodFig = true;
     const lod = createLod(scene, camera, { guests: () => guestPool }); lodRef = lod;
-    const PERF = { n: 0, sim: 0, draw: 0, calls: 0, tris: 0, parts: {} };      // Zeitmessung je Bild (Lastregler, Prüfen)
+    const PERF = { n: 0, sim: 0, draw: 0, calls: 0, tris: 0, log: 0, spikes: [] };      // Zeitmessung je Bild (Lastregler, Prüfen)
     const animate=()=>{
         const pf0 = performance.now();
         renderer.info.autoReset = false; renderer.info.reset();
@@ -8015,8 +8022,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         // Ökonomie: alle ~1s ein Tick, danach HUD aktualisieren
         sim.timeAcc += dt;
-        if (sim.timeAcc >= 1) { eventTick(sim.timeAcc); radioTick(sim.timeAcc); simTick(sim.timeAcc); sim.timeAcc = 0; emitStats(); if (selectedSel && onSelect) onSelect(infoFor(selectedSel)); }
+        if (sim.timeAcc >= 1) {
+            const q0 = performance.now(); eventTick(sim.timeAcc); const q1 = performance.now(); radioTick(sim.timeAcc); const q2 = performance.now(); simTick(sim.timeAcc); const q3 = performance.now();
+            sim.timeAcc = 0; emitStats(); const q4 = performance.now(); if (selectedSel && onSelect) onSelect(infoFor(selectedSel));
+            if (PERF.log) PERF.tick = { ev: +(q1 - q0).toFixed(1), radio: +(q2 - q1).toFixed(1), sim: +(q3 - q2).toFixed(1), stats: +(q4 - q3).toFixed(1) };
+        }
+        const pfA = performance.now();
         updateGuests(t, dt);
+        const pfB = performance.now();
         updateRescues(t, dt);
         updateBreakdowns(t, dt);
         updateAvalanche(t, dt);
@@ -8025,12 +8038,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateFog();           // Dunst an Kartengröße und Zoom anpassen
         updateConstructions(dt);
         updateQueue(t);
+        const pfC = performance.now();
         for (const u of updaters) u(t);
+        const pfD = performance.now();
         loipen.update(dt, dayNow > 0.3);          // Langläufer: tagsüber unterwegs
         rodel.update(dt, dayNow);                 // Rodler: auch abends, dann mit Laternen
         // Der Spieler fährt selbst: Kamera hängt an der Figur. Erst NACH den Anlagen – in der Kabine
         // zählt deren Lage in diesem Bild, sonst hinge man eine Bildlänge hinterher.
+        const pfE = performance.now();
         if (skiRun && skiRun.active()) skiRun.step(dt, t);
+        const pfF = performance.now();
         if (skiRun && skiRun.active()) focusShadow(!(import.meta.env.DEV && window.__mtCam?.wideShadow) ? skiRun.where() : null, 0);
         else { const os = orbit.getState(); focusShadow(os, os.eff * 2.1); }
         if (water) water.userData.update(dt);     // Wellen und Strömung
@@ -8060,6 +8077,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateGustVeil(t);
         updateDiamondDust(t);
         updateAtmo(t);
+        const pfG = performance.now();
+        snowJobStep(false);
         lod.step(rawDt, false);          // Lastausgleich: Kleinteile und ferne Gäste vereinfachen (Lod3D.js)
         const pf1 = performance.now();
         if (skipRender) { /* nur rechnen (Zeitmessung beim Entwickeln) */ }
@@ -8078,7 +8097,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         } else {
             renderer.render(scene, camera);
         }
-        { const pf2 = performance.now(); PERF.n++; PERF.sim += pf1 - pf0; PERF.draw += pf2 - pf1; PERF.calls = renderer.info.render.calls; PERF.tris = renderer.info.render.triangles; }
+        { const pf2 = performance.now(); PERF.n++; PERF.sim += pf1 - pf0; PERF.draw += pf2 - pf1; PERF.calls = renderer.info.render.calls; PERF.tris = renderer.info.render.triangles;
+          if (PERF.log) { const A = PERF.acc || (PERF.acc = { pre: 0, guests: 0, mid: 0, upd: 0, ski: 0, rest: 0, lod: 0 }); A.pre += pfA - pf0; A.guests += pfB - pfA; A.mid += pfC - pfB; A.upd += pfD - pfC; A.ski += pfF - pfE; A.rest += pfG - pfF; A.lod += pf1 - pfG; }
+          if (PERF.log && pf1 - pf0 > PERF.log) PERF.spikes.push({ t: +t.toFixed(2), ms: +(pf1 - pf0).toFixed(1), pre: +(pfA - pf0).toFixed(1), guests: +(pfB - pfA).toFixed(1), mid: +(pfC - pfB).toFixed(1), upd: +(pfD - pfC).toFixed(1), ski: +(pfF - pfE).toFixed(1), rest: +(pfG - pfF).toFixed(1), lod: +(pf1 - pfG).toFixed(1) }); }
         raf=requestAnimationFrame(animate);
     };
     animate();
@@ -9323,47 +9344,65 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateSnowLine();                              // die Schneegrenze wandert stufenlos (Stellgröße des Materials)
         return Math.abs(weather.snowLine - _lastPaintedLine) > 0.003;
     }
-    /**
-     * Ein Durchgang über das Gitter, der beides erledigt:
-     *  - Neuschnee legt sich hin und bleibt liegen (bei genug Schneefall)
-     *  - Kunst-/Neuschnee taut unterhalb der Schneegrenze wieder weg,
-     *    je tiefer die Lage, desto schneller.
-     * Zusammengelegt, weil zwei getrennte Läufe über 140.000 Kacheln die
-     * Bildrate merklich kosten.
-     */
-    function stepSnowCover(dt) {
-        const f = weather.snowfall;
-        const add = f >= 0.22 ? dt * 0.075 * f : 0;
-        const rate = dt * 0.025;
-        const limit = snowLineY();
-        const warmSpan = Math.max(1, limit * 0.6);
-        const n = gridSize * gridSize;
-        for (let vi = 0; vi < n; vi++) {
-            const lc = world.landcover[vi];
-            if (lc === 2) continue;                       // auf Wasser bleibt nichts liegen
-            let s = SNOW_BASE[vi];
-            if (add > 0 && s < 1) s = Math.min(1, s + add);
-            if (s > 0) {
-                const h = heightmap[vi] || 0;
-                if (h < limit) {                          // unterhalb der Grenze taut es
-                    const warmth = Math.min(1, (limit - h) / warmSpan);
-                    s = Math.max(0, s - rate * (0.25 + warmth));
+    // ===== SCHNEEDECKE IN SCHEIBEN =====
+    // Dieselbe Rechnung wie `stepSnowCover` + `repaintSnowCover`, aber über mehrere Bilder verteilt (`SNOW_SLICE` Rasterpunkte
+    // je Bild). Hochgeladen wird am Ende nur, wenn sich wirklich etwas geändert hat – liegt kein Neuschnee und taut nichts,
+    // bleibt die Grafikkarte in Ruhe.
+    const SNOW_SLICE = 70000;
+    var snowJob = null;      // `var`: der Bildtakt läuft schon während des Aufbaus der Szene und fragt danach
+    function startSnowJob(sdt) {
+        if (snowJob) snowJobStep(true);                  // ein alter Auftrag wird erst zu Ende gebracht
+        applySnowmaking();                               // Kanonen schneien ihren Sektor nach
+        const f = weather.snowfall, limit = snowLineY();
+        snowJob = { i: 0, add: f >= 0.22 ? sdt * 0.075 * f : 0, rate: sdt * 0.025, limit, warm: Math.max(1, limit * 0.6), ch: false };
+    }
+    function snowJobStep(all) {
+        const J = snowJob; if (!J) return;
+        const geo = terrain?.geometry, sn = geo?.attributes?.aSnow, arr = sn ? sn.array : null;
+        const n = gridSize * gridSize, lcs = world.landcover, end = all ? n : Math.min(n, J.i + SNOW_SLICE);
+        const { add, rate, limit, warm } = J;
+        let ch = J.ch;
+        for (let vi = J.i; vi < end; vi++) {
+            const lc = lcs[vi];
+            let s = 0;
+            if (lc !== 2) {                              // auf Wasser bleibt nichts liegen
+                s = SNOW_BASE[vi];
+                if (add > 0 && s < 1) s = Math.min(1, s + add);
+                if (s > 0) {
+                    const h = heightmap[vi] || 0;
+                    if (h < limit) s = Math.max(0, s - rate * (0.25 + Math.min(1, (limit - h) / warm)));      // unterhalb der Grenze taut es
                 }
+                SNOW_BASE[vi] = s;
             }
-            SNOW_BASE[vi] = s;
+            if (arr) {
+                const a = lc === 8 ? 1 : s;              // Gletscher immer weiß
+                if (a !== arr[vi]) { arr[vi] = a; ch = true; }
+            }
         }
-        // Dieselbe Rechnung je Höhenstufe: das Umland hat kein Raster zum Mitschreiben, dort liest
-        // das Schnee-Material den Neuschnee aus dieser Tabelle (gleiche Höhe = gleicher Stand).
+        J.i = end; J.ch = ch;
+        if (end < n) return;
+        snowJob = null;
         const bins = snowU.uFresh.value;
         for (let b = 0; b < FRESH_BINS; b++) {
             let s = bins[b];
             if (add > 0 && s < 1) s = Math.min(1, s + add);
             if (s > 0) {
                 const h = (b / (FRESH_BINS - 1)) * FRESH_TOP;
-                if (h < limit) s = Math.max(0, s - rate * (0.25 + Math.min(1, (limit - h) / warmSpan)));
+                if (h < limit) s = Math.max(0, s - rate * (0.25 + Math.min(1, (limit - h) / warm)));
             }
             bins[b] = s;
         }
+        _lastPaintedLine = weather.snowLine;
+        updateSnowLine();
+        if (sn && ch) sn.needsUpdate = true;
+        if (geo && markDirty) {
+            const mk = geo.attributes.aMark, ma = mk.array;
+            for (let vi = 0; vi < RUN_TINT.length; vi++) ma[vi * 2] = RUN_TINT[vi];
+            mk.needsUpdate = true; markDirty = false;
+        }
+        if (geo && groundDirty) { geo.attributes.color.needsUpdate = true; geo.attributes.aMark.needsUpdate = true; groundDirty = false; }
+        repaintPisteBeds();
+        repaintBuildingPads();
     }
     // Beschneiung anwenden: alle Kanonen mit Wasser machen ihren Sektor weiß
     function applySnowmaking() {

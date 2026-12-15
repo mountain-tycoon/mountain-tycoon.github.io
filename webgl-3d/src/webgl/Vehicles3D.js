@@ -592,6 +592,7 @@ export function makeSkier(colorIdx = 0) {
     const torsoPivot = new THREE.Group();
     torsoPivot.position.y = 0.36; g.add(torsoPivot);
     g.userData.torso = torsoPivot;
+    g.userData.cols = { jacket: jacketCol, pants: pantsCol, helmet: helmetCol };      // für die schlichte Fernfigur (Lod3D.js)
     const torso = new THREE.Mesh(GUEST_GEO.torso, jacket);
     torso.position.y = 0.10; torso.castShadow = true; torsoPivot.add(torso);
     // Kopf mit Helm
