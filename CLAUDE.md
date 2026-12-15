@@ -1640,3 +1640,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Gemessen: Sekundentakt 11–32 ms → 3–6 ms, mittlere Rechenzeit je Bild 6,0 → 5,2 ms bei einem Viertel mehr Gästen.
   Wer wieder Ruckler sucht: `__mtCam.perf()` – `log` (Schwelle in ms) füllt `spikes` mit Abschnittszeiten je Bild, `tick` zeigt
   den Sekundentakt, `acc` die Summen. Etwas, das über das ganze Raster oder die ganze Szene läuft, gehört in Scheiben.
+- **Wald in Kacheln, Baum-Effekte nach Stufe** (Dez. 2026, Klage: „stockt immer noch etwas – liegt es an der Bewegung der Bäume?“):
+  gemessen kosten Wiegen und Nadelfransen zusammen nur rund 10 % der Bildzeit (Software-Zeichner). Der Hauptposten war die MENGE:
+  je Baumart EIN Instanz-Netz hieß, dass immer alle rund 75.000 Bäume gezeichnet wurden (plus Schneehauben, plus noch einmal im
+  Schattendurchgang) – 14,5 Mio. Dreiecke je Bild im leeren Gebiet, egal wohin die Kamera schaut. Jetzt (`split` in `buildForest`,
+  Block „WALD IN KACHELN“): die Bäume jeder Art stehen nach Waldkachel sortiert (`CH` = 8 × 8), je Kachel zeichnet ein eigenes
+  Instanz-Netz mit eigener Hüllkugel – außerhalb von Bild bzw. Schattenausschnitt fällt es weg. Die großen Netze (`forest`,
+  `userData.meshes`, `trunks`, `snowInsts`) bleiben als DATENTRÄGER auf Ebene 1 (nie gezeichnet); die Kacheln lesen Ausschnitte
+  derselben Felder, `needsUpdate` am großen Netz wird an die Kacheln durchgereicht – Roden, Nachsetzen und Schneelast blieben
+  unverändert. Wer Baum-Instanzen anfasst: weiter über die großen Netze, nie `count` oder die Felder neu anlegen. Der Waldgürtel
+  bekommt `shadow: false` als Option (Schattenwurf wird beim Teilen vererbt). Gemessen: Abfahrt 14,5 → 4,5…8,5 Mio. Dreiecke je
+  Bild (Blick talwärts über alles bleibt teuer), Nahsicht 9,4 Mio.; dafür in der Übersicht rund 500 Zeichenaufrufe mehr.
+  Baum-Effekte: `setTreeFx` (in `applyQuality`) – Nadelfransen (`discard` je Bildpunkt) nur auf Stufe 5 und 6, Wiegen ab Stufe 3;
+  geschaltet über `#ifdef TREE_FRINGE`/`TREE_SWAY` (Umschalten übersetzt das Baum-Material neu, deshalb nur beim Stufenwechsel).
+  Prüfen: `__mtCam.treeFx({ fringe, sway })`, `__mtCam.forest.userData.chunks`. Echte Bildrate auf Handy/Tablet NICHT gemessen.

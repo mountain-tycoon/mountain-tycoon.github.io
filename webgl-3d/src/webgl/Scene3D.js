@@ -5,7 +5,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE, TREE_WIND } from './TerrainMesh.js';
+import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE, TREE_WIND, setTreeFx } from './TerrainMesh.js';
 import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS, makeIceLook } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
@@ -2517,7 +2517,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const beltHash = (ox, oy) => { let n = (ox * 374761393 + oy * 668265263 + 97) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
     const inForestBelt = (ox, oy, dEdge) => dEdge >= 1 && dEdge <= BELT_END
         && (dEdge <= BELT_FULL || beltHash(ox, oy) < 1 - (dEdge - BELT_FULL) / (BELT_END - BELT_FULL));
-    const forestBelt = hasOuter ? buildForest(outerWorld, OG, { hScale, tile, levelId: level?.id,
+    const forestBelt = hasOuter ? buildForest(outerWorld, OG, { hScale, tile, levelId: level?.id, shadow: false,
         filter: (ox, oy) => { const gx = ox - OFF, gy = oy - OFF; return inForestBelt(ox, oy, Math.max(-gx, -gy, gx - (gridSize - 1), gy - (gridSize - 1))); } }) : null;
     if (forestBelt) {
         if (forestBelt.userData.setSnowLoad) forestBelt.userData.setSnowLoad(weather.treeLoad);
@@ -4266,6 +4266,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (smaaPass) smaaPass.enabled = q.smaa;
         if (aoPass) aoPass.enabled = !!q.ao;
         SURF.uSurf.value = qTier <= 2 ? 0 : 1;              // Oberflächenmuster (Holz, Putz, Mauerwerk …)
+        setTreeFx({ fringe: qTier >= 5, sway: qTier >= 3 });  // Nadelfransen (discard je Bildpunkt) nur oben, Wiegen ab der Mitte
         snowU.uDetail.value = qTier <= 2 ? 0 : 1;           // Windrippen und Glitzern: auf den kleinen Stufen aus
         sun.castShadow = q.shadow > 0;
         sun.shadow.autoUpdate = false;                       // neu gerechnet wird im Bildtakt, siehe animate (shEvery)
@@ -7973,7 +7974,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
         Object.assign(window.__mtCam, { cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, mist: (v) => { mistTest = v; return mist; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
-            perf: () => PERF, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
+            perf: () => PERF, treeFx: setTreeFx, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },

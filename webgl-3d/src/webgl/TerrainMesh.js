@@ -98,6 +98,22 @@ export function buildTerrainMesh(world, gridSize, theme = {}, opts = {}) {
 // Windrichtung und schwingt um diese Lage, die Astspitzen wippen zusätzlich auf und ab. Kostet keine Dreiecke.
 // Die Szene stellt je Bild `TREE_WIND.uTW` (x = Zeit, y/z = Windrichtung, w = Stärke 0…1,6).
 export const TREE_WIND = { uTW: { value: new THREE.Vector4(0, 1, 0, 0.3) } };
+// Schalter für beide Baum-Effekte (Dez. 2026): Wiegen und Nadelfransen stecken hinter `#ifdef`, die Szene stellt sie nach
+// Qualitätsstufe (`setTreeFx`). Ein Schalter im Programm statt einer Stellgröße, weil schon das bloße Vorhandensein von
+// `discard` der Grafikkarte die frühe Tiefenprüfung nimmt – bei Zehntausenden sich überdeckender Bäume der teuerste Posten.
+const TREE_MATS = [];
+const treeFx = { fringe: true, sway: true };
+const applyTreeFx = (mat) => {
+    mat.defines = mat.defines || {};
+    const set = (k, on) => { if (on) { if (!mat.defines[k]) { mat.defines[k] = 1; mat.needsUpdate = true; } } else if (mat.defines[k]) { delete mat.defines[k]; mat.needsUpdate = true; } };
+    set('TREE_FRINGE', treeFx.fringe); set('TREE_SWAY', treeFx.sway);
+};
+const regTree = (mat) => { if (!TREE_MATS.includes(mat)) TREE_MATS.push(mat); applyTreeFx(mat); };
+export function setTreeFx(o) {
+    if (o.fringe === treeFx.fringe && o.sway === treeFx.sway) return;
+    treeFx.fringe = !!o.fringe; treeFx.sway = !!o.sway;
+    for (const m of TREE_MATS) applyTreeFx(m);
+}
 export function treeWind(mat) {
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = (sh, r) => {
@@ -106,7 +122,7 @@ export function treeWind(mat) {
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nuniform vec4 uTW;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-            #ifdef USE_INSTANCING
+            #if defined( USE_INSTANCING ) && defined( TREE_SWAY )
             {
                 vec3 tC = instanceMatrix[3].xyz;
                 float tS2 = max(1e-4, dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz));
@@ -127,6 +143,7 @@ export function treeWind(mat) {
     };
     const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
     mat.customProgramCacheKey = () => key() + '|tw';
+    regTree(mat);
     return mat;
 }
 
@@ -145,6 +162,7 @@ export function treeFringe(mat) {
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying float vRim; varying vec3 vTreeL;')
             .replace('#include <color_fragment>', `#include <color_fragment>
+            #ifdef TREE_FRINGE
             if (vRim > 0.001) {
                 float tAng = atan(vTreeL.x, vTreeL.z) * 4.138 + vTreeL.y * 2.1;        // 26 Zähne rundum, je Höhe versetzt
                 float tW = fwidth(tAng);
@@ -155,10 +173,12 @@ export function treeFringe(mat) {
                 if (vRim > tCut) discard;
                 // zum Stamm hin dunkler, an den Zahnspitzen heller: Tiefe im Kranz
                 diffuseColor.rgb *= mix(1.0, 0.72 + 0.5 * smoothstep(0.35, 1.0, vRim / tCut), tOn);
-            }`);
+            }
+            #endif`);
     };
     const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
     mat.customProgramCacheKey = () => key() + '|fr';
+    regTree(mat);
     return mat;
 }
 
@@ -406,6 +426,10 @@ export function buildForest(world, gridSize, opts = {}) {
         groups[s.type].push(s);
     });
 
+    // Kacheln: die Bäume jeder Art stehen nach Waldkachel sortiert im Feld (siehe „WALD IN KACHELN" unten)
+    const CH = 8;
+    const chunkOf = (s) => Math.min(CH - 1, (s.gx * CH / gridSize) | 0) + CH * Math.min(CH - 1, (s.gy * CH / gridSize) | 0);
+    for (const list of groups) list.sort((p, q) => chunkOf(p) - chunkOf(q));
     const inst = new THREE.InstancedMesh(spruceGeo, mat, Math.max(1, groups[0].length));
     inst.castShadow = true;
     const instFir = new THREE.InstancedMesh(firGeo, mat, Math.max(1, groups[1].length));
@@ -576,6 +600,45 @@ export function buildForest(world, gridSize, opts = {}) {
         }
     };
 
+    // ===== WALD IN KACHELN =====
+    // Ein Instanz-Netz je Baumart hieß: IMMER alle Bäume zeichnen (und noch einmal für die Schatten),
+    // auch wenn die Kamera am Hang steht und nur ein Zehntel davon sieht. Jetzt zeichnet je Waldkachel
+    // ein eigenes Netz mit eigener Hüllkugel – was außerhalb von Bild oder Schattenausschnitt liegt,
+    // fällt weg. Die großen Netze bleiben als DATENTRÄGER (Ebene 1 = wird nie gezeichnet): die Kacheln
+    // lesen als Ausschnitte dieselben Felder, wer `setMatrixAt` am großen Netz ruft und `needsUpdate`
+    // setzt (Roden, Nachsetzen, Schneelast), erreicht sie also wie bisher.
+    const split = (big, list) => {
+        const chunks = big.userData.chunks = [];
+        big.layers.set(1);
+        if (!list.length) return;
+        const pass = (attr, key) => Object.defineProperty(attr, 'needsUpdate',
+            { configurable: true, set(v) { if (v) for (const m of chunks) m[key].needsUpdate = true; } });
+        for (let a = 0; a < list.length;) {
+            const c = chunkOf(list[a]);
+            let b = a, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+            for (; b < list.length && chunkOf(list[b]) === c; b++) {
+                const tp = treePos(list[b].gx, list[b].gy);
+                if (tp[0] < x0) x0 = tp[0]; if (tp[0] > x1) x1 = tp[0];
+                if (tp[1] < y0) y0 = tp[1]; if (tp[1] > y1) y1 = tp[1];
+                if (tp[2] < z0) z0 = tp[2]; if (tp[2] > z1) z1 = tp[2];
+            }
+            const m = new THREE.InstancedMesh(big.geometry, big.material, 1);
+            m.count = b - a;
+            m.instanceMatrix = new THREE.InstancedBufferAttribute(big.instanceMatrix.array.subarray(a * 16, b * 16), 16);
+            if (big.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(big.instanceColor.array.subarray(a * 3, b * 3), 3);
+            m.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
+                Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 7);           // + Baumhöhe und Spielraum fürs Nachsetzen
+            m.castShadow = big.castShadow; m.receiveShadow = big.receiveShadow;
+            m.matrixAutoUpdate = false;
+            big.add(m); chunks.push(m);
+            a = b;
+        }
+        pass(big.instanceMatrix, 'instanceMatrix');
+        if (big.instanceColor) pass(big.instanceColor, 'instanceColor');
+    };
+    if (opts.shadow === false) { inst.castShadow = false; instFir.castShadow = false; instBroad.castShadow = false; }
+    split(inst, groups[0]); split(instFir, groups[1]); split(instBroad, groups[2]); split(instTrunk, groups[2]);
+    snowInsts.forEach((si, mi) => split(si, groups[mi]));
     // Zusatz-Meshes am Hauptobjekt mitführen (Szene hängt sie mit ein)
     inst.userData.extraMeshes = [instFir, instBroad, instTrunk, ...snowInsts];
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
