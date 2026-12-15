@@ -309,6 +309,9 @@ const MainMenu = ({ onStartLevel, onIntro }) => {
                                         <span className="mm-sign-country">{selectedLevel.flag} {selectedLevel.country}</span>
                                     </div>
                                     <p className="mm-sign-tag">{selectedLevel.tagline}</p>
+                                    {selectedLevel.story && (
+                                        <p className="mm-sign-story"><b>Kapitel {selectedLevel.story.chapter} · {selectedLevel.story.title}</b>{selectedLevel.story.plot}</p>
+                                    )}
                                     <dl className="mm-sign-facts">
                                         <div><dt>Tal</dt><dd>{base.toLocaleString('de-DE')} m</dd></div>
                                         <div><dt>Gipfel</dt><dd>{summit.toLocaleString('de-DE')} m</dd></div>

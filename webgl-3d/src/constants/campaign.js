@@ -151,6 +151,7 @@ export const OBJECTIVE_TYPES = {
     race_medal:     { label: (t) => `${['', 'Bronze', 'Silber', 'Gold'][t] || 'Medaille'} auf der Rennstrecke holen`, unit: '', self: true },
     // ----- Wettkämpfe: der Verband vergibt Termine, bis dahin muss die Infrastruktur stehen -----
     comps_held:     { label: (t) => (t === 1 ? 'Einen Wettkampf erfolgreich ausrichten' : `${t} Wettkämpfe erfolgreich ausrichten`), unit: '' },
+    comp_join:      { label: (t) => (t === 1 ? 'Bei einem Wettkampf selbst antreten' : `Bei ${t} Wettkämpfen selbst antreten`), unit: '' },
     comp_tier:      { label: (t) => `${COMP_GOAL[t] || 'Einen Wettkampf'} ausrichten`, unit: '' }
 };
 // Klassen der Wettkämpfe (Reihenfolge wie COMP_TIERS in Scene3D.js; Wert im Ziel = Nummer ab 1)
@@ -196,6 +197,7 @@ export function evaluateObjective(obj, stats) {
         case 'trick_points':   current = stats.trickPoints || 0; break;
         case 'race_medal':     current = stats.raceMedal || 0; break;
         case 'comps_held':     current = stats.compsHeld || 0; break;
+        case 'comp_join':      current = stats.compsJoined || 0; break;
         case 'comp_tier':      current = stats.compTier || 0; break;
         default: current = 0;
     }
@@ -232,6 +234,12 @@ export const CAMPAIGN_LEVELS = [
     {
         id: 'mittelgebirge',
         index: 0,
+        story: {
+            chapter: 1, title: 'Der Hang vom Großonkel',
+            plot: 'Dein Großonkel hat dir seinen stillgelegten Hang vermacht – und einen Zettel: „Einmal die Winterspiele ausrichten.“ Der Skiclub im Ort sucht dringend einen Heimathang.',
+            brief: 'Bring den Hang wieder zum Laufen: zwei Bahnen, Pisten, eine Kasse – und fahr deine erste Abfahrt selbst. Wenn hier Betrieb ist, meldet sich der Verband.',
+            outro: 'Der Skiclub hat wieder einen Heimathang. Der Verband hat es gehört – im Alpenvorland wartet dein erster Wettkampf.'
+        },
         name: 'Schwarzwald',
         country: 'Deutschland',
         flag: '🇩🇪',
@@ -268,9 +276,9 @@ export const CAMPAIGN_LEVELS = [
         objectives: [
             { type: 'poi_summit', target: 5 },
             { type: 'lift_count', target: 2 },
-            { type: 'piste_km_total', target: 2 },
+            { type: 'piste_km_total', target: 2.5 },
             { type: 'guests_total', target: 60 },
-            { type: 'revenue_total', target: 30000 },
+            { type: 'revenue_total', target: 60000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_ski_km', target: 1 }
         ]
@@ -278,6 +286,12 @@ export const CAMPAIGN_LEVELS = [
     {
         id: 'vorland',
         index: 1,
+        story: {
+            chapter: 2, title: 'Die erste Startnummer',
+            plot: 'Der Verband gibt dir eine Chance: eine Vereinsmeisterschaft im Biathlon. Klein, aber es ist dein erster Termin im Kalender.',
+            brief: 'Bau Bahn, Piste und Kasse, dann den Biathlon-Schießstand – der Rundkurs entsteht mit ihm. Am Wettkampftag trittst du selbst an: laufen, schießen, Strafrunden.',
+            outro: 'Dein erster Wettkampf ist gelaufen, und du standest selbst am Start. Im Wallis wird die Bühne größer.'
+        },
         name: 'Alpenvorland',
         country: 'Deutschland',
         flag: '🇩🇪',
@@ -314,19 +328,26 @@ export const CAMPAIGN_LEVELS = [
         objectives: [
             { type: 'poi_summit', target: 8 },
             { type: 'lift_count', target: 3 },
-            { type: 'piste_km_total', target: 4 },
+            { type: 'piste_km_total', target: 5 },
             { type: 'guests_total', target: 100 },
             { type: 'gastro_count', target: 1 },
-            { type: 'revenue_total', target: 60000 },
+            { type: 'revenue_total', target: 130000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_loipe_km', target: 0.5 },
             { type: 'biathlon_hits', target: 3 },
-            { type: 'comps_held', target: 1 }
+            { type: 'comps_held', target: 1 },
+            { type: 'comp_join', target: 1 }
         ]
     },
     {
         id: 'schweiz',
         index: 2,
+        story: {
+            chapter: 3, title: 'Stangenwald',
+            plot: 'Im Wallis schaut der Bezirk zu. Zwischen Viertausendern sollst du zeigen, dass du mehr kannst als ein Vereinsfest.',
+            brief: 'Bau ein Gebiet mit roten und schwarzen Pisten und steck einen Slalomhang auf extrabreiter Piste. Richte zwei Wettkämpfe aus und fahr mindestens einen selbst mit.',
+            outro: 'Zwei Wettkämpfe, und die Zeitung schreibt deinen Namen richtig. Savoyen ruft – dort geht es um den Landestitel.'
+        },
         name: 'Walliser Alpen',
         country: 'Schweiz',
         flag: '🇨🇭',
@@ -363,22 +384,29 @@ export const CAMPAIGN_LEVELS = [
         objectives: [
             { type: 'poi_summit', target: 15 },
             { type: 'poi_valley', target: 10 },
-            { type: 'piste_km_total', target: 8 },
+            { type: 'piste_km_total', target: 9 },
             { type: 'piste_km_red', target: 2 },
             { type: 'piste_km_black', target: 1 },
             { type: 'guests_total', target: 250 },
             { type: 'lift_capacity', target: 12 },
             { type: 'hotel_beds', target: 30 },
-            { type: 'revenue_total', target: 250000 },
+            { type: 'revenue_total', target: 400000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_rescues', target: 1 },
             { type: 'glider_flights', target: 1 },
-            { type: 'comps_held', target: 2 }
+            { type: 'comps_held', target: 2 },
+            { type: 'comp_join', target: 1 }
         ]
     },
     {
         id: 'frankreich',
         index: 3,
+        story: {
+            chapter: 4, title: 'Zwischen den Toren',
+            plot: 'Savoyen ist riesig, und die Konkurrenz im Nachbartal hat Geld. Der Verband will sehen, wer die Landesmeisterschaft stemmt.',
+            brief: 'Bau groß: Riesenslalom-Strecke, Schanze oder Halfpipe, dazu Betten und Tribünen. Richte Wettkämpfe bis zum Bezirkscup aus und tritt bei zweien selbst an.',
+            outro: 'Savoyen hat geliefert. In Tirol wartet die Landesmeisterschaft – und ein Publikum, das jede Kurve kennt.'
+        },
         name: 'Savoyer Alpen',
         country: 'Frankreich',
         flag: '🇫🇷',
@@ -415,23 +443,30 @@ export const CAMPAIGN_LEVELS = [
         },
         objectives: [
             { type: 'poi_valley', target: 15 },
-            { type: 'piste_km_total', target: 10 },
+            { type: 'piste_km_total', target: 12 },
             { type: 'piste_km_red', target: 2 },
             { type: 'piste_km_black', target: 1 },
             { type: 'lift_count', target: 4 },
             { type: 'guests_total', target: 400 },
             { type: 'gastro_count', target: 2 },
             { type: 'satisfaction', target: 74, minGuests: 25 },
-            { type: 'revenue_total', target: 400000 },
+            { type: 'revenue_total', target: 600000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_groom_m', target: 300 },
             { type: 'trick_points', target: 500 },
-            { type: 'comp_tier', target: 2 }
+            { type: 'comp_tier', target: 2 },
+            { type: 'comp_join', target: 2 }
         ]
     },
     {
         id: 'alpen',
         index: 1,
+        story: {
+            chapter: 5, title: 'Heimspiel in Tirol',
+            plot: 'Tirol kennt jeden Schwung. Wer hier eine Landesmeisterschaft ausrichtet, ist im Verband kein Unbekannter mehr.',
+            brief: 'Bring Gäste, Einkehr und Stimmung zusammen und arbeite dich bis zur Landesmeisterschaft hoch. Zwei Wettkämpfe bestreitest du selbst.',
+            outro: 'Landesmeisterschaft in Tirol – abgehakt. In den Dolomiten schaut zum ersten Mal Europa zu.'
+        },
         name: 'Tiroler Alpen',
         country: 'Österreich',
         flag: '🇦🇹',
@@ -469,22 +504,29 @@ export const CAMPAIGN_LEVELS = [
         },
         objectives: [
             { type: 'poi_summit', target: 12 },
-            { type: 'piste_km_total', target: 8 },
+            { type: 'piste_km_total', target: 10 },
             { type: 'piste_km_red', target: 2 },
             { type: 'piste_km_black', target: 1 },
             { type: 'guests_total', target: 320 },
             { type: 'gastro_count', target: 2 },
             { type: 'satisfaction', target: 75, minGuests: 25 },
-            { type: 'revenue_total', target: 280000 },
+            { type: 'revenue_total', target: 500000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_rescues', target: 3 },
             { type: 'biathlon_hits', target: 5 },
-            { type: 'comp_tier', target: 3 }
+            { type: 'comp_tier', target: 3 },
+            { type: 'comp_join', target: 2 }
         ]
     },
     {
         id: 'italien',
         index: 4,
+        story: {
+            chapter: 6, title: 'Europa schaut zu',
+            plot: 'Unter den bleichen Türmen der Dolomiten vergibt der Verband den ersten Europacup. Die Abfahrt hier hat Kanten, über die man spricht.',
+            brief: 'Bau die Abfahrtsstrecke und die Tribünen dazu, hol dir selbst eine Medaille auf einer Rennstrecke und richte einen Europacup aus. Zwei Starts gehen auf dein Konto.',
+            outro: 'Der Europacup war ein Fest. Der Verband schickt dich in den Norden – dort entscheidet sich, ob du Weltcup kannst.'
+        },
         name: 'Dolomiten',
         country: 'Italien',
         flag: '🇮🇹',
@@ -519,22 +561,29 @@ export const CAMPAIGN_LEVELS = [
         },
         objectives: [
             { type: 'poi_summit', target: 15 },
-            { type: 'piste_km_total', target: 10 },
+            { type: 'piste_km_total', target: 12 },
             { type: 'piste_km_red', target: 3 },
             { type: 'gastro_count', target: 2 },
             { type: 'guests_total', target: 400 },
             { type: 'satisfaction', target: 76, minGuests: 25 },
-            { type: 'revenue_total', target: 320000 },
+            { type: 'revenue_total', target: 600000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'glider_loops', target: 1 },
             { type: 'hockey_goals', target: 3 },
             { type: 'race_medal', target: 1 },
-            { type: 'comp_tier', target: 4 }
+            { type: 'comp_tier', target: 4 },
+            { type: 'comp_join', target: 2 }
         ]
     },
     {
         id: 'norwegen',
         index: 5,
+        story: {
+            chapter: 7, title: 'Nordlichter',
+            plot: 'Norwegen ist das Land der Loipen. Hier zählt nicht das Spektakel, sondern ob Strecke, Schießstand und Schanze auf den Punkt bereit sind.',
+            brief: 'Bau am Fjord ein ruhiges, gutes Gebiet mit Loipe, Schießstand und Schanze. Halte den Europacup und lauf und spring selbst mit.',
+            outro: 'Der Norden nickt anerkennend – das ist dort viel. Jetzt geht es über den Atlantik: Weltcup in den Rocky Mountains.'
+        },
         name: 'Fjordland',
         country: 'Norwegen',
         flag: '🇳🇴',
@@ -573,21 +622,28 @@ export const CAMPAIGN_LEVELS = [
         },
         objectives: [
             { type: 'poi_lake', target: 10 },
-            { type: 'piste_km_total', target: 8 },
+            { type: 'piste_km_total', target: 10 },
             { type: 'piste_km_red', target: 2 },
             { type: 'hotel_beds', target: 20 },
             { type: 'guests_total', target: 300 },
             { type: 'lift_capacity', target: 8 },
-            { type: 'revenue_total', target: 180000 },
+            { type: 'revenue_total', target: 450000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_loipe_km', target: 2 },
             { type: 'self_groom_m', target: 600 },
-            { type: 'comp_tier', target: 4 }
+            { type: 'comp_tier', target: 4 },
+            { type: 'comp_join', target: 2 }
         ]
     },
     {
         id: 'rockies',
         index: 6,
+        story: {
+            chapter: 8, title: 'Weltcup-Zirkus',
+            plot: 'Der Weltcup kommt in die Rockies – mit Fernsehen, Sponsoren und einem Tross, der Betten braucht. Viele Betten.',
+            brief: 'Bau steil und groß, mit Hotels und Tribünen für Zehntausende. Richte einen Weltcup aus und geh bei drei Wettkämpfen selbst an den Start.',
+            outro: 'Ein Weltcup in den Rockies, und du mittendrin. In Kanada will der Verband sehen, ob das kein Zufall war.'
+        },
         name: 'Rocky Mountains',
         country: 'USA',
         flag: '🇺🇸',
@@ -622,21 +678,28 @@ export const CAMPAIGN_LEVELS = [
         },
         objectives: [
             { type: 'poi_summit', target: 20 },
-            { type: 'piste_km_total', target: 12 },
+            { type: 'piste_km_total', target: 14 },
             { type: 'piste_km_black', target: 2 },
             { type: 'lift_count', target: 4 },
             { type: 'guests_total', target: 600 },
             { type: 'satisfaction', target: 75, minGuests: 25 },
-            { type: 'revenue_total', target: 350000 },
+            { type: 'revenue_total', target: 800000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'trick_points', target: 2000 },
             { type: 'self_rescues', target: 4 },
-            { type: 'comp_tier', target: 5 }
+            { type: 'comp_tier', target: 5 },
+            { type: 'comp_join', target: 3 }
         ]
     },
     {
         id: 'kanada',
         index: 7,
+        story: {
+            chapter: 9, title: 'Die Generalprobe',
+            plot: 'Kanada ist die Generalprobe. Der Verband prüft jedes Detail: Anreise, Betten, Pisten, Ablauf. Wer hier patzt, ist raus aus dem Rennen um die Spiele.',
+            brief: 'Bau ein Gebiet, das auch im Alltag Gewinn macht, und bestätige den Weltcup. Drei Starts und eine Silbermedaille auf der Rennstrecke gehören dazu.',
+            outro: 'Generalprobe bestanden. Der Verband gibt dir die Weltmeisterschaft – in den Anden, am Ende der Welt.'
+        },
         name: 'British Columbia',
         country: 'Kanada',
         flag: '🇨🇦',
@@ -673,7 +736,7 @@ export const CAMPAIGN_LEVELS = [
         },
         objectives: [
             { type: 'poi_lake', target: 20 },
-            { type: 'piste_km_total', target: 15 },
+            { type: 'piste_km_total', target: 16 },
             { type: 'piste_km_red', target: 3 },
             { type: 'piste_km_black', target: 2 },
             { type: 'guests_total', target: 1000 },
@@ -684,12 +747,19 @@ export const CAMPAIGN_LEVELS = [
             { type: 'glider_flights', target: 3 },
             { type: 'hockey_goals', target: 5 },
             { type: 'race_medal', target: 2 },
-            { type: 'comp_tier', target: 5 }
+            { type: 'comp_tier', target: 5 },
+            { type: 'comp_join', target: 3 }
         ]
     },
     {
         id: 'anden',
         index: 8,
+        story: {
+            chapter: 10, title: 'Am Ende der Welt',
+            plot: 'Eine Weltmeisterschaft in den Anden: dünne Luft, weite Wege, riesige Hänge. Es ist die letzte Prüfung vor der Vergabe der Winterspiele.',
+            brief: 'Bau das größte Gebiet deiner Laufbahn und richte die Weltmeisterschaft aus. Bei drei Wettkämpfen stehst du selbst im Starthaus.',
+            outro: 'Weltmeisterschaft in den Anden – die Kommission hat entschieden. Die Winterspiele gehen nach Hokkaidō. Zu dir.'
+        },
         name: 'Patagonien',
         country: 'Chile / Argentinien',
         flag: '🇨🇱',
@@ -726,22 +796,29 @@ export const CAMPAIGN_LEVELS = [
         objectives: [
             { type: 'poi_summit', target: 25 },
             { type: 'poi_valley', target: 15 },
-            { type: 'piste_km_total', target: 18 },
+            { type: 'piste_km_total', target: 20 },
             { type: 'piste_km_black', target: 4 },
             { type: 'lift_count', target: 6 },
             { type: 'lift_capacity', target: 40 },
             { type: 'guests_total', target: 1500 },
             { type: 'satisfaction', target: 78, minGuests: 35 },
-            { type: 'revenue_total', target: 1000000 },
+            { type: 'revenue_total', target: 1500000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_ski_km', target: 8 },
             { type: 'glider_loops', target: 2 },
-            { type: 'comp_tier', target: 6 }
+            { type: 'comp_tier', target: 6 },
+            { type: 'comp_join', target: 3 }
         ]
     },
     {
         id: 'japan',
         index: 9,
+        story: {
+            chapter: 11, title: 'Die Winterspiele',
+            plot: 'Hokkaidō, der leichteste Schnee der Welt – und der Zettel deines Großonkels in der Jackentasche. Die Winterspiele kommen zu dir.',
+            brief: 'Bau alles, was du gelernt hast: alle Strecken, tausend Betten, Tribünen für Vierzigtausend. Richte die Winterspiele aus und tritt viermal selbst an.',
+            outro: 'Die Flamme ist erloschen, das Tal ist still. Einmal die Winterspiele ausrichten – erledigt. Dein Großonkel hätte gegrinst.'
+        },
         name: 'Hokkaidō',
         country: 'Japan',
         flag: '🇯🇵',
@@ -782,7 +859,7 @@ export const CAMPAIGN_LEVELS = [
         objectives: [
             { type: 'poi_summit', target: 30 },
             { type: 'poi_valley', target: 20 },
-            { type: 'piste_km_total', target: 20 },
+            { type: 'piste_km_total', target: 22 },
             { type: 'piste_km_blue', target: 5 },
             { type: 'piste_km_red', target: 5 },
             { type: 'piste_km_black', target: 3 },
@@ -793,7 +870,8 @@ export const CAMPAIGN_LEVELS = [
             // eigener Einsatz: das schafft nur, wer selbst fährt
             { type: 'self_rescues', target: 6 },
             { type: 'trick_points', target: 4000 },
-            { type: 'comp_tier', target: 7 }
+            { type: 'comp_tier', target: 7 },
+            { type: 'comp_join', target: 4 }
         ]
     }
 ];

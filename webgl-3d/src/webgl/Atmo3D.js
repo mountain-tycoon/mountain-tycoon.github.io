@@ -53,7 +53,7 @@ export const hazeUniform = () => ({ value: HAZE.v });
  * die im Lee davonziehen, aufsteigen, größer und blasser werden.
  * @param spots [{ x, y, z }] Gipfelpunkte (Welt)
  */
-export function makeSnowPlumes(spots, perSpot = 46) {
+export function makeSnowPlumes(spots, perSpot = 84) {
     const n = spots.length * perSpot;
     const pos = new Float32Array(n * 3), seed = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { seed[i * 4] = Math.random(); seed[i * 4 + 1] = Math.random(); seed[i * 4 + 2] = Math.random(); seed[i * 4 + 3] = Math.floor(i / perSpot); }
@@ -79,7 +79,7 @@ export function makeSnowPlumes(spots, perSpot = 46) {
                 // dicht vor der Kamera ausblenden – sonst steht ein greller Fleck im Bild
                 vA = smoothstep(0.0, 0.08, life) * (1.0 - life) * (1.0 - life) * uWind.y * smoothstep(8.0, 34.0, -mv.z);
                 gl_Position = projectionMatrix * mv;
-                gl_PointSize = min(220.0, uPx * (2.2 + 9.0 * life) / max(1.0, -mv.z));
+                gl_PointSize = min(96.0, uPx * (1.3 + 5.0 * life) / max(1.0, -mv.z));
             }`,
         fragmentShader: /* glsl */`
             uniform vec3 uTint; varying float vA;

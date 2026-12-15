@@ -93,6 +93,75 @@ export function buildTerrainMesh(world, gridSize, theme = {}, opts = {}) {
  * Steht in dieser Waldzelle ein Baum? Etwa jede zweite – gewürfelt. (Früher entschied die
  * Parität von gx und gy: ein Schachbrett, das als schnurgerade Baumreihen zu sehen war.)
  */
+// ===== BÄUME IM WIND =====
+// Alle Bäume (Kronen, Stämme, Schneehauben) wiegen im Eckpunkt-Shader: der Stamm biegt sich mit der Höhe im Quadrat in
+// Windrichtung und schwingt um diese Lage, die Astspitzen wippen zusätzlich auf und ab. Kostet keine Dreiecke.
+// Die Szene stellt je Bild `TREE_WIND.uTW` (x = Zeit, y/z = Windrichtung, w = Stärke 0…1,6).
+export const TREE_WIND = { uTW: { value: new THREE.Vector4(0, 1, 0, 0.3) } };
+export function treeWind(mat) {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+        if (prev) prev(sh, r);
+        sh.uniforms.uTW = TREE_WIND.uTW;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform vec4 uTW;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+            {
+                vec3 tC = instanceMatrix[3].xyz;
+                float tS2 = max(1e-4, dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz));
+                float tPh = tC.x * 0.31 + tC.z * 0.23;
+                float tH = max(0.0, transformed.y), tR = length(transformed.xz);
+                // eine Welle läuft mit dem Wind durch den Wald, darüber das eigene Schwingen des Baums
+                float tG = 0.5 + 0.5 * sin(uTW.x * 0.6 - (tC.x * uTW.y + tC.z * uTW.z) * 0.045);
+                float tSw = (0.35 + 0.65 * tG) * (0.55 + 0.45 * sin(uTW.x * 1.7 + tPh) + 0.22 * sin(uTW.x * 3.1 + tPh * 1.9));
+                float tA = uTW.w * 0.06 * tH * tH * tSw;
+                // Windrichtung in die Achsen des Baums gedreht (Drehung und Maßstab der Instanz herausgerechnet)
+                vec3 tL = (vec3(uTW.y, 0.0, uTW.z) * mat3(instanceMatrix)) / tS2;
+                transformed.xz += tL.xz * tA * sqrt(tS2);
+                transformed.y -= tA * tA * 0.3;
+                // Astspitzen wippen
+                transformed.y += sin(uTW.x * 3.4 + tPh * 2.3 + tR * 5.0 + transformed.x * 3.0) * tR * 0.035 * min(1.3, 0.35 + uTW.w);
+            }
+            #endif`);
+    };
+    const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+    mat.customProgramCacheKey = () => key() + '|tw';
+    return mat;
+}
+
+// ===== NADELFRANSEN =====
+// Die Kränze der Nadelbäume sind große glatte Dreiecke. Damit der Astrand nicht als gerade Kante dasteht, schneidet das
+// Material ihn je Bildpunkt gezackt aus (Zähne rund um den Stamm, Tiefe ein gutes Drittel der Fläche) und dunkelt zum
+// Stamm hin ab. `aRim` (0 Spitze … 1 Rand) kommt aus `treeTier`; Laubbäume haben es nicht und bleiben, wie sie sind.
+// In der Ferne, wo ein Zahn kleiner als ein Bildpunkt würde, blendet der Schnitt aus – sonst flimmert der Wald.
+export function treeFringe(mat) {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+        if (prev) prev(sh, r);
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute float aRim; varying float vRim; varying vec3 vTreeL;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n vRim = aRim; vTreeL = position;');
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vRim; varying vec3 vTreeL;')
+            .replace('#include <color_fragment>', `#include <color_fragment>
+            if (vRim > 0.001) {
+                float tAng = atan(vTreeL.x, vTreeL.z) * 4.138 + vTreeL.y * 2.1;        // 26 Zähne rundum, je Höhe versetzt
+                float tW = fwidth(tAng);
+                float tOn = 1.0 - smoothstep(0.3, 0.75, tW);
+                float tTooth = abs(fract(tAng) - 0.5) * 2.0;
+                float tFine = abs(fract(tAng * 3.0 + 0.3) - 0.5) * 2.0;
+                float tCut = 1.0 - tOn * (0.30 * tTooth + 0.10 * tFine * (1.0 - smoothstep(0.1, 0.3, tW)));
+                if (vRim > tCut) discard;
+                // zum Stamm hin dunkler, an den Zahnspitzen heller: Tiefe im Kranz
+                diffuseColor.rgb *= mix(1.0, 0.72 + 0.5 * smoothstep(0.35, 1.0, vRim / tCut), tOn);
+            }`);
+    };
+    const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+    mat.customProgramCacheKey = () => key() + '|fr';
+    return mat;
+}
+
 /**
  * Ein Astkranz als Stern: `pts` lange Astspitzen (Radius r, leicht hängend), dazwischen Einschnitte.
  * yb = Unterkante, h = Höhe bis zur Spitze des Kranzes.
@@ -111,7 +180,7 @@ export function treeTier(r, h, yb, pts, o = {}) {
         rim.push([Math.sin(a) * rr, y, Math.cos(a) * rr, tip]);
     }
     const top = [0, yb + h + (cap ? 0.03 : 0), 0];
-    const pos = [], nor = [], col = [];
+    const pos = [], nor = [], col = [], rimA = [];
     const tri = (A, B, C, ca, cb, cc) => {
         pos.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
         const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
@@ -122,13 +191,14 @@ export function treeTier(r, h, yb, pts, o = {}) {
     };
     for (let i = 0; i < n; i++) {
         const a = rim[i], b = rim[(i + 1) % n];
-        tri(top, a, b, 0.8 * shade, (a[3] ? 1.22 : 0.94) * shade, (b[3] ? 1.22 : 0.94) * shade);
+        tri(top, a, b, 0.8 * shade, (a[3] ? 1.22 : 0.94) * shade, (b[3] ? 1.22 : 0.94) * shade); rimA.push(0, 1, 1);
+        if (o.base) rimA.push(0, 0, 0);
         if (o.base) tri([0, yb + h * 0.16, 0], b, a, 0.58 * shade, 0.72 * shade, 0.72 * shade);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    if (!cap) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    if (!cap) { g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aRim', new THREE.Float32BufferAttribute(rimA, 1)); }   // aRim: 0 an der Spitze, 1 am Astrand (für die Nadelfransen)
     return g;
 }
 
@@ -316,6 +386,8 @@ export function buildForest(world, gridSize, opts = {}) {
     const trunkMat = new THREE.MeshStandardMaterial({
         color: 0x6b4a30, roughness: 0.95, emissive: 0x2a1c12, emissiveIntensity: 0.7
     });
+    treeFringe(mat);
+    treeWind(mat); treeWind(trunkMat);                    // Wiegen im Wind (vor `surface`, das hängt sich dahinter)
     surface(mat, 'needles'); surface(trunkMat, 'bark');   // Büschel und Rinde aus der Nähe (Surface3D.js)
 
     // Bäume auf die Typen verteilen
@@ -431,6 +503,7 @@ export function buildForest(world, gridSize, opts = {}) {
         emissive: 0xdde6f0, emissiveIntensity: 0.08,
         transparent: true, opacity: 0
     });
+    treeWind(snowCapMat);                                 // die Hauben wiegen mit ihrem Baum
     // Ein Hauben-Mesh je Baumgruppe, gleiche Reihenfolge wie groups[0..2]
     const snowInsts = [capGeoSpruce, capGeoFir, capGeoBroad].map((g2, mi) =>
         new THREE.InstancedMesh(g2, snowCapMat, Math.max(1, groups[mi].length)));

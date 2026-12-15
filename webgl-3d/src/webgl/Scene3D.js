@@ -5,7 +5,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE } from './TerrainMesh.js';
+import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE, TREE_WIND } from './TerrainMesh.js';
 import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS, makeIceLook } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
@@ -1804,7 +1804,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Bediente Gäste verteilen sich auf die Aussichtspunkte (POI-Besucher)
             selfSkiM: sim.aSki || 0, selfLoipeM: sim.aLoipe || 0, selfGroomM: sim.aGroom || 0, selfRescues: sim.aRescue || 0,
             biathlonBest: sim.aBiath || 0, hockeyGoals: sim.aGoals || 0, gliderFlights: sim.aFlights || 0, gliderLoops: sim.aLoops || 0,
-            trickPoints: sim.aTricks || 0, raceMedal: sim.aRace || 0, day: sim.dayNo || 0, compsHeld: sim.compWon || 0, compTier: sim.compTop || 0, liftBroken: breakdown ? (breakdown.L.name || 'Bahn') : '',
+            trickPoints: sim.aTricks || 0, raceMedal: sim.aRace || 0, day: sim.dayNo || 0, compsHeld: sim.compWon || 0, compsJoined: sim.compJoin || 0, compTier: sim.compTop || 0, liftBroken: breakdown ? (breakdown.L.name || 'Bahn') : '',
             poiSummit: Math.floor(sim.served * 0.35),
             poiValley: Math.floor(sim.served * 0.3),
             poiLake:   Math.floor(sim.served * 0.3),
@@ -2931,6 +2931,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                                       + gustF * wind.gustPeak);
         // Anlagen informieren: hängende Kabinen legen sich in die Bö.
         setWindGust(gustF * wind.gustPeak, wind.dir);
+        TREE_WIND.uTW.value.set(t, wind.x, wind.z, wind.strength);      // Bäume wiegen mit
         // ===== FAHNEN =====
         // Der Mast bleibt stehen, das TUCH dreht sich in die Windrichtung und
         // wird von einer wandernden Welle verformt (siehe makeFlagCloth).
@@ -4343,12 +4344,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     updateFog();
     if (import.meta.env.DEV) window.__mtCam = { ao: () => aoPass, orbit, camera, surfaceAt, solidAt, terrain, surround, snowU, rocks, forest, scene, sun, renderer, THREE, half, world, heightmap, hScale, gridSize, weather };   // nur beim Entwickeln: Kamera und Szene prüfen
 
+    // Punkte werden nah an der Kamera riesig (Größe ~ 1/Abstand) – hier bei `px` Bildpunkten (mal Pixeldichte) gedeckelt.
+    const capPoints = (m, px) => { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n gl_PointSize = min(gl_PointSize, ${px.toFixed(1)} * ${Math.min(2, window.devicePixelRatio || 1).toFixed(2)});`); }; return m; };
     // Schnee-Partikel
     const snow = (() => {
-        const N=1700; const g=new THREE.BufferGeometry(); const p=new Float32Array(N*3);
+        const N=2600; const g=new THREE.BufferGeometry(); const p=new Float32Array(N*3);
         for(let i=0;i<N;i++){ p[i*3]=(Math.random()-0.5)*worldSpan; p[i*3+1]=Math.random()*worldSpan*0.4+5; p[i*3+2]=(Math.random()-0.5)*worldSpan; }
         g.setAttribute('position', new THREE.BufferAttribute(p,3));
-        const pts=new THREE.Points(g, new THREE.PointsMaterial({ color:0xffffff, size:0.3, transparent:true, opacity:0.65 }));
+        const pts=new THREE.Points(g, capPoints(new THREE.PointsMaterial({ color:0xffffff, size:0.17, transparent:true, opacity:0.7 }), 3.2));
         scene.add(pts); return pts;
     })();
 
@@ -5701,7 +5704,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Presse. Jedes Ereignis hat eine Frist und ein Ziel; wer es schafft, bekommt eine Prämie. Der Funk kündigt
     // es an und meldet den Ausgang, das HUD zeigt Ziel und Restzeit.
     let ev = null, evWait = 140;
-    const evSay = (tone, text, who = 'boss') => { if (onRadio) onRadio({ id: 'event', tone, text, who, at: radioSpot(avalanche ? 'avalanche' : ev && ev.def === EVENTS.accident ? 'hurtWait' : ev && ev.def === EVENTS.race ? 'race' : ev && ev.def === EVENTS.storm ? 'groom' : '') }); radio.wait = 25; };
+    const evSay = (tone, text, who = 'boss', venue = '') => { const vb = venue && placedBuildings.find(b => b.type === venue); if (onRadio) onRadio({ id: 'event', tone, text, who, at: vb ? { x: vb.rec.x, z: vb.rec.z } : radioSpot(avalanche ? 'avalanche' : ev && ev.def === EVENTS.accident ? 'hurtWait' : ev && ev.def === EVENTS.race ? 'race' : ev && ev.def === EVENTS.storm ? 'groom' : '') }); radio.wait = 25; };
     const evPay = (sum) => { money += sum; sim.revenue += sum; sim.dayRevenue += sum; if (onMoney) onMoney(money); };
     const EVENTS = {
         rush: {
@@ -5801,6 +5804,44 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             clearForestAlongPath(pts);
         }
     }
+    // ===== SCHANZE AUSBAUEN =====
+    // Die gebaute Schanze ist die kleinste; sie wächst in zwei Stufen (das ganze Bauwerk maßstäblich, `hillK`).
+    // Dafür muss rundherum Platz sein: keine Gebäude, kein Wasser, keine Piste im neuen Umkreis. Werkzeug wie die
+    // Tribünen (Schanze anklicken, bestätigen); Spielstand-Aktion `ju`. Große Wettkämpfe verlangen die größere Schanze.
+    const JUMP_STAGES = [
+        { k: 1,    name: 'Jugendschanze K60',  cost: 0 },
+        { k: 1.4,  name: 'Normalschanze K85',  cost: 900000 },
+        { k: 1.8,  name: 'Großschanze K110',   cost: 2400000 }
+    ];
+    const jumpStage = () => { let n = -1; for (const b of placedBuildings) if (b.type === 'skijump') n = Math.max(n, b.mesh.userData.hillLv | 0); return n; };
+    const jumpAt = (wx, wz) => placedBuildings.find(b => b.type === 'skijump' && Math.hypot(b.rec.x - wx, b.rec.z - wz) < b.rec.r + 2) || null;
+    function jumpUpWhy(b) {
+        const S = JUMP_STAGES[(b.mesh.userData.hillLv | 0) + 1];
+        if (!S) return 'größer geht es nicht';
+        const R = HILL.r * S.k, cx = (b.rec.x + half) / tile, cy = (b.rec.z + half) / tile;
+        for (const o of placedBuildings) if (o !== b && o.rec && Math.hypot(o.rec.x - b.rec.x, o.rec.z - b.rec.z) < R + (o.rec.r || 2)) return 'ein Gebäude steht im Weg – die Schanze braucht rundherum Platz';
+        for (let a = 0; a < 40; a++) for (const rr of [0.55, 0.8, 1]) {
+            const gx = Math.round(cx + Math.cos(a / 40 * 6.283) * R * rr), gy = Math.round(cy + Math.sin(a / 40 * 6.283) * R * rr);
+            if (gx < 3 || gy < 3 || gx > gridSize - 4 || gy > gridSize - 4) return 'zu nah am Kartenrand';
+            if (isWaterAt(gx, gy)) return 'Wasser im Weg';
+            if (pisteRouteAt(gx, gy)) return 'eine Piste liegt im Weg';
+            if (occAt(gx, gy) === OCC_BUILD && Math.hypot(gx - cx, gy - cy) > b.rec.r * 1.15 + 1.5) return 'ein Gebäude steht im Weg – die Schanze braucht rundherum Platz';
+            if (!landOK(gx, gy)) return LAND_WHY;
+        }
+        return null;
+    }
+    function upgradeJump(b, log = true) {
+        const lv = (b.mesh.userData.hillLv | 0) + 1, S = JUMP_STAGES[lv];
+        if (!S) return false;
+        const R = HILL.r * S.k, cx = (b.rec.x + half) / tile, cy = (b.rec.z + half) / tile;
+        flattenUnderBuilding(cx, cy, R, b.mesh.position.y - 0.1);
+        for (let oy = -R; oy <= R + 0.01; oy += 2.2) { const hw = Math.sqrt(Math.max(0, R * R - oy * oy)); clearForestAlongPath([{ gx: cx - hw, gy: cy + oy }, { gx: cx + hw, gy: cy + oy }]); }
+        if (rocks?.userData?.clearAlong) rocks.userData.clearAlong([{ gx: cx - R * 0.5, gy: cy }, { gx: cx + R * 0.5, gy: cy }], R * 0.9);
+        b.mesh.scale.setScalar(S.k); b.mesh.userData.hillLv = lv; b.mesh.userData.hillK = S.k; b.rec.r = R; b.radius = R;
+        if (log) logAction({ a: 'ju', x: +b.rec.x.toFixed(2), z: +b.rec.z.toFixed(2) });
+        compShown = '';
+        return true;
+    }
     function upgradeStand(b, log = true) {
         const lv = (b.mesh.userData.stand | 0) + 1;
         if (!STANDS[lv] || !b.mesh.userData.setStand) return false;
@@ -5811,7 +5852,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         compShown = '';
         return true;
     }
-    const COMP_LEAD = 15, COMP_SECS = 120, COMP_GROOM = 55;
+    const COMP_LEAD = 15, COMP_SECS = 200, COMP_GROOM = 55;
+    // Der Spieler tritt selbst an: zählt einmal je Wettkampf (`sim.compJoin`, Zieltyp `comp_join`), die beste Platzierung bleibt
+    const COMP_HOW = {
+        sl: 'Geh mit „Fahren“ an den Slalomhang und fahr den Lauf vom Starthaus ins Ziel.', gs: 'Geh mit „Fahren“ an die Riesenslalom-Strecke und fahr den Lauf vom Starthaus ins Ziel.',
+        dh: 'Geh mit „Fahren“ an die Abfahrtsstrecke und fahr den Lauf vom Starthaus ins Ziel.', bia: 'Geh mit „Fahren“ an den Schießstand und starte dort den Biathlon-Lauf.',
+        pipe: 'Geh mit „Fahren“ in die Halfpipe und zeig Tricks – ab 300 Punkten bist du gewertet.', jump: 'Geh mit „Fahren“ an die Schanze und spring.' };
+    function compJoin(rank) {
+        if (!ev || !ev.comp) return;
+        const first = !ev.joined;
+        ev.joined = true; ev.rank = Math.max(ev.rank || 0, rank || 0);
+        if (first) {
+            sim.compJoin = (sim.compJoin || 0) + 1;
+            evSay('good', `Du bist bei der ${ev.comp.name} selbst angetreten${rank ? ` – ${['', 'Bronze', 'Silber', 'Gold'][rank]}!` : ' – gewertet!'} Das Publikum feiert den Chef auf der Strecke.`);
+            if (onEvent) onEvent({ kind: 'comp', name: ev.def.name, goal: 'Du bist gewertet. Noch ein Versuch? Die beste Platzierung zählt.', left: ev.left });
+            emitStats();
+        }
+    }
     let onComp = null, compShown = '', compSaid = -1;
     const compLvl = () => ((level && level.isSandbox) || !Number.isFinite(level?.index) ? 99 : level.index);
     /** Der anstehende Wettkampf: Disziplin reihum aus dem, was im Level baubar ist; Klasse nach ausgerichteten Wettkämpfen. */
@@ -5826,6 +5883,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (d.race && tier.seats) needs.push({ label: `Tribünen für ${tier.seats.toLocaleString('de-DE')} Zuschauer (jetzt ${seats.toLocaleString('de-DE')})`, ok: seats >= tier.seats });
         // Zuschauer: an den Rennstrecken so viele, wie Plätze da sind (bis ein Viertel über dem Soll), sonst Stehplätze
         const crowd = Math.round(d.race ? Math.min(Math.max(seats, 300), want * 1.25) : want * 0.4), gate = crowd * tier.ticket;
+        if (d.need === 'skijump') { const want = ti >= 5 ? 2 : ti >= 3 ? 1 : 0; if (want) needs.push({ label: `${JUMP_STAGES[want].name} (Schanze ausbauen)`, ok: jumpStage() >= want }); }
         needs.push({ label: `Pistenzustand mindestens ${COMP_GROOM} % (jetzt ${Math.round(sim.groom)} %)`, ok: sim.groom >= COMP_GROOM });
         return { d, tier, ti, needs, crowd, gate, name: `${tier.name} ${d.name}` };
     }
@@ -5854,15 +5912,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         const def = {
             name: c.name, secs: COMP_SECS,
-            goal: c.d.race ? 'Der Wettkampf läuft. Fahr selbst mit: eine Medaillenzeit auf der Strecke erhöht das Preisgeld.' : 'Der Wettkampf läuft – Zuschauer strömen ins Gebiet.',
-            start() { eventBoost = 1.5; compCrowd(c.d.need, true, c.d.name.toUpperCase()); evSay('good', `Heute ist es so weit: ${c.name} bei uns! Die Tribüne ist voll, das Fernsehen ist da.`); },
+            goal: 'Tritt selbst an! ' + COMP_HOW[Object.keys(COMP_DISC).find(k => COMP_DISC[k] === c.d)],
+            start() { eventBoost = 1.5; compCrowd(c.d.need, true, c.d.name.toUpperCase()); evSay('good', `Heute ist es so weit: ${c.name} bei uns! Die Tribüne ist voll – und du stehst auf der Startliste. ${COMP_HOW[Object.keys(COMP_DISC).find(k => COMP_DISC[k] === c.d)]}`, 'boss', c.d.need); },
             end() {
                 eventBoost = 1; compCrowd(c.d.need, false);
-                const rk = c.d.race ? ev0rank : 0, sum = Math.round(c.tier.prize * (1 + rk * 0.15)) + c.gate;
+                const rk = ev0rank, joined = ev0joined, sum = Math.round(c.tier.prize * (1 + rk * 0.15 + (joined ? 0.1 : 0))) + c.gate;
                 evPay(sum); sim.reput = Math.min(1, (sim.reput || 0) + 0.04);
                 sim.compTop = Math.max(sim.compTop || 0, c.ti + 1);
                 sim.compWon = (sim.compWon || 0) + 1; sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
-                evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : ''}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
+                evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : joined ? ' (und du warst selbst am Start)' : ' – nur du hast am Start gefehlt; beim nächsten Mal trittst du selbst an'}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
             }
         };
         ev = { def, key: 'comp', comp: c, left: def.secs, secs: def.secs };
@@ -5875,7 +5933,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const day = sim.dayNo || 0, running = !!(ev && ev.comp);
         if (!sim.compDay && !running) {
             if (!guestRoutes.some(r => r.kind === 'lift') || !guestRoutes.some(r => r.kind === 'piste')) return;      // erst wenn das Gebiet läuft
-            sim.compDay = day + COMP_LEAD + (sim.compN ? 0 : 3); compSaid = -1;
+            sim.compDay = day + (compLvl() <= 2 ? 8 : compLvl() <= 4 ? 11 : COMP_LEAD) + (sim.compN ? 0 : 2);      // frühe Gebiete: kürzere Fristen, man soll zügig durchkommen compSaid = -1;
             const miss = c.needs.filter(n => !n.ok);
             evSay('tip', `Post vom Skiverband: am Tag ${sim.compDay}, in ${sim.compDay - day} Tagen, sollen wir die ${c.name} ausrichten. ${miss.length ? 'Bis dahin brauchen wir: ' + miss.map(n => n.label).join(', ') + '.' : 'Es steht schon alles – nur die Pisten in Schuss halten.'} Zu holen: ${eur(c.tier.prize + c.gate)} mit Eintritt.`);
         }
@@ -5900,7 +5958,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (ev) {
             ev.left -= dt;
             if (ev.def.tick) ev.def.tick(dt);
-            if (ev.left <= 0) { const d = ev.def; ev0rank = ev.rank || 0; ev = null; d.end(); evWait = 210 + Math.random() * 120; if (onEvent) onEvent(null); return; }
+            if (ev.left <= 0) { const d = ev.def; ev0rank = ev.rank || 0; ev0joined = !!ev.joined; ev = null; d.end(); evWait = 210 + Math.random() * 120; if (onEvent) onEvent(null); return; }
             // nur melden, wenn die Sekunde umspringt – sonst zeichnet das HUD in jedem Bild neu und verschluckt Klicks
             const sec = Math.ceil(ev.left);
             if (sec !== ev.shown) { ev.shown = sec; if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.def.goal, left: sec }); }
@@ -5918,7 +5976,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         ev.def.start();
         if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.def.goal, left: ev.secs });
     }
-    let lastEvent = '', ev0rank = 0;
+    let lastEvent = '', ev0rank = 0, ev0joined = false;
     /** Alle Pisten- und Loipenbänder im Umkreis (Rasterkoordinaten) frisch walzen; liefert die Zahl der Abschnitte. */
     function groomAround(gx, gy, rad) {
         let n = 0;
@@ -7909,7 +7967,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
+            comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
@@ -7975,7 +8033,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const fall = weather.snowfall;
         snow.visible = fall > 0.02;
         snow.material.opacity = 0.16 + fall * 0.74;
-        snow.material.size = 0.24 + fall * 0.30;
+        snow.material.size = 0.13 + fall * 0.09;      // kleine Flocken (0,24…0,54 wirkten nah wie Wattebäusche)
         const sp=snow.geometry.attributes.position;
         const halfSpan = worldSpan * 0.5;
         // sichtbare Flockenzahl skaliert mit der Schneefallstärke
@@ -9939,12 +9997,42 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         { const w0 = pisteWidth; pisteWidth = 'loipe'; rec.cost = pisteCostForPts(pts0); pisteWidth = w0; }
         return rec;
     };
+    // ===== BIATHLON: RUNDKURS UND STRAFRUNDE =====
+    // Zu jedem Schießstand gehören zwei Loipen-Runden, die beim Bau von selbst entstehen: der Rundkurs (ein Kreis,
+    // der auf einer Seite am Stand vorbeiführt – Seite und Größe so gewählt, dass möglichst wenig Wasser, Häuser und
+    // Steilstücke im Weg liegen) und die Strafrunde einmal um die Anlage. Beides sind gewöhnliche Loipen (Läufer,
+    // Spuren, Abriss); die Wegpunkte stehen zusätzlich an der Anlage (`b.bia`), dort liest sie der Biathlon-Lauf.
+    const BIA = { pen: BIATHLON_R + 3.5, gap: 4, laps: [22, 17, 13] };
+    function biaLoops(b) {
+        const cx = (b.rec.x + half) / tile, cy = (b.rec.z + half) / tile, yaw = b.mesh.rotation.y;
+        const ring = (ox, oy, R, a0) => { const n = Math.max(12, Math.round(Math.PI * 2 * R / 3)), out = []; for (let i = 0; i <= n; i++) { const a = a0 + i / n * Math.PI * 2; out.push({ gx: ox + Math.sin(a) * R, gy: oy + Math.cos(a) * R }); } return out; };
+        const bad = (q, prev) => {
+            const gx = Math.round(q.gx), gy = Math.round(q.gy);
+            if (gx < 5 || gy < 5 || gx > gridSize - 6 || gy > gridSize - 6) return 3;
+            if (isWaterAt(gx, gy) || (occAt(gx, gy) === OCC_BUILD && Math.hypot(q.gx - cx, q.gy - cy) > BIATHLON_R + 1.5)) return 1;
+            if (!landOwned[landIdx(gx, gy)]) return 1;
+            return prev && Math.abs(yAtSmooth(q.gx, q.gy) - yAtSmooth(prev.gx, prev.gy)) / Math.max(0.5, Math.hypot(q.gx - prev.gx, q.gy - prev.gy)) > 0.2 ? 0.5 : 0;
+        };
+        let best = null;
+        BIA.laps.forEach((R, ri) => [0, 1.05, -1.05, 2.09, -2.09, Math.PI].forEach((da, di) => {
+            const fx = Math.sin(yaw + da), fy = Math.cos(yaw + da), D = BIA.pen + BIA.gap + R;
+            const pts = ring(cx + fx * D, cy + fy * D, R, Math.atan2(-fx, -fy));
+            let sc = ri * 0.6 + di * 0.02;
+            for (let i = 0; i < pts.length; i++) sc += bad(pts[i], pts[i - 1]) / pts.length * 8;
+            if (!best || sc < best.sc) best = { sc, pts, a: yaw + da };
+        }));
+        const penPts = ring(cx, cy, BIA.pen, best.a);
+        const toW = (rec, pts) => (rec ? rec.mid : pts).map(q => ({ x: q.gx * tile - half, z: q.gy * tile - half }));
+        const close = (P) => { P.push({ x: P[0].x, z: P[0].z }); return P; };
+        const lapRec = best.sc < 4 ? buildLoipePath(best.pts) : null, penRec = buildLoipePath(penPts);
+        b.bia = { lap: close(toW(lapRec, lapRec ? null : penPts)), pen: close(toW(penRec, penPts)), recs: [lapRec, penRec] };
+    }
     /** Loipe abreißen: Band, Spuren, Schilder und Läufer verschwinden; 30 % Erstattung. */
-    const removeLoipe = (rec, refund = true) => {
+    const removeLoipe = (rec, refund = true, log = true) => {
         if (!rec || !loipen.remove(rec)) return false;
         for (const m of rec.parts || []) { scene.remove(m); m.traverse?.(o => { o.geometry?.dispose?.(); }); }
         const bi = pisteBeds.indexOf(rec.bed); if (bi >= 0) pisteBeds.splice(bi, 1);
-        logAction({ a: 'dq', x: +rec.mid[0].gx.toFixed(2), y: +rec.mid[0].gy.toFixed(2) });
+        if (log) logAction({ a: 'dq', x: +rec.mid[0].gx.toFixed(2), y: +rec.mid[0].gy.toFixed(2) });
         if (refund && !replaying) { money += Math.round((rec.cost || 0) * 0.3); if (onMoney) onMoney(money); }
         emitStats();
         return true;
@@ -11056,6 +11144,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                                parcel: { ox: par.ox, oy: par.oy, n: par.n } });
         if (built[type] !== undefined) built[type]++;
         if (type === 'ticket_l') built.ticket++;                 // die große Kasse zählt überall als Kasse
+        if (type === 'biathlon') { try { biaLoops(placedBuildings[placedBuildings.length - 1]); } catch (e) { console.warn('[Biathlon] Rundkurs', e); } }
         // Neuer Parkplatz/Parkhaus -> als Auto-Ziel registrieren (wenn per Straße verbunden)
         if (type === 'parking' || type === 'parkgarage') {
             const pry2 = g.rotation.y, padY2 = st.minY + 0.14;
@@ -11202,6 +11291,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         placedBuildings.splice(best, 1);
         if (b.type && built[b.type] !== undefined) built[b.type]--;
         if (b.type === 'ticket_l') built.ticket--;
+        if (b.bia) for (const r of b.bia.recs) if (r) removeLoipe(r, false, false);
         // Durchfahrts-Anlage: Registrierung an der Piste lösen (sonst bleibt der
         // Abschnitt für immer „belegt“), Schneeband wieder hochholen, Gelände
         // zurücksetzen
@@ -11475,8 +11565,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         if (terraMode === 'stand') {
             // Tribünen ausbauen: Wettkampfstrecke antippen, die nächste Stufe kommt nach der Bestätigung
-            const cb = courseAt(pt.x, pt.z);
-            if (!cb) { if (onToast) onToast('Tribünen: eine Wettkampfstrecke antippen'); setPending(null); return; }
+            const cb = courseAt(pt.x, pt.z), jb = cb ? null : jumpAt(pt.x, pt.z);
+            if (jb) {
+                const S = JUMP_STAGES[(jb.mesh.userData.hillLv | 0) + 1];
+                if (!S) { if (onToast) onToast('Das ist schon die Großschanze'); setPending(null); return; }
+                const why = jumpUpWhy(jb) || (money < S.cost ? 'zu wenig Geld' : null);
+                if (why && onToast) onToast('Geht hier nicht: ' + why);
+                setPending({ kind: 'stand', jump: true, b: jb, cost: S.cost, ok: !why, why, label: `Ausbau zur ${S.name}` });
+                return;
+            }
+            if (!cb) { if (onToast) onToast('Ausbauen: eine Wettkampfstrecke oder die Schanze antippen'); setPending(null); return; }
             const lv = (cb.mesh.userData.stand | 0) + 1, S = STANDS[lv];
             if (!S) { if (onToast) onToast('Hier steht schon die größte Arena'); setPending(null); return; }
             const why = money < S.cost ? 'zu wenig Geld' : null;
@@ -11512,6 +11610,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (p.kind === 'flood') {
             const fc = floodCost(p.piste);
             if (money >= fc && lightPiste(p.piste)) { money -= fc; sim.dayCost += fc; if (onMoney) onMoney(money); if (onToast) onToast('Flutlicht steht – abends wird hier gefahren'); }
+            return;
+        }
+        if (p.kind === 'stand' && p.jump) {
+            const S = JUMP_STAGES[(p.b.mesh.userData.hillLv | 0) + 1];
+            if (S && money >= S.cost && !jumpUpWhy(p.b) && upgradeJump(p.b)) { money -= S.cost; sim.dayCost += S.cost; if (onMoney) onMoney(money); if (onToast) onToast(`${S.name} steht – jetzt geht es weiter hinaus`); }
             return;
         }
         if (p.kind === 'stand') {
@@ -11744,7 +11847,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Rennen gefahren: Preisgeld für eine neue Medaille; läuft gerade das Vereinsrennen, zählt die beste Stufe
         raceDone: (r) => {
             if (r.prize > 0) { money += r.prize; sim.revenue += r.prize; sim.dayRevenue += r.prize; if (onMoney) onMoney(money); }
-            if (ev && (ev.def === EVENTS.race || ev.comp)) ev.rank = Math.max(ev.rank || 0, r.rank);
+            if (ev && ev.def === EVENTS.race) ev.rank = Math.max(ev.rank || 0, r.rank);
+            if (ev && ev.comp && ev.comp.d.race && r.course === ev.comp.d.need) compJoin(r.rank);
+        },
+        // selbst angetreten: Biathlon, Halfpipe, Schanze (die Rennstrecken melden sich über raceDone)
+        compDone: (disc, r) => {
+            if (!ev || !ev.comp || ev.comp.d !== COMP_DISC[disc]) return;
+            if (disc === 'pipe') { ev.pipePts = (ev.pipePts || 0) + r.pts; if (ev.pipePts >= 300) compJoin(ev.pipePts >= 2400 ? 3 : ev.pipePts >= 1500 ? 2 : ev.pipePts >= 800 ? 1 : 0); }
+            else if (disc === 'jump') compJoin(r.m >= r.k * 1.08 ? 3 : r.m >= r.k ? 2 : r.m >= r.k * 0.88 ? 1 : 0);
+            else compJoin(r.rank || 0);
         },
         wind: () => wind,
         powder: () => weather.powder ?? 0.45,
@@ -11807,9 +11918,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             drop: (g) => { g.carried = false; g.mesh.visible = true; if (g.state === 'down' && !injured.includes(g)) injured.push(g); }
         },
         launches: () => placedBuildings.filter(b => b.type === 'paraglide').map(b => ({ x: b.rec.x, z: b.rec.z })),
-        jumps: () => placedBuildings.filter(b => b.type === 'skijump').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y, yaw: b.mesh.rotation.y })),
+        jumps: () => placedBuildings.filter(b => b.type === 'skijump').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y, yaw: b.mesh.rotation.y, k: b.mesh.userData.hillK || 1 })),
         loipeDir: (wx, wz) => loipen.dirAt((wx + half) / tile, (wz + half) / tile),
-        ranges: () => placedBuildings.filter(b => b.type === 'biathlon' && b.mesh.userData.shoot).map(b => ({ x: b.rec.x, z: b.rec.z, obj: b.mesh })),
+        ranges: () => placedBuildings.filter(b => b.type === 'biathlon' && b.mesh.userData.shoot).map(b => ({ x: b.rec.x, z: b.rec.z, obj: b.mesh, bia: b.bia || null })),
         touch: () => lastPointerType !== 'mouse',
         onState: (info) => { if (onSki) onSki(info); }
     });
@@ -11849,7 +11960,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                       // eigene Einsätze des Spielers (Levelziele)
                       'aSki', 'aLoipe', 'aGroom', 'aRescue', 'aBiath', 'aGoals', 'aFlights', 'aLoops', 'aTricks', 'aRace', 'aJump',
                       // Kalender: laufender Tag, Wettkämpfe (Zahl der Termine, nächster Termin, ausgerichtete)
-                      'dayNo', 'compN', 'compDay', 'compWon', 'compTop'];
+                      'dayNo', 'compN', 'compDay', 'compWon', 'compTop', 'compJoin', 'aBiaRace'];
     /** Aktueller Spielstand als schlichtes Objekt (JSON-tauglich). */
     /**
      * ===== GRUNDSTÜCKE =====
@@ -12079,6 +12190,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     if (id >= 1 && id <= LAND_K && !landOwned[id]) { landOwned[id] = 1; landBought++; ok = true; }
                     else if (id >= 0 && id <= LAND_K && landOwned[id]) ok = true;
+                } else if (a.a === 'ju') {
+                    const jb = placedBuildings.find(b => b.type === 'skijump' && Math.hypot(b.rec.x - a.x, b.rec.z - a.z) < 1.5);
+                    if (jb) ok = !!upgradeJump(jb, false);
                 } else if (a.a === 'su') {
                     const cb = placedBuildings.find(b => COURSES[b.type] && Math.hypot(b.rec.x - a.x, b.rec.z - a.z) < 1.5);
                     if (cb) ok = !!upgradeStand(cb, false);
@@ -12152,6 +12266,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiFire(){ return skiRun.fire(); },
         skiGlide(){ return skiRun.launchGlider() || skiRun.startJump() || skiRun.startRace(); },
         skiRace(){ return skiRun.startRace(); },
+        skiBia(){ return skiRun.startBia(); },
         skiRaceEnd(){ return skiRun.endRace(); },
         skiCat(){ return skiRun.toggleCat(); },
         setOnSki(cb){ onSki = cb; },

@@ -1579,3 +1579,29 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Im Spiel-HUD Glas-Optik. Texte im Spiel auf Deutsch.
 - Große Dateien (`Scene3D.js`, `Buildings3D.js`, `World3D.jsx`) gezielt ändern, nicht neu schreiben.
 - Keine Sicherungskopien wie `datei.js.bak` anlegen – dafür gibt es git.
+
+## Geschichte, Pflicht-Teilnahme, Biathlon-Lauf, Schanzenausbau, Baumwind (Dez. 2026)
+- **Geschichte „Der Weg zu den Winterspielen“** (Wunsch des Nutzers: richtiger Plot, in der Levelansage steht immer, was zu tun ist): je Level
+  in `constants/campaign.js` ein Feld `story` (`chapter`, `title`, `plot`, `brief` = Auftrag in Worten, `outro` = Funkspruch nach dem Sieg).
+  Rahmen: der Großonkel vererbt einen Hang und den Wunsch „einmal die Winterspiele ausrichten“; jedes Gebiet ist eine Klasse höher bis
+  Hokkaidō. `arrivalBrief` trägt `plot` im Gruß und `brief` als „Dein Auftrag“ vor; das Menüschild zeigt Kapitel und Plot
+  (`mm-sign-story`). Ein neues Level braucht ein `story`; der Auftrag darf nur nennen, was dort baubar ist (`UNLOCK`).
+- **Selbst antreten** (Zieltyp `comp_join`, `getStats().compsJoined`, `sim.compJoin`): während ein Wettkampf läuft (`ev.comp`, jetzt 200 s),
+  zählt `compJoin(rang)` einmal je Wettkampf – Rennstrecken über `raceDone` (nur die Strecke der Disziplin: `r.course`), Biathlon,
+  Halfpipe (ab 300 Trickpunkten in der Pipe) und Schanze über `deps.compDone(disziplin, …)` aus `SkiRun.js`. Teilnahme +10 % Preisgeld,
+  Medaille wie bisher; Funk und Ereigniszeile sagen, wohin man muss (`COMP_HOW`), der Funkspruch springt zur Anlage. Level 2…11 tragen
+  `comp_join` (1 … 4). Fristen in frühen Gebieten kürzer (8 bzw. 11 statt 15 Tage). Pistenkilometer und Umsatz der Ziele leicht angehoben.
+- **Biathlon: Rundkurs, Strafrunde, Lauf** (`BIA`, `biaLoops` in `Scene3D.js`; `bia`, `startBia`, `biaStep` in `SkiRun.js`): mit dem
+  Schießstand entstehen zwei Loipen von selbst – der Rundkurs (Kreis neben dem Stand; Seite und Größe nach wenig Wasser/Häusern/Gefälle
+  gewählt, deterministisch) und die Strafrunde um die Anlage; Wegpunkte in `b.bia`, mit dem Stand werden sie abgerissen. HUD „Biathlon-Lauf
+  starten“ (`skiBia`): drei Runden, dazwischen zweimal schießen, je Fehler eine Strafrunde, im Ziel Zeit und Platz in einem erfundenen
+  Feld. Gelenkt wird von selbst (`biaTrk` ersetzt `loipeTrack`), der Spieler stellt die Kraft. Schießen (Urteil: „ging nicht so gut“):
+  Visier halb so unruhig, Trefferkreis 1,3 × Scheibe. Prüfen: `ski().startBia()`, `ski().__bia()`, `__mtCam.compN(n)`.
+- **Schanze ausbauen** (`JUMP_STAGES`, `upgradeJump`, `jumpUpWhy`): Werkzeug „Tribünen / Schanze ausbauen“ auf die Schanze → K60 → K85 → K110
+  (das Bauwerk maßstäblich, `mesh.userData.hillK`/`hillLv`; `SkiRun.js` rechnet Ort und Weite mal `J.k`). Braucht freien Umkreis (kein
+  Gebäude, Wasser, Piste) – sonst nennt es den Grund. Aktion `ju`. Europacup/Weltcup verlangen K85, WM/Winterspiele K110 (`compNow`).
+  Prüfen: `__mtCam.jumpUp()`.
+- **Bäume im Wind, Nadelfransen** (`TREE_WIND`, `treeWind`, `treeFringe` in `TerrainMesh.js`): Biegen mit Höhe² in Windrichtung und Wippen
+  der Astspitzen im Eckpunkt-Shader (Krone, Stamm, Schneehaube; `uTW` setzt `updateWind`), Kronenrand per `aRim` in Zähne aufgelöst
+  (`discard`, in der Ferne aus). Dreieckszahl unverändert. Schneeflocken und Nebeltafeln kleiner (`capPoints` deckelt die Punktgröße;
+  `Mist3D.js` mehr, kleinere Tafeln; Schneefahnen in `Atmo3D.js` gedeckelt) – nicht wieder vergrößern.

@@ -4,7 +4,7 @@
 // EIN Netz, ein Zeichenaufruf; die Lage der Felder steht in einem Uniform-Feld.
 import * as THREE from 'three';
 
-const FIELDS = 9, PUFFS = 15;
+const FIELDS = 9, PUFFS = 30;      // viele kleine Tafeln statt weniger großer (die großen las man als einzelne Flecken)
 
 /**
  * @param spot () => { x, y, z } | null – neuer Ort für ein Feld (Mitte, schon über dem Boden)
@@ -16,8 +16,8 @@ export function makeMist(spot) {
     for (let i = 0; i < n; i++) {
         const f = Math.floor(i / PUFFS), k = (i % PUFFS) / (PUFFS - 1);
         // längliche Bank: die Tafeln liegen entlang einer leicht gekrümmten Linie, in der Mitte dichter
-        const a = (k - 0.5) * 2, ox = a * (34 + Math.random() * 12), oz = (Math.random() - 0.5) * 18 + a * a * 10, oy = (Math.random() - 0.5) * 5;
-        const s0 = Math.random(), s1 = 22 + Math.random() * 20 * (1 - 0.5 * Math.abs(a)), s2 = Math.random();
+        const a = (k - 0.5) * 2, ox = a * (34 + Math.random() * 12), oz = (Math.random() - 0.5) * 20 + a * a * 10, oy = (Math.random() - 0.5) * 6;
+        const s0 = Math.random(), s1 = 10 + Math.random() * 11 * (1 - 0.5 * Math.abs(a)), s2 = Math.random();
         for (let c = 0; c < 4; c++) {
             const j = (i * 4 + c) * 3;
             pos[j] = C[c][0]; pos[j + 1] = C[c][1]; pos[j + 2] = 0;
@@ -73,7 +73,7 @@ export function makeMist(spot) {
                 float a = 1.0 - smoothstep(0.0, 1.0, d); a = a * a * (3.0 - 2.0 * a);
                 // ausgefranster Rand: zwei langsame Wellen quer durch die Tafel
                 a *= 0.72 + 0.28 * sin(vUv.x * 4.3 + vS * 40.0 + uT * 0.06) * sin(vUv.y * 3.1 - vS * 23.0);
-                a *= vA * uAmt * 0.5;
+                a *= vA * uAmt * 0.42;
                 if (a < 0.003) discard;
                 float g = pow(vSun, 5.0);
                 vec3 col = uTint + uGlow * (0.25 * vSun * vSun + 0.9 * g);

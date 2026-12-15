@@ -196,7 +196,7 @@ const CATEGORIES = [
             { key: 'race_sl', tool: 'build', icon: '🚩', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Slalom', cost: 240000 },
             { key: 'race_gs', tool: 'build', icon: '🏁', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Riesenslalom', cost: 420000 },
             { key: 'race_dh', tool: 'build', icon: '⏱️', name: 'Wettkampfstrecke', group: 'Wettkampfstrecke', variant: 'Abfahrt', cost: 680000 },
-            { key: 'stand', tool: 'terra', kind: 'stand', icon: '🏟️', name: 'Tribünen ausbauen', cost: 'ab €150k' },
+            { key: 'stand', tool: 'terra', kind: 'stand', icon: '🏟️', name: 'Tribünen / Schanze ausbauen', cost: 'ab €150k' },
             { key: 'biathlon',   tool: 'build', icon: '🎯', name: 'Biathlon-Schießstand', cost: 160000 },
             { key: 'paraglide',  tool: 'build', icon: '🪂', name: 'Gleitschirm-Startplatz', cost: 68000 },
             { key: 'heliport',   tool: 'build', icon: '🚁', name: 'Heliport (Rundflüge)', cost: 260000 },
@@ -941,7 +941,7 @@ const RaceCard = ({ comp, touch, compact, onAgain, onEnd }) => {
         </div>
     );
 };
-const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onCatCtl, onInput, onShoot, onFire, onGlide, onCat, onScore, onRace, onRaceEnd }) => {
+const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, onCatCtl, onInput, onShoot, onFire, onGlide, onCat, onScore, onRace, onRaceEnd, onBia }) => {
     const musicOn = useMusic().on;
     // Zwei Lenktasten: eine = lenken, beide zugleich = bremsen
     const held = useRef({ l: false, r: false });
@@ -1042,6 +1042,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                         )}
                         {ski.score > 0 && <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: '#c8ccd2', fontVariantNumeric: 'tabular-nums' }}>{ski.score.toLocaleString('de-DE')} P</span>}
                         {ski.timer && <span style={{ fontSize: 15, fontWeight: 700, marginLeft: 10, color: '#fcd34d', fontVariantNumeric: 'tabular-nums' }}>{ski.timer}</span>}
+                        {ski.bia && (
+                            <span style={{ fontSize: 11.5, fontWeight: 700, marginLeft: 8, color: '#e8eef6', fontVariantNumeric: 'tabular-nums' }}>
+                                {ski.bia.ph === 'pen' ? `Strafrunde · noch ${ski.bia.pens}` : ski.bia.ph === 'shoot' ? 'Schießen' : `Runde ${ski.bia.lap}/${ski.bia.laps}`}{ski.bia.miss ? ` · ${ski.bia.miss} Fehler` : ''}
+                            </span>
+                        )}
                         {ski.race && ski.race.gates > 0 && (
                             <span style={{ fontSize: 11.5, fontWeight: 700, marginLeft: 8, color: '#e8eef6', fontVariantNumeric: 'tabular-nums' }}>
                                 Tor {ski.race.gate}/{ski.race.gates}
@@ -1098,6 +1103,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                 {ski.launch && (
                     <button onClick={onGlide} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
                         Gleitschirm starten{touch ? '' : ' (G)'}
+                    </button>
+                )}
+                {ski.biaOffer && (
+                    <button onClick={onBia} style={{ ...btn, pointerEvents: 'auto', padding: '12px 18px', border: '1px solid rgba(252,211,77,0.75)' }}>
+                        Biathlon-Lauf starten
                     </button>
                 )}
                 {ski.range && (
@@ -1278,14 +1288,15 @@ const arrivalBrief = (level, map) => {
     }
     const names = fresh.slice(0, 5).map(f => f.name);
     const hello = `${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung. Willkommen in ${level?.name || 'unserem Gebiet'}${level?.country ? ', ' + level.country : ''}.`
-        + (level?.tagline ? ` ${level.tagline}` : '');
+        + (level?.story ? ` ${level.story.plot}` : level?.tagline ? ` ${level.tagline}` : '');
     const facts = (pk ? `Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m. ` : '. ') : '')
         + (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + (fresh.length ? land[0] || '' : '');
     const news = isNew
         ? `So kann es hier bald aussehen. Neu in diesem Gebiet: ${names.join(', ')}${fresh.length > names.length ? ` und ${fresh.length - names.length} weitere` : ''}. Du findest alles im Baumenü.`
         : fresh.length ? `So kann es hier bald aussehen. Darauf kommt es hier an: ${names.join(', ')}. ${land.slice(1, 3).join(' ')}`.trim()
         : land.slice(0, 3).join(' ') || 'Schau dir das Gelände in Ruhe an, bevor du baust.';
-    const tasks = objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
+    const tasks = level?.story ? `Dein Auftrag: ${level.story.brief} Alle Ziele stehen oben rechts${objs.some(o => o.type === 'comp_join') ? ' – der Verband meldet sich per Funk, sobald Bahn und Piste laufen.' : '.'}`
+        : objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
         : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.';
     // Reihenfolge wie die Einstellungen der Szene `arrival`; ohne Figur im Bild (n = 3) rücken Gruß und Fakten zusammen
     return { who, fresh: fresh.slice(0, 6), head: isNew ? 'Neu in diesem Gebiet' : 'Darauf kommt es hier an', lines4: [hello, facts, news, tasks], lines3: [hello + ' ' + facts, news, tasks] };
@@ -1461,6 +1472,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 wonRef.current = true;
                 setWon(prev => {
                     if (!prev) { setTimeout(() => music.stinger('win'), 200); setTimeout(() => apiRef.current?.playCine?.('victory'), 1600); }
+                    if (!prev && level?.story?.outro && !level.isSandbox) setTimeout(() => { radioAt.current = Date.now(); setRadioMsg({ tone: 'good', who: 'boss', text: level.story.outro }); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 16000); }, 22000);
                     if (!prev && level?.id && !level.isSandbox) {
                         const before = loadProgress().completed.length;
                         markLevelCompleted(level.id);
@@ -1606,7 +1618,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         if (activeItem.tool === 'piste') return touch
             ? 'Piste: Punkt für Punkt bergab antippen, dann mit ✓ bauen'
             : 'Piste zeichnen: pro Klick ein Kurvenpunkt · Doppelklick beendet · Schwierigkeit ergibt sich aus dem Gefälle';
-        if (activeItem.tool === 'terra' && activeItem.kind === 'stand') return 'Tribünen ausbauen: eine Wettkampfstrecke ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – je Ausbau mehr Zuschauerplätze. Große Wettkämpfe verlangen große Tribünen.';
+        if (activeItem.tool === 'terra' && activeItem.kind === 'stand') return 'Ausbauen: eine Wettkampfstrecke oder die Schanze ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – je Ausbau mehr Zuschauerplätze. Große Wettkämpfe verlangen große Tribünen.';
         if (activeItem.tool === 'terra' && activeItem.kind === 'mid') return 'Mittelstation: die Trasse einer Sessel- oder Kabinenbahn im mittleren Teil ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – dort steigt ein Teil der Gäste aus.';
         if (activeItem.tool === 'terra' && activeItem.kind === 'flood') return 'Flutlicht: eine fertige Piste ' + (touch ? 'antippen' : 'anklicken') + ' und mit ✓ bestätigen – Masten an beiden Rändern, abends wird dort gefahren.';
         if (activeItem.tool === 'terra') return 'Gelände formen: Stelle ' + (touch ? 'antippen' : 'anklicken') + ', der gelbe Ring zeigt den Bereich – dann mit ✓ bestätigen. Nicht unter Gebäuden, im Wasser oder dicht an einer Bahn.';
@@ -1643,7 +1655,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                         onSound={(v) => apiRef.current?.skiSound?.(v)} onCam={() => apiRef.current?.skiCam?.()} onCatCtl={(w) => apiRef.current?.skiCatCtl?.(w)}
                         onGlide={() => apiRef.current?.skiGlide?.()} onCat={() => apiRef.current?.skiCat?.()}
                         onRace={() => apiRef.current?.skiRace?.()} onRaceEnd={() => apiRef.current?.skiRaceEnd?.()}
-                        onShoot={() => apiRef.current?.skiToggleShoot?.()} onFire={() => apiRef.current?.skiFire?.()} onInput={(part) => apiRef.current?.skiInput?.(part)} />
+                        onShoot={() => apiRef.current?.skiToggleShoot?.()} onBia={() => apiRef.current?.skiBia?.()} onFire={() => apiRef.current?.skiFire?.()} onInput={(part) => apiRef.current?.skiInput?.(part)} />
             ) : compact ? (
                 <div style={{ position: 'fixed', top: `calc(8px + ${SAFE_T})`, left: `calc(8px + ${SAFE_L})`, zIndex: 10, display: 'flex' }}>
                     <button onClick={onExit} title="Zurück zum Hauptmenü"
