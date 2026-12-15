@@ -7,6 +7,7 @@ import AuthGate from './auth/AuthGate.jsx';
 import AccountBar from './auth/AccountBar.jsx';
 import { api, authEnabled, getSession, clearSession } from './auth/authClient';
 import { syncProgress, installProgressSync } from './auth/progressSync';
+import { syncOutfit, installOutfitSync } from './auth/outfitSync';
 import { canSave, loadBestSave, discardSave } from './savegames';
 import { checkForNewBuild } from './buildInfo';
 import { CAMPAIGN_LEVELS } from './constants/campaign';
@@ -43,6 +44,7 @@ const App = () => {
   }, []);
   // Jeden neuen Kampagnen-Fortschritt ans Konto melden.
   useEffect(() => installProgressSync(), []);
+  useEffect(() => installOutfitSync(), []);
   // Anmeldung prüfen und den Fortschritt mit dem Konto abgleichen.
   useEffect(() => {
     if (!authEnabled() || !account) return undefined;
@@ -56,6 +58,8 @@ const App = () => {
       }
       try { if ((await syncProgress()) && alive) setMenuKey(k => k + 1); }
       catch { /* offline: der lokale Stand bleibt */ }
+      try { if ((await syncOutfit()) && alive) setMenuKey(k => k + 1); }       // die Figur folgt dem Konto
+      catch { /* offline: die Figur des Geräts bleibt */ }
     })();
     return () => { alive = false; };
   }, [account]);

@@ -301,17 +301,28 @@ export const HAIR_MODELS = { short: 'short', short2: 'short2', fringe: 'fringe',
 const beardTex = new Map();
 const sm = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
 function beardMap(map, kind, hair) {
-    const key = kind + hair; if (beardTex.has(key)) return beardTex.get(key);
+    const key = kind + hair + map.uuid; if (beardTex.has(key)) return beardTex.get(key);
     const im = map.image, w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h;
     const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
     const x0 = Math.floor(w * 0.86), y0 = Math.floor(h * 0.28), rw = w - x0, rh = Math.floor(h * 0.44), d = cx.getImageData(x0, y0, rw, rh), a = d.data;
     const col = new THREE.Color(hair), k = kind === 'stubble' ? 0.5 : kind === 'mustache' ? 0.9 : 0.92;
     const cr = Math.pow(col.r, 1 / 2.2), cg = Math.pow(col.g, 1 / 2.2), cb = Math.pow(col.b, 1 / 2.2);       // Farbe wie im Bild (sRGB)
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // Gesichtsmitte: NICHT einfach v = 0,5 – die Textur liegt ein Stück daneben, der Schnauzer saß deshalb schief zur Nase.
+    // Gemessen wird am Mund: Schwerpunkt der roten Lippenpunkte.
+    let vs = 0, vn = 0;
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
-        const X = (x0 + x + 0.5) / w, dy = Math.abs((y0 + y + 0.5) / h - 0.5), i = (y * rw + x) * 4;
+        const X = (x0 + x + 0.5) / w, V = (y0 + y + 0.5) / h; if (X < 0.897 || X > 0.932 || V < 0.42 || V > 0.6) continue;       // nur der Mund – weiter außen liegen andere rote Stellen
+        const i = (y * rw + x) * 4; if (a[i] > a[i + 1] * 1.38 && a[i] > 70) { vs += V; vn++; }
+    }
+    const vc = vn > 40 ? Math.min(0.535, Math.max(0.48, vs / vn)) : 0.5;
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const X = (x0 + x + 0.5) / w, dy = Math.abs((y0 + y + 0.5) / h - vc), i = (y * rw + x) * 4;
         let m;
-        if (kind === 'mustache') m = sm(0.878, 0.886, X) * (1 - sm(0.9, 0.906, X)) * (1 - sm(0.034, 0.05, dy));
+        if (kind === 'mustache') {                      // geschwungen statt Balken: außen schmaler, die Enden hängen leicht zu den Mundwinkeln
+            const t = Math.min(1, dy / 0.045), top = 0.8795 + 0.0165 * Math.pow(t, 1.5), bot = 0.9035 + 0.0035 * t * t;
+            m = sm(top - 0.003, top + 0.003, X) * (1 - sm(bot - 0.002, bot + 0.003, X)) * (1 - sm(0.72, 1, t));
+        }
         else {
             m = sm(0.882, 0.9, X) * (1 - sm(0.985, 1.0, X)) * (1 - sm(0.085, 0.15, dy));
             if (kind === 'full') m = Math.max(m, sm(0.875, 0.895, X) * (1 - sm(0.985, 1.0, X)) * (1 - sm(0.13, 0.19, dy)) * sm(0.03, 0.06, dy + (X - 0.875) * 2));

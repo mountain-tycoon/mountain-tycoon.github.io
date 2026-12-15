@@ -201,16 +201,13 @@ export const MUSIC_SONG_COUNT = SONGS.length;
 const TAPES = [
     // Reihenfolge = Abspielfolge je Lage: die Stücke des Albums „Almrausch Tapes Vol. 2“ (erfundene Band „Kabine 4“: Dub-Bass, Melodica,
     // schräge Synths, lässiger Gesang – gejodelt wird dort nur in „Firn“) wechseln sich mit den älteren ab
-    { id: 'funkspruch', title: 'Funkspruch', artist: 'Kanal 9', in: ['build', 'menu', 'ski'] },       // Funkgerät-Stimmen über Electrobeats (15. Dez.)
     { id: 'gondeldub', title: 'Gondel-Dub', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'tiefschnee', title: 'Tiefschnee-Groove', artist: 'Kurbelkabine', in: ['build', 'menu'] },
     { id: 'talstation', title: 'Talstation', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'geisterbahn', title: 'Geistergondel', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
     { id: 'plastikinsel', title: 'Plastikinsel', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
-    { id: 'kanalneun', title: 'Kanal Neun', artist: 'Kanal 9', in: ['ski', 'build'] },
     { id: 'abendrot', title: 'Abendrot', artist: 'Kabine 4', in: ['build', 'menu'] },
-    { id: 'leitstelle', title: 'Leitstelle', artist: 'Kanal 9', in: ['build', 'menu'] },
     { id: 'windrad', title: 'Windrad', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'wackelbeat', title: 'Wackelbeat', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
     { id: 'almtape', title: 'Alm-Tape Nr. 1', artist: 'DJ Almöhi', in: ['build', 'menu'] },

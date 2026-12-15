@@ -45,6 +45,37 @@ export function courseLine(type, z) {
     return c.amp * Math.cos(Math.PI * u * n - Math.PI / 2);
 }
 
+/**
+ * Torfolge und Ideallinie einer GEBAUTEN Strecke, an den Pistenbogen angepasst (`bend(z)` → Modell-x der Pistenmitte).
+ * Ohne Bogen (und immer beim Slalom) stehen die Tore im Wechsel wie in `courseGates`. Riesenslalom und Abfahrt nehmen
+ * die Kurven der Piste in die Kurssetzung auf: dreht die Piste an einem Tor kräftig, steht die Stange dort auf der
+ * INNENSEITE des Bogens (auch mehrere Tore hintereinander auf derselben Seite, wie in einer langen Kurve einer echten
+ * Abfahrt), und die Linie schwingt dort weniger aus – die Kurve fährt schon die Piste. Wo die Piste schräg zur
+ * geraden Achse läuft, werden Querabstände um `k` gestreckt, damit Zaun, Stange und Linie quer zur PISTE ihr Maß behalten.
+ * Modell, Zeitnahme, Gäste und Lenkhilfe lesen dieses eine Ergebnis.
+ */
+export function courseLayout(type, bend) {
+    const c = COURSES[type], n = courseGateCount(type), hl = c.len / 2, z0 = -hl + LEAD, z1 = hl - LEAD, dz = (z1 - z0) / n;
+    const nat = !!bend && type !== 'race_sl', bd = bend || (() => 0), cl = (z) => Math.max(-hl, Math.min(hl, z));
+    const k = (z) => nat ? Math.min(1.8, Math.hypot(1, (bd(cl(z + 2)) - bd(cl(z - 2))) / (cl(z + 2) - cl(z - 2)))) : 1;
+    const gates = [];
+    for (let i = 0; i < n; i++) {
+        const z = z0 + (i + 0.5) * dz, alt = i === 0 ? 1 : -gates[i - 1].side;
+        const d = nat ? bd(cl(z - dz)) - 2 * bd(z) + bd(cl(z + dz)) : 0, ad = Math.abs(d);     // so weit biegt die Piste von Tor zu Tor ab
+        const sNat = d > 0 ? -1 : 1, strong = ad > c.amp * 2.2, side = strong ? sNat : alt, kz = k(z);
+        const amp = side === sNat ? Math.max(c.off + 0.45, Math.min(c.amp, c.amp - ad / 4)) : c.amp;
+        gates.push({ i, z, side, off: c.off * kz, amp: amp * kz, nat: strong });
+    }
+    const pts = [{ z: z0, v: 0 }, ...gates.map(gt => ({ z: gt.z, v: gt.side * gt.amp })), { z: z1, v: 0 }];
+    const line = (z) => {
+        if (z <= z0 || z >= z1) return 0;
+        let j = 0; while (j < pts.length - 2 && pts[j + 1].z < z) j++;
+        const a = pts[j], b = pts[j + 1], t = (z - a.z) / (b.z - a.z);
+        return a.v + (b.v - a.v) * (0.5 - 0.5 * Math.cos(Math.PI * t));
+    };
+    return { gates, line, k, step: dz };
+}
+
 // ===== SPRUNGKANTEN DER ABFAHRT =====
 // Geländeübergänge wie auf echten Abfahrten: der Schnee steigt über `rise` Kacheln sanft an und bricht an der Kante
 // über `drop` Kacheln ab – mit Renntempo fliegt man dort 20 bis 30 m weit. Die Kanten liegen kurz NACH einem Tor
@@ -267,6 +298,7 @@ const CROWD_COLS = [0xe11d48, 0x2563eb, 0xfacc15, 0x10b981, 0xf97316, 0xf1f5f9, 
  */
 export function makeCompCourse(type, o = {}) {
     const c = COURSES[type], hl = c.len / 2, bend = o.bend || (() => 0), gy = o.ground || (() => 0);
+    const lay = courseLayout(type, o.bend || null);             // Tore und Linie folgen dem Pistenbogen
     const lvl = Math.max(0, Math.min(STANDS.length - 1, o.stand | 0)), st = STANDS[lvl], seatAt = [];
     const g = new THREE.Group();
     const b = bin(), ln = bin();
@@ -279,7 +311,7 @@ export function makeCompCourse(type, o = {}) {
     for (const sx of [-1, 1]) {
         let prev = null;
         for (let z = -hl + 1; z <= hl + 0.01; z += segL) {
-            const p = P(sx * c.w, z);
+            const p = P(sx * c.w * lay.k(z), z);
             b.add(cyl(0.035, 0.035, netH + 0.15, 4), DARK, p[0], p[1] + (netH + 0.15) / 2, p[2]);
             if (prev) for (const f of [0.2, 0.6, 1]) b.beam([prev[0], prev[1] + netH * f, prev[2]], [p[0], p[1] + netH * f, p[2]], f === 1 ? 0.035 : 0.022, netCol, 3);
             prev = p;
@@ -343,8 +375,8 @@ export function makeCompCourse(type, o = {}) {
         put(box(0.3, 0.3, 0.6), DARK, sx - 0.4, tz, 5.0);
     }
     // Außenstangen beim Slalom (stehen fest, niemand fährt sie an)
-    const gates = courseGates(type);
-    if (type === 'race_sl') for (const gt of gates) put(cyl(0.04, 0.045, 1.75, 6), gt.i % 2 ? BLUE : RED, gt.side * (c.off + 2.3), gt.z, 0.9);
+    const gates = lay.gates;
+    if (type === 'race_sl') for (const gt of gates) put(cyl(0.04, 0.045, 1.75, 6), gt.i % 2 ? BLUE : RED, gt.side * (gt.off + 2.3), gt.z, 0.9);
 
     const solid = b.mesh(TINT); solid.userData.keep = true; g.add(solid);
 
@@ -375,7 +407,7 @@ export function makeCompCourse(type, o = {}) {
             ln.add(geo, col, (a[0] + q[0]) / 2, (a[1] + q[1]) / 2, (a[2] + q[2]) / 2, 0, Math.atan2(dx, dz), 0);
         };
         const dz = type === 'race_dh' ? 2.4 : 1.6;
-        for (let z = -hl + LEAD - 2; z < zf - 1; z += dz) dash(courseLine(type, z), z, courseLine(type, z + dz * 0.5), z + dz * 0.5, 0.16, BLUE);
+        for (let z = -hl + LEAD - 2; z < zf - 1; z += dz) dash(lay.line(z), z, lay.line(z + dz * 0.5), z + dz * 0.5, 0.16, BLUE);
         const nq = Math.round(c.w * 2 / 0.6);
         for (let k = 0; k < nq; k++) for (let r = 0; r < 2; r++) dash(-c.w + 0.3 + k * 0.6, zf + r * 0.3 - 0.3, -c.w + 0.3 + k * 0.6, zf + r * 0.3, 0.6, (k + r) % 2 ? 0x111111 : 0xffffff);
         dash(0, -hl + 1.9, 0, -hl + 2.1, c.w * 1.2, RED);
@@ -395,7 +427,7 @@ export function makeCompCourse(type, o = {}) {
     for (const gt of gates) {
         const col = gt.i % 2 ? BLUE : RED;
         const m = new THREE.Mesh(type === 'race_sl' ? slalomPoleGeo() : panelGateGeo(), POLE_MAT[col]);
-        const p = P(gt.side * c.off, gt.z);
+        const p = P(gt.side * gt.off, gt.z);
         const piv = new THREE.Group(); piv.position.set(p[0], p[1], p[2]);
         if (type !== 'race_sl' && gt.side > 0) m.scale.x = -1;       // Flagge zeigt nach INNEN: die äußere Stange steht bei `off`, gefahren wird außen um sie herum
         // `tip` kippt (children[0] des Gelenks) – Stangen UND Werbung hängen darin, sonst bleibt die Schrift beim Umkippen in der Luft stehen
@@ -453,7 +485,8 @@ export function makeCompCourse(type, o = {}) {
     };
 
     let last = 0, live = 0;
-    g.userData.gates = gates.map(gt => ({ i: gt.i, z: gt.z, x: gt.side * c.off + bend(gt.z), side: gt.side }));
+    g.userData.gates = gates.map(gt => ({ i: gt.i, z: gt.z, x: gt.side * gt.off + bend(gt.z), side: gt.side }));
+    g.userData.layout = lay;
     g.userData.course = type; g.userData.stand = lvl; g.userData.seats = st.seats;
     /** Stange i umstoßen; `dir` = Fahrtrichtung in Modellkoordinaten (Winkel um y, 0 = bergab). */
     g.userData.poles = poles;

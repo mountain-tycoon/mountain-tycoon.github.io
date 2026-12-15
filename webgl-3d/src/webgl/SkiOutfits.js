@@ -7,7 +7,7 @@
 //   torso  'jacket' | 'sweater' (ohne Schulterpolster, mit Bündchen) | 'suit' (Einteiler, eng)
 //   bands  Zahl der Querstreifen auf der Brust (0–3)
 //   fit    'loose' | 'tight' | (ohne Angabe: normal) – weite Kleidung flattert im Fahrtwind, ein Rennanzug gar nicht
-// Die Wahl liegt je Gerät und Konto in localStorage (siehe key()).
+// Die Wahl liegt je Gerät und Konto in localStorage (siehe key()) und folgt dem Konto (auth/outfitSync.js).
 // ============================================================
 // Je Konto eine eigene Auswahl (wie bei den Spielständen): ein neu angemeldeter Spieler kleidet seine Figur selbst
 // ein, auch wenn auf dem Gerät schon jemand anders gespielt hat. Ohne Anmeldung gilt der gemeinsame Schlüssel.
@@ -15,6 +15,23 @@ const BASE_KEY = 'mt.outfit';
 const key = () => {
     try { const u = localStorage.getItem('mt.user'); return u ? `${BASE_KEY}:${u}` : BASE_KEY; } catch { return BASE_KEY; }
 };
+
+// Schreiben der Auswahl: mit Zeitstempel, damit sie dem Konto folgen kann (`auth/outfitSync.js` – es gilt die jüngere
+// Fassung). `quiet` = Nebensache wie der Wachsverbrauch: kein Stempel, kein Hochladen.
+function putStore(json, quiet) {
+    localStorage.setItem(key(), json);
+    if (quiet) return;
+    localStorage.setItem(key() + '.t', String(Date.now()));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('mt:outfit'));
+}
+/** Für den Abgleich mit dem Konto: gespeicherte Auswahl als Text samt Zeitstempel (0 = nie geändert, seit es den Abgleich gibt). */
+export function outfitBlob() {
+    try { return { raw: localStorage.getItem(key()), t: Number(localStorage.getItem(key() + '.t')) || 0 }; } catch { return { raw: null, t: 0 }; }
+}
+/** Auswahl vom Konto übernehmen. */
+export function adoptOutfit(raw, t) {
+    try { localStorage.setItem(key(), raw); localStorage.setItem(key() + '.t', String(t)); } catch { /* privater Modus */ }
+}
 
 export const OUTFITS = [
     { id: 'modern', name: 'Pistenprofi', era: 'Heute', head: 'helmet', eyes: 'goggles', torso: 'jacket', bands: 1, pack: true,
@@ -223,7 +240,7 @@ export const SPECS = [
 export const CLOTH_BRANDS = [...new Set([...OUTFITS.map(o => o.brand), 'Nordwandl', 'Schöffl', 'Kjuss', 'Peak Pension', 'Hagelöfs', 'Ortofox', 'Zieners'])];
 export const getLabel = () => { const l = readStore().label; return CLOTH_BRANDS.includes(l) ? l : null; };
 export function setLabel(name) {
-    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), label: name })); } catch { /* privater Modus */ }
+    try { putStore(JSON.stringify({ ...getSelection(), ...readStore(), label: name })); } catch { /* privater Modus */ }
 }
 
 // ===== KÖRPER =====
@@ -249,7 +266,7 @@ export function getBody() {
 }
 export function setBody(b) {
     try { const raw = localStorage.getItem(key()); const old = raw && raw[0] === '{' ? JSON.parse(raw) : {};
-        localStorage.setItem(key(), JSON.stringify({ ...old, body: b })); } catch { /* privater Modus */ }
+        putStore(JSON.stringify({ ...old, body: b })); } catch { /* privater Modus */ }
 }
 /** Die Körper-Felder, die SkiFigure liest. */
 const bodyFields = (b) => {
@@ -273,7 +290,7 @@ export const SKI_TYPES = [
 ];
 export const getSkiType = () => SKI_TYPES.find(t => t.id === readStore().skiType) || SKI_TYPES[0];
 export function setSkiType(id) {
-    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), skiType: id })); } catch { /* privater Modus */ }
+    try { putStore(JSON.stringify({ ...getSelection(), ...readStore(), skiType: id })); } catch { /* privater Modus */ }
 }
 
 // ===== WACHS =====
@@ -293,11 +310,11 @@ export function getWax() {
     return { wax: w, m, fresh, piste: 1 + (w ? w.glide * fresh : 0) - WAX_DULL * (1 - fresh), powder: 1 + (w ? w.powder * fresh : 0) - WAX_DULL * (1 - fresh) };
 }
 export function setWax(id) {
-    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), wax: { id, m: 0 } })); } catch { /* privater Modus */ }
+    try { putStore(JSON.stringify({ ...getSelection(), ...readStore(), wax: { id, m: 0 } })); } catch { /* privater Modus */ }
 }
 export function addWaxWear(m) {
     const st = readStore().wax; if (!st || !(m > 0)) return;
-    try { localStorage.setItem(key(), JSON.stringify({ ...readStore(), wax: { id: st.id, m: (st.m || 0) + m } })); } catch { /* privater Modus */ }
+    try { putStore(JSON.stringify({ ...readStore(), wax: { id: st.id, m: (st.m || 0) + m } }), true); } catch { /* privater Modus */ }
 }
 
 // ===== EINZELTEILE =====
@@ -332,7 +349,7 @@ const readStore = () => {
 };
 export function setSelection(sel) {
     // die Wahl der anderen Sportarten (sport_…) bleibt daneben erhalten
-    try { localStorage.setItem(key(), JSON.stringify({ ...readStore(), ...sel })); } catch { /* privater Modus */ }
+    try { putStore(JSON.stringify({ ...readStore(), ...sel })); } catch { /* privater Modus */ }
 }
 /** Gewählte Ausrüstung einer Sportart (Id aus SPORT_OUTFITS) – ohne Wahl die erste. */
 export function getSportChoice(sport) {
@@ -346,7 +363,7 @@ export function canopyColors() {
 }
 export const getCanopyChoice = () => (CANOPIES.find(c => c.id === readStore().sport_canopy) || CANOPIES[0]).id;
 export function setSportChoice(sport, id) {
-    try { localStorage.setItem(key(), JSON.stringify({ ...getSelection(), ...readStore(), ['sport_' + sport]: id })); } catch { /* privater Modus */ }
+    try { putStore(JSON.stringify({ ...getSelection(), ...readStore(), ['sport_' + sport]: id })); } catch { /* privater Modus */ }
 }
 /** Auswahl für alle Teile aus einem Outfit. */
 export const presetSelection = (id) => ({ ...Object.fromEntries(SLOTS.map(sl => [sl.key, id])), hat: null, specs: null });

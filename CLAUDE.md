@@ -966,9 +966,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Zwei weitere (14. Dez., Wunsch: Stimme noch verzerrter, Beat „abgefahrener“, nicht nach Disco): `plastikinsel` (Text `V2I`: schräge
   verstimmte Synths, Steeldrum, Streicher-Stabs) und `wackelbeat` (`V2J`: holpriger Boom-Bap, Spielzeugklavier, 8-Bit-Läufe) – Stimme `MV2`
   (stark verzerrt, Megafon, Vocoder, Funkgerät). Je 90 s, Fahren und Aufbau. Gehört hat sie hier niemand – Urteil des Nutzers einholen.
-  Drei weitere (15. Dez., Wunsch: „mehr nach Funk, also Funkgerät, Electrobeats“): `funkspruch`, `kanalneun`, `leitstelle` der erfundenen Band
-  „Kanal 9“ – Electro/Electro-Funk/Breakbeat mit Funkgerät-Stimme `RV` (Sprechfunk, Rauschen, Quittungston; Texte `V3A…V3C`). Je 90 s.
-  Gehört hat sie hier niemand – Urteil des Nutzers einholen.
+  Verworfen (15. Dez., Urteil des Nutzers: „nicht gut“): drei Stücke „Kanal 9“ mit Sprechfunk-Stimme über Electrobeats – wieder entfernt.
+  Funkgerät-Sprechgesang nicht noch einmal so versuchen.
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
@@ -1256,6 +1255,23 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Fäuste vorn vor der Brust, Stöcke nach hinten oben; der Schlagarm streckt sich waagrecht nach vorn quer zur Stange. RS/Abfahrt:
   Hocke mit flachem Rücken zwischen den Toren, am Tor tief mit der Innenhand am Schnee. (3) Stangen und Werbung hängen gemeinsam in
   `tip` (= `piv.children[0]`, das Teil, das kippt). Fotos echter Rennen ließen sich hier nicht laden – Haltung nach Kenntnis gebaut.
+- **Strecken in Kurven, natürliche Torfolge** (Dez. 2026, Wunsch: Abfahrt und Riesenslalom auf „noch krümmere“ Pisten, die natürliche
+  Streckenführung einbeziehen; `courseLayout(type, bend)` in `RaceCourse3D.js`): EINE Quelle für Tore, Ideallinie und Zaunbreite einer
+  GEBAUTEN Strecke (`g.userData.layout`, in der Szene `rn.layout`: Gäste-Linie, `raceSetup`, Streifenbreite in `skiRunAt`).
+  `courseGates`/`courseLine` gelten nur noch für die gerade Vorschau und die Sprungkanten. Slalom bleibt im Wechsel. RS/Abfahrt lesen
+  die Krümmung des Pistenbogens (zweite Differenz von `bend`): in einer deutlichen Kurve steht die Stange auf der KURVENINNENSEITE –
+  auch zwei, drei Tore hintereinander auf derselben Seite –, Tore mit der Kurve schwingen weniger aus, quer wird mit der Schräge der
+  Piste zur Achse gestreckt (`k`). `spanAt` in `pisteRunAt`: lange Strecken (über 100 Kacheln) dürfen in der Mitte bis gut 55° von der
+  Sehne wegdrehen und bis 45 % der Länge seitlich ausscheren; an Start und Ziel bleibt es bei gut 40° (Starthaus und Zielraum stehen
+  in der Achse). Gemessen im Wallis ohne Lenkeingabe bei Tempo 12,5: RS auf S-Kurve mit 23 Kacheln Ausschlag, alle 8 Tore. Die Abfahrt
+  auf Kurve ist NICHT gefahren (kein Testhang mit 260 Kacheln).
+- **Figur folgt dem Konto** (Dez. 2026, „am Computer noch die alte Figur, am Handy die neue“; `auth/outfitSync.js`, `putStore`,
+  `outfitBlob`, `adoptOutfit` in `SkiOutfits.js`): die Auswahl lag nur je Gerät in `localStorage`. Jetzt trägt jede Änderung einen
+  Zeitstempel (`<Schlüssel>.t`) und geht 5 s später als Spielstand mit der Kennung `_outfit` ans Konto (kein neuer Worker nötig);
+  beim Start gilt der jüngere Stand. Wachsverbrauch stempelt nicht (`quiet`). Eine alte Auswahl OHNE Stempel wird nicht hochgeladen –
+  sonst gewänne das Gerät, das zufällig zuerst öffnet; man ändert einmal etwas an der Figur, dann wandert sie.
+- Schnauzer und Bart sitzen in der Gesichtsmitte (`vc` in `beardMap`, `SkiBody.js`): die Mitte der Hauttextur liegt NICHT bei v = 0,5 –
+  sie wird aus den roten Lippenpunkten gemessen. Der Schnauzer ist ein Bogen, der zu den Mundwinkeln schmaler wird.
 - **Nebelfetzen** (Dez. 2026, Wunsch: „ganz kleine, flaue Wolken bzw. Nebelfelder, die manchmal durch die Berge ziehen“; `Mist3D.js`,
   `updateMist` in der Szene, ab Stufe 3): neun Felder aus je 15 weichen, flachen Tafeln (EIN Netz, ein Zeichenaufruf, Lage der Felder als
   Uniform-Feld), entstehen an Hängen in mittlerer Höhe, ziehen mit dem Wind, lösen sich nach ein bis zwei Minuten auf und entstehen

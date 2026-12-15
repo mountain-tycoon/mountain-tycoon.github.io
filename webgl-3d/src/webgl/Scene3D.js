@@ -21,7 +21,7 @@ import { createSkiRun } from './SkiRun.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
-import { COURSES, STANDS, makeCompCourse, courseGates, courseGateCount, courseBump, makeVenueDressing, setEventNight, FINISH as COURSE_FIN } from './RaceCourse3D.js';
+import { COURSES, STANDS, makeCompCourse, courseLayout, courseGateCount, courseBump, makeVenueDressing, setEventNight, FINISH as COURSE_FIN } from './RaceCourse3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
@@ -7154,9 +7154,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         // Wettkampfstrecke: dieselbe Ideallinie wie im Modell (courseLine), Slalomfahrer räumen die Kippstangen ab
                         const cs = COURSES[rn.type], len = rn.s1 - rn.s0, nG = courseGateCount(rn.type);
                         const uu = Math.max(0, Math.min(1, (u * len - 5) / (len - 10)));
-                        const ph = Math.PI * uu * nG - Math.PI / 2;
-                        sway = -cs.amp * 0.9 * Math.cos(ph);
-                        g._run.turn = -Math.sin(ph);
+                        const lay = rn.layout || (rn.layout = courseLayout(rn.type, rn.bendA ? (z) => -rn.bendA(z) : null)), zc = (u - 0.5) * cs.len;
+                        sway = -0.9 * lay.line(zc);                            // dieselbe Linie wie im Modell – samt Toren, die dem Pistenbogen folgen
+                        g._run.turn = Math.max(-1, Math.min(1, (lay.line(zc + 0.6) - lay.line(zc - 0.6)) / 1.2 * lay.step / (Math.PI * cs.amp)));
                         const gk = Math.floor(uu * nG - 0.5);
                         if (gk !== g._gk) { g._gk = gk; if (cs.disc === 'sl' && gk >= 0 && gk < nG && rn.mesh.userData.knock) rn.mesh.userData.knock(gk, 0, 0.8); }
                     } else {
@@ -8830,19 +8830,20 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const clash = (sm, ha = len * 0.5) => (rt.runs || []).some(rn => sm + ha > rn.s0 - 2 && sm - ha < rn.s1 + 2);
         // Wettkampfstrecken folgen der Piste auch durch Kurven: der Pistenbogen wird so weit gefasst, dass seine SEHNE
         // die Streckenlänge hat (in der Kurve also mehr Pistenmeter). Zu eng ist es erst, wenn die Piste irgendwo mehr
-        // als gut 40° von der Sehne wegdreht oder seitlich über 30 % der Länge ausschert.
+        // als gut 40° (Riesenslalom, Abfahrt: gut 55°) von der Sehne wegdreht oder seitlich über 30 % (45 %) der Länge ausschert.
         const spans = new Map();
         const spanAt = (sm) => {
             if (spans.has(sm)) return spans.get(sm);
             let out = null;
-            for (let ha = len * 0.5; ha <= len * 0.8; ha += 0.5) {
+            const long = len > 100, turn = long ? 0.56 : 0.74;               // Riesenslalom und Abfahrt dürfen bis gut 55° von der Sehne wegdrehen
+            for (let ha = len * 0.5; ha <= len * (long ? 0.92 : 0.8); ha += 0.5) {
                 if (sm - ha < 0.5 || sm + ha > total - 0.5) break;
                 const f = fitAt(sm, ha);
                 if (f.L < len - 0.3) continue;
-                let ok = f.lat <= len * 0.3 && !clash(sm, ha), prev = null;
+                let ok = f.lat <= len * (long ? 0.45 : 0.3) && !clash(sm, ha), prev = null;
                 for (let k = 0; k <= 24 && ok; k++) {
                     const pq = at(sm - ha + ha * 2 * k / 24), al = pq.gx * f.ux + pq.gy * f.uy;
-                    if (prev != null && al - prev < ha * 2 / 24 * 0.74) ok = false;
+                    if (prev != null && al - prev < ha * 2 / 24 * (k <= 3 || k >= 22 ? 0.74 : turn)) ok = false;      // an Start und Ziel bleibt es beim alten Maß – Starthaus und Zielraum stehen in der Achse
                     prev = al;
                 }
                 if (ok) { f.ha = ha; out = f; }
@@ -11589,7 +11590,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (COURSES[rn.type]) {
             // Wettkampfstrecke: Tore aus derselben Tabelle wie das Modell; quer gerechnet zur geraden Achse (samt Pistenbogen)
             const cs = COURSES[rn.type], bA = rn.bendA || (() => 0), L = cs.len;
-            rn.gates = courseGates(rn.type).map(gt => ({ i: gt.i, along: gt.z * tile, across: (bA(gt.z) - gt.side * cs.off) * tile, sg: -gt.side, tol: cs.tol }));
+            const lay = rn.layout || (rn.layout = courseLayout(rn.type, rn.bendA ? (z) => -rn.bendA(z) : null));
+            rn.gates = lay.gates.map(gt => ({ i: gt.i, along: gt.z * tile, across: (bA(gt.z) - gt.side * gt.off) * tile, sg: -gt.side, tol: cs.tol }));
             const pt = (al) => { const ac = bA(al); return yAtSmooth(rn.gx + rn.dx * al - rn.dy * ac, rn.gy + rn.dy * al + rn.dx * ac); };
             const grade = Math.max(0.05, Math.min(0.8, (pt(-rn.hl) - pt(rn.hl)) / (L * tile)));
             rn.par = (L * tile) / (RACE_V0 + RACE_V1 * grade) * cs.par + rn.gates.length * 0.12;
@@ -11624,7 +11626,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const along = ox * rn.dx + oy * rn.dy, across = -ox * rn.dy + oy * rn.dx;
                 const cs = COURSES[rn.type];
                 const wd = wide && cs && pass !== 1 ? 1 : 0;
-                if (Math.abs(along) > rn.hl + wd * 10 || Math.abs(across - (cs && rn.bendA ? rn.bendA(along) : 0)) > (rn.type === 'halfpipe' ? 6.5 : cs ? cs.w + 1.2 + wd * 9 : rn.r + 1.5)) continue;
+                if (Math.abs(along) > rn.hl + wd * 10 || Math.abs(across - (cs && rn.bendA ? rn.bendA(along) : 0)) > (rn.type === 'halfpipe' ? 6.5 : cs ? cs.w * (rn.layout ? rn.layout.k(along) : 1) + 1.2 + wd * 9 : rn.r + 1.5)) continue;
                 if ((rn.type === 'racecourse' || cs) && !rn.gates) raceSetup(rn);
                 if (cs) return { type: 'racecourse', course: rn.type, label: cs.name, fin: (rn.hl - COURSE_FIN) * tile, bend: rn.bendA ? (a) => rn.bendA(a / tile) * tile : null, knock: rn.mesh.userData.knock || null,
                          along: along * tile, across: across * tile, hl: rn.hl * tile, axis: Math.atan2(rn.dx, rn.dy), px: -rn.dy, pz: rn.dx, key: rn, rn, gates: rn.gates || null, par: rn.par || 0 };
