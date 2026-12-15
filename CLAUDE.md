@@ -966,6 +966,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Zwei weitere (14. Dez., Wunsch: Stimme noch verzerrter, Beat „abgefahrener“, nicht nach Disco): `plastikinsel` (Text `V2I`: schräge
   verstimmte Synths, Steeldrum, Streicher-Stabs) und `wackelbeat` (`V2J`: holpriger Boom-Bap, Spielzeugklavier, 8-Bit-Läufe) – Stimme `MV2`
   (stark verzerrt, Megafon, Vocoder, Funkgerät). Je 90 s, Fahren und Aufbau. Gehört hat sie hier niemand – Urteil des Nutzers einholen.
+  Drei weitere (15. Dez., Wunsch: „mehr nach Funk, also Funkgerät, Electrobeats“): `funkspruch`, `kanalneun`, `leitstelle` der erfundenen Band
+  „Kanal 9“ – Electro/Electro-Funk/Breakbeat mit Funkgerät-Stimme `RV` (Sprechfunk, Rauschen, Quittungston; Texte `V3A…V3C`). Je 90 s.
+  Gehört hat sie hier niemand – Urteil des Nutzers einholen.
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
