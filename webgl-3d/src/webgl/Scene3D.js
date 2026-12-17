@@ -632,6 +632,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return (h00*(1-tx)*(1-ty) + h10*tx*(1-ty) + h01*(1-tx)*ty + h11*tx*ty) * hScale;
     };
     const worldPosSmooth = (gx, gy) => new THREE.Vector3(gx*tile-half, yAtSmooth(gx,gy), gy*tile-half);
+    // ===== HILFSOBJEKTE FÜR DEN BILDTAKT =====
+    // Je Gast und Bild neue Vektoren, Quaternionen und Matrizen anzulegen, ergab rund 20 MB Abfall pro Sekunde – die
+    // Speicherbereinigung lief alle 1,4 s und brachte auf Handy und Tablet Ruckler. Im Bildtakt deshalb diese
+    // wiederverwendeten Objekte: `wpTmp` liefert einen Weltpunkt aus einem Ring von 16 (nur kurz verwenden, NIE
+    // speichern), `qAx` eine Drehung um eine feste Achse (sofort verbrauchen).
+    const _wpR = Array.from({ length: 16 }, () => new THREE.Vector3()); let _wpI = 0;
+    const wpTmp = (gx, gy) => { _wpI = (_wpI + 1) & 15; return _wpR[_wpI].set(gx*tile-half, yAtSmooth(gx,gy), gy*tile-half); };
+    const AX_X = new THREE.Vector3(1, 0, 0), AX_Y = new THREE.Vector3(0, 1, 0), AX_Z = new THREE.Vector3(0, 0, 1);
+    const _qA = new THREE.Quaternion(), _qL = new THREE.Quaternion(), _m4 = new THREE.Matrix4(), _tv = new THREE.Vector3();
+    const qAx = (ax, a) => _qA.setFromAxisAngle(ax, a);
 
     // ===== STRASSEN-NETZ: Autos fahren NUR auf Straßen (Kachel-Graph + Pfadsuche) =====
     const roadTiles = new Set();                       // Set von "gx,gy"
@@ -1180,11 +1190,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const samples = cp.map(vv => ({ gx: vv.x, gy: vv.z }));
         roadRibbon(samples, width, false); return samples; // glatt, keine Caps
     };
-    const roadAt = (path, p) => {
+    const roadAt = (path, p, out) => {
         const fi = Math.max(0, Math.min(path.length - 1, p * (path.length - 1)));
         const i0 = Math.floor(fi), i1 = Math.min(path.length - 1, i0 + 1), f = fi - i0;
         const a = path[i0], b = path[i1];
-        return { gx: a.gx + (b.gx - a.gx) * f, gy: a.gy + (b.gy - a.gy) * f };
+        const o = out || {};
+        o.gx = a.gx + (b.gx - a.gx) * f; o.gy = a.gy + (b.gy - a.gy) * f;
+        return o;
     };
 
     // =====================================================================
@@ -3221,8 +3233,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // (Nase hoch/runter) und neigt sich leicht in die Kurve. `dir` −1 = hinein (p sinkt), +1 = hinaus.
         const CAR_LANE = 0.85;
         const pathLen = (rp) => { if (rp._L == null) { let L = 0; for (let i = 1; i < rp.length; i++) L += Math.hypot(rp[i].gx - rp[i - 1].gx, rp[i].gy - rp[i - 1].gy); rp._L = Math.max(1, L * tile); } return rp._L; };
+        const _rdA = {}, _rdB = {}, _rdC = {};
+        const xzT = (x, z) => wpTmp((x + half) / tile, (z + half) / tile);
         const pathHead = (rp, p, dir) => {
-            const a = roadAt(rp, Math.max(0, Math.min(1, p - dir * 0.012))), b = roadAt(rp, Math.max(0, Math.min(1, p + dir * 0.012)));
+            const a = roadAt(rp, Math.max(0, Math.min(1, p - dir * 0.012)), _rdA), b = roadAt(rp, Math.max(0, Math.min(1, p + dir * 0.012)), _rdB);
             return Math.atan2(b.gx - a.gx, b.gy - a.gy);
         };
         const carDrive = (c, rp, dir, dt, pEnd, vmax) => {
@@ -3250,9 +3264,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             c.p += dir * c.v * dt / L;
             if ((dir < 0 && c.p < pEnd) || (dir > 0 && c.p > pEnd)) c.p = pEnd;
             // Lage: rechts der Mittellinie, Nase am Gefälle, leichte Neigung in der Kurve
-            const g = roadAt(rp, c.p), h2 = pathHead(rp, c.p, dir), hx = Math.sin(h2), hz = Math.cos(h2);
+            const g = roadAt(rp, c.p, _rdC), h2 = pathHead(rp, c.p, dir), hx = Math.sin(h2), hz = Math.cos(h2);
             const cx = g.gx * tile - half - hz * CAR_LANE, cz = g.gy * tile - half + hx * CAR_LANE;
-            const wp = xzToPos(cx, cz), wf = xzToPos(cx + hx * 0.9, cz + hz * 0.9), wb = xzToPos(cx - hx * 0.9, cz - hz * 0.9);
+            const wp = xzT(cx, cz), wf = xzT(cx + hx * 0.9, cz + hz * 0.9), wb = xzT(cx - hx * 0.9, cz - hz * 0.9);
             if (c._yaw == null) c._yaw = h2;
             let dy = h2 - c._yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
             const turn = Math.max(-3.2 * dt, Math.min(3.2 * dt, dy));
@@ -3308,7 +3322,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 _lastBuildN = placedBuildings.length;
                 for (const c of arrCars) c._stopP = null;
             }
-            for (const c of arrCars.slice(0, nActive)) {
+            for (let ci = 0, cn = Math.min(nActive, arrCars.length); ci < cn; ci++) {
+                const c = arrCars[ci];
                 // ---- Startzustand ----
                 if (!c.phase) {
                     c.phase = 'wait';
@@ -3357,7 +3372,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         continue;
                     }
                     if (c.phase === 'stop') {                     // kurzer Halt an der Haltestelle
-                        const g = roadAt(rp, stopP >= 0 ? stopP : 0), wp = xzToPos(g.gx * tile - half, g.gy * tile - half);
+                        const g = roadAt(rp, stopP >= 0 ? stopP : 0, _rdC), wp = xzT(g.gx * tile - half, g.gy * tile - half);
                         c.mesh.position.set(wp.x, wp.y + 0.05, wp.z); c.mesh.visible = true;
                         if (!c._dropped) {
                             c._dropped = true;
@@ -3385,7 +3400,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!lot) { c.mesh.visible = false; continue; }
                 c._lot = lot;
                 const rp = lot.roadPath, lpadY = lot.padY;
-                const ent = rp[0], entW = xzToPos(ent.gx * tile - half, ent.gy * tile - half);
+                const ent = rp[0], entW = xzT(ent.gx * tile - half, ent.gy * tile - half);
 
                 if (c.phase === 'wait') {
                     c.mesh.visible = false;
@@ -3424,10 +3439,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     // Hinein bis zur Einfahrt, dort wenden, wieder hinaus
                     c.p -= dt2 / 12;
                     const pp = Math.max(0, Math.min(1, c.p < -0 ? 0 : c.p));
-                    const g = roadAt(rp, Math.abs(pp)), wp = xzToPos(g.gx * tile - half, g.gy * tile - half);
+                    const g = roadAt(rp, Math.abs(pp), _rdC), wp = xzT(g.gx * tile - half, g.gy * tile - half);
                     c.mesh.position.set(wp.x, wp.y + 0.05, wp.z); c.mesh.visible = true;
-                    const ga = roadAt(rp, Math.max(0, Math.abs(pp) + (c.p > 0 ? -0.03 : 0.03)));
-                    const wa = xzToPos(ga.gx * tile - half, ga.gy * tile - half);
+                    const ga = roadAt(rp, Math.max(0, Math.abs(pp) + (c.p > 0 ? -0.03 : 0.03)), _rdA);
+                    const wa = xzT(ga.gx * tile - half, ga.gy * tile - half);
                     faceTo(c.mesh, wa.x, wa.z);
                     if (c.p <= -1) { c.phase = 'wait'; c.timer = 12 + Math.random() * 20; c.mesh.visible = false; }
                     else if (c.p <= 0) { c.p -= dt2 / 12; }      // Rückweg
@@ -3625,6 +3640,29 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
          * Grundflächen von Gebäuden sind tabu — gefahren wird auf freien
          * Schneeflächen, Wiesen und natürlich auf den Pisten.
          */
+        // ===== GEBÄUDE ALS RASTER FÜR DIE FAHRZEUGE =====
+        // catPassable verglich bei JEDEM Aufruf den Punkt mit allen Gebäuden. Die Wegsuche der Raupen ruft es bis zu
+        // 20.000-mal auf, und das alle 0,8 s, solange keine freie Sicht zum Ziel besteht – im vollen Gebiet gab das
+        // Hänger von 0,4 bis 1,9 s. Jetzt markiert ein Feld je Kachel, ob ihre Mitte im Sperrkreis eines Gebäudes liegt
+        // (Radius + 0,6 wie zuvor); neu gerechnet wird nur, wenn sich die Gebäudeliste ändert.
+        let bldGrid = null, bldN = -1, bldLast = null;
+        const bldFree = (x, y) => {
+            const n = placedBuildings.length, last = n ? placedBuildings[n - 1] : null;
+            if (!bldGrid || n !== bldN || last !== bldLast) {
+                bldN = n; bldLast = last;
+                if (!bldGrid) bldGrid = new Uint8Array(gridSize * gridSize); else bldGrid.fill(0);
+                for (const b of placedBuildings) {
+                    const R = (b.rec.r || 2) + 0.6, cx = (b.rec.x + half) / tile, cy = (b.rec.z + half) / tile, rg = R / tile;
+                    const x0 = Math.max(0, Math.floor(cx - rg - 1)), x1 = Math.min(gridSize - 1, Math.ceil(cx + rg + 1));
+                    const y0 = Math.max(0, Math.floor(cy - rg - 1)), y1 = Math.min(gridSize - 1, Math.ceil(cy + rg + 1));
+                    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
+                        if (Math.hypot(b.rec.x - (xx * tile - half), b.rec.z - (yy * tile - half)) < R) bldGrid[yy * gridSize + xx] = 1;
+                    }
+                }
+            }
+            return bldGrid[y * gridSize + x] === 0;
+        };
+        const VEH_NODES = 70000;                          // Wegsuche der Fahrzeuge: höchstens so viele Kacheln
         const catPassable = (gx, gy, maxSlope = 11) => {
             const x = Math.round(gx), y = Math.round(gy);
             if (x < 1 || y < 1 || x >= gridSize - 1 || y >= gridSize - 1) return false;
@@ -3638,12 +3676,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Steilheit erst prüfen, wenn die Hilfsfunktion bereit ist: der
             // Updater kann theoretisch im allerersten Frame laufen.
             if (maxSlope > 0 && typeof slopeAtRaw === 'function' && slopeAtRaw(gx, gy) > maxSlope) return false;
-            // keine Fahrt durch Gebäude
-            const wx = gx * tile - half, wz = gy * tile - half;
-            for (const b of placedBuildings) {
-                if (Math.hypot(b.rec.x - wx, b.rec.z - wz) < (b.rec.r || 2) + 0.6) return false;
-            }
-            return true;
+            // keine Fahrt durch Gebäude – aus dem gerasterten Belegungsfeld (eine Abfrage statt einer Rechnung je Gebäude)
+            return bldFree(x, y);
         };
         /**
          * Sucht in der Nähe eines Zielpunkts eine befahrbare Stelle. So
@@ -3726,8 +3760,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     // Station), dürfen die Nachbarkacheln als Ausfahrt dienen —
                     // sonst gilt das Raster strikt (kein Eckenschneiden).
                     const startBlocked = !pass(A.x, A.y);
-                    const chain = findPath(A, B, (x, y) => pass(x, y) || (startBlocked && Math.abs(x - A.x) <= 1 && Math.abs(y - A.y) <= 1), gridSize, 20000);
-                    v._planT = 0.8;                                        // frühestens in 0.8 s neu planen
+                    const chain = findPath(A, B, (x, y) => pass(x, y) || (startBlocked && Math.abs(x - A.x) <= 1 && Math.abs(y - A.y) <= 1), gridSize, 20000, VEH_NODES);
+                    v._planT = chain ? 0.8 : 15;                           // frühestens in 0.8 s neu planen (ohne Weg erst nach 15 s)
                     let pts = null;
                     if (chain) {
                         // Diagonalschritte, deren Mitte ein Hindernis streift
@@ -3795,7 +3829,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         sledCanReach = (from, to) => {
             const A = { x: Math.round(from.gx), y: Math.round(from.gy) }, B = { x: Math.round(to.gx), y: Math.round(to.gy) };
             const near = (x, y, P) => Math.abs(x - P.x) <= 1 && Math.abs(y - P.y) <= 1;
-            const chain = findPath(A, B, (x, y) => sledPassable(x, y) || near(x, y, A) || near(x, y, B), gridSize, 20000);
+            const chain = findPath(A, B, (x, y) => sledPassable(x, y) || near(x, y, A) || near(x, y, B), gridSize, 20000, VEH_NODES);
             if (chain) return true;
             // Kein Rasterweg — dann zählt nur, ob die Luftlinie wasserfrei ist
             // (die Notfahrt geht geradeaus, nur harte Hindernisse bremsen).
@@ -4259,6 +4293,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const f = parseInt(localStorage.getItem('mt.qualityFix'), 10);
         if (f >= 0 && f <= Q_MAX) { qFix = f; qTier = f; }
     } catch { /* privater Modus */ }
+    let treeFxNow = null;
     const applyQuality = () => {
         const q = QUALITY[qTier];
         if (onQuality) onQuality({ tier: qTier, fix: qFix, max: Q_MAX });
@@ -4266,7 +4301,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (smaaPass) smaaPass.enabled = q.smaa;
         if (aoPass) aoPass.enabled = !!q.ao;
         SURF.uSurf.value = qTier <= 2 ? 0 : 1;              // Oberflächenmuster (Holz, Putz, Mauerwerk …)
-        setTreeFx({ fringe: qTier >= 5, sway: qTier >= 3 });  // Nadelfransen (discard je Bildpunkt) nur oben, Wiegen ab der Mitte
+        // Nadelfransen (discard je Bildpunkt) nur oben, Wiegen ab der Mitte. Jeder Wechsel übersetzt die Baum-Shader neu
+        // und stockt selbst – die Automatik schaltet deshalb nur AB (höchstens einmal je Effekt und Sitzung), nie wieder an;
+        // eine feste Wahl des Spielers gilt immer.
+        if (qFix >= 0 || !treeFxNow) treeFxNow = { fringe: qTier >= 5, sway: qTier >= 3 };
+        else treeFxNow = { fringe: treeFxNow.fringe && qTier >= 5, sway: treeFxNow.sway && qTier >= 3 };
+        setTreeFx(treeFxNow);
         snowU.uDetail.value = qTier <= 2 ? 0 : 1;           // Windrippen und Glitzern: auf den kleinen Stufen aus
         sun.castShadow = q.shadow > 0;
         sun.shadow.autoUpdate = false;                       // neu gerechnet wird im Bildtakt, siehe animate (shEvery)
@@ -4616,6 +4656,37 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // besetzt sind, wartet davor, bis einer frei wird.
     function isTicket(t) { return t === "ticket" || t === "ticket_l"; }
     const TICKET_SECS = 3.2;
+    // Ein Teil der Gäste bringt den Skipass schon mit (online, im Hotel gekauft) – sonst standen nach jedem Laden fast alle
+    // Figuren minutenlang an der einen Kasse: 325 Figuren × 3,2 s ≈ 17 Minuten, und am Hang war niemand.
+    const PASS_ONLINE = 0.7;
+    /**
+     * WARTESCHLANGE AN DER KASSE. Wer ankommt, während die Schalter besetzt sind, stellt sich in eine Reihe vor die
+     * Kasse (`b._line`, Reihenfolge der Ankunft) – früher standen alle Wartenden auf demselben Punkt übereinander.
+     * Bedient werden nur die vordersten (so viele wie Schalter). Gibt `true` zurück, solange der Gast wartet.
+     */
+    const ticketWait = (g, t) => {
+        const dk = g.ticketDesk;
+        if (!dk || !placedBuildings.includes(dk)) { g._wq = false; g._served = true; return false; }
+        const line = dk._line || (dk._line = []);
+        if (dk._lineT !== t) {                         // einmal je Bild aufräumen
+            dk._lineT = t;
+            for (let i = line.length - 1; i >= 0; i--) { const q = line[i]; if (!q._wq || q.ticketDesk !== dk || q.state !== 'walk' || q.visitType !== 'ticket') line.splice(i, 1); }
+        }
+        let k = line.indexOf(g);
+        if (k < 0) { line.push(g); k = line.length - 1; }
+        const n = dk.type === 'ticket_l' ? 4 : 1;
+        if (k < n && ticketDeskFree(dk, t)) { line.splice(k, 1); g._wq = false; g._served = true; return false; }
+        const per = n > 1 ? 4 : 2, row = Math.floor(k / per), col = (k % per) - (per - 1) / 2;
+        const fx = dk.frontX ?? 0, fy = dk.frontY ?? 1, d0 = (dk.radius || 2) + 0.9 + row * 0.75;
+        const qp = wpTmp(g.walkTo.gx + fx * d0 + fy * col * 0.72, g.walkTo.gy + fy * d0 - fx * col * 0.72);
+        const moving = g.mesh.position.distanceToSquared(qp) > 0.04;
+        const bob = walkPose(g.mesh, t, g.off, moving ? 0.8 : 0.05);
+        qp.y += 0.09 + (moving ? bob : 0);
+        g.mesh.visible = true;
+        g.mesh.position.lerp(qp, 0.12);
+        faceDir(g.mesh, -fx, -fy);                     // Blick zur Kasse
+        return true;
+    };
     const ticketDeskFree = (b, now) => {
         if (!b) return true;
         const n = b.type === 'ticket_l' ? 4 : 1;
@@ -4708,7 +4779,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // einen Fluss oder ins Meer, wird er verworfen.
         // (Ausnahme: auf dem Weg zur Kasse oder zur Talstation wird ein schmaler Bach überquert – sonst sperrt jedes Rinnsal den ganzen Ort aus.)
         if (visitType === 'ticket' || visitType === 'liftwalk' ? waterSteps(from, to) > 5 : crossesWater(from, to)) return false;
-        g.state = 'walk'; g.prog = 0;
+        g.state = 'walk'; g.prog = 0; g._wq = false; g._served = false;
         g.walkFrom = { gx: from.gx, gy: from.gy };
         g.walkTo = { gx: to.gx, gy: to.gy };
         g.walkLen = Math.max(1, dist2D(from, to));
@@ -6165,7 +6236,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * Slotnummer. Jede Schule stellt INSTRUCTORS_PER_SCHOOL Lehrer, die
      * unabhängig voneinander Kurse führen.
      */
-    const slotKey = (b, slot) => 's' + placedBuildings.indexOf(b) + '_' + slot;
+    const slotKey = (b, slot) => {                // je Bild mehrfach gefragt: die Texte je Schule merken statt neu bauen
+        const i = placedBuildings.indexOf(b);
+        if (b._skI !== i) { b._skI = i; b._skK = []; }
+        return b._skK[slot] || (b._skK[slot] = 's' + i + '_' + slot);
+    };
 
     const instructorFor = (b, slot) => {
         const key = slotKey(b, slot);
@@ -6195,7 +6270,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const fx = b.frontX ?? 0, fy = b.frontY ?? 1;
                 const sideX = fy, sideY = -fx;                 // quer zur Blickrichtung
                 const off = (slot - (INSTRUCTORS_PER_SCHOOL - 1) / 2) * 1.4;
-                const wp = worldPosSmooth(bgx + fx * 2.2 + sideX * off,
+                const wp = wpTmp(bgx + fx * 2.2 + sideX * off,
                                           bgy + fy * 2.2 + sideY * off);
                 im.visible = true;
                 im.position.set(wp.x, wp.y + GROUND_CLEAR, wp.z);
@@ -6229,7 +6304,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (const r of pistes) {
             if (!r.path || r.path.length < 4) continue;
             const tp = routeTop(r);
-            const w = worldPosSmooth(tp.gx, tp.gy);
+            const w = wpTmp(tp.gx, tp.gy);
             const d = Math.hypot(w.x - wx, w.z - wz);
             if (d < bd) { bd = d; best = r; }
         }
@@ -6261,18 +6336,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const i0 = Math.min(r.path.length - 2, Math.floor(fi)), fr = fi - i0, pa = r.path[i0], pb = r.path[i0 + 1];
         let dx = pb.gx - pa.gx, dy = pb.gy - pa.gy; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
         const gx = pa.gx + (pb.gx - pa.gx) * fr - dy * lane, gy = pa.gy + (pb.gy - pa.gy) * fr + dx * lane;
-        const wp = worldPosSmooth(gx, gy), ah = worldPosSmooth(gx + dx * 3, gy + dy * 3);
+        const wp = wpTmp(gx, gy), ah = wpTmp(gx + dx * 3, gy + dy * 3);
         mesh.position.set(wp.x, wp.y + GROUND_CLEAR, wp.z);
         mesh.lookAt(ah.x, mesh.position.y, ah.z);
     };
 
+    let classOpenT = 0;
     const updateSkiClasses = (t, dt, pistes) => {
         // =============== LAUFENDE KURSE ===============
         for (let i = skiClasses.length - 1; i >= 0; i--) {
             const cls = skiClasses[i];
             cls.age += dt;
             // Ausgefallene Schüler (verletzt, heimgefahren) verlassen die Gruppe
-            cls.members = cls.members.filter(g => g.inClass === cls && !g.hurt && g.mesh.visible);
+            { const M = cls.members; let w = 0; for (let k = 0; k < M.length; k++) { const g = M[k]; if (g.inClass === cls && !g.hurt && g.mesh.visible) M[w++] = g; } M.length = w; }
             const im = cls.mesh, r = cls.route;
             const routeGone = !r || !r.path || r.path.length < 2 || !pistes.includes(r);
             if (cls.age > CLASS_RIDE || (cls.formed && cls.members.length === 0) || (routeGone && cls.mode !== 'lift')) {
@@ -6364,6 +6440,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // =============== NEUE KURSE ERÖFFNEN ===============
         parkIdleInstructors(t);
         if (pistes.length === 0) return;
+        if (t < classOpenT) return;                        // zweimal je Sekunde genügt (lief je Bild über alle Pisten × Gäste)
+        classOpenT = t + 0.5;
         for (const b of placedBuildings) {
             if (b.type !== 'skischool') continue;
             for (let slot = 0; slot < INSTRUCTORS_PER_SCHOOL; slot++) {
@@ -6378,7 +6456,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 for (const r of pistes) {
                     if (!r.path || r.path.length < 4 || r.rodel || skiClasses.some(c => c.route === r && c.mode === 'gather')) continue;
                     let n = 0; for (const g of guestPool) if (g.state === 'piste' && g.route === r && g.mesh.visible) n++;
-                    const tp = routeTop(r), w = worldPosSmooth(tp.gx, tp.gy);
+                    const tp = routeTop(r), w = wpTmp(tp.gx, tp.gy);
                     const sc = n - Math.hypot(w.x - b.rec.x, w.z - b.rec.z) * 0.004;
                     if (n > 0 && sc > bs) { bs = sc; best = r; }
                 }
@@ -6471,8 +6549,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         const haveRoutes = lifts.length + pistes.length > 0;
-        const want = haveRoutes ? Math.max(16, Math.min(215 + Math.round((sim.reput || 0) * 110), Math.round(sim.active / 1.2))) : 0;
-        while (guestPool.length < want) {
+        // Figuren sind eine STICHPROBE des Publikums (bei 2.000 Gästen nie alle). Wie viele es höchstens sind, hängt an der
+        // Grafikstufe – ferne Figuren zeichnet der Lastausgleich fast umsonst, teuer sind nur die nahen. Mit dem Ruf
+        // wächst die Zahl bis zur Obergrenze. Neue Figuren entstehen höchstens vier je Bild: nach dem Laden wurden sonst
+        // über 300 in einem einzigen Bild gebaut.
+        const gCap = qTier >= 4 ? 500 : qTier >= 2 ? 400 : 300;
+        const want = haveRoutes ? Math.max(16, Math.min(Math.round(gCap * (0.66 + 0.34 * Math.min(1, sim.reput || 0))), Math.round(sim.active / 1.2))) : 0;
+        for (let made = 0; guestPool.length < want && made < 4; made++) {
             const sk = makeSkier(guestPool.length);
             sk.userData.lodFig = true;          // ferne Gäste zeichnet der Lastausgleich als Instanz
             scene.add(sk);
@@ -6524,7 +6607,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     sim.active = Math.max(0, sim.active - 1); sim.passLeft = (sim.passLeft || 0) + 1; continue;
                 }
                 const an = (g.seed % 628) / 100 + t * 0.22 * (pr.r > 3.4 ? 1 : -1), px = pr.gx + Math.cos(an) * pr.r, py = pr.gy + Math.sin(an) * pr.r;
-                const bobP = walkPose(g.mesh, t, g.off, 0.8), posP = worldPosSmooth(px, py); posP.y += 0.09 + bobP + Math.max(0, Math.sin(t * 5 + g.off)) * 0.05;
+                const bobP = walkPose(g.mesh, t, g.off, 0.8), posP = wpTmp(px, py); posP.y += 0.09 + bobP + Math.max(0, Math.sin(t * 5 + g.off)) * 0.05;
                 g.mesh.visible = true; g.mesh.position.lerp(posP, 0.3);
                 faceDir(g.mesh, -Math.sin(an) * (pr.r > 3.4 ? 1 : -1), Math.cos(an) * (pr.r > 3.4 ? 1 : -1));
                 g.mood = Math.max(5, g.mood - dt * 0.6);
@@ -6574,10 +6657,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // diesen Schritt zöge sie der Schrittbegrenzer von dort in gerader Linie zum Ort: Leute, die quer
                 // über die Karte schweben.
                 {
-                    const sp0 = worldPosSmooth(start.gx, start.gy);
+                    const sp0 = wpTmp(start.gx, start.gy);
                     if (Math.hypot(g.mesh.position.x - sp0.x, g.mesh.position.z - sp0.z) > 3) {
                         g.mesh.position.set(sp0.x, sp0.y + 0.09, sp0.z);
                         g._prevPos.copy(g.mesh.position);
+                    }
+                }
+                if (!g.hasTicket && !g._passTried) {             // Skipass schon dabei (online / im Hotel gekauft)
+                    g._passTried = true;
+                    if (Math.random() < PASS_ONLINE && skiPassPrice() <= passLimit(g) && nearestTicketDesk(start)) {
+                        g.hasTicket = true; const pay = skiPassPrice();
+                        money += pay; sim.revenue += pay; sim.dayRevenue += pay; g.spent += pay; if (onMoney) onMoney(money);
                     }
                 }
                 planNext(g, start, false, lifts, pistes);
@@ -6607,7 +6697,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const col = (idx % perRowQ) - (perRowQ - 1) / 2;
                 const qx = bx - ux * (1.2 + row * 0.78) + (-uy) * col * 0.72;
                 const qy = by - uy * (1.2 + row * 0.78) + (ux) * col * 0.72;
-                const qp = worldPosSmooth(qx, qy); qp.y += 0.06;
+                const qp = wpTmp(qx, qy); qp.y += 0.06;
                 g.mesh.visible = true;
                 g.mesh.position.lerp(qp, 0.18);
                 faceDir(g.mesh, ux, uy);
@@ -6638,7 +6728,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // Gestrandete sammeln sich locker um den Punkt statt zu stapeln
                 const ring = 0.9 + (g.seed % 5) * 0.55;
                 const ang = (g.seed % 29) / 29 * Math.PI * 2;
-                const ip = worldPosSmooth(g.idleAt.gx + Math.cos(ang) * ring,
+                const ip = wpTmp(g.idleAt.gx + Math.cos(ang) * ring,
                                           g.idleAt.gy + Math.sin(ang) * ring);
                 ip.y += 0.09;
                 g.mesh.visible = true; g.mesh.position.lerp(ip, 0.12);
@@ -6674,7 +6764,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // Liegt er schon auf dem Schlitten (Skidoo), wird er dort
                 // gezeichnet — nicht mehr an der Unfallstelle.
                 if (g.carried) { g.mesh.visible = false; continue; }
-                const dp = worldPosSmooth(g.downAt.gx, g.downAt.gy); dp.y += 0.12;
+                const dp = wpTmp(g.downAt.gx, g.downAt.gy); dp.y += 0.12;
                 g.mesh.visible = true; g.mesh.position.lerp(dp, 0.25);
                 // seitlich liegend
                 g.mesh.rotation.set(0, g.off, Math.PI / 2);
@@ -6688,6 +6778,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // ===== BESUCHS-STATES (2D-Ziellogik): hinlaufen, einkehren/schlafen/Funpark =====
             if (g.state === 'walk' || g.state === 'visit') {
                 if (g.state === 'walk') {
+                    if (g._wq && ticketWait(g, t)) continue;            // steht in der Schlange vor der Kasse
                     // Gehtempo ist eine feste STRECKE pro Sekunde — ein langer
                     // Weg dauert damit auch wirklich länger als ein kurzer.
                     // (der lange Weg zur Kasse wird zügiger gegangen – sonst dauert es Minuten, bis der erste Gast ankommt)
@@ -6696,7 +6787,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const gx2 = g.walkFrom.gx + (g.walkTo.gx - g.walkFrom.gx) * f;
                     const gy2 = g.walkFrom.gy + (g.walkTo.gy - g.walkFrom.gy) * f;
                     const bob2 = walkPose(g.mesh, t, g.off, 0.8);          // Ski geschultert, echter Schritt
-                    const pos2 = worldPosSmooth(gx2, gy2); pos2.y += 0.09 + bob2;
+                    const pos2 = wpTmp(gx2, gy2); pos2.y += 0.09 + bob2;
                     g.mesh.visible = true;
                     g.mesh.position.lerp(pos2, 0.3);
                     faceDir(g.mesh, g.walkTo.gx - g.walkFrom.gx, g.walkTo.gy - g.walkFrom.gy);
@@ -6705,7 +6796,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         g.atPos = { gx: g.walkTo.gx, gy: g.walkTo.gy };
                         if (g.visitType === 'ticket') {
                             // alle Schalter besetzt: vor der Kasse warten
-                            if (g.ticketDesk && placedBuildings.includes(g.ticketDesk) && !ticketDeskFree(g.ticketDesk, t)) { g.prog = 1; continue; }
+                            if (!g._served && g.ticketDesk && placedBuildings.includes(g.ticketDesk)) { g._wq = true; g.prog = 1; if (ticketWait(g, t)) continue; }
+                            g._served = false;
                             // zu teuer für diesen Gast: kein Kauf – er protestiert vor der Kasse
                             if (skiPassPrice() > passLimit(g)) {
                                 const desk = g.ticketDesk && placedBuildings.includes(g.ticketDesk) ? g.ticketDesk : placedBuildings.find(q => isTicket(q.type));
@@ -6770,7 +6862,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const px2 = -dirY, py2 = dirX;                        // quer zur Fahrtrichtung
                     const gx2 = g.walkTo.gx + dirX * s + px2 * swing;
                     const gy2 = g.walkTo.gy + dirY * s + py2 * swing;
-                    const pos2 = worldPosSmooth(gx2, gy2);
+                    const pos2 = wpTmp(gx2, gy2);
                     // Sprungfenster in der Mitte der Durchfahrt (entfällt beim Rennen)
                     const jp = (g.prog - 0.34) / 0.34;
                     const air = !isRace && jp > 0 && jp < 1 ? Math.sin(jp * Math.PI) : 0;
@@ -6811,12 +6903,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     // die Bahn kann gedreht stehen: Längsachse = lokales x des Gebäudes
                     const px2 = g.walkTo.gx + ex * fy + ey * fx;
                     const py2 = g.walkTo.gy - ex * fx + ey * fy;
-                    const pos2 = worldPosSmooth(px2, py2);
+                    const pos2 = wpTmp(px2, py2);
                     g.mesh.visible = true;
-                    g.mesh.position.lerp(new THREE.Vector3(pos2.x, pos2.y + 0.2, pos2.z), 0.25);
+                    g.mesh.position.lerp(_tv.set(pos2.x, pos2.y + 0.2, pos2.z), 0.25);
                     // in Fahrtrichtung schauen + Kurvenlage
                     const ax2 = Math.cos(a + 0.25 * dir) * lane * 1.5, ay2 = Math.sin(a + 0.25 * dir) * lane;
-                    const ah = worldPosSmooth(g.walkTo.gx + ax2 * fy + ay2 * fx, g.walkTo.gy - ax2 * fx + ay2 * fy);
+                    const ah = wpTmp(g.walkTo.gx + ax2 * fy + ay2 * fx, g.walkTo.gy - ax2 * fx + ay2 * fy);
                     g.mesh.lookAt(ah.x, g.mesh.position.y, ah.z);
                     g.mesh.rotation.z = -dir * 0.16;
                     const ud2 = g.mesh.userData;
@@ -6847,14 +6939,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const px2 = g.walkTo.gx + fx * fwd + sx3 * side;
                     const py2 = g.walkTo.gy + fy * fwd + sy3 * side;
                     const cx2 = g.walkTo.gx, cy2 = g.walkTo.gy;              // alle schauen zur Hütte
-                    const pos2 = worldPosSmooth(px2, py2);
+                    const pos2 = wpTmp(px2, py2);
                     // Gemeinsamer Takt für alle (Musik!), nur leicht versetzt -> Wellenbewegung
                     const beat = t * 5.5 + (g.seed % 7) * 0.28;
                     const hop = Math.abs(Math.sin(beat)) * 0.17;      // hüpfen zur Musik
                     g.mesh.visible = true;
-                    g.mesh.position.lerp(new THREE.Vector3(pos2.x, pos2.y + GROUND_CLEAR + hop, pos2.z), 0.25);
+                    g.mesh.position.lerp(_tv.set(pos2.x, pos2.y + GROUND_CLEAR + hop, pos2.z), 0.25);
                     // zur Gruppenmitte schauen (man steht im Kreis beisammen)
-                    const mid = worldPosSmooth(cx2, cy2);
+                    const mid = wpTmp(cx2, cy2);
                     g.mesh.lookAt(mid.x, g.mesh.position.y, mid.z);
                     g.mesh.rotation.z = Math.sin(beat * 0.5) * 0.14;  // schunkeln
                     // Arme hoch und mitwippen
@@ -6870,9 +6962,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     if (atDoor) {
                         const f2 = g.prog / 0.12;
                         const px2 = g.walkTo.gx + (1 - f2) * 1.6, py2 = g.walkTo.gy + (1 - f2) * 1.6;
-                        const pos2 = worldPosSmooth(px2, py2); pos2.y += GROUND_CLEAR;
+                        const pos2 = wpTmp(px2, py2); pos2.y += GROUND_CLEAR;
                         g.mesh.visible = true; g.mesh.position.lerp(pos2, 0.3);
-                        const face = worldPosSmooth(g.walkTo.gx, g.walkTo.gy);
+                        const face = wpTmp(g.walkTo.gx, g.walkTo.gy);
                         g.mesh.lookAt(face.x, g.mesh.position.y, face.z);
                     } else g.mesh.visible = false;                          // drinnen: schläft/ruht
                 }
@@ -6919,7 +7011,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (g.state === 'piste' && r.path && r.path.length >= 2) {
                 const fi0 = Math.min(r.path.length - 2, Math.floor(g.prog * (r.path.length - 1)));
                 const pa = r.path[Math.max(0, fi0)], pb = r.path[fi0 + 1];
-                const ya = worldPosSmooth(pa.gx, pa.gy).y, yb = worldPosSmooth(pb.gx, pb.gy).y;
+                const ya = wpTmp(pa.gx, pa.gy).y, yb = wpTmp(pb.gx, pb.gy).y;
                 const run = Math.hypot(pb.gx - pa.gx, pb.gy - pa.gy) * tile || 1;
                 const grade = Math.max(0, (ya - yb) / run);
                 // Bergauf-Abschnitt? Dann wird gleich unten der Schlittschuh-
@@ -6953,7 +7045,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     if (Math.random() < MID.share && pistes.some(q => q.path && Math.hypot(q.path[0].gx - r.mid.gx, q.path[0].gy - r.mid.gy) < R_LINK)) {
                         const i5 = car.slots.indexOf(g); if (i5 >= 0) car.slots.splice(i5, 1);
                         g.carrier = null; g._lc = null; g.mesh.scale.set(1, 1, 1); g.mesh.visible = true; g.prog = 0;
-                        const mp = worldPosSmooth(r.mid.gx + 3.6 * Math.cos(r.mid.mesh.rotation.y), r.mid.gy - 3.6 * Math.sin(r.mid.mesh.rotation.y));
+                        const mp = wpTmp(r.mid.gx + 3.6 * Math.cos(r.mid.mesh.rotation.y), r.mid.gy - 3.6 * Math.sin(r.mid.mesh.rotation.y));
                         g.mesh.position.set(mp.x, mp.y + 0.06, mp.z); if (g._prevPos) g._prevPos.copy(g.mesh.position);
                         planNext(g, { gx: r.mid.gx, gy: r.mid.gy }, true, lifts, pistes);
                         continue;
@@ -6983,7 +7075,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                         if (idx2 >= 0) car.slots.splice(idx2, 1);
                         g.carrier = null;
                         g.mesh.scale.set(1, 1, 1);
-                        const gp = worldPosSmooth(
+                        const gp = wpTmp(
                             routeBottom(r).gx + (routeTop(r).gx - routeBottom(r).gx) * g.prog,
                             routeBottom(r).gy + (routeTop(r).gy - routeBottom(r).gy) * g.prog);
                         g.mesh.position.set(gp.x, gp.y + 0.06, gp.z);
@@ -7054,7 +7146,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 g.stopAcc = (g.stopAcc || 0) + dt;
                 if (g.stopAcc > 1.5) {
                     g.stopAcc = 0;
-                    const wpNow = worldPosSmooth(gx, gy);
+                    const wpNow = wpTmp(gx, gy);
                     let near = null, nd2 = 7.5;
                     for (const b of placedBuildings) {
                         if (!PARTY_TYPES.includes(b.type)) continue;
@@ -7070,7 +7162,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                             g.resumeRoute = r; g.resumeProg = g.prog;
                             const bp = near.mesh.position;
                             const gp2 = worldToGrid(bp.x, bp.z);
-                            const wpv = worldPosSmooth(gp2.gx, gp2.gy + 2.2);
+                            const wpv = wpTmp(gp2.gx, gp2.gy + 2.2);
                             g.mesh.position.set(wpv.x, wpv.y + 0.06, wpv.z);
                             ridePose(g.mesh, g.isBoarder);
                             const spend2 = ({ sterne: 35, skybar: 26, panorama: 20, bergrest: 14, apres: 14,
@@ -7148,8 +7240,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const walkSpd = 1.1 / (r.lenTiles || 30);   // ~1,1 Kacheln pro Sekunde
                 if (!g.classFollow) g.prog += dt * (walkSpd - spd);             // Fahranteil auf Gehtempo korrigieren (Kursteilnehmer führt der Lehrer)
                 const bob = walkPose(g.mesh, t, g.off);     // Ski geschultert, Beine schwingen
-                const wpos = worldPosSmooth(gx, gy);
-                g.mesh.position.lerp(new THREE.Vector3(wpos.x, wpos.y + 0.09 + bob, wpos.z), 0.3);
+                const wpos = wpTmp(gx, gy);
+                g.mesh.position.lerp(_tv.set(wpos.x, wpos.y + 0.09 + bob, wpos.z), 0.3);
                 faceDir(g.mesh, dx, dy);                    // stabile Blickrichtung, kein Umkippen
                 continue;
             } else if (g.walking) {
@@ -7160,7 +7252,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // keine Figur mehr, die unter dem Seil herschwebt
             if (g.state === 'lift') {
                 g.mesh.visible = false;
-                const pos0 = worldPosSmooth(gx, gy); g.mesh.position.copy(pos0); // Position tracken für nahtloses Aussteigen
+                const pos0 = wpTmp(gx, gy); g.mesh.position.copy(pos0); // Position tracken für nahtloses Aussteigen
                 continue;
             }
             // ===== SCHWUNGRHYTHMUS =====
@@ -7250,16 +7342,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     break;
                 }
             }
-            const pos = worldPosSmooth(gx + px * sway, gy + py * sway); pos.y += 0.05 + runLift;
+            const pos = wpTmp(gx + px * sway, gy + py * sway); pos.y += 0.05 + runLift;
             if (g._run && g._run.yOverride != null) pos.y = g._run.yOverride + runLift;   // auf der Halfpipe-Schale
             if (g.state === 'piste' && !g.isBoarder && !g.uphill) {
                 pos.y += (1 - Math.abs(Math.cos(swPh))) * 0.07;   // hoch am Wechsel, tief am Scheitel
             }
             if (onSled) pos.y -= SLED_DROP + (1 - Math.abs(Math.cos(swPh))) * 0.07;   // sitzt tief, kein Hoch-Tief
             g.mesh.position.lerp(pos, g._run ? 0.8 : 0.35);          // in Anlagen straff folgen (Walls, Torbögen)
-            const ah = worldPosSmooth(gx + dx * 0.03 + px * sway, gy + dy * 0.03 + py * sway);
-            const m = new THREE.Matrix4().lookAt(g.mesh.position, ah, new THREE.Vector3(0, 1, 0));
-            const q = new THREE.Quaternion().setFromRotationMatrix(m);
+            const ah = wpTmp(gx + dx * 0.03 + px * sway, gy + dy * 0.03 + py * sway);
+            const m = _m4.lookAt(g.mesh.position, ah, AX_Y);
+            const q = _qL.setFromRotationMatrix(m);
             if (g.state === 'piste') {
                 // Snowboarder: Board zeigt in Fahrtrichtung, der Körper steht quer
                 // dazu. Beim Umkanten wechselt der Winkel die Seite (Front-/Backside)
@@ -7272,7 +7364,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     ud3.sled.visible = true;
                     if (ud3.gear) ud3.gear.visible = false;
                     if (ud3.board) ud3.board.visible = false;
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.cos(swPh * 0.45) * 0.1));
+                    q.multiply(qAx(AX_Z, -Math.cos(swPh * 0.45) * 0.1));
                     if (ud3.legL) { ud3.legL.rotation.set(-1.42, 0, 0.05); ud3.legR.rotation.set(-1.42, 0, -0.05); }
                     if (ud3.torso) ud3.torso.rotation.set(-0.2 + Math.sin(swPh * 1.3) * 0.03, 0, 0);
                     if (ud3.armL) { ud3.armL.rotation.set(-0.55, 0, 0.2); ud3.armR.rotation.set(-0.55, 0, -0.2); }
@@ -7282,16 +7374,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     // Board bleibt längs zur Fahrtrichtung
                     if (ud3.board) ud3.board.rotation.y = -Math.PI / 2.6 * Math.sign(carve || 1);
                     // Oberkörper quer, Richtung wechselt mit der Kante
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(0, 1, 0), Math.PI / 2.6 * Math.sign(carve || 1)));
+                    q.multiply(qAx(AX_Y, Math.PI / 2.6 * Math.sign(carve || 1)));
                     // Schräglage in die Kurve (Rollen um die Fahrtachse)
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(0, 0, 1), -carve * 0.34));
+                    q.multiply(qAx(AX_Z, -carve * 0.34));
                     // Snowboarder fahren AUFRECHT: die lookAt-Ausrichtung neigt
                     // die Figur bereits mit dem Hang nach vorn — hier wird ein
                     // Stück davon zurückgenommen statt noch draufzulegen.
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(1, 0, 0), -0.14));
+                    q.multiply(qAx(AX_X, -0.14));
                     // Arme balancieren gegen die Kurve
                     if (ud3.armL) {
                         ud3.armL.rotation.z = 0.5 + carve * 0.5;
@@ -7306,10 +7395,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const skPh = t * 4.2 + g.off * 6;
                     const step2 = Math.sin(skPh);
                     const ud3 = g.mesh.userData;
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(1, 0, 0), 0.2));            // deutliche Vorlage
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(0, 1, 0), step2 * 0.12));   // leichtes Pendeln
+                    q.multiply(qAx(AX_X, 0.2));            // deutliche Vorlage
+                    q.multiply(qAx(AX_Y, step2 * 0.12));   // leichtes Pendeln
                     if (ud3.legL) {
                         // V-Stellung: Beine abwechselnd nach außen gedreht + Abstoß
                         ud3.legL.rotation.set(Math.max(0, step2) * -0.45, 0.3, -0.14);
@@ -7334,14 +7421,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const load = Math.abs(carve);               // 1 = Kurvenscheitel
                     const ud3 = g.mesh.userData;
                     // Ganzkörper-Schräglage in den Hang, mit der Kurve wechselnd
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(0, 0, 1), -carve * 0.42));
+                    q.multiply(qAx(AX_Z, -carve * 0.42));
                     // Ski schwenken in die Kurve (Skiführung), Körper folgt nur zum Teil
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(0, 1, 0), carve * 0.3));
+                    q.multiply(qAx(AX_Y, carve * 0.3));
                     // Vorlage: am Scheitel stärker über den Schuh
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(
-                        new THREE.Vector3(1, 0, 0), 0.1 + load * 0.1));
+                    q.multiply(qAx(AX_X, 0.1 + load * 0.1));
                     // Beine: Beugen unter Druck, kurveninneres Bein etwas höher
                     if (ud3.legL) {
                         // negativ = Knie nach VORN über den Schuh (Skihocke)
@@ -7373,23 +7457,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const R = g._run, ud6 = g.mesh.userData;
                 if (R.air > 0.02) {
                     const jp = R.jp ?? 0.5, a = R.air;
-                    const rotAx = (ax, ang) => q.multiply(new THREE.Quaternion().setFromAxisAngle(ax, ang));
+                    const rotAx = (ax, ang) => q.multiply(qAx(ax, ang));
                     // Drehungen laufen über den ganzen Flug (jp 0..1) und sind bei
                     // der Landung wieder sauber ausgedreht. Auf großen Anlagen
                     // (Halfpipe, großer Funpark) werden daraus Doubles und Corks.
                     const turns = R.huge ? 3 : R.big ? 2 : 1;
-                    if (R.huge) rotAx(new THREE.Vector3(0, 0, 1), Math.sin(jp * Math.PI) * 0.7);   // zusätzlich seitlich ausgelegt (Grab)
-                    if (g.trick === 'Backflip')      rotAx(new THREE.Vector3(1, 0, 0), -jp * Math.PI * 2 * turns);
-                    else if (g.trick === '360°')     rotAx(new THREE.Vector3(0, 1, 0), jp * Math.PI * 2 * turns);
-                    else if (g.trick === 'Drift')  { rotAx(new THREE.Vector3(0, 1, 0), jp * Math.PI * 2 * turns); rotAx(new THREE.Vector3(1, 0, 0), -Math.sin(jp * Math.PI) * 1.2); }   // Cork
-                    else if (g.trick === 'Big Air') { rotAx(new THREE.Vector3(1, 0, 0), -Math.sin(jp * Math.PI) * 0.9); rotAx(new THREE.Vector3(0, 0, 1), Math.sin(jp * Math.PI * 2) * 0.6); }
-                    else                           { rotAx(new THREE.Vector3(0, 0, 1), Math.sin(jp * Math.PI) * 1.1); if (R.big) rotAx(new THREE.Vector3(0, 1, 0), jp * Math.PI * 2); }   // Grab (+180/360)
+                    if (R.huge) rotAx(AX_Z, Math.sin(jp * Math.PI) * 0.7);   // zusätzlich seitlich ausgelegt (Grab)
+                    if (g.trick === 'Backflip')      rotAx(AX_X, -jp * Math.PI * 2 * turns);
+                    else if (g.trick === '360°')     rotAx(AX_Y, jp * Math.PI * 2 * turns);
+                    else if (g.trick === 'Drift')  { rotAx(AX_Y, jp * Math.PI * 2 * turns); rotAx(AX_X, -Math.sin(jp * Math.PI) * 1.2); }   // Cork
+                    else if (g.trick === 'Big Air') { rotAx(AX_X, -Math.sin(jp * Math.PI) * 0.9); rotAx(AX_Z, Math.sin(jp * Math.PI * 2) * 0.6); }
+                    else                           { rotAx(AX_Z, Math.sin(jp * Math.PI) * 1.1); if (R.big) rotAx(AX_Y, jp * Math.PI * 2); }   // Grab (+180/360)
                     if (ud6.legL) { ud6.legL.rotation.x = -a * 1.1; ud6.legR.rotation.x = -a * 1.1; }
                     if (ud6.armL) { ud6.armL.rotation.z = a * 1.3; ud6.armR.rotation.z = -a * 1.3; }
                 } else if (R.rn.type === 'racecourse' || COURSES[R.rn.type]) {
                     // Abfahrtshocke, Kurvenlage in Richtung des Tors
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -R.turn * 0.55));
-                    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.32));
+                    q.multiply(qAx(AX_Z, -R.turn * 0.55));
+                    q.multiply(qAx(AX_X, 0.32));
                     if (ud6.legL) { ud6.legL.rotation.x = -0.75; ud6.legR.rotation.x = -0.75; }
                     if (ud6.armL) { ud6.armL.rotation.x = -1.1; ud6.armR.rotation.x = -1.1; ud6.armL.rotation.z = 0.25; ud6.armR.rotation.z = -0.25; }
                 }

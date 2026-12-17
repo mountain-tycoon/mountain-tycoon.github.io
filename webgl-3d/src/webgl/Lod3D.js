@@ -39,7 +39,7 @@ export function createLod(scene, camera, { guests }) {
     const st = { load: 0, fix: null, on: true, small: 0, hidden: 0, far: 0, fps: 60 };
     let list = [], at = 0, scanT = 0, ema = 1 / 60, relax = 0;
     const v = new THREE.Vector3(), cp = new THREE.Vector3();
-    const CAP = 400;
+    const CAP = 560;                 // Gäste-Vorrat bis 500 (Scene3D: gCap)
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
     mat.onBeforeCompile = (sh) => {
         sh.vertexShader = 'attribute float aPart;\nattribute vec3 iPants;\nattribute vec3 iHead;\n' + sh.vertexShader.replace('#include <color_vertex>',

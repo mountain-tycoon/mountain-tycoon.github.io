@@ -8,6 +8,22 @@ import * as THREE from 'three';
 import { surface } from './Surface3D.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// ===== SEILKURVE ALS TABELLE =====
+// Die Fahrzeuge aller Bahnen lasen ihren Ort je Bild aus der Catmull-Rom-Kurve – jedes `getPoint` legte neue
+// Vektoren an (rund 7 MB Abfall pro Sekunde bei 14 Bahnen). Jetzt wird die Kurve einmal in 1024 Punkte
+// gerastert (`curve._lut`) und dazwischen gerade gemittelt; das Ergebnis landet in `out` (nicht speichern).
+const LUT_N = 1024, _cvP = new THREE.Vector3();
+function curvePt(curve, t, out) {
+    let L = curve._lut;
+    if (!L) {
+        L = curve._lut = new Float32Array((LUT_N + 1) * 3);
+        const v = new THREE.Vector3();
+        for (let i = 0; i <= LUT_N; i++) { curve.getPoint(i / LUT_N, v); L[i * 3] = v.x; L[i * 3 + 1] = v.y; L[i * 3 + 2] = v.z; }
+    }
+    const f = Math.max(0, Math.min(1, t)) * LUT_N, i = Math.min(LUT_N - 1, Math.floor(f)), k = f - i, j = i * 3;
+    return out.set(L[j] + (L[j + 3] - L[j]) * k, L[j + 1] + (L[j + 4] - L[j + 1]) * k, L[j + 2] + (L[j + 5] - L[j + 2]) * k);
+}
+
 // ===== WIND FÜR DIE ANLAGEN =====
 // Scene3D meldet Böenstärke und Richtung hierher; alle hängenden Kabinen
 // lesen sie und pendeln entsprechend aus. Über eine Modulvariable statt über
@@ -2150,7 +2166,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             const along = g.up ? p : 1 - p;
             const side = g.up ? -GA : GA;
             // Gruppe sitzt EXAKT auf dem Seil, Kabine hängt via lokalem Offset
-            const pt = curve.getPoint(along).add(perp.clone().multiplyScalar(side));
+            const pt = curvePt(curve, along, _cvP).addScaledVector(perp, side);
             g.mesh.position.copy(pt);
             // ===== WINDPENDELN =====
             // In einer Bö drückt der Wind die Kabine quer aus dem Lot und
@@ -2973,7 +2989,7 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
         if (stB.userData.sheave) stB.userData.sheave.rotation.x -= open ? 0 : 0.03;
         for (const c of cabins) {
             const along = c.dir === 0 ? along0 : 1 - along0;
-            const pt = curve.getPoint(along).add(perp.clone().multiplyScalar(c.side));
+            const pt = curvePt(curve, along, _cvP).addScaledVector(perp, c.side);
             c.mesh.position.copy(pt);
             c.along = along;
             c.up = c.dir === 0;
@@ -5223,7 +5239,7 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
             const p = stationWarp((c.phase + t * 0.016) % 1);
             const along = c.up ? p : 1 - p;
             const side = c.up ? -GAUGE : GAUGE;
-            const pos = curve.getPoint(along).add(perp.clone().multiplyScalar(side));
+            const pos = curvePt(curve, along, _cvP).addScaledVector(perp, side);
             // ===== PENDELN AN DER KLEMME =====
             // Große Kabinen schwingen beim Überfahren der Stützen und in
             // Böen leicht nach. Anregung kommt aus der Steigungsänderung.

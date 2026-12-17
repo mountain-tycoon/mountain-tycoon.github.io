@@ -30,35 +30,46 @@
  * @property {boolean} [wantBusStop]
  */
 
-/** Breitensuche über passierbare Kacheln; 8 Richtungen. */
-export function findPath(A, B, passable, gridSize, maxSteps = 60000) {
-    const key = (x, y) => x + ',' + y;
-    const prev = new Map();
-    const seen = new Set([key(A.x, A.y)]);
-    let queue = [A], ziel = null, guard = 0;
-    const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-    while (queue.length && !ziel && guard++ < maxSteps) {
-        const next = [];
-        for (const c of queue) {
-            if (Math.abs(c.x - B.x) <= 1 && Math.abs(c.y - B.y) <= 1) { ziel = c; break; }
-            for (const [dx, dy] of DIRS) {
-                const nx = c.x + dx, ny = c.y + dy;
+/**
+ * Breitensuche über passierbare Kacheln; 8 Richtungen.
+ * Mit festen Zahlenfeldern statt Text-Schlüsseln in Map/Set (Dez. 2026): dieselbe Suchreihenfolge und dasselbe
+ * Ergebnis, aber ohne Abfall – war ein Ziel unerreichbar, lief die alte Fassung über das ganze Raster und legte
+ * dabei Hunderttausende Schlüssel an (die Raupen hingen damit bis zu 1,9 s). `maxSteps` zählt wie zuvor Ringe,
+ * `maxNodes` deckelt die besuchten Kacheln (Fahrzeuge: 70.000 ≈ Umkreis von 150 Kacheln).
+ */
+let _fpN = 0, _fpSeen = null, _fpPrev = null, _fpQ = null, _fpStamp = 0;
+const FP_DIRS = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, 1, -1, -1, 1, -1, -1];
+export function findPath(A, B, passable, gridSize, maxSteps = 60000, maxNodes = Infinity) {
+    const N = gridSize * gridSize;
+    if (_fpN !== N) { _fpN = N; _fpSeen = new Uint32Array(N); _fpPrev = new Int32Array(N); _fpQ = new Int32Array(N); _fpStamp = 0; }
+    if (++_fpStamp >= 0xffffffff) { _fpSeen.fill(0); _fpStamp = 1; }
+    const seen = _fpSeen, prev = _fpPrev, Q = _fpQ, st = _fpStamp;
+    const ax = Math.max(0, Math.min(gridSize - 1, A.x)), ay = Math.max(0, Math.min(gridSize - 1, A.y)), a = ay * gridSize + ax;
+    seen[a] = st; prev[a] = -1;
+    let head = 0, tail = 0; Q[tail++] = a;
+    let ziel = -1, guard = 0;
+    while (head < tail && ziel < 0 && guard++ < maxSteps && tail < maxNodes) {
+        const end = tail;                                   // ein Ring: alles, was jetzt in der Schlange steht
+        for (; head < end; head++) {
+            const c = Q[head], cx = c % gridSize, cy = (c - cx) / gridSize;
+            if (Math.abs(cx - B.x) <= 1 && Math.abs(cy - B.y) <= 1) { ziel = c; break; }
+            for (let d = 0; d < 16; d += 2) {
+                const nx = cx + FP_DIRS[d], ny = cy + FP_DIRS[d + 1];
                 if (nx < 1 || ny < 1 || nx >= gridSize - 1 || ny >= gridSize - 1) continue;
-                const k = key(nx, ny);
-                if (seen.has(k)) continue;
+                const k = ny * gridSize + nx;
+                if (seen[k] === st) continue;
                 const nahZiel = Math.abs(nx - B.x) <= 1 && Math.abs(ny - B.y) <= 1;
                 if (!nahZiel && !passable(nx, ny)) continue;
-                seen.add(k); prev.set(k, c); next.push({ x: nx, y: ny });
+                seen[k] = st; prev[k] = c; Q[tail++] = k;
             }
         }
-        if (ziel) break;
-        queue = next;
     }
-    if (!ziel) return null;
+    if (ziel < 0) return null;
     const chain = [];
-    for (let c = ziel; c; c = prev.get(key(c.x, c.y))) {
-        chain.push({ gx: c.x, gy: c.y });
-        if (c.x === A.x && c.y === A.y) break;
+    for (let c = ziel; c >= 0; c = prev[c]) {
+        const cx = c % gridSize, cy = (c - cx) / gridSize;
+        chain.push({ gx: cx, gy: cy });
+        if (cx === A.x && cy === A.y) break;
     }
     chain.reverse();
     if (chain[chain.length - 1].gx !== B.x || chain[chain.length - 1].gy !== B.y) chain.push({ gx: B.x, gy: B.y });

@@ -1654,3 +1654,25 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Baum-Effekte: `setTreeFx` (in `applyQuality`) – Nadelfransen (`discard` je Bildpunkt) nur auf Stufe 5 und 6, Wiegen ab Stufe 3;
   geschaltet über `#ifdef TREE_FRINGE`/`TREE_SWAY` (Umschalten übersetzt das Baum-Material neu, deshalb nur beim Stufenwechsel).
   Prüfen: `__mtCam.treeFx({ fringe, sway })`, `__mtCam.forest.userData.chunks`. Echte Bildrate auf Handy/Tablet NICHT gemessen.
+- **Grundlegend nachgemessen** (Dez. 2026, Klage: „kaum Leute unterwegs, obwohl viel Publikum da ist, und es stockt immer noch
+  manchmal“). Vier Ursachen, alle gemessen:
+  (1) **Kasse als Nadelöhr:** alle Figuren starteten ohne Skipass, eine kleine Kasse bedient alle 3,2 s einen Gast – nach jedem
+  Laden standen fast alle Figuren minutenlang vor der Kasse, übereinander auf EINEM Punkt (325 Figuren, eine Kasse ≈ 17 Minuten).
+  Jetzt bringen 70 % den Pass schon mit (`PASS_ONLINE`, einmal je Figur beim ersten Einsatz, nur wenn eine Kasse in Reichweite und
+  der Preis recht ist; bezahlt wird wie an der Kasse), und Wartende stehen als Schlange zu zweit (Kassenhalle zu viert) vor dem
+  Schalter (`ticketWait`, Reihenfolge der Ankunft in `b._line`, bedient werden nur die vordersten; `g._wq`, `g._served`).
+  (2) **Pistenraupen hingen bis 1,9 s:** `catPassable` verglich bei jedem Aufruf mit allen Gebäuden, die Wegsuche ruft es bis zu
+  20.000-mal auf, und das alle 0,8 s bei unerreichbarem Ziel. Jetzt Belegungsraster (`bldFree`, neu gerechnet, wenn sich die
+  Gebäudeliste ändert), `findPath` (`AccessPlanner.js`) mit festen Zahlenfeldern statt Text-Schlüsseln – gleiche Suchreihenfolge,
+  gleiches Ergebnis (300 Zufallsfälle verglichen), rund zehnmal schneller –, für Fahrzeuge gedeckelt auf `VEH_NODES` Kacheln, und
+  ohne Weg wird erst nach 15 s neu gesucht. Gemessen im vollen Gebiet über 150 s: kein Raupen-Update mehr über 20 ms.
+  (3) **Speicherabfall 20 MB/s** (alle 1,4 s Speicherbereinigung): Bahnen lesen ihre Seilkurve aus einer Tabelle (`curvePt` in
+  `Buildings3D.js`, 1024 Punkte je Kurve), Gäste, Skikurse und Autos nehmen wiederverwendete Hilfsobjekte (`wpTmp` = Ring aus 16
+  Vektoren, NUR kurz verwenden; `qAx`, `AX_X/Y/Z`, `_m4`, `_qL`, `_tv`; `roadAt(…, out)`, `xzT`), neue Skikurse werden nur zweimal je
+  Sekunde gesucht. Ergebnis 13–15 MB/s bei mehr Figuren – der Rest verteilt sich auf viele Stellen (Gäste-Zweige, Bildtakt, React).
+  Messen: `HeapProfiler.startSampling` über CDP; mit `--no-turbo-inlining` sieht man, welche Funktion wirklich anlegt.
+  (4) **Figuren-Zahl:** höchstens `gCap` Figuren je Grafikstufe (ab 4: 500, ab 2: 400, sonst 300; mit dem Ruf 66…100 %), höchstens
+  vier neue je Bild (vorher alle fehlenden in einem Bild). Fernfiguren-Vorrat im Lastausgleich 560 (`CAP` in `Lod3D.js`).
+  Baum-Effekte: die Automatik schaltet `setTreeFx` nur noch AB, nie wieder an (jeder Wechsel übersetzt Shader neu, `treeFxNow`).
+  Echte Bildrate auf Handy/Tablet hier NICHT messbar; im Software-Zeichner erscheint nach `noRender(false)` gelegentlich ein
+  schwarzes Rechteck – keine ungültigen Matrizen in der Szene, Ursache offen, im Spiel nie gemeldet.
