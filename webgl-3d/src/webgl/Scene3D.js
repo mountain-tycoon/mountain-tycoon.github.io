@@ -22,7 +22,7 @@ import { createSkiRun } from './SkiRun.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
-import { COURSES, STANDS, makeCompCourse, courseLayout, courseGateCount, courseBump, makeVenueDressing, setEventNight, FINISH as COURSE_FIN } from './RaceCourse3D.js';
+import { COURSES, STANDS, makeCompCourse, courseLayout, courseGateCount, courseBump, makeVenueDressing, makeTrackCrowd, setEventNight, FINISH as COURSE_FIN } from './RaceCourse3D.js';
 import { makeBiathlonRange, BIATHLON_R } from './Biathlon3D.js';
 import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
@@ -5976,6 +5976,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const kit = makeVenueDressing(R, (x, z) => { const q = gOf(x, z); return yAtSmooth(q[0], q[1]) - y0; },
             (x, z) => { const q = gOf(x, z), gx = Math.round(q[0]), gy = Math.round(q[1]); return gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3 || !!pisteRouteAt(gx, gy) || isWaterAt(gx, gy) || occAt(gx, gy) === OCC_BUILD || !!pipeAt(q[0], q[1]); }, text);
         kit.position.set(wx, y0, wz); scene.add(kit); venueKits.push(kit);
+        // Biathlon: das Publikum steht zusätzlich die ganze Strecke entlang – beidseits des Rundkurses, außen an der Strafrunde
+        if (b.bia && b.bia.lap) {
+            const wOf = (x, z) => [(x + half) / tile, (z + half) / tile];
+            const track = makeTrackCrowd([
+                { pts: b.bia.lap, sides: [1, -1], dens: 0.6, off: 2.4 },
+                { pts: b.bia.pen, sides: [1], dens: 0.9, off: 2.0, boards: false }
+            ], (x, z) => { const q = wOf(x, z); return yAtSmooth(q[0], q[1]); },
+            (x, z) => {
+                const q = wOf(x, z), gx = Math.round(q[0]), gy = Math.round(q[1]);
+                if (gx < 2 || gy < 2 || gx > gridSize - 3 || gy > gridSize - 3) return true;
+                if (!!pisteRouteAt(gx, gy) || isWaterAt(gx, gy) || occAt(gx, gy) === OCC_BUILD) return true;
+                // nicht auf der eigenen Spur stehen (Rundkurs und Strafrunde kommen sich nahe)
+                for (const P of [b.bia.lap, b.bia.pen]) for (let i = 0; i < P.length; i += 2) if (Math.hypot(P[i].x - x, P[i].z - z) < 1.6) return true;
+                return false;
+            });
+            scene.add(track); venueKits.push(track);
+        }
     }
     const compCrowd = (type, on, text = '') => {
         while (venueKits.length) { const k = venueKits.pop(); scene.remove(k); k.traverse(q => { if (q.geometry) q.geometry.dispose(); }); }

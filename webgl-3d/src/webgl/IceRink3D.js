@@ -104,7 +104,9 @@ export function makeIceRink() {
 
     // Puck und Torhüter (bewegliche Teile)
     const puckMesh = new THREE.Mesh(new THREE.CylinderGeometry(PUCK_R, PUCK_R, 0.035, 12), std(0x101216, 0.5));
-    puckMesh.position.y = ICE_Y + 0.02; g.add(puckMesh);
+    puckMesh.position.y = ICE_Y + 0.02; puckMesh.userData.noLod = true; puckMesh.userData.keep = true; g.add(puckMesh);   // spielwichtig: nie auslassen, NICHT verschmelzen
+    // (bakeBuilding verschmilzt, was sich bei seiner Probe nicht bewegt – Puck und Torhüter ruhen dabei; dann bewegte sich nur noch
+    //  eine unsichtbare Kopie, und sichtbar lag der Puck fest in der Mitte. Dez. 2026)
     const keeperMat = std(0xffffff, 0.7, { vertexColors: true });
     const tint = (geo, hex) => {
         const q = geo.toNonIndexed(), c = new THREE.Color(hex), n = q.attributes.position.count, a = new Float32Array(n * 3);
@@ -122,7 +124,7 @@ export function makeIceRink() {
             tint(new THREE.BoxGeometry(0.1, 0.2, 0.16).translate(-sx * 0.06, 0.4, 0.3), 0x2a2e36),    // Fanghand
             tint(new THREE.BoxGeometry(0.04, 0.5, 0.05).rotateX(0.5).translate(-sx * 0.12, 0.25, -0.34), 0x8a6a45)   // Schläger
         ]), keeperMat);
-        m.position.set(sx * (GOAL_X - 0.28), ICE_Y, 0); m.castShadow = true; g.add(m);
+        m.position.set(sx * (GOAL_X - 0.28), ICE_Y, 0); m.castShadow = true; m.userData.keep = true; m.userData.noLod = true; g.add(m);
         return { mesh: m, sx, z: 0 };
     });
 
@@ -130,11 +132,11 @@ export function makeIceRink() {
     const rink = {
         hw: HW, hd: HD, iceY: ICE_Y, gate: GATE, goals: 0, onGoal: null, puck,
         step(dt) {
+            const px0 = puck.x, pz0 = puck.z;                    // Lage vor dem Schritt (Tor- und Torhüterlinie)
             if (puck.wait > 0) {                                  // nach einem Tor: kurz liegen lassen, dann Anstoß
                 puck.wait -= dt;
                 if (puck.wait <= 0) { puck.x = 0; puck.z = 0; puck.vx = 0; puck.vz = 0; }
             } else {
-                const px0 = puck.x;
                 puck.x += puck.vx * dt; puck.z += puck.vz * dt;
                 const k = Math.exp(-0.42 * dt); puck.vx *= k; puck.vz *= k;
                 // Tor: über die Torlinie zwischen den Pfosten, von vorn
@@ -149,14 +151,24 @@ export function makeIceRink() {
                 if (Math.abs(puck.x) > lx) { puck.x = Math.sign(puck.x) * lx; puck.vx *= -0.7; }
                 if (Math.abs(puck.z) > lz) { puck.z = Math.sign(puck.z) * lz; puck.vz *= -0.7; }
             }
-            // Torhüter schieben sich vor den Puck – nicht allzu flink
+            // Torhüter schieben sich vor den Puck – nicht allzu flink. (Dez. 2026: vorher deckten sie bis ±0,8 ab, das Tor reicht
+            // aber nur bis ±0,645 – wer Zeit hatte, sich hinzustellen, hielt ALLES; Tore fielen nur, wenn der Puck bei ruckelnder
+            // Bildrate durch ihn hindurchsprang.) Jetzt: geprüft wird, ob der Puck die Linie des Torhüters kreuzt, und gehalten
+            // wird nur mit einer Wahrscheinlichkeit – mittig und langsam fast immer, scharf und in die Ecke selten.
             for (const kp of keepers) {
-                const near = (puck.x * kp.sx) > 0, want = near && puck.wait <= 0 ? Math.max(-0.5, Math.min(0.5, puck.z)) : 0;
-                kp.z += Math.max(-1.5 * dt, Math.min(1.5 * dt, want - kp.z));
+                const near = (puck.x * kp.sx) > 0, want = near && puck.wait <= 0 ? Math.max(-0.42, Math.min(0.42, puck.z)) : 0;
+                kp.z += Math.max(-1.15 * dt, Math.min(1.15 * dt, want - kp.z));
                 kp.mesh.position.z = kp.z;
                 const kx = kp.sx * (GOAL_X - 0.28);
-                if (puck.wait <= 0 && Math.abs(puck.x - kx) < 0.2 && Math.abs(puck.z - kp.z) < 0.3 && puck.vx * kp.sx > 0) {
-                    puck.vx *= -0.55; puck.vz += (puck.z - kp.z) * 4; puck.x = kx - kp.sx * 0.21;           // gehalten: prallt zurück
+                if (puck.wait <= 0 && puck.vx * kp.sx > 0 && (px0 - kx) * kp.sx < 0 && (puck.x - kx) * kp.sx >= 0) {
+                    const f = (kx - px0) / ((puck.x - px0) || 1e-6), zc = pz0 + (puck.z - pz0) * f;      // wo der Puck die Linie kreuzt
+                    const off = Math.abs(zc - kp.z), spd = Math.hypot(puck.vx, puck.vz);
+                    if (off < 0.3) {
+                        const save = Math.max(0.12, Math.min(0.8, 0.8 - off * 1.6 - Math.max(0, spd - 8) * 0.05));
+                        if (Math.random() < save) {
+                            puck.vx *= -0.55; puck.vz += (zc - kp.z) * 4; puck.x = kx - kp.sx * 0.21; puck.z = zc;   // gehalten: prallt zurück
+                        }
+                    }
                 }
             }
             puckMesh.position.x = puck.x; puckMesh.position.z = puck.z;

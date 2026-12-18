@@ -203,6 +203,7 @@ const TAPES = [
     // schräge Synths, lässiger Gesang – gejodelt wird dort nur in „Firn“) wechseln sich mit den älteren ab
     // „Funkhaus Lawine“ (Dez. 2026): Nu-Disco / French House mit Vocoder und Talkbox, polierter Studio-Klang
     { id: 'schneekristall', title: 'Schneekristall', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
+    { id: 'datenschnee', title: 'Datenschnee', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
     { id: 'gondeldub', title: 'Gondel-Dub', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'tiefschnee', title: 'Tiefschnee-Groove', artist: 'Kurbelkabine', in: ['build', 'menu'] },
@@ -221,6 +222,7 @@ const TAPES = [
     { id: 'gletscher', title: 'Gletscherstrom', artist: 'Kurbelkabine', in: ['build', 'menu'] },
     { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'], sig: true },      // Erkennungsstück: eröffnet jede Sitzung und den Vorspann
     { id: 'chromgipfel', title: 'Chromgipfel', artist: 'Funkhaus Lawine', in: ['ski', 'build'] },
+    { id: 'laserlift', title: 'Laserlift', artist: 'Funkhaus Lawine', in: ['ski', 'build'] },
     { id: 'bergfunk', title: 'Bergfunk', artist: 'Kabine 4', in: ['ski'] },
     { id: 'bassgipfel', title: 'Bassgipfel', artist: 'Kurbelkabine', in: ['ski', 'build'] },
     { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },

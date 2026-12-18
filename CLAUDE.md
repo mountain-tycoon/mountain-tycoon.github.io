@@ -973,6 +973,9 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (gefilterter French House, Vocoder-Chor, `V3B`), `nachtgondel` (verträumter Funk mit Talkbox, `V3C`). Live gespielte Disco-Funk-Band,
   Rhythmusgitarre, Analog-Synths, polierter Studio-Klang: statt `SIG` nur das Zithermotiv (`SIGF`), Stimme `FH` (Vocoder/Talkbox).
   Wie immer nur Stilwörter, KEIN Bandname im Prompt. Je 90 s, weit vorn in `TAPES`. Gehört hat sie hier niemand – Urteil einholen.
+  Zwei weitere (18. Dez., Urteil: „ganz gut“, Wunsch: mehr verzerrte Stimme, elektronischer): `datenschnee` (`V3D`) und `laserlift` (`V3E`) mit
+  Stimme `FH2` (stark verzerrter Roboter-Vocoder, zerhackte Talkbox), Drumcomputer, verzerrter Analog-/Acid-Bass, pumpende Seitenkette.
+  Texte gegenlesen: keine Zeile, die an Titel der Vorbild-Band erinnert (eine solche Zeile in „Laserlift“ wurde ersetzt und neu erzeugt).
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
@@ -1681,3 +1684,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Baum-Effekte: die Automatik schaltet `setTreeFx` nur noch AB, nie wieder an (jeder Wechsel übersetzt Shader neu, `treeFxNow`).
   Echte Bildrate auf Handy/Tablet hier NICHT messbar; im Software-Zeichner erscheint nach `noRender(false)` gelegentlich ein
   schwarzes Rechteck – keine ungültigen Matrizen in der Szene, Ursache offen, im Spiel nie gemeldet.
+- **Spielwichtige Kleinteile** (Dez. 2026, Klage: „beim Biathlon sehe ich die Scheiben nicht mehr, beim Eishockey keine Tore mehr –
+  so kommt man nicht ins nächste Level“): (1) `bakeBuilding` verschmilzt jedes Teil ohne `userData`, das sich bei seiner PROBE nicht
+  bewegt – die Biathlon-Scheiben (Treffer färben sie erst später um) und Puck und Torhüter (ruhen bei der Probe) wurden mitverschmolzen;
+  Treffer und Puck bewegten danach nur noch abgehängte Kopien, sichtbar blieb eine eingefrorene. Jetzt tragen sie `userData.keep` UND
+  `userData.noLod`. Wer etwas baut, das die Spiellogik später ändert, ohne dass `update`/`setNight` es bei der Probe bewegt: `keep` setzen.
+  (2) `Lod3D.js` lässt `noLod`-Teile (samt Unterbaum) nie aus und zeigt bei engem Bildwinkel (Zielfernrohr, `camera.fov < 30`) sofort
+  alles. (3) Torhüter (`IceRink3D.js`): deckte bis ±0,8 ab, das Tor reicht bis ±0,645 – er hielt ALLES, Tore fielen nur, wenn der Puck bei
+  ruckelnder Bildrate durch ihn hindurchsprang. Jetzt Kreuzungsprüfung an seiner Linie und Halten mit Wahrscheinlichkeit (mittig/langsam
+  bis 80 %, Ecke/scharf bis 12 %), etwas langsamer und schmaler. Gemessen: mittig 20–35 %, Ecken 55–85 % Tore; mit der Spielfigur Tore.
+- **Biathlon-Publikum an der Strecke** (`makeTrackCrowd` in `RaceCourse3D.js`, in `venueDress`): am Wettkampftag stehen Zuschauer zusätzlich
+  beidseits des Rundkurses (`b.bia.lap`) und außen an der Strafrunde (`b.bia.pen`), mit Banden und Fahnen; nicht auf Piste, Wasser,
+  Bauplatz oder der eigenen Spur. Alle Zuschauer EIN Instanz-Netz. Prüfen: `__mtCam.venue('biathlon', true)`.

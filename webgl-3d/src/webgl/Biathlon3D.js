@@ -57,7 +57,7 @@ export function makeBiathlonRange() {
             const dx = lx + (i - 2) * DISC_GAP;
             if (lane === 0) {
                 const m = new THREE.Mesh(new THREE.CircleGeometry(DISC_R, 20), discOff);
-                m.position.set(dx, 1.02, TARGET_Z + 0.05);
+                m.position.set(dx, 1.02, TARGET_Z + 0.05); m.userData.noLod = true; m.userData.keep = true;   // spielwichtig: nie auslassen und NICHT verschmelzen (bakeBuilding – sonst trafen Treffer abgehängte Kopien und die Scheiben fehlten)
                 g.add(m); targets.push(m);
             } else add('dark', new THREE.CircleGeometry(DISC_R, 14), dx, 1.02, TARGET_Z + 0.05);
         }

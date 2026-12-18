@@ -289,6 +289,58 @@ export function makeVenueDressing(R, ground, skip, text) {
 const CROWD_COLS = [0xe11d48, 0x2563eb, 0xfacc15, 0x10b981, 0xf97316, 0xf1f5f9, 0x7c3aed, 0x0ea5e9];
 
 /**
+ * Zuschauer ENTLANG einer Strecke (Biathlon-Rundkurs und Strafrunde, Dez. 2026 – Wunsch: „die Zuschauer sollen sich an der
+ * gesamten Langlaufstrecke aufstellen“). `lines` = [{ pts: [{x, z}…] (Weltkoordinaten), sides: [-1, 1] oder [1], dens: 0…1 }];
+ * Zuschauer stehen in lockerer Reihe `off` neben der Spur, dazu Werbebanden alle paar Meter. `ground(x, z)` = Bodenhöhe (Welt),
+ * `skip(x, z)` = dort steht niemand (Piste, Wasser, Gebäude). Alle Zuschauer sind EIN Instanz-Netz.
+ */
+export function makeTrackCrowd(lines, ground, skip) {
+    const g = new THREE.Group(), at = [], boards = [];
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const L of lines) {
+        const P = L.pts; if (!P || P.length < 2) continue;
+        // gleichmäßig nachrastern: alle 0,75 Einheiten ein Platz
+        let acc = 0, bAcc = 0;
+        for (let i = 1; i < P.length; i++) {
+            const ax = P[i - 1].x, az = P[i - 1].z, dx = P[i].x - ax, dz = P[i].z - az, len = Math.hypot(dx, dz);
+            if (len < 1e-4) continue;
+            const nx = dz / len, nz = -dx / len;
+            for (let u = (0.75 - acc) % 0.75; u < len; u += 0.75) {
+                const x = ax + dx * u / len, z = az + dz * u / len;
+                for (const sd of L.sides) {
+                    if (rnd() > (L.dens ?? 0.7)) continue;
+                    const off = (L.off || 2.3) + rnd() * 0.5, px = x + nx * off * sd, pz = z + nz * off * sd;
+                    if (skip(px, pz)) continue;
+                    at.push([px, ground(px, pz), pz]);
+                    if (rnd() < 0.35) { const o2 = off + 0.75, qx = x + nx * o2 * sd, qz = z + nz * o2 * sd; if (!skip(qx, qz)) at.push([qx, ground(qx, qz), qz]); }   // zweite Reihe
+                }
+            }
+            acc = (acc + len) % 0.75;
+            // Banden außen, je rund 5 Einheiten ein Stück mit Lücke
+            bAcc += len;
+            if (bAcc > 5.2 && L.boards !== false) {
+                bAcc = 0;
+                const sd = L.sides[0], o = (L.off || 2.3) - 0.6;
+                const p0x = P[i - 1].x + nx * o * sd, p0z = P[i - 1].z + nz * o * sd, p1x = P[i].x + nx * o * sd, p1z = P[i].z + nz * o * sd;
+                if (!skip((p0x + p1x) / 2, (p0z + p1z) / 2)) boards.push([[p0x, ground(p0x, p0z) + 0.1, p0z], [p1x, ground(p1x, p1z) + 0.1, p1z]]);
+            }
+        }
+    }
+    const flags = boards.filter((q, k) => k % 2 === 0).map(q => [q[0][0], q[0][1] - 0.1, q[0][2]]);     // Fahne an jeder zweiten Bande
+    if (boards.length) g.add(eventKit({ boards, masts: [], flags, screen: null }));
+    const crowd = new THREE.InstancedMesh(crowdGeo(), CROWD_MAT, Math.max(1, at.length)), col = new THREE.Color(), mtx = new THREE.Matrix4();
+    crowd.count = at.length;
+    for (let i = 0; i < at.length; i++) crowd.setColorAt(i, col.set(CROWD_COLS[(i * 7 + (i >> 2)) % CROWD_COLS.length]));
+    crowd.frustumCulled = false; g.add(crowd);
+    g.userData.update = (t) => {
+        for (let i = 0; i < at.length; i++) { const p = at[i]; mtx.makeTranslation(p[0], p[1] + Math.max(0, Math.sin(t * 5 + i * 1.7)) * (i % 3 === 0 ? 0.14 : 0.04), p[2]); crowd.setMatrixAt(i, mtx); }
+        crowd.instanceMatrix.needsUpdate = true;
+    };
+    g.userData.update(0); g.userData.count = at.length;
+    return g;
+}
+
+/**
  * Wettkampfstrecke bauen.
  * @param {string} type      'race_sl' | 'race_gs' | 'race_dh'
  * @param {object} [o]

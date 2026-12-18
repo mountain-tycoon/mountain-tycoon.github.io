@@ -45,6 +45,14 @@ V3B = ('[intro]\nChrome peak, chrome peak\n\n[verse]\nHigher, faster, colder, br
        '[instrumental break]\n\n[chorus]\nChrome peak, ride the line\nChrome peak, feel it shine\n\n[outro]\nChrome peak')
 V3C = ('[intro]\nGon-do-la, gon-do-la\n\n[instrumental]\n\n[chorus]\nOoh, night gondola\nFloating over town\nOoh, night gondola\nNever coming down\n\n'
        '[instrumental break]\n\n[chorus]\nOoh, night gondola\nFloating over town\n\n[outro]\nGon-do-la')
+# Nachtrag (Urteil des Nutzers zu Funkhaus Lawine: „ganz gut“, Wunsch: noch zwei mit mehr verzerrter Stimme, elektronischer)
+FH2 = 'heavily distorted robotic vocoder male vocals, bitcrushed talk box, filtered robot voice, '
+V3D = ('[intro]\nSystem on, system on\n\n[verse]\nCircuit mountain, silver line\nData snowing all the time\nRobot skiers in a row\nCounting down to let it go\n\n'
+       '[chorus]\nDigital, digital snow\nMove your body, here we go\nDigital, digital snow\nFeel the voltage, feel the glow\n\n'
+       '[instrumental break]\n\n[chorus]\nDigital, digital snow\nMove your body, here we go\n\n[outro]\nSystem off')
+V3E = ('[intro]\nLaser, laser, laser\n\n[verse]\nNeon gondola, high voltage\nRiding up the frozen edge\n\n'
+       '[chorus]\nLaser lift, take me higher\nElectric snow, wired fire\nLaser lift, take me higher\nRound and round along the wire\n\n'
+       '[instrumental break]\n\n[chorus]\nLaser lift, take me higher\nElectric snow, wired fire\n\n[outro]\nLaser, laser')
 T = {
     'almtape':     (SIG + 'lo-fi chillhop instrumental, mellow rhodes electric piano, soft boom bap drums, round warm bass, relaxed, snowy mountain morning, 84 bpm', INS),
     'sennerin':    (SIG + 'lo-fi hip hop instrumental, chopped accordion sample, dusty boom bap drums, upright bass, cowbell, laid back, cozy, 80 bpm', INS),
@@ -77,6 +85,8 @@ T = {
     'schneekristall': (SIGF + FH + 'french house, nu-disco, live disco funk band, tight funky rhythm guitar, groovy live bass guitar, live drums four on the floor, lush analog synth pads, polysynth arpeggio, smooth 70s soul groove, glossy high fidelity studio production, warm, catchy, 116 bpm', V3A),
     'chromgipfel':    (SIGF + FH + 'filtered french house, disco house, sidechain pumping, filter sweeps, chopped disco sample, punchy four on the floor kick, funky slap bass, bright analog synth lead, robotic chant hook, crisp polished production, energetic, 122 bpm', V3B),
     'nachtgondel':    (SIGF + FH + 'dreamy nu-disco, smooth funk ballad, talk box lead melody, warm rhodes electric piano, soft live drums, round fretless bass, lush string section, analog synth swells, night drive mood, polished, 104 bpm', V3C),
+    'datenschnee':    (SIGF + FH2 + 'electro french house, robotic electro funk, gritty distorted analog synth bass, punchy 909 drum machine, heavy sidechain pumping, filter sweeps, arpeggiator, chopped vocal stutters, sharp synth stabs, futuristic, energetic, 124 bpm', V3D),
+    'laserlift':      (SIGF + FH2 + 'electro house, electronic dance, distorted acid bassline, saw synth lead riff, robotic chant hook, four on the floor 909 kick, snare rolls build up, big drop, glitch edits, bright and loud, 126 bpm', V3E),
     'stubenbeat':  (SIG + 'lo-fi polka beat, accordion, alpine yodeling vocals, boom bap drums with oom-pah bass, tuba, cheerful, mountain hut party, 108 bpm', YO),
 }
 

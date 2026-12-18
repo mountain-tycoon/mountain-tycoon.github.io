@@ -64,7 +64,7 @@ export function createLod(scene, camera, { guests }) {
         if (!stack) { stack = scene.children.slice(); next = []; }
         for (let n = SCAN_N; n > 0 && stack.length; n--) {
             const o = stack.pop();
-            if (!o.visible || o.userData.lodFig || o === inst) continue;
+            if (!o.visible || o.userData.lodFig || o.userData.noLod || o === inst) continue;     // noLod: spielwichtig (Scheiben, Puck)
             if (o.isMesh && o.frustumCulled && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry && o.geometry.attributes.position) {
                 if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
                 const r = o.geometry.boundingSphere.radius; if (r > 1e-4 && r <= R_MAX) next.push(o);
@@ -105,7 +105,9 @@ export function createLod(scene, camera, { guests }) {
         else if (fps > 56.5) { relax += rawDt; if (relax > 6) st.load = Math.max(0, st.load - rawDt * 0.03); }      // nur langsam zurück, sonst pendelt es
         else relax = 0;
         const L = st.fix != null ? st.fix : st.load;
-        if (!st.on || hold) { if (st.hidden || st.far) showAll(); return; }
+        // Enger Bildwinkel (Zielfernrohr am Schießstand, Teleaufnahme): alles zeigen – reihum wieder eingeblendet hätte es
+        // im Visier Sekunden gedauert, und die Biathlon-Scheiben fehlten (Dez. 2026).
+        if (!st.on || hold || camera.fov < 30) { if (st.hidden || st.far) showAll(); return; }
         camera.getWorldPosition(cp);
         const focal = (window.innerHeight * 0.5) / Math.tan(camera.fov * Math.PI / 360);
         // ----- Kleinteile (reihum) -----
