@@ -32,6 +32,19 @@ MV2 = 'heavily distorted male vocals, bitcrushed megaphone voice, vocoder robot 
 V2I = ('[verse]\nPlastic island in a sea of snow\nSignal fading on the radio\nSynthetic seagulls over frozen foam\nThe cable car is my floating home\n\n[chorus]\nDrift away, on the white machine\nDrift away, through the static dream\nBeep beep beep, from the submarine\nDrift away, on the white machine\n\n[verse]\nRusty lighthouse on the glacier top\nThe tape keeps rolling and it never stops\n\n[chorus]\nDrift away, on the white machine\nDrift away, through the static dream\nBeep beep beep, from the submarine\nDrift away, on the white machine')
 V2J = ('[intro]\nCheck, check, one two\n\n[verse]\nBroken robot at the valley gate\nSelling tickets, always late\nPink flamingo on the chairlift seat\nNodding slowly to the crooked beat\n\n[chorus]\nWobble wobble, up the hill\nEverything is moving, I am standing still\nWobble wobble, up the hill\nBoom ka boom ka, what a thrill\n\n[instrumental break]\n\n[chorus]\nWobble wobble, up the hill\nEverything is moving, I am standing still\nWobble wobble, up the hill\nBoom ka boom ka, what a thrill')
 V2F = ('[intro]\nOh-oh, oh-oh\n\n[verse]\nSun goes down behind the ridge\nBass comes up across the bridge\n\n[chorus]\nOh-oh, the mountain glows\nOh-oh, and the bassline rolls\nOh-oh, the mountain glows\nOh-oh, here we go\n\n[instrumental break]\n\n[chorus]\nOh-oh, the mountain glows\nOh-oh, and the bassline rolls\nOh-oh, the mountain glows\nOh-oh, here we go\n\n[outro]\nOh-oh, oh-oh')
+# „Funkhaus Lawine“ (18. Dez., Wunsch: Stücke „in der Art“ einer bekannten French-House-Band, eher die neueren): NUR Stilwörter,
+# kein Bandname. Polierter Studio-Klang statt Lo-fi – deshalb nur das Zithermotiv aus SIG (SIGF), kein Rauschen, kein Knistern.
+SIGF = 'short plucked zither motif, '
+FH = 'robotic vocoder male vocals, talk box, '
+V3A = ('[verse]\nSilver valley, lights are low\nEvery chairlift moving slow\nFeel the bass beneath the snow\nCome on, come on, let it go\n\n'
+       '[chorus]\nShine on, mountain light\nWe keep gliding through the night\nShine on, crystal high\nCable cars across the sky\n\n'
+       '[instrumental break]\n\n[verse]\nGolden goggles, frozen air\nMusic floating everywhere\n\n'
+       '[chorus]\nShine on, mountain light\nWe keep gliding through the night\nShine on, crystal high\nCable cars across the sky\n\n[outro]\nShine on, shine on')
+V3B = ('[intro]\nChrome peak, chrome peak\n\n[verse]\nHigher, faster, colder, brighter\nTurn it up and hold on tighter\n\n'
+       '[chorus]\nChrome peak, ride the line\nChrome peak, feel it shine\nChrome peak, ride the line\nOne more turn, every time\n\n'
+       '[instrumental break]\n\n[chorus]\nChrome peak, ride the line\nChrome peak, feel it shine\n\n[outro]\nChrome peak')
+V3C = ('[intro]\nGon-do-la, gon-do-la\n\n[instrumental]\n\n[chorus]\nOoh, night gondola\nFloating over town\nOoh, night gondola\nNever coming down\n\n'
+       '[instrumental break]\n\n[chorus]\nOoh, night gondola\nFloating over town\n\n[outro]\nGon-do-la')
 T = {
     'almtape':     (SIG + 'lo-fi chillhop instrumental, mellow rhodes electric piano, soft boom bap drums, round warm bass, relaxed, snowy mountain morning, 84 bpm', INS),
     'sennerin':    (SIG + 'lo-fi hip hop instrumental, chopped accordion sample, dusty boom bap drums, upright bass, cowbell, laid back, cozy, 80 bpm', INS),
@@ -61,6 +74,9 @@ T = {
     'windrad':     (SIG + MV + 'downtempo alternative pop, trip hop, melancholic synth pop, deep dub bass, simple drum machine beat, detuned organ, sad falsetto hook, acoustic guitar strum, dreamy, bittersweet, catchy, 88 bpm', V2H),
     'plastikinsel': (SIG + MV2 + 'psychedelic alternative hip hop, electro funk, woozy detuned analog synths, squelchy synth bass, crunchy broken drum machine beat with swing, orchestral string stabs, steel drum melody, dub sirens, weird and dreamy, catchy hook, 98 bpm', V2I),
     'wackelbeat':  (SIG + MV2 + 'left field trip hop, glitchy off kilter boom bap beat, fat distorted sub bass, wonky toy piano, 8-bit arpeggio, brass stabs, scratching, dubby tape delay, quirky cartoonish groove, head nod, 90 bpm', V2J),
+    'schneekristall': (SIGF + FH + 'french house, nu-disco, live disco funk band, tight funky rhythm guitar, groovy live bass guitar, live drums four on the floor, lush analog synth pads, polysynth arpeggio, smooth 70s soul groove, glossy high fidelity studio production, warm, catchy, 116 bpm', V3A),
+    'chromgipfel':    (SIGF + FH + 'filtered french house, disco house, sidechain pumping, filter sweeps, chopped disco sample, punchy four on the floor kick, funky slap bass, bright analog synth lead, robotic chant hook, crisp polished production, energetic, 122 bpm', V3B),
+    'nachtgondel':    (SIGF + FH + 'dreamy nu-disco, smooth funk ballad, talk box lead melody, warm rhodes electric piano, soft live drums, round fretless bass, lush string section, analog synth swells, night drive mood, polished, 104 bpm', V3C),
     'stubenbeat':  (SIG + 'lo-fi polka beat, accordion, alpine yodeling vocals, boom bap drums with oom-pah bass, tuba, cheerful, mountain hut party, 108 bpm', YO),
 }
 

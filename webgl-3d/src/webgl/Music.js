@@ -201,10 +201,13 @@ export const MUSIC_SONG_COUNT = SONGS.length;
 const TAPES = [
     // Reihenfolge = Abspielfolge je Lage: die Stücke des Albums „Almrausch Tapes Vol. 2“ (erfundene Band „Kabine 4“: Dub-Bass, Melodica,
     // schräge Synths, lässiger Gesang – gejodelt wird dort nur in „Firn“) wechseln sich mit den älteren ab
+    // „Funkhaus Lawine“ (Dez. 2026): Nu-Disco / French House mit Vocoder und Talkbox, polierter Studio-Klang
+    { id: 'schneekristall', title: 'Schneekristall', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
     { id: 'gondeldub', title: 'Gondel-Dub', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'tiefschnee', title: 'Tiefschnee-Groove', artist: 'Kurbelkabine', in: ['build', 'menu'] },
     { id: 'talstation', title: 'Talstation', artist: 'Kabine 4', in: ['build', 'menu'] },
+    { id: 'nachtgondel', title: 'Nachtgondel', artist: 'Funkhaus Lawine', in: ['build', 'menu'] },
     { id: 'geisterbahn', title: 'Geistergondel', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
     { id: 'plastikinsel', title: 'Plastikinsel', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
     { id: 'abendrot', title: 'Abendrot', artist: 'Kabine 4', in: ['build', 'menu'] },
@@ -217,6 +220,7 @@ const TAPES = [
     { id: 'hackbrett', title: 'Hackbrett & Rhodes', artist: 'Gamsbart Crew', in: ['build', 'menu'] },
     { id: 'gletscher', title: 'Gletscherstrom', artist: 'Kurbelkabine', in: ['build', 'menu'] },
     { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', in: ['build', 'menu'], sig: true },      // Erkennungsstück: eröffnet jede Sitzung und den Vorspann
+    { id: 'chromgipfel', title: 'Chromgipfel', artist: 'Funkhaus Lawine', in: ['ski', 'build'] },
     { id: 'bergfunk', title: 'Bergfunk', artist: 'Kabine 4', in: ['ski'] },
     { id: 'bassgipfel', title: 'Bassgipfel', artist: 'Kurbelkabine', in: ['ski', 'build'] },
     { id: 'kantenstrom', title: 'Kantenstrom', artist: 'Kurbelkabine', in: ['ski'] },

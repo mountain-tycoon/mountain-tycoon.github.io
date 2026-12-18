@@ -968,6 +968,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (stark verzerrt, Megafon, Vocoder, Funkgerät). Je 90 s, Fahren und Aufbau. Gehört hat sie hier niemand – Urteil des Nutzers einholen.
   Verworfen (15. Dez., Urteil des Nutzers: „nicht gut“): drei Stücke „Kanal 9“ mit Sprechfunk-Stimme über Electrobeats – wieder entfernt.
   Funkgerät-Sprechgesang nicht noch einmal so versuchen.
+  Drei weitere (18. Dez., Urteil des Nutzers zur Richtung: „besser“, Wunsch: Stücke in der Art einer bekannten French-House-Band,
+  „eher die neuen Sachen“): erfundene Band „Funkhaus Lawine“ – `schneekristall` (Nu-Disco, Vocoder-Refrain, Text `V3A`), `chromgipfel`
+  (gefilterter French House, Vocoder-Chor, `V3B`), `nachtgondel` (verträumter Funk mit Talkbox, `V3C`). Live gespielte Disco-Funk-Band,
+  Rhythmusgitarre, Analog-Synths, polierter Studio-Klang: statt `SIG` nur das Zithermotiv (`SIGF`), Stimme `FH` (Vocoder/Talkbox).
+  Wie immer nur Stilwörter, KEIN Bandname im Prompt. Je 90 s, weit vorn in `TAPES`. Gehört hat sie hier niemand – Urteil einholen.
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
