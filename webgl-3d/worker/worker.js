@@ -25,17 +25,23 @@
 // PUT  /admin/accounts  (Admin) {email, status}           → {ok, accounts}   approved|declined|pending|removed
 // POST /admin/reset     (Admin) {email}                   → {ok, code, accounts}
 // GET  /admin/logins    (Admin)                           → [{name, t, build}]
+// POST /ping            (x-token) {sid, sec, where}       → {ok}   Spielzeit dieser Sitzung (aktive Sekunden seit Seitenstart)
+// GET  /admin/activity  (Admin)                           → {users: [{name, role, last, total, days, hours, ses, played}], now}
 //
 // KV-Schlüssel: acc:<email> (Konto, öffentliche Felder zusätzlich als Metadaten), tok:<token>,
 // reg:<ticket>, progress:<konto>, save:<konto>:<level> (Spielstand, Kurzfassung als Metadaten),
-// rows (Anmeldeprotokoll), fail:<kennung>:<ip>, regs:<tag>.
+// rows (Anmeldeprotokoll), fail:<kennung>:<ip>, regs:<tag>, act:<konto> (Spielzeit je Tag/Stunde, letzte Sitzungen).
 
-const SERVER_V = 2;
+const SERVER_V = 3;
 const MAX_SAVE_BYTES = 400000;            // ein Spielstand ist ein paar Kilobyte groß – das ist reichlich Luft
 const TOKEN_TTL = 60 * 60 * 24 * 60;      // eine Anmeldung gilt 60 Tage
 const TICKET_TTL = 60 * 60 * 24 * 30;     // so lange fragt die Seite nach der Freischaltung
 const MAX_FAILS = 8, FAIL_TTL = 15 * 60;  // Fehlversuche je Kennung und Absender
 const MAX_REGS_PER_DAY = 200;             // schützt das kostenlose Schreibkontingent
+const ACT_DAYS = 120, ACT_SES = 60;       // Spielzeit: so viele Tage und Sitzungen bleiben je Konto stehen
+const TZ = 'Europe/Berlin';
+const dayOf = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: TZ });                       // JJJJ-MM-TT
+const hourOf = (t) => +new Date(t).toLocaleString('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }) % 24;
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 const clean = (s, n) => String(s || '').trim().replace(/\s+/g, ' ').slice(0, n);
@@ -269,6 +275,31 @@ async function route(req, env, send) {
     return send({ ok: true, t });
   }
 
+  // Spielzeit: die Seite meldet alle paar Minuten, wie viele Sekunden sie in dieser Sitzung (sid) aktiv war.
+  // Gezählt wird nur der Zuwachs seit der letzten Meldung – doppelte Meldungen schaden nicht. Je Meldung EIN Schreibzugriff.
+  if (m === 'POST' && path === '/ping') {
+    if (!s) return need();
+    const b = await body();
+    const sid = clean(b.sid, 40), sec = Math.max(0, Math.min(86400, Math.round(+b.sec || 0))), where = clean(b.where, 40);
+    if (!sid) return send({ error: 'sid fehlt' }, 400);
+    const key = 'act:' + s.key, now = Date.now();
+    const a = await getJSON(key, null) || { days: {}, hours: Array(24).fill(0), ses: [], total: 0 };
+    let se = a.ses.find((x) => x.sid === sid);
+    const add = Math.min(900, Math.max(0, sec - (se ? se.sec : 0)));       // höchstens 15 Minuten je Meldung
+    if (!se) { se = { sid, from: now - sec * 1000, to: now, sec: 0, where: {} }; a.ses.push(se); }
+    if (!add && se.to > now - 60000) return send({ ok: true });
+    se.sec += add; se.to = now;
+    if (where) se.where[where] = (se.where[where] || 0) + add;
+    const d = dayOf(now);
+    a.days[d] = (a.days[d] || 0) + add;
+    a.hours[hourOf(now)] += add;
+    a.total += add; a.last = now; a.name = s.name; a.role = s.role;
+    const keep = Object.keys(a.days).sort().slice(-ACT_DAYS); a.days = Object.fromEntries(keep.map((k) => [k, a.days[k]]));
+    while (a.ses.length > ACT_SES) a.ses.shift();
+    await kv.put(key, JSON.stringify(a), { metadata: { last: now, total: a.total } });
+    return send({ ok: true });
+  }
+
   // ---- Verwaltung
   if (!path.startsWith('/admin/')) return send({ error: 'unbekannt' }, 404);
   if (!s || s.role !== 'admin') return send({ error: 'nur für den Admin' }, s ? 403 : 401);
@@ -280,7 +311,7 @@ async function route(req, env, send) {
     if (!acc) return send({ error: 'Konto nicht gefunden' }, 404);
     const status = String(b.status || '');
     if (status === 'removed') {
-      await kv.delete('acc:' + norm(acc.email)); await kv.delete('progress:' + norm(acc.email));
+      await kv.delete('acc:' + norm(acc.email)); await kv.delete('progress:' + norm(acc.email)); await kv.delete('act:' + norm(acc.email));
       for (const k of await listAll('save:' + norm(acc.email) + ':')) await kv.delete(k.name);   // Spielstände gehen mit
       return send({ ok: true, accounts: await listAccounts(null, acc.email) });
     }
@@ -301,5 +332,25 @@ async function route(req, env, send) {
     return send({ ok: true, code, accounts: await listAccounts(acc) });
   }
   if (m === 'GET' && path === '/admin/logins') return send(await getJSON('rows', []));
+  // Spielzeit aller Konten; dazu die Spielzeit aus den Spielständen (die gibt es auch für die Zeit vor der Zeitmessung).
+  if (m === 'GET' && path === '/admin/activity') {
+    const played = {}, names = {};
+    for (const k of await listAll('save:')) {
+      const [, who, lv] = k.name.match(/^save:(.+):([^:]+)$/) || [];
+      const md = k.metadata || {};
+      if (!who || lv === '_outfit' || md.deleted || !md.sum) continue;
+      (played[who] = played[who] || {})[lv] = md.sum.played || 0;
+    }
+    for (const k of await listAll('acc:')) if (k.metadata) names[k.name.slice(4)] = `${k.metadata.first} ${k.metadata.last}`.trim();
+    const users = [];
+    for (const k of await listAll('act:')) {
+      const who = k.name.slice(4), a = await getJSON(k.name, null);
+      if (!a) continue;
+      users.push({ key: who, name: names[who] || a.name, role: a.role, last: a.last, total: a.total, days: a.days, hours: a.hours, ses: a.ses.slice(-25).map(({ from, to, sec, where }) => ({ from, to, sec, where })), played: played[who] || {} });
+      delete played[who];
+    }
+    for (const [who, p] of Object.entries(played)) users.push({ key: who, name: names[who] || who, role: 'user', last: 0, total: 0, days: {}, hours: Array(24).fill(0), ses: [], played: p });
+    return send({ users: users.map(({ key, ...u }) => u), now: Date.now(), today: dayOf(Date.now()) });
+  }
   return send({ error: 'unbekannt' }, 404);
 }

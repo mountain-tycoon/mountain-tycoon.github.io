@@ -50,6 +50,15 @@ FH2 = 'heavily distorted robotic vocoder male vocals, bitcrushed talk box, filte
 V3D = ('[intro]\nSystem on, system on\n\n[verse]\nCircuit mountain, silver line\nData snowing all the time\nRobot skiers in a row\nCounting down to let it go\n\n'
        '[chorus]\nDigital, digital snow\nMove your body, here we go\nDigital, digital snow\nFeel the voltage, feel the glow\n\n'
        '[instrumental break]\n\n[chorus]\nDigital, digital snow\nMove your body, here we go\n\n[outro]\nSystem off')
+# Zweiter Nachtrag (19. Dez., Urteil: „melodischer, Stimme verzerrter, weniger Technoschranz“; „Datenschnee“ verworfen):
+# stark verzerrte Roboterstimme, aber sie SINGT eine Melodie; warme Harmonien, Groove statt Brett.
+FH3 = 'heavily distorted robotic vocoder male lead vocals singing a sweet melody, saturated talk box, harmonized robot choir, '
+V3F = ('[intro]\nOoh, ooh, starlight\n\n[verse]\nWhen the last lift stops and the valley sleeps\nI can hear the snow and the secrets it keeps\nEvery little light is a song to me\nSinging down the mountain to the sea\n\n'
+       '[chorus]\nStarlight piste, carry me down\nSilver and gold over the town\nStarlight piste, don\'t let me go\nDancing alone in the falling snow\n\n'
+       '[instrumental break]\n\n[chorus]\nStarlight piste, carry me down\nSilver and gold over the town\nStarlight piste, don\'t let me go\nDancing alone in the falling snow\n\n[outro]\nOoh, ooh, starlight')
+V3G = ('[intro]\nLa la la, la la la\n\n[verse]\nYou and me on the morning chair\nPowder sparkling in the air\nHold my hand, the sun comes through\nEvery color feels brand new\n\n'
+       '[chorus]\nPowder heart, beating slow\nWarm inside the winter glow\nPowder heart, take it slow\nLove is melting all the snow\n\n'
+       '[instrumental break]\n\n[chorus]\nPowder heart, beating slow\nWarm inside the winter glow\nPowder heart, take it slow\nLove is melting all the snow\n\n[outro]\nLa la la, la la la')
 V3E = ('[intro]\nLaser, laser, laser\n\n[verse]\nNeon gondola, high voltage\nRiding up the frozen edge\n\n'
        '[chorus]\nLaser lift, take me higher\nElectric snow, wired fire\nLaser lift, take me higher\nRound and round along the wire\n\n'
        '[instrumental break]\n\n[chorus]\nLaser lift, take me higher\nElectric snow, wired fire\n\n[outro]\nLaser, laser')
@@ -85,7 +94,8 @@ T = {
     'schneekristall': (SIGF + FH + 'french house, nu-disco, live disco funk band, tight funky rhythm guitar, groovy live bass guitar, live drums four on the floor, lush analog synth pads, polysynth arpeggio, smooth 70s soul groove, glossy high fidelity studio production, warm, catchy, 116 bpm', V3A),
     'chromgipfel':    (SIGF + FH + 'filtered french house, disco house, sidechain pumping, filter sweeps, chopped disco sample, punchy four on the floor kick, funky slap bass, bright analog synth lead, robotic chant hook, crisp polished production, energetic, 122 bpm', V3B),
     'nachtgondel':    (SIGF + FH + 'dreamy nu-disco, smooth funk ballad, talk box lead melody, warm rhodes electric piano, soft live drums, round fretless bass, lush string section, analog synth swells, night drive mood, polished, 104 bpm', V3C),
-    'datenschnee':    (SIGF + FH2 + 'electro french house, robotic electro funk, gritty distorted analog synth bass, punchy 909 drum machine, heavy sidechain pumping, filter sweeps, arpeggiator, chopped vocal stutters, sharp synth stabs, futuristic, energetic, 124 bpm', V3D),
+    'sternenpiste':   (SIGF + FH3 + 'melodic nu-disco, warm funk pop, catchy sing-along chorus, lush major seventh chords, rhodes electric piano, live funky bass guitar, groovy live drums, shimmering analog strings, rhythm guitar, soulful, uplifting, polished studio production, 112 bpm', V3F),
+    'pulverherz':     (SIGF + FH3 + 'dreamy melodic house, soft disco groove, romantic synth pop ballad, gentle analog arpeggios, warm pads, slow funky bassline, handclaps, glossy talk box hook, emotional, bittersweet, polished, 108 bpm', V3G),
     'laserlift':      (SIGF + FH2 + 'electro house, electronic dance, distorted acid bassline, saw synth lead riff, robotic chant hook, four on the floor 909 kick, snare rolls build up, big drop, glitch edits, bright and loud, 126 bpm', V3E),
     'stubenbeat':  (SIG + 'lo-fi polka beat, accordion, alpine yodeling vocals, boom bap drums with oom-pah bass, tuba, cheerful, mountain hut party, 108 bpm', YO),
 }

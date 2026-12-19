@@ -212,6 +212,25 @@ r = await call('POST', '/auth', { body: { email: anna.email, password: annaPw3 }
 check('Anmeldung mit dem neuen Passwort', r.status === 200);
 userToken = r.data.token;
 
+console.log('\nSpielzeit (Zeitmessung)');
+{
+    const sid = 'test-' + run;
+    r = await call('POST', '/ping', { body: { sid, sec: 100 } });
+    check('Meldung ohne Anmeldung → 401', r.status === 401);
+    r = await call('POST', '/ping', { token: userToken, body: { sid, sec: 120, where: 'alpen' } });
+    check('erste Meldung', r.status === 200 && r.data.ok, JSON.stringify(r.data));
+    await call('POST', '/ping', { token: userToken, body: { sid, sec: 300, where: 'alpen' } });
+    await call('POST', '/ping', { token: userToken, body: { sid, sec: 300, where: 'alpen' } });      // doppelt: zählt nicht noch einmal
+    await call('POST', '/ping', { token: userToken, body: { sid: sid + 'b', sec: 60, where: 'menu' } });
+    r = await call('GET', '/admin/activity', { token: userToken });
+    check('Auswertung nur für den Admin', r.status === 403);
+    r = await call('GET', '/admin/activity', { token: adminToken });
+    const me = (r.data.users || []).find((u) => u.name === 'Anna Test');
+    check('Auswertung zählt Zuwachs je Sitzung', !!me && me.total === 360 && me.days[r.data.today] === 360 && me.ses.length === 2 && me.ses[0].sec === 300 && me.ses[0].where.alpen === 300, JSON.stringify(me));
+    check('Auswertung nennt Spielzeit aus den Spielständen', !!me && Object.keys(me.played || {}).length > 0 && !('key' in me) && !('email' in me), JSON.stringify(me && me.played));
+    check('Stundenverteilung', !!me && me.hours.length === 24 && me.hours.reduce((a, b) => a + b, 0) === 360);
+}
+
 console.log('\nAbmelden, Sperren, Entfernen');
 r = await call('POST', '/logout', { token: codeToken });
 r = await call('GET', '/me', { token: codeToken });

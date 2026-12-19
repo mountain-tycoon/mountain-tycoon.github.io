@@ -95,4 +95,7 @@ export const api = {
     adminSetStatus: (email, status) => call('/admin/accounts', { method: 'PUT', auth: true, body: { email, status } }),
     adminReset: (email) => call('/admin/reset', { method: 'POST', auth: true, body: { email } }),
     adminLogins: () => call('/admin/logins', { auth: true }),
+    /** Spielzeit dieser Sitzung (siehe activity.js) */
+    ping: (body, keepalive = false) => call('/ping', { method: 'POST', auth: true, body, keepalive }),
+    adminActivity: () => call('/admin/activity', { auth: true }),
 };

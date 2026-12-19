@@ -8,6 +8,7 @@ import AccountBar from './auth/AccountBar.jsx';
 import { api, authEnabled, getSession, clearSession } from './auth/authClient';
 import { syncProgress, installProgressSync } from './auth/progressSync';
 import { syncOutfit, installOutfitSync } from './auth/outfitSync';
+import { installActivity, setWhere } from './auth/activity';
 import { canSave, loadBestSave, discardSave } from './savegames';
 import { checkForNewBuild } from './buildInfo';
 import { CAMPAIGN_LEVELS } from './constants/campaign';
@@ -45,6 +46,8 @@ const App = () => {
   // Jeden neuen Kampagnen-Fortschritt ans Konto melden.
   useEffect(() => installProgressSync(), []);
   useEffect(() => installOutfitSync(), []);
+  useEffect(() => installActivity(), []);
+  useEffect(() => { setWhere(activeLevel ? activeLevel.id : 'menu'); }, [activeLevel]);
   // Anmeldung prüfen und den Fortschritt mit dem Konto abgleichen.
   useEffect(() => {
     if (!authEnabled() || !account) return undefined;

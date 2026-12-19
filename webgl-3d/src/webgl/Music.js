@@ -20,6 +20,7 @@
 // damit sich Pegel ohne Lautsprecher prüfen lassen (tools/musictest.html). `music` ist die eine Instanz
 // des Spiels: `music.set({ mode, level, day, intensity, air, crash, tense })`.
 // ============================================================
+import { albumOf } from './Albums.js';
 
 const KEY_ON = 'mt.music', KEY_VOL = 'mt.musicVol';
 
@@ -203,12 +204,13 @@ const TAPES = [
     // schräge Synths, lässiger Gesang – gejodelt wird dort nur in „Firn“) wechseln sich mit den älteren ab
     // „Funkhaus Lawine“ (Dez. 2026): Nu-Disco / French House mit Vocoder und Talkbox, polierter Studio-Klang
     { id: 'schneekristall', title: 'Schneekristall', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
-    { id: 'datenschnee', title: 'Datenschnee', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
+    { id: 'sternenpiste', title: 'Sternenpiste', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
     { id: 'gondeldub', title: 'Gondel-Dub', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'tiefschnee', title: 'Tiefschnee-Groove', artist: 'Kurbelkabine', in: ['build', 'menu'] },
     { id: 'talstation', title: 'Talstation', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'nachtgondel', title: 'Nachtgondel', artist: 'Funkhaus Lawine', in: ['build', 'menu'] },
+    { id: 'pulverherz', title: 'Pulverherz', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
     { id: 'geisterbahn', title: 'Geistergondel', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
     { id: 'plastikinsel', title: 'Plastikinsel', artist: 'Kabine 4', in: ['build', 'menu', 'ski'] },
     { id: 'abendrot', title: 'Abendrot', artist: 'Kabine 4', in: ['build', 'menu'] },
@@ -886,7 +888,7 @@ function createMusic() {
             if (nx) {
                 tapeFirst = false;
                 tape = nx; el.src = import.meta.env.BASE_URL + 'music/' + tape.id + '.mp3'; el.play().catch(() => {});
-                track = { title: tape.title, artist: tape.artist, kind: 'tape', n: tapeN, level: pending.level, seed: hashStr(tape.id) };
+                track = { title: tape.title, artist: tape.artist, kind: 'tape', n: tapeN, level: pending.level, seed: hashStr(tape.id), id: tape.id, album: albumOf(tape.id).title, albumId: albumOf(tape.id).id };
                 for (const f of trackL) f(track);
             } else tape = null;
         }

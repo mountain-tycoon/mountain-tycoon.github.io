@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './authClient';
 import { useEscape } from './useEscape';
+import ActivityView from './ActivityView';
 import './AuthGate.css';
 
 const STATUS_LABEL = { pending: 'Wartet', approved: 'Freigeschaltet', declined: 'Gesperrt' };
@@ -13,7 +14,7 @@ const buildDay = (b) => (/^\d{12,14}$/.test(b || '') ? `${b.slice(6, 8)}.${b.sli
  * Passwörter per Einmalcode zurücksetzen und die Anmeldungen ansehen.
  */
 const AdminPanel = ({ onClose, onPendingCount }) => {
-    const [tab, setTab] = useState('accounts');    // 'accounts' | 'logins'
+    const [tab, setTab] = useState('accounts');    // 'accounts' | 'activity' | 'logins'
     const [accounts, setAccounts] = useState(null); // null = lädt
     const [logins, setLogins] = useState(null);
     const [err, setErr] = useState('');
@@ -80,6 +81,7 @@ const AdminPanel = ({ onClose, onPendingCount }) => {
                         <button type="button" role="tab" aria-selected={tab === 'accounts'} className={tab === 'accounts' ? 'on' : ''} onClick={() => setTab('accounts')}>
                             Konten{pending > 0 && <span className="ag-badge">{pending}</span>}
                         </button>
+                        <button type="button" role="tab" aria-selected={tab === 'activity'} className={tab === 'activity' ? 'on' : ''} onClick={() => setTab('activity')}>Aktivität</button>
                         <button type="button" role="tab" aria-selected={tab === 'logins'} className={tab === 'logins' ? 'on' : ''} onClick={() => setTab('logins')}>Anmeldungen</button>
                     </div>
                     <button type="button" className="ag-close" onClick={onClose} aria-label="Schließen">×</button>
@@ -130,6 +132,8 @@ const AdminPanel = ({ onClose, onPendingCount }) => {
                             </div>
                         </>
                     )}
+
+                    {tab === 'activity' && <ActivityView />}
 
                     {tab === 'logins' && (
                         <>

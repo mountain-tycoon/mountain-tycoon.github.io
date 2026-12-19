@@ -976,6 +976,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Zwei weitere (18. Dez., Urteil: „ganz gut“, Wunsch: mehr verzerrte Stimme, elektronischer): `datenschnee` (`V3D`) und `laserlift` (`V3E`) mit
   Stimme `FH2` (stark verzerrter Roboter-Vocoder, zerhackte Talkbox), Drumcomputer, verzerrter Analog-/Acid-Bass, pumpende Seitenkette.
   Texte gegenlesen: keine Zeile, die an Titel der Vorbild-Band erinnert (eine solche Zeile in „Laserlift“ wurde ersetzt und neu erzeugt).
+  19. Dez. (Urteil: „melodischer, Stimme verzerrter, weniger Technoschranz“): „Datenschnee“ entfernt; neu `sternenpiste` (`V3F`) und
+  `pulverherz` (`V3G`) – Stimme `FH3` (stark verzerrter Vocoder, der eine MELODIE singt, Roboterchor), warmer Nu-Disco/Melodic House statt
+  Brett. Keine harten Electro-/Acid-Begriffe mehr für diese Band. Gehört hat sie hier niemand – Urteil einholen.
+- Alben und Cover (19. Dez., Wunsch: „bessere Covers im passenden Stil je Album und Interpret“; `src/webgl/Albums.js`): `ALBUMS` ordnet
+  jedes Stück einem Album zu (Funkhaus Lawine „Chromgipfel“, Kabine 4 „Gondel-Dub“ = Vol. 2 und „Plastikinsel“, Sennerin Beats
+  „Jodel-Tape“, Kurbelkabine „Höhenlinien“, DJ Almöhi „Neon-Alm“, Gamsbart Crew „Stubenbeats“), je Band ein eigener Bildstil
+  (`style`: Chromberg, Comic-Gondel mit vier Köpfen, Comic-Insel, Polaroid auf Packpapier, Höhenlinien, Synthwave, Holzstube).
+  `coverSVG(album)` = reines SVG, Ids je Album vorangestellt; im Spiel zeigt die Insel das Albumcover (`coverURL`, `track.album`).
+  Ein neues Stück: in `TAPES` UND in ein Album; ein neues Album braucht einen Stil (oder nimmt einen vorhandenen).
 - Erkennungsstück und Vorspann (Dez. 2026): das „Jodel-Tape" trägt in `TAPES` `sig: true` – es ist das erste Stück jeder
   Sitzung. `music.play(id)` spielt ein bestimmtes aufgenommenes Stück als Nächstes. Der Vorspann
   (`components/menu/Intro.jsx`, in `App.jsx` über dem Menü): fünf Menüfotos vom Dunkel bis zum Sonnenaufgang, langsam
@@ -1046,8 +1055,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Regal; nichts wirft Schatten), das die Szene `BOSS_UP` über den Ort hängt – so läuft niemand durchs Bild (Wunsch des
   Nutzers) und durchs Fenster sieht man das Gebiet. Büro und Figur sind nur in der Einstellung `boss: true` sichtbar;
   `bossSpot` findet deshalb immer einen Platz. Offen: alle Gesichter haben dieselbe Grundform.
-- Album zum Anhören (Dez. 2026, Wunsch: „alle Songs zum Hören exportieren mit coolem Cover“; `tools/make-album.cjs`): liest `TAPES`,
-  zeichnet je Stück ein Cover im Kassetten-Stil (SVG → JPG, Farben aus der Id, Lage als Stimmung) und ein Albumcover, schreibt die
+- Album zum Anhören (Dez. 2026, Wunsch: „alle Songs zum Hören exportieren mit coolem Cover“; `tools/make-album.cjs`): liest `TAPES`
+  und `ALBUMS` (seit 19. Dez.: nach Alben gegliedert, je Album sein Cover aus `Albums.js`, Tags mit Album und Band) plus Sammelcover, schreibt die
   Hörseite `public/album/index.html` (live unter `/album/`: Liste, Spieler, Weiterschalten, Herunterladen – nutzt die Dateien aus
   `public/music/`) und mit Zielordner getaggte MP3s samt Cover und Wiedergabeliste. Nach neuen oder umbenannten Stücken neu laufen
   lassen: `NODE_PATH=$(npm root -g) node tools/make-album.cjs [zielordner]`.
@@ -1562,6 +1571,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `onReady`, dann nimmt `App.jsx` ihn weg. Der Balken nähert sich dem Ende nur an. Auf den Spielstand vom Konto wird
   höchstens 9 s gewartet.
 - Die Sandbox hat keinen Spielstand.
+
+## Verwaltung: Aktivität (Dez. 2026)
+- Wunsch des Nutzers: „sehen, wann wer online war und wie viel, und Grafiken, wie viel im Schnitt gespielt wird“. `src/auth/activity.js`
+  zählt aktive Sekunden (Seite sichtbar, Eingabe in den letzten 3 Min), meldet alle 4 Min und beim Verlassen `POST /ping {sid, sec,
+  where}` (where = 'menu' oder Level-Id, `setWhere` in `App.jsx`). Der Worker (ab `SERVER_V` 3) zählt nur den Zuwachs je Sitzung in
+  `act:<konto>`: Sekunden je Tag (Berliner Zeit, 120 Tage), je Stunde, letzte 60 Sitzungen. `GET /admin/activity` liefert das für alle,
+  dazu die Spielzeit aus den Spielständen (`sum.played` – gibt es auch für die Zeit vor der Messung). Reiter „Aktivität“ in der
+  Verwaltung (`ActivityView.jsx`): Kennzahlen, Säulen Spielzeit je Tag (30 Tage), Anteil je Uhrzeit, Spielerliste mit 14-Tage-Säulen,
+  aufklappbar Sitzungen und Spielzeit je Level. Ein Schreibzugriff je Meldung (rund 15 je Spielstunde – das freie KV-Kontingent hat
+  1.000 am Tag). Mit älterem Worker fragt die Seite gar nicht (Versionsprüfung). Tests: `node tools/authtest.mjs` (Abschnitt Spielzeit).
 
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
