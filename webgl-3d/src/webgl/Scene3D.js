@@ -6794,6 +6794,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
             // ===== BESUCHS-STATES (2D-Ziellogik): hinlaufen, einkehren/schlafen/Funpark =====
             if (g.state === 'walk' || g.state === 'visit') {
+                if (!g.walkTo || !g.walkFrom) { g.state = null; g.prog = 0; g._wq = false; continue; }   // ohne Ziel: neu einplanen statt abstürzen
                 if (g.state === 'walk') {
                     if (g._wq && ticketWait(g, t)) continue;            // steht in der Schlange vor der Kasse
                     // Gehtempo ist eine feste STRECKE pro Sekunde — ein langer
@@ -7179,6 +7180,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                             g.resumeRoute = r; g.resumeProg = g.prog;
                             const bp = near.mesh.position;
                             const gp2 = worldToGrid(bp.x, bp.z);
+                            // Ziel des Besuchs festhalten: der Besuchszweig liest walkTo/walkFrom. Seit die meisten Gäste den
+                            // Skipass mitbringen, sind viele nie zu Fuß gegangen und hatten kein walkTo – Absturz (Dez. 2026).
+                            g.walkTo = { gx: gp2.gx, gy: gp2.gy }; g.walkFrom = { gx, gy }; g.walkLen = 1;
+                            g.frontX = near.frontX ?? 0; g.frontY = near.frontY ?? 1; g.tgtR = near.radius || 2.5;
                             const wpv = wpTmp(gp2.gx, gp2.gy + 2.2);
                             g.mesh.position.set(wpv.x, wpv.y + 0.06, wpv.z);
                             ridePose(g.mesh, g.isBoarder);

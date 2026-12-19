@@ -1669,6 +1669,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Jetzt bringen 70 % den Pass schon mit (`PASS_ONLINE`, einmal je Figur beim ersten Einsatz, nur wenn eine Kasse in Reichweite und
   der Preis recht ist; bezahlt wird wie an der Kasse), und Wartende stehen als Schlange zu zweit (Kassenhalle zu viert) vor dem
   Schalter (`ticketWait`, Reihenfolge der Ankunft in `b._line`, bedient werden nur die vordersten; `g._wq`, `g._served`).
+  FOLGE (19. Dez., Absturz „undefined is not an object (S.walkTo.gx)“): Gäste, die nie zu Fuß gingen, haben kein `walkTo`; die
+  spontane Einkehr von der Piste aus (Zweig „piste“ → `state = 'visit'`) setzte es nicht, der Besuchszweig liest es aber. Jetzt setzt
+  die Einkehr `walkTo`/`walkFrom`/`front…`, und der Geh-/Besuchszweig plant ohne Ziel neu statt abzustürzen. Wer einen Gast in
+  `walk` oder `visit` schickt, ohne `sendWalk` zu nehmen, setzt `walkTo` und `walkFrom` selbst.
   (2) **Pistenraupen hingen bis 1,9 s:** `catPassable` verglich bei jedem Aufruf mit allen Gebäuden, die Wegsuche ruft es bis zu
   20.000-mal auf, und das alle 0,8 s bei unerreichbarem Ziel. Jetzt Belegungsraster (`bldFree`, neu gerechnet, wenn sich die
   Gebäudeliste ändert), `findPath` (`AccessPlanner.js`) mit festen Zahlenfeldern statt Text-Schlüsseln – gleiche Suchreihenfolge,
