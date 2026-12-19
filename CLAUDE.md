@@ -979,6 +979,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   19. Dez. (Urteil: „melodischer, Stimme verzerrter, weniger Technoschranz“): „Datenschnee“ entfernt; neu `sternenpiste` (`V3F`) und
   `pulverherz` (`V3G`) – Stimme `FH3` (stark verzerrter Vocoder, der eine MELODIE singt, Roboterchor), warmer Nu-Disco/Melodic House statt
   Brett. Keine harten Electro-/Acid-Begriffe mehr für diese Band. Gehört hat sie hier niemand – Urteil einholen.
+- Ohrwurm „Juchizer“ (19. Dez., Wunsch: „richtig ins Ohr fürs Album Jodel-Tape“; Text `YO2`): wie das Jodel-Tape, aber ein kurzes Jodelmotiv,
+  das im Refrain viermal kommt, Ruf und Antwort, Klatschen, Juchzer. Das GPU-Kontingent war aufgebraucht – erzeugt über den CPU-Space
+  (Ablauf wie in `call`, Eingaben: Beschreibung, Text, BPM, Dauer, Seed, Schritte 8, LoRA 'None (no LoRA)', LM-Modell), daher 35 s.
+  Gehört hat es hier niemand – Urteil einholen; bei Gefallen mit freiem GPU-Kontingent als 90-s-Fassung neu erzeugen.
 - Alben und Cover (19. Dez., Wunsch: „bessere Covers im passenden Stil je Album und Interpret“; `src/webgl/Albums.js`): `ALBUMS` ordnet
   jedes Stück einem Album zu (Funkhaus Lawine „Chromgipfel“, Kabine 4 „Gondel-Dub“ = Vol. 2 und „Plastikinsel“, Sennerin Beats
   „Jodel-Tape“, Kurbelkabine „Höhenlinien“, DJ Almöhi „Neon-Alm“, Gamsbart Crew „Stubenbeats“), je Band ein eigener Bildstil

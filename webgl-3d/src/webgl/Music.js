@@ -205,6 +205,7 @@ const TAPES = [
     // „Funkhaus Lawine“ (Dez. 2026): Nu-Disco / French House mit Vocoder und Talkbox, polierter Studio-Klang
     { id: 'schneekristall', title: 'Schneekristall', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
     { id: 'sternenpiste', title: 'Sternenpiste', artist: 'Funkhaus Lawine', in: ['build', 'menu', 'ski'] },
+    { id: 'juchizer', title: 'Juchizer', artist: 'Sennerin Beats', in: ['build', 'menu', 'ski'] },
     { id: 'gondeldub', title: 'Gondel-Dub', artist: 'Kabine 4', in: ['build', 'menu'] },
     { id: 'morgentau', title: 'Morgentau', artist: 'Sennerin Beats', in: ['build', 'menu'] },
     { id: 'tiefschnee', title: 'Tiefschnee-Groove', artist: 'Kurbelkabine', in: ['build', 'menu'] },
