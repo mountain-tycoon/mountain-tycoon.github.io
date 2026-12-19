@@ -62,7 +62,19 @@ V3G = ('[intro]\nLa la la, la la la\n\n[verse]\nYou and me on the morning chair\
 V3E = ('[intro]\nLaser, laser, laser\n\n[verse]\nNeon gondola, high voltage\nRiding up the frozen edge\n\n'
        '[chorus]\nLaser lift, take me higher\nElectric snow, wired fire\nLaser lift, take me higher\nRound and round along the wire\n\n'
        '[instrumental break]\n\n[chorus]\nLaser lift, take me higher\nElectric snow, wired fire\n\n[outro]\nLaser, laser')
+# Ohrwurm für das Album „Jodel-Tape“ (19. Dez., Wunsch: „richtig ins Ohr, richtiger Ohrwurm“): wie das Jodel-Tape, aber EIN kurzes
+# Jodelmotiv, das ständig wiederkehrt (Ruf – Antwort), Mitklatschen, Juchzer.
+YO2 = ('[intro]\nJo-di-ri, jo-di-ri, juhu!\n\n'
+       '[chorus]\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\n'
+       'Jo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nHol-la-di-ri, hol-la-di-ri, juhu!\n\n'
+       '[verse]\nLa-la-la, la-la-lei, up the hill and far away\nLa-la-la, la-la-lei, sunshine on the snow today\n\n'
+       '[chorus]\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\n'
+       'Jo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nHol-la-di-ri, hol-la-di-ri, juhu!\n\n'
+       '[instrumental break]\n\n'
+       '[chorus]\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\n'
+       'Jo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nHol-la-di-ri, hol-la-di-ri, juhu!\n\n[outro]\nJo-di-ri, juhu!')
 T = {
+    'juchizer':    (SIG + 'lo-fi chillhop, catchy alpine yodeling hook, cheerful yodel vocals, call and response, very catchy repetitive melody, sing-along chorus, handclaps, mellow rhodes, bouncy boom bap drums, warm round bass, whistle melody, playful, feel good, earworm, 90 bpm', YO2),
     'almtape':     (SIG + 'lo-fi chillhop instrumental, mellow rhodes electric piano, soft boom bap drums, round warm bass, relaxed, snowy mountain morning, 84 bpm', INS),
     'sennerin':    (SIG + 'lo-fi hip hop instrumental, chopped accordion sample, dusty boom bap drums, upright bass, cowbell, laid back, cozy, 80 bpm', INS),
     'hackbrett':   (SIG + 'chillhop instrumental, hammered dulcimer melody, jazzy rhodes chords, crisp boom bap drums, sub bass, sunny, head nodding, 88 bpm', INS),
