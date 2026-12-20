@@ -983,6 +983,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   das im Refrain viermal kommt, Ruf und Antwort, Klatschen, Juchzer. Das GPU-Kontingent war aufgebraucht – erzeugt über den CPU-Space
   (Ablauf wie in `call`, Eingaben: Beschreibung, Text, BPM, Dauer, Seed, Schritte 8, LoRA 'None (no LoRA)', LM-Modell), daher 35 s.
   Gehört hat es hier niemand – Urteil einholen; bei Gefallen mit freiem GPU-Kontingent als 90-s-Fassung neu erzeugen.
+- „Brummbär-Jodler“ und „Juchizer, Teil 2“ (20. Dez., Urteil zu „Juchizer“: „sehr gut“, Wunsch: noch so eins mit mehr Bass, fröhlich, sehr
+  tiefer Männerstimme, lang): `brummjodler` (Stimme `DV`, Text `YO3`, schwerer Sub-Bass, Tuba-Akzente) und `juchizer2` (zweite Aufnahme mit
+  den Angaben von `juchizer`, 90 s – eigene Melodie, NICHT die kurze, die dem Nutzer gefiel; die bleibt). Einträge in `T` mit `None` nehmen
+  die Angaben des Stücks ohne Ziffer. Am Ende der ACE-Step-Stücke stehen oft 3–5 s Stille – abschneiden und ausblenden.
 - Alben und Cover (19. Dez., Wunsch: „bessere Covers im passenden Stil je Album und Interpret“; `src/webgl/Albums.js`): `ALBUMS` ordnet
   jedes Stück einem Album zu (Funkhaus Lawine „Chromgipfel“, Kabine 4 „Gondel-Dub“ = Vol. 2 und „Plastikinsel“, Sennerin Beats
   „Jodel-Tape“, Kurbelkabine „Höhenlinien“, DJ Almöhi „Neon-Alm“, Gamsbart Crew „Stubenbeats“), je Band ein eigener Bildstil

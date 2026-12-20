@@ -15,7 +15,7 @@ export const ALBUMS = [
       tracks: ['plastikinsel', 'geisterbahn', 'wackelbeat', 'windrad', 'abendrot'] },
     { id: 'jodeltape', title: 'Jodel-Tape', artist: 'Sennerin Beats', year: 2026, style: 'polaroid',
       blurb: 'Lo-fi von der Alm: Zither, Knistern, Akkordeon-Schnipsel und der Jodler, mit dem alles anfing.',
-      tracks: ['jodeltape', 'juchizer', 'morgentau', 'sennerin', 'nacht'] },
+      tracks: ['jodeltape', 'juchizer', 'brummjodler', 'morgentau', 'juchizer2', 'sennerin', 'nacht'] },
     { id: 'hoehenlinien', title: 'Höhenlinien', artist: 'Kurbelkabine', year: 2026, style: 'topo',
       blurb: 'Melodischer Progressive House zum Fahren – lange Bögen, tiefer Bass, kalte Luft.',
       tracks: ['bassgipfel', 'tiefschnee', 'pulver', 'kantenstrom', 'gletscher'] },

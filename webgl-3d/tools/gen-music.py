@@ -73,7 +73,23 @@ YO2 = ('[intro]\nJo-di-ri, jo-di-ri, juhu!\n\n'
        '[instrumental break]\n\n'
        '[chorus]\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nJo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\n'
        'Jo-di-ri-di, jo-di-ri-di, hol-la-di-ri-o\nHol-la-di-ri, hol-la-di-ri, juhu!\n\n[outro]\nJo-di-ri, juhu!')
+# „Brummbär-Jodler“ (20. Dez., Urteil zu „Juchizer“: „sehr gut“, Wunsch: noch so eins, mehr Bass, fröhlich, sehr tiefe Männerstimme, lang)
+DV = 'very deep bass male vocals, low booming baritone bass singer, warm resonant chest voice yodel, male singer only, '
+YO3 = ('[intro]\nHo-di-o, bum bum, ho-di-o\n\n'
+       '[verse]\nDown in the valley where the big bass goes\nBoots on the floor and snow on my toes\nHo-di-o, ho-di-o, deep and low\n'
+       'Ho-di-o, ho-di-o, here we go\n\n'
+       '[chorus]\nHol-la-di-o, bum bum, hol-la-di-o\nHol-la-di-o, bum bum, hol-la-di-ri-o\n'
+       'Hol-la-di-o, bum bum, hol-la-di-o\nBrumm brumm brumm, juhu!\n\n'
+       '[verse]\nBig old bear on the mountain side\nDancing slow with a happy stride\nHo-di-o, ho-di-o, deep and low\n'
+       'Ho-di-o, ho-di-o, here we go\n\n'
+       '[chorus]\nHol-la-di-o, bum bum, hol-la-di-o\nHol-la-di-o, bum bum, hol-la-di-ri-o\n'
+       'Hol-la-di-o, bum bum, hol-la-di-o\nBrumm brumm brumm, juhu!\n\n'
+       '[instrumental break]\n\n'
+       '[chorus]\nHol-la-di-o, bum bum, hol-la-di-o\nHol-la-di-o, bum bum, hol-la-di-ri-o\n'
+       'Hol-la-di-o, bum bum, hol-la-di-o\nBrumm brumm brumm, juhu!\n\n[outro]\nHo-di-o, bum bum')
 T = {
+    'juchizer2':   None,   # zweite Aufnahme mit denselben Angaben wie 'juchizer' (90 s, eigene Melodie)
+    'brummjodler': (SIG + DV + 'cheerful lo-fi hip hop, heavy warm sub bass, deep bouncy bassline, catchy alpine yodel hook, happy feel good groove, handclaps, plucked zither riff, mellow rhodes, punchy boom bap drums, tuba bass accents, sing-along chorus, earworm, 92 bpm', YO3),
     'juchizer':    (SIG + 'lo-fi chillhop, catchy alpine yodeling hook, cheerful yodel vocals, call and response, very catchy repetitive melody, sing-along chorus, handclaps, mellow rhodes, bouncy boom bap drums, warm round bass, whistle melody, playful, feel good, earworm, 90 bpm', YO2),
     'almtape':     (SIG + 'lo-fi chillhop instrumental, mellow rhodes electric piano, soft boom bap drums, round warm bass, relaxed, snowy mountain morning, 84 bpm', INS),
     'sennerin':    (SIG + 'lo-fi hip hop instrumental, chopped accordion sample, dusty boom bap drums, upright bass, cowbell, laid back, cozy, 80 bpm', INS),
@@ -148,7 +164,7 @@ def main():
         if os.path.exists(mp3):
             continue
         try:
-            wav = call(*T[name])
+            wav = call(*(T[name] or T[name.rstrip('0123456789')]))
         except Exception as e:      # meist: Tageskontingent aufgebraucht
             print(name, 'abgebrochen:', e)
             break
