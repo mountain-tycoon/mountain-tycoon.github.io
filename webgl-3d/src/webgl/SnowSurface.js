@@ -89,6 +89,7 @@ const FRAG_DECL = /* glsl */`
     float gHum = 0.5;            // Schneebuckel: Höhe 0…1 an diesem Bildpunkt (Mulden dunkler, Normale gekippt)
     float gFar = 0.0;            // mittlere Entfernung: große, flache Wellen der Decke sichtbar
     float gHigh = 0.0;           // ausgesetzte Höhenlage (Windgangeln)
+    float gIce = 0.0;            // Vereisung am Fels in der Höhe (glasig, glänzt)
 
     ${NOISE_GLSL}
     float snFbm(vec2 p) { return snNoise(p) * 0.58 + snNoise(p * 2.13 + 7.1) * 0.28 + snNoise(p * 4.7 - 3.3) * 0.14; }
@@ -194,6 +195,15 @@ const FRAG_COLOR = /* glsl */`
         crowns = mix(crowns, vec3(0.70, 0.76, 0.76), uFreshLoad * 0.7);
         ground = mix(ground, crowns, farWood * 0.85);
         ground = mix(ground, rock, rockFace);
+        // Eis am Fels in der Höhe (Dez. 2026, Wunsch: „kleine Eisansammlungen … subtil, nicht zu viel“): gefrorenes Schmelzwasser in
+        // einzelnen Rinnen, längs der Falllinie gezogen, glasig blauweiß und glänzend (Rauheit in FRAG_ROUGH) – nur stellenweise
+        float iceZ = smoothstep(uAlpenH.x, uAlpenH.y, vSnowPos.y);
+        if (iceZ > 0.01) {
+            float iN = snNoise(vec2(dot(xz, vec2(0.8, -0.6)) * 0.9 + n2 * 2.0, hy * 0.3));
+            float iM = smoothstep(0.66, 0.8, iN) * (1.0 - smoothstep(0.35, 0.7, streak)) * smoothstep(0.45, 0.75, n1 + 0.2);
+            gIce = iceZ * iM * rockFace * 0.75;
+            ground = mix(ground, vec3(0.74, 0.84, 0.92), gIce * 0.6);
+        }
         ground *= 0.93 + 0.14 * n3 * gSnowNear;          // Körnung in der Nähe
 
         // ---- Schnee ----
@@ -249,6 +259,7 @@ const FRAG_COLOR = /* glsl */`
 `;
 const FRAG_ROUGH = /* glsl */`
     roughnessFactor = mix(0.96, mix(0.84, 0.5, uMelt), gSnowCover);        // nasser Sulz glänzt
+    roughnessFactor = mix(roughnessFactor, 0.16, gIce * (1.0 - gSnowCover));  // Eis am Fels glänzt
 `;
 // Nach <normal_fragment_maps>: die Normale um das Feinrelief der Schneeoberfläche kippen
 const FRAG_NORMAL = /* glsl */`

@@ -1658,6 +1658,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Bäume (Nachtrag): Astspitzen jedes Kranzes verschieden lang und tief (`jit` in `treeTier`, aus den Kranzmaßen – die Haube bekommt
   dieselben), jede vierte Fichte dunkler/blauer, runde Kronen jetzt dunkle Zirben-/Kiefernfarbe statt hellem Herbstlaub, gut die Hälfte
   der Laubbäume kahl, Geäst mit sechs Ästen und Zweigen.
+- Nahform der Bäume (Nachtrag, Wunsch: „Bäume detaillierter, da ist viel rauszuholen“; `nearMode`, `updateNear` in `TerrainMesh.js`):
+  Bäume im Umkreis um die Kamera zeichnen eigene Instanz-Netze mit feiner Form – Fichte acht Kränze mit bis zu acht Astspitzen und
+  Unterseiten (rund 180 Dreiecke), Tanne sechs Kränze, Laubbaum wie bisher; eigene Hauben. Die einfache Form fällt dort im Eckpunkt-
+  Shader auf einen Punkt zusammen, die feine außerhalb – beide mit derselben Regel (waagrechter Abstand Baumfuß–Kamera < `uNearR`),
+  ein Baum ist nie doppelt. Die Szene ruft je Bild `forest.userData.updateNear(kamera, TREE_NEAR_R[Stufe] · treeNearK)`
+  (0/0/16/26/30/42/48 Einheiten); gesammelt wird über ein Raster (16er-Zellen), wenn die Kamera 5 Einheiten weiter ist oder alle
+  0,6 s – Matrizen und Farben werden aus den großen Netzen KOPIERT (gerodete Bäume sind dort schon auf null gestellt). Schatten wirft
+  weiter die einfache Form. Höchstens 3.200 je Art; sind es mehr, schrumpft der Umkreis. Der Waldgürtel (`near: false`) hat keine.
+  Prüfen: `__mtCam.treeNear(k)` (Umkreis-Faktor, 0 = aus).
+- Eis am Fels in der Höhe (`gIce` in `SnowSurface.js`, Wunsch: „subtil, nicht zu viel“): oberhalb von `uAlpenH.x` in einzelnen Rinnen
+  glasig blauweiß, glatt (Rauheit 0,16), nur auf schneefreiem Fels.
 - Schneehauben (`snowCapMat` in `buildForest`): deckend; die Last (`capLoad`) bestimmt per `discard` je Bildpunkt, wie viel der Haube
   liegt – wenig Last = einzelne Flecken auf den Zweigen. Dreieckszahl der Bäume unverändert.
 

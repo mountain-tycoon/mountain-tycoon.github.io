@@ -2531,7 +2531,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const beltHash = (ox, oy) => { let n = (ox * 374761393 + oy * 668265263 + 97) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
     const inForestBelt = (ox, oy, dEdge) => dEdge >= 1 && dEdge <= BELT_END
         && (dEdge <= BELT_FULL || beltHash(ox, oy) < 1 - (dEdge - BELT_FULL) / (BELT_END - BELT_FULL));
-    const forestBelt = hasOuter ? buildForest(outerWorld, OG, { hScale, tile, levelId: level?.id, shadow: false,
+    const forestBelt = hasOuter ? buildForest(outerWorld, OG, { hScale, tile, levelId: level?.id, shadow: false, near: false,
         filter: (ox, oy) => { const gx = ox - OFF, gy = oy - OFF; return inForestBelt(ox, oy, Math.max(-gx, -gy, gx - (gridSize - 1), gy - (gridSize - 1))); } }) : null;
     if (forestBelt) {
         if (forestBelt.userData.setSnowLoad) forestBelt.userData.setSnowLoad(weather.treeLoad);
@@ -4313,6 +4313,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (f >= 0 && f <= Q_MAX) { qFix = f; qTier = f; }
     } catch { /* privater Modus */ }
     let treeFxNow = null, raysOK = false, skyTier = 3;
+    const TREE_NEAR_R = [0, 0, 16, 26, 30, 42, 48];     // Umkreis der feinen Baumform je Qualitätsstufe (Welteinheiten)
+    let treeNearK = 1;                                   // __mtCam.treeNear(k)
     const applyQuality = () => {
         const q = QUALITY[qTier];
         if (onQuality) onQuality({ tier: qTier, fix: qFix, max: Q_MAX });
@@ -8165,7 +8167,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             buildLift: (kind, ax, az, bx, bz) => { liftKind = kind; const g0 = worldToGrid(ax, az); try { return constructLift({ pt: new THREE.Vector3(ax, surfaceAt(ax, az), az), gx: g0.gx, gy: g0.gy }, new THREE.Vector3(bx, surfaceAt(bx, bz), bz), 0); } finally { for (const c of constructions) c.t = c.dur; } },   // Bauzeit überspringen
             quality: { get: () => qTier, set: (n) => { qTier = Math.max(0, Math.min(Q_MAX, n | 0)); applyQuality(); } },
             sky: () => ({ cover: cloudCover, layer: cloudLayer, rays: raysPass, alpen: snowU.uAlpen.value }),
-            rays: (k) => { RAYS_K = k; }, cover: (c) => { cloudCover = c; }, glow: (v) => { sunsetStrength = v; }, shafts: (k) => { SHAFT_K = k; return lightShafts; } });
+            rays: (k) => { RAYS_K = k; }, cover: (c) => { cloudCover = c; }, glow: (v) => { sunsetStrength = v; }, shafts: (k) => { SHAFT_K = k; return lightShafts; }, treeNear: (k) => { treeNearK = k; } });
     }
     for (const g of guestPool) g.mesh.userData.lodFig = true;
     const lod = createLod(scene, camera, { guests: () => guestPool }); lodRef = lod;
@@ -8211,6 +8213,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateQueue(t);
         const pfC = performance.now();
         setCarrierView(camera.position);         // Sessel und Kabinen: nah ausführlich, fern als schlichte Form
+        if (forest?.userData?.updateNear) forest.userData.updateNear(camera.position, TREE_NEAR_R[qTier] * treeNearK, rawDt);   // Bäume nahe der Kamera in feiner Form
         for (const u of updaters) u(t);
         const pfD = performance.now();
         loipen.update(dt, dayNow > 0.3);          // Langläufer: tagsüber unterwegs

@@ -182,6 +182,30 @@ export function treeFringe(mat) {
     return mat;
 }
 
+// ===== NAHFORM DER BÄUME (Dez. 2026, Wunsch: „Bäume detaillierter, da ist viel rauszuholen“) =====
+// Bäume im Umkreis `uNearR` um die Kamera zeichnet ein eigenes Netz mit einer viel feineren Form (mehr Kränze, mehr Astspitzen,
+// Unterseiten); die einfache Form der übrigen Bäume fällt dort im Eckpunkt-Shader auf einen Punkt zusammen. Beide Materialien
+// rechnen mit DERSELBEN Regel (Abstand Baumfuß–Kamera waagrecht) – ein Baum ist also immer genau in einer Form zu sehen. Die
+// Schatten wirft weiter die einfache Form (der Schattendurchgang kennt den Zusammenfall nicht) – das spart dort die Dreiecke.
+function nearMode(mat, uni, detail) {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+        if (prev) prev(sh, r);
+        sh.uniforms.uNearR = uni;
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uNearR;')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+            { vec3 nW = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+              float nD = length(nW.xz - cameraPosition.xz);
+              if (${detail ? 'nD >= uNearR' : 'nD < uNearR'}) transformed *= 0.0; }
+            #endif`);
+    };
+    const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+    mat.customProgramCacheKey = () => key() + (detail ? '|nd1' : '|nd0');
+    return mat;
+}
+
 /**
  * Ein Astkranz als Stern: `pts` lange Astspitzen (Radius r, leicht hängend), dazwischen Einschnitte.
  * yb = Unterkante, h = Höhe bis zur Spitze des Kranzes.
@@ -404,16 +428,23 @@ export function buildForest(world, gridSize, opts = {}) {
     // dann als Schwarz. Genau deshalb standen alle Bäume als fast schwarze Kegel im
     // Schnee, egal wie hell die Farbtöne oben in der Tabelle gewählt wurden.
     // (Seit die Bäume schattiert sind, tragen ALLE drei Baumformen ein Farbattribut – deshalb jetzt mit Schalter.)
-    const mat = new THREE.MeshStandardMaterial({
-        roughness: 0.86, vertexColors: true,
-        emissive: 0x1c2a22, emissiveIntensity: 0.75
-    });
+    const nearR = { value: 0 };                           // Umkreis der Nahform (siehe nearMode), 0 = aus
+    const crownMat = (detail) => {
+        const m = new THREE.MeshStandardMaterial({
+            roughness: 0.86, vertexColors: true,
+            emissive: 0x1c2a22, emissiveIntensity: 0.75
+        });
+        treeFringe(m);
+        treeWind(m);                                      // Wiegen im Wind (vor `surface`, das hängt sich dahinter)
+        surface(m, 'needles');                            // Büschel aus der Nähe (Surface3D.js)
+        return nearMode(m, nearR, detail);
+    };
+    const mat = crownMat(false);
     const trunkMat = new THREE.MeshStandardMaterial({
         color: 0x6b4a30, roughness: 0.95, emissive: 0x2a1c12, emissiveIntensity: 0.7
     });
-    treeFringe(mat);
-    treeWind(mat); treeWind(trunkMat);                    // Wiegen im Wind (vor `surface`, das hängt sich dahinter)
-    surface(mat, 'needles'); surface(trunkMat, 'bark');   // Büschel und Rinde aus der Nähe (Surface3D.js)
+    treeWind(trunkMat);
+    surface(trunkMat, 'bark');                            // Rinde aus der Nähe
 
     // Bäume auf die Typen verteilen
     const pick = (idx) => {
@@ -531,12 +562,13 @@ export function buildForest(world, gridSize, opts = {}) {
     // Weiß und strahlten in der Nahansicht als helle Höfe aus (Glühen der Bildaufbereitung).
     // Hauben DECKEND (Dez. 2026): halbdurchsichtig über dem dunklen Grün wirkten sie grau. Wie viel Schnee liegt, bestimmt
     // jetzt die Fläche: bei wenig Last nur einzelne Flecken auf den Zweigen, die mit der Last zusammenwachsen.
+    const capLoad = { value: 0 };
+    const capMat = (detail) => {
     const snowCapMat = new THREE.MeshStandardMaterial({
         color: 0xf2f6fb, roughness: 0.88,
         emissive: 0xdde6f0, emissiveIntensity: 0.1
     });
     treeWind(snowCapMat);                                 // die Hauben wiegen mit ihrem Baum
-    const capLoad = { value: 0 };
     {
         const prev = snowCapMat.onBeforeCompile;
         snowCapMat.onBeforeCompile = (sh, r) => {
@@ -563,6 +595,9 @@ export function buildForest(world, gridSize, opts = {}) {
         const key = snowCapMat.customProgramCacheKey.bind(snowCapMat);
         snowCapMat.customProgramCacheKey = () => key() + '|cap';
     }
+    return nearMode(snowCapMat, nearR, detail);
+    };
+    const snowCapMat = capMat(false);
     // Ein Hauben-Mesh je Baumgruppe, gleiche Reihenfolge wie groups[0..2]
     const snowInsts = [capGeoSpruce, capGeoFir, capGeoBroad].map((g2, mi) =>
         new THREE.InstancedMesh(g2, snowCapMat, Math.max(1, groups[mi].length)));
@@ -676,6 +711,86 @@ export function buildForest(world, gridSize, opts = {}) {
     snowInsts.forEach((si, mi) => split(si, groups[mi]));
     // Zusatz-Meshes am Hauptobjekt mitführen (Szene hängt sie mit ein)
     inst.userData.extraMeshes = [instFir, instBroad, instTrunk, ...snowInsts];
+
+    // ===== NAHFORM (siehe nearMode) =====
+    // Fichte: acht Kränze mit bis zu acht Astspitzen, die unteren fünf mit Unterseite (rund 180 statt 50 Dreiecke);
+    // Tanne: sechs Kränze, breit und voll. Gleiche Umrisse wie die einfache Form, damit am Übergang nichts springt.
+    if (opts.near !== false) {
+        const spruceT = [], spruceC = [], firT = [], firC = [];
+        const SP = [8, 8, 7, 7, 6, 6, 5, 4];
+        for (let k = 0; k < 8; k++) {
+            const r = 0.06 + 0.7 * Math.pow(1 - k / 8.4, 0.95), yb = 0.32 + k * 0.3, h = 0.62 - k * 0.025;
+            const o = { rot: 0.2 + k * 0.47, shade: 0.78 + k * 0.045, base: k < 5 };
+            spruceT.push(treeTier(r, h, yb, SP[k], o));
+            if (k < 7) spruceC.push(treeTier(r, h, yb, SP[k], { rot: o.rot, cap: 0.42 }));
+        }
+        const FP = [9, 9, 8, 7, 6, 5];
+        for (let k = 0; k < 6; k++) {
+            const r = 0.1 + 0.88 * (1 - k / 6.3), yb = 0.3 + k * 0.36, h = 0.72 - k * 0.05;
+            const o = { rot: 0.3 + k * 0.61, shade: 0.8 + k * 0.05, base: k < 4, notch: 0.62 };
+            firT.push(treeTier(r, h, yb, FP[k], o));
+            firC.push(treeTier(r, h, yb, FP[k], { rot: o.rot, cap: 0.4, notch: 0.62 }));
+        }
+        const geoD = [mergeGeos([stem(0.06, 0.1, 0.7, 0.33), ...spruceT]), mergeGeos([stem(0.07, 0.12, 0.6, 0.3), ...firT]), broadGeo];
+        const capD = [mergeGeos(spruceC), mergeGeos(firC), capGeoBroad];
+        const matD = crownMat(true), capMatD = capMat(true);
+        const CAPN = 3200;
+        const crownN = geoD.map((g2, t) => { const m = new THREE.InstancedMesh(g2, matD, CAPN); m.count = 0; m.userData.noLod = true; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAPN * 3), 3); void t; return m; });
+        const capN = capD.map(g2 => { const m = new THREE.InstancedMesh(g2, capMatD, CAPN); m.count = 0; m.userData.noLod = true; return m; });
+        for (const m of [...crownN, ...capN]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); m.receiveShadow = true; }
+        inst.userData.extraMeshes.push(...crownN, ...capN);
+        // Raster zum schnellen Finden der Bäume nahe der Kamera (Weltlage aus den Matrizen der großen Netze)
+        const CELL = 16, cells = new Map();
+        const bigs = [inst, instFir, instBroad];
+        bigs.forEach((b, t) => {
+            const a = b.instanceMatrix.array;
+            for (let i = 0; i < b.count; i++) {
+                const key = Math.floor(a[i * 16 + 12] / CELL) + ',' + Math.floor(a[i * 16 + 14] / CELL);
+                let c = cells.get(key); if (!c) cells.set(key, c = []);
+                c.push(t, i);
+            }
+        });
+        let gx0 = Infinity, gz0 = Infinity, gT = 0, rEff = 0;
+        /** Je Bild aus der Szene: Kameralage (Welt) und gewünschter Umkreis (0 = Nahform aus). */
+        inst.userData.updateNear = (cam, R, dt = 0.016) => {
+            gT += dt;
+            if (!(R > 0)) { nearR.value = 0; for (const m of [...crownN, ...capN]) m.visible = false; gx0 = Infinity; return; }
+            const moved = Math.hypot(cam.x - gx0, cam.z - gz0);
+            if (moved > 5 || gT > 0.6 || rEff === 0) {
+                gT = 0; gx0 = cam.x; gz0 = cam.z;
+                let Rg = R + 12;
+                const n = [0, 0, 0];
+                let full = false, rMax = R;
+                const c0x = Math.floor((cam.x - Rg) / CELL), c1x = Math.floor((cam.x + Rg) / CELL);
+                const c0z = Math.floor((cam.z - Rg) / CELL), c1z = Math.floor((cam.z + Rg) / CELL);
+                for (let cz = c0z; cz <= c1z && !full; cz++) for (let cx = c0x; cx <= c1x && !full; cx++) {
+                    const c = cells.get(cx + ',' + cz); if (!c) continue;
+                    for (let j = 0; j < c.length; j += 2) {
+                        const t = c[j], i = c[j + 1], src = bigs[t].instanceMatrix.array;
+                        const dx = src[i * 16 + 12] - cam.x, dz = src[i * 16 + 14] - cam.z, d = Math.hypot(dx, dz);
+                        if (d >= Rg) continue;
+                        if (n[t] >= CAPN) { full = true; rMax = Math.min(rMax, d * 0.8); break; }
+                        const k = n[t]++;
+                        crownN[t].instanceMatrix.array.set(src.subarray(i * 16, i * 16 + 16), k * 16);
+                        const ccol = bigs[t].instanceColor;
+                        if (ccol) crownN[t].instanceColor.array.set(ccol.array.subarray(i * 3, i * 3 + 3), k * 3);
+                        capN[t].instanceMatrix.array.set(snowInsts[t].instanceMatrix.array.subarray(i * 16, i * 16 + 16), k * 16);
+                    }
+                }
+                rEff = full ? Math.max(8, rMax) : R;
+                for (let t = 0; t < 3; t++) {
+                    for (const m of [crownN[t], capN[t]]) {
+                        m.count = n[t]; m.instanceMatrix.needsUpdate = true;
+                        m.boundingSphere.center.set(cam.x, cam.y, cam.z); m.boundingSphere.radius = Rg + 40;
+                    }
+                    crownN[t].instanceColor.needsUpdate = true;
+                    capN[t].visible = snowInsts[t].visible && n[t] > 0;
+                    crownN[t].visible = n[t] > 0;
+                }
+            }
+            nearR.value = Math.min(R, rEff);
+        };
+    }
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     // Positionen der Bäume merken — für die spätere Rodung entlang der Pisten.
     // `meshIdx` sagt, in welcher Instanz-Gruppe der Baum steckt, `index` wo darin.
