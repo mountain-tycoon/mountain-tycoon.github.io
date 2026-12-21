@@ -44,6 +44,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { COMP_DISC, COMP_TIERS, compCapFor } from '../constants/competitions.js';
+import { LIFT_SEATS } from '../constants/buildMenu.js';
 
 // Fels-Optik je Level: Grundfarbe (RGB 0..1), Farbstreuung v, Form.
 // dodeca = rundlich, ico = facettiger Granit, octa = scharfkantig/vulkanisch.
@@ -1787,7 +1789,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const eff = Math.max(0.3, Math.min(1.3, 1 - (ratio - 1) * sens));
         return { icon: c.icon, name: c.name, color: c.color, pct: Math.round(Math.min(1, 0.8 * eff) * 100) };
     });
-    const LIFT_SEATS = { carpet: 1, platter: 1, tbar: 2, chair2: 2, chair: 4, chair6: 6, chair8: 8, gondola4: 4, gondola: 6, gondola8: 8, mega: 10, tram: 12, tramxl: 20, rack: 32, rack2: 48 };
     function getStats() {
         return {
             money,
@@ -5847,27 +5848,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // stehen: die Anlage der Disziplin, genug Betten, ordentliche Pisten. Steht alles, läuft der Wettkampf als
     // Ereignis (Zuschauer, Preisgeld, Ruf); fehlt etwas, wird abgesagt und der Ruf leidet. Mit jedem ausgerichteten
     // Wettkampf steigt die Klasse. Der Stand steckt in `sim` (dayNo, compN, compDay, compWon) und damit im Spielstand.
-    const COMP_DISC = {
-        sl:   { name: 'Slalom',           need: 'race_sl',  what: 'Slalomhang',           min: 2, race: true },
-        bia:  { name: 'Biathlon',         need: 'biathlon', what: 'Biathlon-Schießstand', min: 1 },
-        pipe: { name: 'Halfpipe-Contest', need: 'halfpipe', what: 'Halfpipe',             min: 2 },
-        gs:   { name: 'Riesenslalom',     need: 'race_gs',  what: 'Riesenslalom-Strecke', min: 3, race: true },
-        jump: { name: 'Skispringen',      need: 'skijump',  what: 'Skisprungschanze',     min: 3 },
-        dh:   { name: 'Abfahrt',          need: 'race_dh',  what: 'Abfahrtsstrecke',      min: 5, race: true }
-    };
-    const COMP_TIERS = [
-        { name: 'Vereinsmeisterschaft', beds: 0,    seats: 0,     prize: 25000,   ticket: 8 },
-        { name: 'Bezirkscup',           beds: 40,   seats: 300,   prize: 60000,   ticket: 12 },
-        { name: 'Landesmeisterschaft',  beds: 120,  seats: 1500,  prize: 120000,  ticket: 18 },
-        { name: 'Europacup',            beds: 260,  seats: 5000,  prize: 240000,  ticket: 28 },
-        { name: 'Weltcup',              beds: 450,  seats: 12000, prize: 450000,  ticket: 42 },
-        { name: 'Weltmeisterschaft',    beds: 700,  seats: 25000, prize: 800000,  ticket: 60 },
-        { name: 'Winterspiele',         beds: 1000, seats: 40000, prize: 1500000, ticket: 85 }
-    ];
-    // Wie groß ein Gebiet werden darf: je zwei Level eine Klasse mehr (2. Level Bezirkscup … 11. Level Winterspiele)
-    // Jedes Gebiet beginnt zwei Klassen unter seiner höchsten (ein Weltcup-Gebiet fängt nicht beim Vereinsrennen an)
+    // Disziplinen und Klassen: constants/competitions.js. Jedes Gebiet beginnt zwei Klassen unter seiner höchsten (`compCapFor`).
     const compTierNow = () => Math.min(compCap(), Math.max(0, compCap() - 2) + (sim.compWon || 0));
-    const compCap = () => Math.min(COMP_TIERS.length - 1, Math.floor((compLvl() + 2) / 2));
+    const compCap = () => compCapFor(compLvl());
     /** Zuschauerplätze der größten Strecke dieser Art (Tribünen-Ausbau `STANDS`). */
     const compSeats = (type) => { let n = 0; for (const b of placedBuildings) if (b.type === type) n = Math.max(n, STANDS[b.mesh.userData.stand | 0].seats); return n; };
     const courseAt = (wx, wz) => { const q = skiRunAt(wx, wz); return q && q.course ? placedBuildings.find(b => b.mesh === q.rn.mesh) || null : null; };
@@ -6036,7 +6019,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         const left = running ? 0 : sim.compDay - day;
         if (onComp) {
-            const out = { name: running ? ev.comp.name : c.name, day: sim.compDay, today: day, left, running, prize: c.tier.prize, gate: c.gate, crowd: c.crowd, needs: running ? [] : c.needs };
+            const out = { need: c.d.need, name: running ? ev.comp.name : c.name, day: sim.compDay, today: day, left, running, prize: c.tier.prize, gate: c.gate, crowd: c.crowd, needs: running ? [] : c.needs };
             const key = JSON.stringify(out);
             if (key !== compShown) { compShown = key; onComp(out); }
         }
@@ -8096,6 +8079,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             why: () => runFailReason,
             wearAll: (g = 0) => { for (const bed of pisteBeds) if (bed.groom && !bed.noWear) bed.groom.fill(g); },
             venue: (type, on = true, dark = 1) => { compCrowd(type, on, 'TEST'); setEventNight(dark); return venueKits.length; },
+            placeWhy: (t, x, y) => placeWhy(t, x, y), grade: (x, y) => gradeAt(x, y), ownLand: (x, y) => landOK(x, y), height: (x, y) => yAtSmooth(x, y) / hScale, buildDefs: () => BUILD_DEFS, gridN: () => gridSize, inner: () => ({ IN0, IN1 }),
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
@@ -11092,6 +11076,28 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * Funktion, damit sie auch ohne Maus (Tests) durchlaufen werden kann.
      * Liefert true, wenn gebaut wurde.
      */
+    /** Trockenprüfung (nur Entwicklung/Prüfskripte): würde placeBuildingAt hier bauen? null = ja, sonst der Grund. Dieselben
+     *  Regeln wie unten, ohne Geld. Damit prüft tools/levelcheck.mjs, ob jedes Ziel eines Levels baubar ist. */
+    const placeWhy = (type, gx, gy) => {
+        const def = BUILD_DEFS[type];
+        if (!def) return 'unbekannt';
+        const par = snapToParcel(gx, gy, def.r);
+        if (!landOK(par.gx, par.gy)) return 'fremder Grund';
+        if (DIRECTED[type]) return pisteRunAt(gx, gy, DIRECTED[type], !!ANY_PISTE[type], !!COURSES[type]) ? null : 'keine passende Piste';
+        if (!par.free) return 'belegt';
+        for (let yy = par.oy; yy < par.oy + par.n; yy++)
+            for (let xx = par.ox; xx < par.ox + par.n; xx++)
+                if (!tileBuildable(xx, yy)) return 'Wasser/Fels/steil';
+        if (footprintStats(par.gx, par.gy, def.r * 0.8).slope > slopeLimit(def)) return 'zu steil';
+        if (def.high && !highOK(par.gx, par.gy)) return 'nicht in Gipfelnähe';
+        return null;
+    };
+    /** Gefälle in Prozent wie bei der Pistenfarbe (`pisteDifficulty`: über sechs Kacheln), steilste der acht Richtungen. */
+    const gradeAt = (gx, gy) => {
+        const h0 = yAtSmooth(gx, gy) / hScale; let g = 0;
+        for (let a = 0; a < 8; a++) { const dx = Math.cos(a * Math.PI / 4) * 6, dy = Math.sin(a * Math.PI / 4) * 6; g = Math.max(g, Math.abs(h0 - yAtSmooth(gx + dx, gy + dy) / hScale) / 6 * 10 / 1.5); }
+        return g;
+    };
     const placeBuildingAt = (type, gr0) => {
         const def = BUILD_DEFS[type];
         if (!def) return false;

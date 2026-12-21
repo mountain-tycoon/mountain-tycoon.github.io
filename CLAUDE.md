@@ -1441,7 +1441,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (`planNext`, „Umsteigen"). Wer am Ende einer Abfahrt steht und keinen Anschluss in der Nähe hat, geht zur
   nächsten Talstation bis `WALK_HARD_MAX_LIFT` (Schritt 7b) – die Regel „nie zu Fuß in einen fremden Ort" gilt nur
   für Gäste, die selbst in einem Ort stehen.
-- Freischaltung: `UNLOCK` in `World3D.jsx` nennt je Werkzeug den Index des Kampagnen-Levels, ab dem es wählbar ist
+- Freischaltung: `UNLOCK` (seit 21. Dez. in `src/constants/buildMenu.js`, zusammen mit `CATEGORIES` und `LIFT_SEATS`) nennt je Werkzeug den Index des Kampagnen-Levels, ab dem es wählbar ist
   (`lockedUntil`); gesperrte Einträge zeigen im Baumenü das Level. Die Sandbox hat alles. Nur das Menü sperrt –
   Spielstände bauen weiterhin alles nach. Neue Werkzeuge dort einsortieren und prüfen, dass die Aufgaben des
   Levels erfüllbar bleiben. Startgeld je Level: `startingMoney` in `constants/campaign.js`.
@@ -1589,6 +1589,24 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Verwaltung (`ActivityView.jsx`): Kennzahlen, Säulen Spielzeit je Tag (30 Tage), Anteil je Uhrzeit, Spielerliste mit 14-Tage-Säulen,
   aufklappbar Sitzungen und Spielzeit je Level. Ein Schreibzugriff je Meldung (rund 15 je Spielstunde – das freie KV-Kontingent hat
   1.000 am Tag). Mit älterem Worker fragt die Seite gar nicht (Versionsprüfung). Tests: `node tools/authtest.mjs` (Abschnitt Spielzeit).
+
+## Erreichbarkeit der Level prüfen (Dez. 2026)
+- Anlass (Tester-Bericht): in Level 2 sollte ein Biathlon-Wettkampf ausgerichtet werden, der Tester „konnte den Schießstand nicht
+  bauen“. Er WAR frei – aber am Handy ist „Extras“ ein kleines Rollfenster, oben standen sechs Einträge mit Schloss, der Schießstand
+  lag darunter. Seitdem: im Baumenü stehen gebrauchte Einträge zuerst, dann freie, Gesperrtes zuletzt; was die Ziele des Levels
+  oder der angekündigte Wettkampf brauchen, trägt „Für dein Ziel“ (gelb), die Kategorie in der Leiste einen gelben Punkt
+  (`pinnedKeys`, `catPinned`, `PinDot` in `World3D.jsx`; die Szene gibt die Anlage des Wettkampfs als `comp.need` mit).
+- EINE Wahrheit für Spiel und Prüfung: `src/constants/buildMenu.js` (UNLOCK, CATEGORIES, LIFT_SEATS), `src/constants/competitions.js`
+  (COMP_DISC, COMP_TIERS, `compCapFor`, `compDiscFor` – die Szene importiert sie), `src/constants/levelNeeds.js` (Zieltyp → welche
+  Menüeinträge es braucht, `checkLevel`, `pinnedKeys`). Ein NEUER Zieltyp gehört dort eingetragen, sonst meldet die Prüfung ihn.
+- `node tools/levelcheck.mjs` (Regeln, Sekunden): jedes Ziel jedes Levels braucht eine Anlage, die in DIESEM Level frei ist; jede
+  dort vergebene Wettkampf-Disziplin hat eine freie Anlage; `comp_tier` ≤ erlaubter Klasse samt Betten/Tribünen/Schanzenausbau;
+  der Auftrag in `story` nennt nichts Gesperrtes. `--terrain` (Dev-Server muss laufen, rund 1 Min. je Level): je Level Bauplätze auf
+  dem STARTGRUND für jede gebrauchte Anlage (`__mtCam.placeWhy` = dieselben Regeln wie `placeBuildingAt`), genug steile Kacheln für
+  die verlangten roten/schwarzen Kilometer (`__mtCam.grade`, wie `pisteDifficulty`) und Rennstrecken per echtem Bauversuch
+  (längste gerade Trasse auf dem Startgrund als extrabreite Piste, darauf Slalom, RS, Abfahrt). Stand 21. Dez.: alle 11 Level bestehen beides.
+- PFLICHT: wer Level, Ziele, UNLOCK, Wettkämpfe oder das Gelände (`TERRAIN_GEN`, `MASSIFS`) ändert, lässt vor dem Push
+  `node tools/levelcheck.mjs` laufen, bei Gelände- und Bauregeln auch `--terrain`. Code 1 = nicht pushen.
 
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
