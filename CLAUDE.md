@@ -1667,6 +1667,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   0,6 s – Matrizen und Farben werden aus den großen Netzen KOPIERT (gerodete Bäume sind dort schon auf null gestellt). Schatten wirft
   weiter die einfache Form. Höchstens 3.200 je Art; sind es mehr, schrumpft der Umkreis. Der Waldgürtel (`near: false`) hat keine.
   Prüfen: `__mtCam.treeNear(k)` (Umkreis-Faktor, 0 = aus).
+- Fels aus der Nähe (Nachtrag, vorher „streifig verwischt“; `snRock`, `gRockH`, `gRockK` in `SnowSurface.js`): bis rund 110 Einheiten
+  Abstand bekommt schneefreier Fels Felsbänke (weiche Stufen der Höhe nach), senkrechte Klüfte und waagrechte Schichtfugen als lange,
+  stellenweise Linien (stark gestrecktes Kammrauschen) und eine Prägung über die Bildschirm-Ableitungen (Ende von `FRAG_NORMAL`, wie in
+  Surface3D, Neigung begrenzt). Verworfen: Kammrauschen in beide Richtungen gleich (wurmartig wie getrockneter Schlamm) und harte
+  Stufen (punktierte Linien in der Prägung).
 - Eis am Fels in der Höhe (`gIce` in `SnowSurface.js`, Wunsch: „subtil, nicht zu viel“): oberhalb von `uAlpenH.x` in einzelnen Rinnen
   glasig blauweiß, glatt (Rauheit 0,16), nur auf schneefreiem Fels.
 - Schneehauben (`snowCapMat` in `buildForest`): deckend; die Last (`capLoad`) bestimmt per `discard` je Bildpunkt, wie viel der Haube

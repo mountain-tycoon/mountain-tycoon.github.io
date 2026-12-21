@@ -90,9 +90,24 @@ const FRAG_DECL = /* glsl */`
     float gFar = 0.0;            // mittlere Entfernung: große, flache Wellen der Decke sichtbar
     float gHigh = 0.0;           // ausgesetzte Höhenlage (Windgangeln)
     float gIce = 0.0;            // Vereisung am Fels in der Höhe (glasig, glänzt)
+    float gRockH = 0.0;          // Felsrelief aus der Nähe (für die Prägung in FRAG_NORMAL)
+    float gRockK = 0.0;          // wie stark: nur nah, nur auf schneefreiem Fels
 
     ${NOISE_GLSL}
     float snFbm(vec2 p) { return snNoise(p) * 0.58 + snNoise(p * 2.13 + 7.1) * 0.28 + snNoise(p * 4.7 - 3.3) * 0.14; }
+    // Fels aus der Nähe (p = quer in der Wand, Höhe): x = Relief, y = Risse. Wie echter geschichteter Fels: senkrechte Klüfte und
+    // waagrechte Schichtfugen als lange Linien (Kammrauschen, stark gestreckt), nur stellenweise; dazu Felsbänke als kleine Stufen.
+    // (Kammrauschen in beide Richtungen gleich ergab wurmartige Linien wie getrockneter Schlamm – nicht wieder so.)
+    vec2 snRock(vec2 p) {
+        float a = snNoise(p * 0.35);
+        float jv = 1.0 - abs(2.0 * snNoise(vec2(p.x * 0.7, p.y * 0.12) + 3.0) - 1.0);
+        float bh = 1.0 - abs(2.0 * snNoise(vec2(p.x * 0.08, p.y * 0.9) + 11.0) - 1.0);
+        float m = smoothstep(0.35, 0.7, snNoise(p * 0.22 + 7.0));
+        float crack = (pow(jv, 26.0) * 0.6 + pow(bh, 22.0) * 0.7) * (0.25 + 0.75 * m);
+        float led = fract(p.y * 0.45 + snNoise(p * 0.3) * 0.8);
+        // Stufe ohne Sprung (ein harter Sprung gab an der Kante punktierte Linien in der Prägung)
+        return vec2(a * 0.45 + smoothstep(0.0, 0.3, led) * smoothstep(1.0, 0.8, led) * 0.3 + snNoise(p * 1.7) * 0.15, crack);
+    }
     // Schneebuckel: weiche Hügelchen von gut einem bis drei Metern, wie zugeschneite Steine, Latschen und Verwehungen
     float snHum(vec2 q) { return snNoise(q * 0.5) * 0.55 + snNoise(q * 1.25 + 9.0) * 0.3 + snNoise(q * 0.18 - 4.0) * 0.15; }
     // Harschplatten: der Wind presst die Oberfläche zu unregelmäßigen Schollen mit feinen Kanten (Zellmuster).
@@ -183,6 +198,16 @@ const FRAG_COLOR = /* glsl */`
         vec3 rock = uRockCol * (0.84 + 0.26 * strata) * (0.90 + 0.22 * n2);
         rock *= 0.74 + 0.4 * streak;                                     // Rinnen dunkel, Rippen hell
         rock *= 0.9 + 0.2 * snNoise(xz * 2.3 + vSnowPos.y) * gSnowNear;  // Körnung aus der Nähe
+        // Fels aus der Nähe (Dez. 2026 – vorher wirkte er aus nächster Nähe streifig verwischt): Buckel, Grate und feine Risse in der
+        // Ebene der Wand (zwei feste Projektionen wie die Streifen, nach der Hangrichtung gemischt), dazu eine Prägung in FRAG_NORMAL
+        float rockNear = (1.0 - smoothstep(25.0, 110.0, camDist)) * uDetail;
+        if (rockNear > 0.01) {
+            vec2 ra = snRock(vec2(xz.x, hy * 1.4)), rb = snRock(vec2(xz.y, hy * 1.4));
+            vec2 rr = mix(ra, rb, wx);
+            rock *= mix(1.0, (0.8 + 0.42 * rr.x) * (1.0 - 0.42 * min(rr.y, 1.0)), rockNear);
+            gRockH = rr.x - rr.y * 0.15;
+            gRockK = rockNear;
+        }
         rock = mix(rock, rock * vec3(1.10, 1.0, 0.86), smoothstep(0.6, 0.92, n1) * 0.25);   // rostbraune Partien
         // (Blockfugen als Zellmuster sind ausprobiert und verworfen: gleichmäßig wie Fliesen, gestreckt als Bögen)
         rock = mix(rock, vec3(0.86, 0.89, 0.93), smoothstep(0.62, 0.95, streak) * 0.30 * (1.0 - smoothstep(0.3, 0.55, steep)));   // Schneereste auf Bändern
@@ -299,7 +324,20 @@ const FRAG_NORMAL = /* glsl */`
             vec3 hum = vec3(gHum - hx, 0.0, gHum - hz) / e;
             normal = normalize(normal + (viewMatrix * vec4(hum * (0.95 + 0.3 * uPowder), 0.0)).xyz * kf);
         }
+        // Felsprägung (nur nah, nur wo kein Schnee liegt): Höhe aus FRAG_COLOR, Neigung über die Bildschirm-Ableitungen
+    {
+        float kr = gRockK * (1.0 - gSnowCover);
+        if (kr > 0.02) {
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+            float det = dot(sx, r1);
+            vec3 g = sign(det) * (dFdx(gRockH) * r1 + dFdy(gRockH) * r2);
+            vec3 bump = g * 0.35 * kr;
+            bump *= min(1.0, abs(det) * 0.8 / max(length(bump), 1e-6));     // an scharfen Kanten nicht umkippen
+            normal = normalize(abs(det) * normal - bump);
+        }
     }
+}
 `;
 // Nach <lights_fragment_end>: Schattenton und Glitzern
 const FRAG_LIGHT = /* glsl */`
