@@ -9512,10 +9512,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Der Wald im Umland zieht mit, sonst stünde hinter der Kante ein dunkler Wald neben einem verschneiten.
         if (surround) surround.userData.setSnowLoad(weather.treeLoad);
         snowU.uFreshLoad.value = weather.treeLoad;
-        snowU.uPowder.value = Math.max(0, Math.min(1, ((weather.powder ?? 0.45) - 0.12) * 1.5));
+        snowU.uPowder.value = Math.max(0.3, Math.min(1, ((weather.powder ?? 0.45) - 0.12) * 1.5));     // Aussehen: nie ganz Altschnee (nur die Optik – das Fahren liest weather.powder)
         // Tauwetter: bei mildem Wetter und Föhn wird der Schnee zu Sulz (nasser Glanz, Schmelzmulden), tagsüber stärker
         {
-            const mk = weather.phase && weather.phase.key, want = (mk === 'warm' ? 1 : mk === 'mild' ? 0.6 : mk === 'clear' ? 0.12 : 0) * (0.45 + 0.55 * dayNow);
+            const mk = weather.phase && weather.phase.key, want = (mk === 'warm' ? 1 : mk === 'mild' ? 0.5 : 0) * (0.45 + 0.55 * dayNow);
             snowU.uMelt.value += (want - snowU.uMelt.value) * Math.min(1, dt * 0.05);
         }
         // Felsen bekommen nur einen Hauch Schnee — halb so viel wie die Bäume.

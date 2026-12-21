@@ -1667,6 +1667,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   0,6 s – Matrizen und Farben werden aus den großen Netzen KOPIERT (gerodete Bäume sind dort schon auf null gestellt). Schatten wirft
   weiter die einfache Form. Höchstens 3.200 je Art; sind es mehr, schrumpft der Umkreis. Der Waldgürtel (`near: false`) hat keine.
   Prüfen: `__mtCam.treeNear(k)` (Umkreis-Faktor, 0 = aus).
+- Frischer statt Altschnee (Nachtrag, Urteil: „sieht insgesamt zu sehr nach Altschnee aus und die Gletscher passen nicht dazu“):
+  Fels erst ab steilerem Hang (`hold` 0,285, `rockFace` 0,23 – vorher lagen an mäßig steilen Hängen überall braune Flecken), Buckel
+  flacher (Normale 0,5, Mulden nur leicht blau), Harsch und grauer Hauch auf dünner Decke halbiert, `uPowder` nie unter 0,3 (NUR die
+  Optik – das Fahren liest `weather.powder`), Sulz nur bei mild (0,5) und Föhn. Gletscher (`makeIceLook`): überwiegend verschneiter
+  Firn in `uSnowCol`, matt wie Schnee (Rauheit 0,84), Sonnenseite cremig wie die Schneedecke; blankes Eis nur an steilen Stellen
+  (höchstens 70 %), kaum Randschein – vorher lag er als bläulich glänzende Kappe neben dem Schnee.
 - Fels aus der Nähe (Nachtrag, vorher „streifig verwischt“; `snRock`, `gRockH`, `gRockK` in `SnowSurface.js`): bis rund 110 Einheiten
   Abstand bekommt schneefreier Fels Felsbänke (weiche Stufen der Höhe nach), senkrechte Klüfte und waagrechte Schichtfugen als lange,
   stellenweise Linien (stark gestrecktes Kammrauschen) und eine Prägung über die Bildschirm-Ableitungen (Ende von `FRAG_NORMAL`, wie in

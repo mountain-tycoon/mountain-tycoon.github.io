@@ -180,10 +180,10 @@ const FRAG_COLOR = /* glsl */`
         float spot = (n3 - 0.5) * 0.10 + (snNoise(xz * 3.7 + 1.3) - 0.5) * 0.06 * gSnowNear;
         float rf = steep + rockN + spot * 0.6;
         float rw = max(0.02, fwidth(rf) * 1.3);
-        float rockFace = smoothstep(0.20 - rw, 0.20 + rw, rf);
+        float rockFace = smoothstep(0.23 - rw, 0.23 + rw, rf);
         float hv = steep + rockN + spot - uFreshLoad * 0.045;
         float hw = max(0.016, fwidth(hv) * 1.3);
-        float hold = 1.0 - smoothstep(0.235 - hw, 0.235 + hw, hv);
+        float hold = 1.0 - smoothstep(0.285 - hw, 0.285 + hw, hv);     // (0,235 ließ an mäßig steilen Hängen zu viel Fels sehen – wirkte wie Altschnee)
         cover *= hold;
         // Unter dem Kronendach liegt weniger Schnee. Werte über 1 heißen „Wald aus der Ferne":
         // dort stehen nur einzelne Bäume, die Kronen werden in den Boden gezeichnet.
@@ -248,7 +248,7 @@ const FRAG_COLOR = /* glsl */`
             float edge = 1.0 - smoothstep(0.0, 0.10, cr.z);
             float plate = dot(normalize(cr.xy + 1e-4), sunH) * smoothstep(0.0, 0.5, cr.z);
             // (bewusst zurückhaltend: kräftiger wirkte die ganze Fläche schuppig)
-            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.06 + 0.18 * smoothstep(0.45, 0.85, n2));
+            float hard = (1.0 - uPowder * 0.75) * gSnowNear * (0.03 + 0.09 * smoothstep(0.45, 0.85, n2));   // Harsch nur angedeutet (kräftiger = Altschnee)
             snow *= 1.0 + (edge * 0.055 - plate * 0.035) * hard;
             gCrust = vec3(cr.xy, edge) * hard;
             vec2 gc = floor(xz * 2.3), gf = fract(xz * 2.3) - 0.5;
@@ -263,12 +263,12 @@ const FRAG_COLOR = /* glsl */`
         if (gFar > 0.02) {
             gHum = snHum(xz);
             float dip = 1.0 - smoothstep(0.25, 0.6, gHum);
-            snow *= mix(vec3(1.0), vec3(0.92, 0.95, 1.0), dip * 0.8 * gFar);
+            snow *= mix(vec3(1.0), vec3(0.94, 0.965, 1.0), dip * 0.45 * gFar);
         }
         // Tauwetter: Sulz und Firn – etwas grauer und wärmer, in den Mulden leicht schmutzig
         snow = mix(snow, snow * vec3(0.95, 0.94, 0.9), uMelt * (0.35 + 0.35 * (1.0 - smoothstep(0.3, 0.6, gHum))));
         // an steileren Hängen liegt die Decke dünn: ein grauer Hauch, der Fels und Schutt ahnen lässt
-        snow = mix(snow, snow * vec3(0.88, 0.89, 0.92), smoothstep(0.10, 0.19, steep + rockN) * (0.06 + 0.14 * n1) * (1.0 - uPowder * 0.6));
+        snow = mix(snow, snow * vec3(0.9, 0.91, 0.94), smoothstep(0.10, 0.19, steep + rockN) * (0.03 + 0.08 * n1) * (1.0 - uPowder * 0.6));
         // dünner Schnee am Rand der Decke ist grauer, der Grund scheint durch
         snow = mix(snow * vec3(0.90, 0.92, 0.95), snow, smoothstep(0.25, 0.85, cover));
         // Anlagen: Pipe und Schanzen eisig, Deckkante blau (auch ohne Schnee sichtbar)
@@ -322,7 +322,7 @@ const FRAG_NORMAL = /* glsl */`
             vec2 q = vSnowPos.xz; float e = 0.45;
             float hx = snHum(q + vec2(e, 0.0)), hz = snHum(q + vec2(0.0, e));
             vec3 hum = vec3(gHum - hx, 0.0, gHum - hz) / e;
-            normal = normalize(normal + (viewMatrix * vec4(hum * (0.95 + 0.3 * uPowder), 0.0)).xyz * kf);
+            normal = normalize(normal + (viewMatrix * vec4(hum * (0.5 + 0.2 * uPowder), 0.0)).xyz * kf);     // (0,95 wirkte zerfurcht wie Altschnee)
         }
         // Felsprägung (nur nah, nur wo kein Schnee liegt): Höhe aus FRAG_COLOR, Neigung über die Bildschirm-Ableitungen
     {
@@ -430,12 +430,13 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uShade = uniforms.uShade;
         shader.uniforms.uDetail = uniforms.uDetail;
+        shader.uniforms.uSnowCol = uniforms.uSnowCol;
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vIcePos;\nvarying vec3 vIceN;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIcePos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvIceN = normalize(mat3(modelMatrix) * objectNormal);');
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>
-                uniform vec3 uShade; uniform float uDetail;
+                uniform vec3 uShade, uSnowCol; uniform float uDetail;
                 varying vec3 vIcePos; varying vec3 vIceN;
                 float gIceBare = 0.0, gIceCrack = 0.0;
                 ${NOISE_GLSL}`)
@@ -445,7 +446,9 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     float nA = snNoise(q * 0.06) * 0.6 + snNoise(q * 0.19 + 7.0) * 0.4;
                     float nB = snNoise(q * 0.55 + 3.0);
                     // Blankeis schaut dort heraus, wo der Firn dünn ist – fleckig, an steileren Stellen mehr
-                    float bare = smoothstep(0.58, 0.92, nA + (1.0 - vIceN.y) * 1.6 + (nB - 0.5) * 0.25);
+                    // (Dez. 2026: der Gletscher lag als bläulich glänzende Kappe neben dem Schnee – jetzt ist er im Winter überwiegend
+                    //  verschneiter Firn in derselben Farbe wie die Schneedecke, blankes Eis nur an steilen Stellen)
+                    float bare = smoothstep(0.8, 1.05, nA + (1.0 - vIceN.y) * 1.3 + (nB - 0.5) * 0.25) * 0.7;
                     // Spalten: schmale Linien quer zum Gefälle, in Schwärmen, leicht geschwungen
                     vec2 fall = normalize(vIceN.xz + vec2(1e-4, 2e-4));
                     float along = dot(q, fall) + snNoise(q * 0.11) * 5.0;
@@ -454,15 +457,15 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     float crack = (1.0 - smoothstep(0.0, 0.07, c)) * swarm * smoothstep(0.3, 0.6, snNoise(vec2(dot(q, vec2(-fall.y, fall.x)) * 0.12, along * 0.4)));
                     // nur wo das Eis wirklich fließt: auf der flachen Gipfelkuppe lagen sonst Linien wie Höhenlinien
                     crack *= smoothstep(0.14, 0.32, 1.0 - vIceN.y) * (0.5 + 0.5 * snNoise(q * 0.3 + 40.0));
-                    vec3 firn = vec3(0.93, 0.96, 0.99);
+                    vec3 firn = uSnowCol * (0.98 + 0.04 * nB);
                     vec3 ice = mix(vec3(0.74, 0.88, 0.95), vec3(0.60, 0.80, 0.92), nB);
                     vec3 col = mix(firn, ice, bare * 0.7);
                     col = mix(col, vec3(0.34, 0.55, 0.74), crack * 0.45);
-                    diffuseColor.rgb = mix(diffuseColor.rgb, col, 0.86);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, col, 0.95);
                     gIceBare = bare; gIceCrack = crack;
                 }`)
             .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-                roughnessFactor = mix(0.60, 0.26, gIceBare) + gIceCrack * 0.2;`)
+                roughnessFactor = mix(0.84, 0.3, gIceBare) + gIceCrack * 0.1;      // Firn matt wie Schnee, nur blankes Eis glänzt`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 {
                     float camD = length(cameraPosition - vIcePos);
@@ -479,7 +482,8 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     // Randschein: flach angeschautes Eis spiegelt den Himmel
                     vec3 Vw = normalize(cameraPosition - vIcePos);
                     float fr = pow(1.0 - max(dot(normalize(vIceN), Vw), 0.0), 4.0);
-                    reflectedLight.indirectSpecular += vec3(0.55, 0.75, 0.95) * fr * (0.10 + 0.30 * gIceBare);
+                    reflectedLight.indirectSpecular += vec3(0.55, 0.75, 0.95) * fr * (0.03 + 0.30 * gIceBare);
+                    reflectedLight.directDiffuse *= mix(vec3(1.08, 1.0, 0.93), vec3(1.0), gIceBare);    // Sonnenseite cremig wie der Schnee
                     // Glanzlichter deckeln: sonst brennen sie in der Bildaufbereitung zu bunten Flecken aus
                     reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.55));
                 }`)
