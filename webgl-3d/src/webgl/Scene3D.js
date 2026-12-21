@@ -9510,6 +9510,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (surround) surround.userData.setSnowLoad(weather.treeLoad);
         snowU.uFreshLoad.value = weather.treeLoad;
         snowU.uPowder.value = Math.max(0, Math.min(1, ((weather.powder ?? 0.45) - 0.12) * 1.5));
+        // Tauwetter: bei mildem Wetter und Föhn wird der Schnee zu Sulz (nasser Glanz, Schmelzmulden), tagsüber stärker
+        {
+            const mk = weather.phase && weather.phase.key, want = (mk === 'warm' ? 1 : mk === 'mild' ? 0.6 : mk === 'clear' ? 0.12 : 0) * (0.45 + 0.55 * dayNow);
+            snowU.uMelt.value += (want - snowU.uMelt.value) * Math.min(1, dt * 0.05);
+        }
         // Felsen bekommen nur einen Hauch Schnee — halb so viel wie die Bäume.
         if (rocks?.userData?.setSnow) rocks.userData.setSnow(weather.treeLoad * 0.5);
         _snowLine = snowLineY();

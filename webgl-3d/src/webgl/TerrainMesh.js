@@ -193,9 +193,12 @@ export function treeFringe(mat) {
 export function treeTier(r, h, yb, pts, o = {}) {
     const notch = o.notch ?? 0.5, rot = o.rot || 0, shade = o.shade ?? 1, cap = o.cap || 0;
     const n = pts * 2, rim = [];
+    // Unregelmäßige Astspitzen (Dez. 2026): verschieden lang, verschieden tief hängend, leicht versetzt – aus den Maßen
+    // des Kranzes gewürfelt, damit die Schneehaube (gleiche Maße, `cap`) genau dieselben Spitzen bekommt
+    const jit = (i, k) => { const v = Math.sin((i + 1) * 12.9898 + r * 78.233 + yb * 37.719 + rot * 19.19 + k * 4.37) * 43758.5453; return v - Math.floor(v); };
     for (let i = 0; i < n; i++) {
-        const a = rot + (i / n) * Math.PI * 2, tip = i % 2 === 0;
-        let rr = r * (tip ? 1 : notch), y = yb + (tip ? -h * 0.07 : h * 0.1);
+        const tip = i % 2 === 0, a = rot + ((i + (tip ? (jit(i, 3) - 0.5) * 0.5 : 0)) / n) * Math.PI * 2;
+        let rr = r * (tip ? 0.82 + 0.32 * jit(i, 0) : notch * (0.82 + 0.36 * jit(i, 1))), y = yb + (tip ? -h * (0.04 + 0.08 * jit(i, 2)) : h * 0.1);
         if (cap) { const f = 1 - cap; rr = rr * f * 1.07; y = yb + h * cap + (tip ? -h * 0.03 : h * 0.03) + 0.02; }
         rim.push([Math.sin(a) * rr, y, Math.cos(a) * rr, tip]);
     }
@@ -381,7 +384,9 @@ export function buildForest(world, gridSize, opts = {}) {
         const tipOf = (len, from, yaw, tilt, f = 1) => [from[0] + Math.sin(tilt) * Math.cos(yaw) * len * f, from[1] + Math.cos(tilt) * len * f, from[2] - Math.sin(tilt) * Math.sin(yaw) * len * f];
         const parts = [stick(0.11, 0.05, 1.5, [0, 0, 0], 0, 0.03)];
         // vier Hauptäste, zwei davon mit Zweig – sparsam, denn JEDER Laubbaum trägt dieses Geäst
-        [[0.66, 0.3, 0.95, 0.62, 1], [0.86, 2.3, 0.9, 0.6, 0], [1.06, 4.3, 0.8, 0.54, 1], [1.24, 1.4, 0.65, 0.45, 0]].forEach(([y, yaw, tilt, len, twig]) => {
+        // (Dez. 2026: zwei Äste mehr und an allen ein Zweig – gut die Hälfte der Laubbäume steht jetzt kahl, mit vier Ästen sahen sie aus wie Stecken)
+        [[0.66, 0.3, 0.95, 0.62, 1], [0.86, 2.3, 0.9, 0.6, 1], [1.06, 4.3, 0.8, 0.54, 1], [1.24, 1.4, 0.65, 0.45, 1],
+         [0.52, 5.4, 1.05, 0.5, 1], [1.38, 3.3, 0.5, 0.38, 1]].forEach(([y, yaw, tilt, len, twig]) => {
             const from = [0, y, 0];
             parts.push(stick(0.04, 0.014, len, from, yaw, tilt));
             if (twig) parts.push(stick(0.018, 0.006, len * 0.5, tipOf(len, from, yaw, tilt, 0.55), yaw + 0.9, tilt * 0.55));
@@ -422,7 +427,7 @@ export function buildForest(world, gridSize, opts = {}) {
     // skaliert und graubraun eingefärbt, was den Wald aufbricht.
     spots.forEach((s, i) => {
         s.type = s.winter ? 0 : pick(s.idx);
-        s.bare = s.type === 2 && (((s.idx * 668265263) >>> 24) & 15) < 6;   // gut ein Drittel der Laubbäume steht im Winter kahl
+        s.bare = s.type === 2 && (((s.idx * 668265263) >>> 24) & 15) < 9;   // gut die Hälfte der Laubbäume steht im Winter kahl (der Rest: Zirben, Kiefern)
         groups[s.type].push(s);
     });
 
@@ -479,15 +484,17 @@ export function buildForest(world, gridSize, opts = {}) {
                 // Kahler Baum: graubraunes Geäst ohne Nadeln
                 col.setRGB(0.34 + v * 1.4, 0.28 + v, 0.22 + v * 0.7);
             } else if (s.type === 2) {
-                // Laubbaum: heller und wärmer als der Bestand, gelegentlich herbstlich
-                col.setRGB(mix.hue[0] + 0.10 + v + warm * 0.14 + dry * 0.14,
-                           mix.hue[1] + 0.08 + v + warm * 0.09,
-                           mix.hue[2] + v * 0.4);
+                // Runde Kronen im Winter: Zirben und Kiefern – dunkles, leicht bläuliches Grün (früher hell und herbstlich:
+                // im Schnee sahen sie aus wie olivgrüne Kugeln)
+                col.setRGB(mix.hue[0] * 0.8 + v + warm * 0.04 + dry * 0.03,
+                           mix.hue[1] * 0.86 + v + warm * 0.05,
+                           mix.hue[2] * 0.95 + 0.03 + v * 0.4);
             } else {
-                // Nadelbaum: satter, mit leichtem Gelbstich in den Wipfeln
-                col.setRGB(mix.hue[0] + v + warm * 0.08,
-                           mix.hue[1] + 0.04 + v + warm * 0.10,
-                           mix.hue[2] + v * 0.5);
+                // Nadelbaum: satter, mit leichtem Gelbstich in den Wipfeln; jeder vierte etwas dunkler und blauer
+                const blue = ((s.idx * 1103515245) >>> 29) === 0 ? 1 : 0;
+                col.setRGB(mix.hue[0] + v + warm * 0.08 - blue * 0.05,
+                           mix.hue[1] + 0.04 + v + warm * 0.10 - blue * 0.06,
+                           mix.hue[2] + v * 0.5 + blue * 0.03);
             }
             target.setColorAt(i, col);
         });

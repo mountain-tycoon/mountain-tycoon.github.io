@@ -38,6 +38,7 @@ export function createSnowUniforms() {
         uTime: { value: 0 },
         uPowder: { value: 0 },                                     // lockerer Neuschnee 0..1: Kissen, Samtglanz, dichtes Glitzern
         uAlpen: { value: new THREE.Color(0, 0, 0) },               // Alpenglühen: Farbe × Stärke (abends, auf den hohen Flächen)
+        uMelt: { value: 0 },                                       // Tauwetter 0…1: Sulz/Firn – nasser Glanz, Schmelzmulden, etwas grauer
         uAlpenH: { value: new THREE.Vector2(1e8, 2e8) }            // Welt-Y: von … bis voll
     };
 }
@@ -71,7 +72,7 @@ const NOISE_GLSL = /* glsl */`
 `;
 
 const FRAG_DECL = /* glsl */`
-    uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime, uPowder;
+    uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime, uPowder, uMelt;
     uniform vec3 uSunDirW, uSunCol, uShade, uRockCol, uSnowCol, uHorizon, uAlpen;
     uniform vec2 uRim, uAlpenH;
     #ifdef SNOW_BINS
@@ -85,8 +86,14 @@ const FRAG_DECL = /* glsl */`
     float gSnowCover = 0.0;      // Schneedecke an diesem Bildpunkt
     float gSnowNear = 0.0;       // 1 nah an der Kamera .. 0 fern (Feinstruktur blendet aus)
     vec3 gCrust = vec3(0.0);     // Harschplatten: xy Richtung zur Schollenmitte, z Kante – für die Normale
+    float gHum = 0.5;            // Schneebuckel: Höhe 0…1 an diesem Bildpunkt (Mulden dunkler, Normale gekippt)
+    float gFar = 0.0;            // mittlere Entfernung: große, flache Wellen der Decke sichtbar
+    float gHigh = 0.0;           // ausgesetzte Höhenlage (Windgangeln)
+
     ${NOISE_GLSL}
     float snFbm(vec2 p) { return snNoise(p) * 0.58 + snNoise(p * 2.13 + 7.1) * 0.28 + snNoise(p * 4.7 - 3.3) * 0.14; }
+    // Schneebuckel: weiche Hügelchen von gut einem bis drei Metern, wie zugeschneite Steine, Latschen und Verwehungen
+    float snHum(vec2 q) { return snNoise(q * 0.5) * 0.55 + snNoise(q * 1.25 + 9.0) * 0.3 + snNoise(q * 0.18 - 4.0) * 0.15; }
     // Harschplatten: der Wind presst die Oberfläche zu unregelmäßigen Schollen mit feinen Kanten (Zellmuster).
     // Liefert xy = Richtung zur Mitte der Scholle, z = Abstand zur Kante (0 an der Kante).
     vec3 snCrust(vec2 p) {
@@ -176,10 +183,7 @@ const FRAG_COLOR = /* glsl */`
         rock *= 0.74 + 0.4 * streak;                                     // Rinnen dunkel, Rippen hell
         rock *= 0.9 + 0.2 * snNoise(xz * 2.3 + vSnowPos.y) * gSnowNear;  // Körnung aus der Nähe
         rock = mix(rock, rock * vec3(1.10, 1.0, 0.86), smoothstep(0.6, 0.92, n1) * 0.25);   // rostbraune Partien
-        // Bruchkanten: Blöcke mit dunklen Fugen (Zellmuster, nur aus der Nähe)
-        // (zurückhaltend und nur stellenweise – gleichmäßig wirkten die Fugen wie gefliester Boden)
-        if (gSnowNear > 0.02) { vec3 bk = snCrust(vec2(dot(xz, vec2(0.7, 0.7)) * 0.3, hy * 0.55) + n2 * 1.5);
-            rock *= 1.0 - (1.0 - smoothstep(0.0, 0.12, bk.z)) * 0.2 * gSnowNear * smoothstep(0.35, 0.7, n2); }
+        // (Blockfugen als Zellmuster sind ausprobiert und verworfen: gleichmäßig wie Fliesen, gestreckt als Bögen)
         rock = mix(rock, vec3(0.86, 0.89, 0.93), smoothstep(0.62, 0.95, streak) * 0.30 * (1.0 - smoothstep(0.3, 0.55, steep)));   // Schneereste auf Bändern
         vec3 ground = diffuseColor.rgb;
         // offenes Land ist fleckig: fahle und sattere Stellen, hier und da Braun
@@ -218,6 +222,16 @@ const FRAG_COLOR = /* glsl */`
             float grain = step(0.86, gh) * smoothstep(0.10, 0.02, length(gd * vec2(1.0, 2.6)));
             snow += vec3(0.055) * grain * gSnowNear;
         }
+        // Buckel und Mulden: in den Mulden liegt der Schnee im Eigenschatten (blauer), Kuppen fangen Licht
+        gFar = (1.0 - smoothstep(260.0, 820.0, camDist)) * uDetail;
+        gHigh = smoothstep(uAlpenH.x, uAlpenH.y, vSnowPos.y);
+        if (gFar > 0.02) {
+            gHum = snHum(xz);
+            float dip = 1.0 - smoothstep(0.25, 0.6, gHum);
+            snow *= mix(vec3(1.0), vec3(0.92, 0.95, 1.0), dip * 0.8 * gFar);
+        }
+        // Tauwetter: Sulz und Firn – etwas grauer und wärmer, in den Mulden leicht schmutzig
+        snow = mix(snow, snow * vec3(0.95, 0.94, 0.9), uMelt * (0.35 + 0.35 * (1.0 - smoothstep(0.3, 0.6, gHum))));
         // an steileren Hängen liegt die Decke dünn: ein grauer Hauch, der Fels und Schutt ahnen lässt
         snow = mix(snow, snow * vec3(0.88, 0.89, 0.92), smoothstep(0.10, 0.19, steep + rockN) * (0.06 + 0.14 * n1) * (1.0 - uPowder * 0.6));
         // dünner Schnee am Rand der Decke ist grauer, der Grund scheint durch
@@ -234,7 +248,7 @@ const FRAG_COLOR = /* glsl */`
     }
 `;
 const FRAG_ROUGH = /* glsl */`
-    roughnessFactor = mix(0.96, 0.84, gSnowCover);
+    roughnessFactor = mix(0.96, mix(0.84, 0.5, uMelt), gSnowCover);        // nasser Sulz glänzt
 `;
 // Nach <normal_fragment_maps>: die Normale um das Feinrelief der Schneeoberfläche kippen
 const FRAG_NORMAL = /* glsl */`
@@ -251,7 +265,28 @@ const FRAG_NORMAL = /* glsl */`
             vec3 soft = vec3(p0 - px, 0.0, p0 - pz) / e2;
             // Harschplatten: jede Scholle ist leicht gekippt, an den Kanten ein kleiner Absatz
             vec3 plate = vec3(gCrust.x, 0.0, gCrust.y) * (0.10 + 0.5 * gCrust.z);
-            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.32 - 0.18 * uPowder) + soft * 2.6 * uPowder + plate, 0.0)).xyz * k);
+            // Windgangeln (Sastrugi) in ausgesetzter Höhe: scharfe, quer zum Wind stehende Kämme, Neuschnee deckt sie zu
+            vec3 sas = vec3(0.0);
+            if (gHigh > 0.05) {
+                vec2 b = q + vec2(snNoise(q * 0.09), snNoise(q * 0.09 + 7.0)) * 6.0;
+                float w = dot(b, vec2(0.83, 0.55)) * 0.55 + snNoise(b * 0.4) * 1.2;
+                float fw = fract(w);
+                // steile Luvseite, flache Leeseite: Sägezahn
+                float slope = fw < 0.25 ? -2.4 : 0.8;
+                sas = vec3(0.83, 0.0, 0.55) * slope * 0.12 * gHigh * (1.0 - uPowder) * smoothstep(0.35, 0.65, snNoise(q * 0.15 + 3.0));
+            }
+            // Schmelzmulden (Sulz bei Tauwetter): kleine, flache Schüsseln dicht an dicht
+            vec3 cup = vec3(0.0);
+            if (uMelt > 0.02) { vec3 cc = snCrust(q * 1.4 + 3.0); cup = vec3(cc.x, 0.0, cc.y) * (0.35 * uMelt) * smoothstep(0.0, 0.25, cc.z); }
+            normal = normalize(normal + (viewMatrix * vec4(tilt * (0.32 - 0.18 * uPowder) * (1.0 - 0.6 * uMelt) + soft * 2.6 * uPowder + plate + sas + cup, 0.0)).xyz * k);
+        }
+        // Schneebuckel: auch in mittlerer Entfernung (weiter als die Feinstruktur), unabhängig von Neuschnee
+        float kf = gSnowCover * gFar;
+        if (kf > 0.02) {
+            vec2 q = vSnowPos.xz; float e = 0.45;
+            float hx = snHum(q + vec2(e, 0.0)), hz = snHum(q + vec2(0.0, e));
+            vec3 hum = vec3(gHum - hx, 0.0, gHum - hz) / e;
+            normal = normalize(normal + (viewMatrix * vec4(hum * (0.95 + 0.3 * uPowder), 0.0)).xyz * kf);
         }
     }
 `;
@@ -296,7 +331,7 @@ const FRAG_LIGHT = /* glsl */`
                 vec3 tintC = mix(vec3(1.0), 0.6 + 0.8 * rnd.zxy, 0.35 + 0.25 * uPowder);
                 spark += tintC * glint * close * (L == 0 ? 7.0 : 4.5 * (0.35 + 0.65 * uPowder));
             }
-            reflectedLight.directSpecular += uSunCol * spark * sunlit * near * (1.0 + 0.9 * uPowder);
+            reflectedLight.directSpecular += uSunCol * spark * sunlit * near * (1.0 + 0.9 * uPowder) * (1.0 - 0.6 * uMelt);
         }
     }
 `;

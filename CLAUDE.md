@@ -1647,8 +1647,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Jetzt (`FRAG_COLOR` in `SnowSurface.js`): `hold` und `rockFace` haben eine SCHARFE Kante, deren Lage feines Rauschen (`spot`)
   bestimmt – Schnee liegt in Flecken; die Kantenbreite kommt aus `fwidth` (keine Treppen, in der Ferne von selbst weicher). Nicht
   wieder weich überblenden. Felsstreifen längs kürzer, schwächere Rinnen, stellenweise Blockfugen (`snCrust`, nur nah, zurückhaltend –
-  kräftig und überall sah es aus wie Fliesen). Spalten im Gletscher nur ab rund 20° Neigung und fleckig.
+  kräftig und überall sah es aus wie Fliesen, gestreckt am Hang wie Bögen – wieder entfernt, nicht neu versuchen). Spalten im
+  Gletscher nur ab rund 20° Neigung und fleckig.
 - `needles` (Surface3D.js): feine Zweige vom Stamm nach außen (Richtung aus der Flächenneigung) plus Büschel, geringerer Kontrast.
+- Schneebuckel, Schneearten (Nachtrag, Wunsch: „Art und Qualität vom Schnee besser … kleine Buckel“): `snHum` = weiche Hügelchen von
+  1–3 m, als Normale UND Farbe (Mulden blauer) bis rund 800 Einheiten Abstand (`gFar`, weiter als die Feinstruktur); Windgangeln
+  (Sastrugi, Sägezahn quer zum Wind) nur in ausgesetzter Höhe (`gHigh` aus `uAlpenH`) und ohne Neuschnee; Tauwetter `uMelt` (Szene: mild
+  0,6, Föhn 1, klar 0,12, mal Tageslicht, weich nachgeführt) = Sulz/Firn: Schmelzmulden (`snCrust` als Schüsseln), nasser Glanz
+  (Rauheit 0,5), etwas grauer, weniger Glitzern. Pisten haben ein eigenes Material und bleiben glatt. Prüfen: `__mtCam.snowU.uMelt.value`.
+- Bäume (Nachtrag): Astspitzen jedes Kranzes verschieden lang und tief (`jit` in `treeTier`, aus den Kranzmaßen – die Haube bekommt
+  dieselben), jede vierte Fichte dunkler/blauer, runde Kronen jetzt dunkle Zirben-/Kiefernfarbe statt hellem Herbstlaub, gut die Hälfte
+  der Laubbäume kahl, Geäst mit sechs Ästen und Zweigen.
 - Schneehauben (`snowCapMat` in `buildForest`): deckend; die Last (`capLoad`) bestimmt per `discard` je Bildpunkt, wie viel der Haube
   liegt – wenig Last = einzelne Flecken auf den Zweigen. Dreieckszahl der Bäume unverändert.
 
