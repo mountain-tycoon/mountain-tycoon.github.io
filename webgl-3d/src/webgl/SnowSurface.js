@@ -146,12 +146,21 @@ const FRAG_COLOR = /* glsl */`
         //  sich das Muster auf gewölbten Flächen zu Wirbeln)
         float wx = Nw.x * Nw.x / max(1e-4, Nw.x * Nw.x + Nw.z * Nw.z);
         float hy = vSnowPos.y;
-        float sA = snNoise(vec2(xz.y * 0.9 + n1 * 2.0, hy * 0.10)) * 0.5 + snNoise(vec2(xz.y * 2.9, hy * 0.22 + 3.0)) * 0.3 + snNoise(vec2(xz.y * 7.0, hy * 0.6)) * 0.2;
-        float sB = snNoise(vec2(xz.x * 0.9 + n1 * 2.0, hy * 0.10 + 9.0)) * 0.5 + snNoise(vec2(xz.x * 2.9, hy * 0.22 + 5.0)) * 0.3 + snNoise(vec2(xz.x * 7.0, hy * 0.6 + 2.0)) * 0.2;
+        // (längs etwas kürzer als früher: die langen Bahnen sahen verwischt aus)
+        float sA = snNoise(vec2(xz.y * 0.9 + n1 * 2.0, hy * 0.18)) * 0.5 + snNoise(vec2(xz.y * 2.9, hy * 0.42 + 3.0)) * 0.3 + snNoise(vec2(xz.y * 7.0, hy * 1.1)) * 0.2;
+        float sB = snNoise(vec2(xz.x * 0.9 + n1 * 2.0, hy * 0.18 + 9.0)) * 0.5 + snNoise(vec2(xz.x * 2.9, hy * 0.42 + 5.0)) * 0.3 + snNoise(vec2(xz.x * 7.0, hy * 1.1 + 2.0)) * 0.2;
         float streak = smoothstep(0.25, 0.75, mix(sB, sA, wx));
         float rockN = (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.07 * gSnowNear + (streak - 0.5) * 0.11;
-        float rockFace = smoothstep(0.13, 0.27, steep + rockN);
-        float hold = 1.0 - smoothstep(0.16, 0.31, steep + rockN - uFreshLoad * 0.045);
+        // Scharfe, fleckige Grenze statt weichem Verlauf (Dez. 2026): dünner Schnee auf Fels liegt in Flecken mit klarer Kante –
+        // weich überblendet sah es aus wie verwischter Schmutz. Feines Rauschen entscheidet in der Übergangszone, die Kante ist
+        // nur so weich, wie es gegen Treppenstufen nötig ist (fwidth); in der Ferne wird sie dadurch von selbst weicher.
+        float spot = (n3 - 0.5) * 0.10 + (snNoise(xz * 3.7 + 1.3) - 0.5) * 0.06 * gSnowNear;
+        float rf = steep + rockN + spot * 0.6;
+        float rw = max(0.02, fwidth(rf) * 1.3);
+        float rockFace = smoothstep(0.20 - rw, 0.20 + rw, rf);
+        float hv = steep + rockN + spot - uFreshLoad * 0.045;
+        float hw = max(0.016, fwidth(hv) * 1.3);
+        float hold = 1.0 - smoothstep(0.235 - hw, 0.235 + hw, hv);
         cover *= hold;
         // Unter dem Kronendach liegt weniger Schnee. Werte über 1 heißen „Wald aus der Ferne":
         // dort stehen nur einzelne Bäume, die Kronen werden in den Boden gezeichnet.
@@ -164,9 +173,13 @@ const FRAG_COLOR = /* glsl */`
         // Fels: gebändert (Schichten folgen der Höhe), fleckig, in Rinnen dunkler
         float strata = snNoise(vec2(vSnowPos.y * 0.62 + n1 * 3.0, dot(xz, vec2(0.045, 0.03))));
         vec3 rock = uRockCol * (0.84 + 0.26 * strata) * (0.90 + 0.22 * n2);
-        rock *= 0.66 + 0.56 * streak;                                    // Rinnen dunkel, Rippen hell
+        rock *= 0.74 + 0.4 * streak;                                     // Rinnen dunkel, Rippen hell
         rock *= 0.9 + 0.2 * snNoise(xz * 2.3 + vSnowPos.y) * gSnowNear;  // Körnung aus der Nähe
-        rock = mix(rock, rock * vec3(1.10, 1.0, 0.86), smoothstep(0.55, 0.9, n1) * 0.35);   // rostbraune Partien
+        rock = mix(rock, rock * vec3(1.10, 1.0, 0.86), smoothstep(0.6, 0.92, n1) * 0.25);   // rostbraune Partien
+        // Bruchkanten: Blöcke mit dunklen Fugen (Zellmuster, nur aus der Nähe)
+        // (zurückhaltend und nur stellenweise – gleichmäßig wirkten die Fugen wie gefliester Boden)
+        if (gSnowNear > 0.02) { vec3 bk = snCrust(vec2(dot(xz, vec2(0.7, 0.7)) * 0.3, hy * 0.55) + n2 * 1.5);
+            rock *= 1.0 - (1.0 - smoothstep(0.0, 0.12, bk.z)) * 0.2 * gSnowNear * smoothstep(0.35, 0.7, n2); }
         rock = mix(rock, vec3(0.86, 0.89, 0.93), smoothstep(0.62, 0.95, streak) * 0.30 * (1.0 - smoothstep(0.3, 0.55, steep)));   // Schneereste auf Bändern
         vec3 ground = diffuseColor.rgb;
         // offenes Land ist fleckig: fahle und sattere Stellen, hier und da Braun
@@ -355,10 +368,12 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     float swarm = smoothstep(0.52, 0.8, snNoise(q * 0.035 + 20.0));
                     float c = abs(fract(along * 0.42 + nB * 0.25) - 0.5);
                     float crack = (1.0 - smoothstep(0.0, 0.07, c)) * swarm * smoothstep(0.3, 0.6, snNoise(vec2(dot(q, vec2(-fall.y, fall.x)) * 0.12, along * 0.4)));
+                    // nur wo das Eis wirklich fließt: auf der flachen Gipfelkuppe lagen sonst Linien wie Höhenlinien
+                    crack *= smoothstep(0.14, 0.32, 1.0 - vIceN.y) * (0.5 + 0.5 * snNoise(q * 0.3 + 40.0));
                     vec3 firn = vec3(0.93, 0.96, 0.99);
                     vec3 ice = mix(vec3(0.74, 0.88, 0.95), vec3(0.60, 0.80, 0.92), nB);
                     vec3 col = mix(firn, ice, bare * 0.7);
-                    col = mix(col, vec3(0.30, 0.52, 0.72), crack * 0.6);
+                    col = mix(col, vec3(0.34, 0.55, 0.74), crack * 0.45);
                     diffuseColor.rgb = mix(diffuseColor.rgb, col, 0.86);
                     gIceBare = bare; gIceCrack = crack;
                 }`)

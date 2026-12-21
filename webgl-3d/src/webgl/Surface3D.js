@@ -74,11 +74,16 @@ const BODY = {
         float g = sGrain(uv * 30.0), c = sNoise(uv * 0.7), sp = step(0.93, sHash(floor(uv * 55.0)));
         tone = 0.90 + 0.12 * g + 0.10 * (c - 0.5) + 0.16 * sp * sFine; rough = 0.05 * g; return g;`,
     // Nadeln und Laub: Büschel als helle und dunkle Flecken, dazwischen dunkle Lücken (unabhängig von der Flächenrichtung)
+    // (Dez. 2026: statt runder Flecken – die wirkten aus der Nähe wie Tarnmuster – feine Zweige, die vom Stamm nach außen
+    //  laufen: die Richtung kommt aus der Neigung der Fläche, quer dazu eng, längs gestreckt; darüber Büschel)
     needles: `
-        float n = sNoise(vec2(sP3.x * 5.0 + sP3.z * 3.1, sP3.y * 4.2 + sP3.z * 2.3));
-        float g = sGrain(vec2((sP3.x - sP3.z) * 15.0 + sP3.y * 7.0, sP3.y * 13.0 + (sP3.x + sP3.z) * 6.0));
-        tone = (0.84 + 0.28 * n) * mix(0.74, 1.05, smoothstep(0.25, 0.65, g));
-        rough = 0.0; return g * 0.7 + n * 0.3;`,
+        vec3 nN = normalize(cross(dFdx(sP3), dFdy(sP3)));
+        vec2 rd = nN.xz; float rl = length(rd); rd = rl > 0.05 ? rd / rl : vec2(1.0, 0.0);
+        float al = dot(sP3.xz, rd) - sP3.y * 0.6, ac = dot(sP3.xz, vec2(-rd.y, rd.x));
+        float tw = sGrain(vec2(ac * 26.0 + al * 3.0, al * 3.4));
+        float tuft = sNoise(vec2(ac * 4.5, al * 3.5 + sP3.y * 2.0));
+        tone = (0.9 + 0.16 * tuft) * mix(0.8, 1.06, smoothstep(0.3, 0.7, tw));
+        rough = 0.0; return tw * 0.7 + tuft * 0.3;`,
     // Rinde: Furchen längs des Stamms
     bark: `
         float f = sGrain(vec2(uv.x * 24.0, uv.y * 2.4)), c = sNoise(uv * vec2(5.0, 1.2));

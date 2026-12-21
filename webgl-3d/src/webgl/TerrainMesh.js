@@ -522,12 +522,40 @@ export function buildForest(world, gridSize, opts = {}) {
     })();
     // Weiche Hauben: kaum Eigenleuchten. Mit 0.35 lagen sie in der Sonne weit über
     // Weiß und strahlten in der Nahansicht als helle Höfe aus (Glühen der Bildaufbereitung).
+    // Hauben DECKEND (Dez. 2026): halbdurchsichtig über dem dunklen Grün wirkten sie grau. Wie viel Schnee liegt, bestimmt
+    // jetzt die Fläche: bei wenig Last nur einzelne Flecken auf den Zweigen, die mit der Last zusammenwachsen.
     const snowCapMat = new THREE.MeshStandardMaterial({
-        color: 0xeef3fa, roughness: 0.9,
-        emissive: 0xdde6f0, emissiveIntensity: 0.08,
-        transparent: true, opacity: 0
+        color: 0xf2f6fb, roughness: 0.88,
+        emissive: 0xdde6f0, emissiveIntensity: 0.1
     });
     treeWind(snowCapMat);                                 // die Hauben wiegen mit ihrem Baum
+    const capLoad = { value: 0 };
+    {
+        const prev = snowCapMat.onBeforeCompile;
+        snowCapMat.onBeforeCompile = (sh, r) => {
+            prev(sh, r);
+            sh.uniforms.uCapLoad = capLoad;
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\nvarying vec3 vCapP;')
+                .replace('#include <project_vertex>', `#include <project_vertex>
+                { vec4 cW = vec4(transformed, 1.0);
+                #ifdef USE_INSTANCING
+                  cW = instanceMatrix * cW;
+                #endif
+                  vCapP = (modelMatrix * cW).xyz; }`);
+            sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', `#include <common>
+                uniform float uCapLoad; varying vec3 vCapP;
+                float cH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+                float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(cH(i), cH(i + vec2(1.0, 0.0)), f.x), mix(cH(i + vec2(0.0, 1.0)), cH(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+                .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+                { float cn = cN(vCapP.xz * 3.1 + vCapP.y * 1.7) * 0.65 + cN(vCapP.xz * 9.0 - vCapP.y * 3.0) * 0.35;
+                  if (cn > uCapLoad * 1.3 - 0.1) discard; }`);
+        };
+        const key = snowCapMat.customProgramCacheKey.bind(snowCapMat);
+        snowCapMat.customProgramCacheKey = () => key() + '|cap';
+    }
     // Ein Hauben-Mesh je Baumgruppe, gleiche Reihenfolge wie groups[0..2]
     const snowInsts = [capGeoSpruce, capGeoFir, capGeoBroad].map((g2, mi) =>
         new THREE.InstancedMesh(g2, snowCapMat, Math.max(1, groups[mi].length)));
@@ -661,7 +689,7 @@ export function buildForest(world, gridSize, opts = {}) {
         // Die Hauben sind der HAUPTEFFEKT: ab leichter Last sichtbar, im
         // Schneesturm voll deckend.
         for (const si of snowInsts) si.visible = load > 0.05;
-        snowCapMat.opacity = Math.min(0.86, load * 1.15);
+        capLoad.value = load;                                // Flecken wachsen mit der Last zusammen
         // Nur bei deutlicher Änderung neu schreiben — das Umfärben tausender
         // Instanzen samt GPU-Upload ist zu teuer für jeden Tick.
         if (Math.abs(load - lastLoad) < 0.08) return;

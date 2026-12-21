@@ -78,7 +78,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (die verschmolzenen Kisten haben keine brauchbaren UVs). Deshalb nur für Dinge, die stehen – nie für Fahrzeuge oder
   Figuren. Das Muster blendet aus, sobald es kleiner als ein Bildpunkt wird (`sPx`; feines Korn zuerst – ohne das
   flimmerten Putz und Mauern aus mittlerer Entfernung). `SURF.uSurf` schaltet es auf den Stufen 0–2 ab.
-  Auch Baumkronen (`needles`: Büschel und Lücken), Rinde (`bark`) und Felsblöcke (`rock`: Bruchkanten als Zellmuster,
+  Auch Baumkronen (`needles`: feine Zweige und Büschel), Rinde (`bark`) und Felsblöcke (`rock`: Bruchkanten als Zellmuster,
   Bankung) tragen so ein Nahmuster – die Dreieckszahl der Bäume bleibt dabei unverändert. Drei Fallstricke, alle
   ausprobiert: die Zufallsfunktion darf keinen Sinus nehmen (verliert bei großen Weltkoordinaten die Genauigkeit),
   die Musterrichtung an Wänden wird in festen 45°-Stufen gewählt (aus der Flächenrichtung je Bildpunkt gerechnet gab es
@@ -1638,6 +1638,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   (Stärke nach Tageszeit, Abendrot und Bedeckung).
 - Prüfen: `__mtCam.sky()` (Bedeckung, Schicht, Strahlen), `cover(0…1)`, `glow(0…1)` (Abendrot), `rays(k)`, `shafts(k)` (gibt das Netz,
   `userData.shafts`). Für Standbilder die Uhr anhalten (`clock.getElapsedTime` überschreiben) – sonst wird es während der Aufnahme Nacht.
+
+## Schnee auf Fels, Bäume aus der Nähe (21. Dez. 2026)
+- Wunsch des Nutzers: „Schnee bzw. Boden und Bäume verbessern“. Gefunden: (1) dünner Schnee auf Fels wurde weich überblendet – an
+  Steilhängen sah man braune, verwischte Schlieren; (2) Gletscherspalten lagen auch auf der flachen Gipfelkuppe, parallel wie
+  Höhenlinien; (3) das Nadelmuster (`needles`) waren runde Flecken – aus der Nähe ein Tarnmuster; (4) Schneehauben der Bäume waren
+  halbdurchsichtig und wirkten über dem Grün grau.
+- Jetzt (`FRAG_COLOR` in `SnowSurface.js`): `hold` und `rockFace` haben eine SCHARFE Kante, deren Lage feines Rauschen (`spot`)
+  bestimmt – Schnee liegt in Flecken; die Kantenbreite kommt aus `fwidth` (keine Treppen, in der Ferne von selbst weicher). Nicht
+  wieder weich überblenden. Felsstreifen längs kürzer, schwächere Rinnen, stellenweise Blockfugen (`snCrust`, nur nah, zurückhaltend –
+  kräftig und überall sah es aus wie Fliesen). Spalten im Gletscher nur ab rund 20° Neigung und fleckig.
+- `needles` (Surface3D.js): feine Zweige vom Stamm nach außen (Richtung aus der Flächenneigung) plus Büschel, geringerer Kontrast.
+- Schneehauben (`snowCapMat` in `buildForest`): deckend; die Last (`capLoad`) bestimmt per `discard` je Bildpunkt, wie viel der Haube
+  liegt – wenig Last = einzelne Flecken auf den Zweigen. Dreieckszahl der Bäume unverändert.
 
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
