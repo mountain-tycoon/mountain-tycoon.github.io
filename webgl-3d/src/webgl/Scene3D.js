@@ -12,11 +12,12 @@ import { prepareWater, buildWater } from './Water3D.js';
 import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makeChairlift8, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
     makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
-    setLevelCountry, setWindGust, bakeBuilding, setLiftLook, setLiftEnv, setLiftDay } from './Buildings3D.js';
+    setLevelCountry, setWindGust, bakeBuilding, setLiftLook, setLiftEnv, setLiftDay, setCarrierView } from './Buildings3D.js';
 import { PEAK_NAMES } from './PeakNames.js';
 import { createLod } from './Lod3D.js';
 import { M0 as VMATS, makeCar, makeBus, makeSnowcat, makeSkier, makeSkiInstructor, makePisteMarker, makePisteMarkers, makeWalker, makeAlertMark, makeSadMark, makeRescueSled, makeRescueHeli, makeCargoHeli } from './Vehicles3D.js';
-import { makeClouds, makeSkyDome, makeMoon } from './Sky3D.js';
+import { makeClouds, makeSkyDome, makeMoon, makeCloudLayer, makeLightShafts } from './Sky3D.js';
+import { SunRaysPass } from './SunRays.js';
 import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
@@ -2693,7 +2694,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const k = SUN_ORB_DIST / (worldSpan * 1.4);
         // Kern
         const core = new THREE.Mesh(new THREE.SphereGeometry(worldSpan * 0.03 * k, 16, 16),
-            new THREE.MeshBasicMaterial({ color: 0xfff6e0, fog: false, transparent: true }));
+            new THREE.MeshBasicMaterial({ color: 0xfff6e0, fog: false, transparent: true, depthWrite: false }));   // ohne Tiefe: die Sonnenstrahlen zählen sie zum Himmel
         core.position.copy(sunPos); scene.add(core);
         // radialer Glow via CanvasTexture
         const cv = document.createElement('canvas'); cv.width = cv.height = 128;
@@ -2772,6 +2773,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     const clouds = makeClouds(worldSpan, 12, _maxH * hScale * 1.25);
     scene.add(clouds);
+    // Wolkenschicht darüber (Sky3D.js): Bedeckung folgt dem Wetter, gestellt in applyDaylight
+    const cloudLayer = makeCloudLayer(worldSpan, _maxH * hScale * 1.25 + worldSpan * 0.3);
+    scene.add(cloudLayer);
+    snowU.uAlpenH.value.set(_maxH * hScale * 0.42, _maxH * hScale * 0.95);     // Alpenglühen: von hier an aufwärts
+    // Lichtbahnen durch Wolkenlücken (Sky3D.js)
+    const lightShafts = makeLightShafts(worldSpan, cloudLayer.userData.height);
+    scene.add(lightShafts);
+    const _shFocus = new THREE.Vector3(), _shFwd = new THREE.Vector3();
+    let SHAFT_K = 1.0;
+    let cloudCover = 0.45, skyLastT = null;
+    const COVER = { heavy: 0.97, snow: 0.86, light: 0.68, clear: 0.34, mild: 0.22, warm: 0.13 };
 
     // ===== BAUPHASE: neu geplante Lifte/Gebäude wachsen mit Gerüst hoch =====
     const constructions = [];
@@ -4139,14 +4151,18 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Reihenfolge: Szene rendern -> Glühen auf hellen Flächen -> Color-Grading
     // -> Kantenglättung. Fällt der Composer aus (alte GPU), rendert das Spiel
     // ganz normal weiter.
-    let composer = null, bloomPass = null, gradePass = null, smaaPass = null, aoPass = null;
+    let composer = null, bloomPass = null, gradePass = null, smaaPass = null, aoPass = null, raysPass = null;
     try {
         // Die Zwischenbilder tragen ihre Tiefe als Textur: daraus rechnet die Umgebungsverdeckung, ohne die Szene
         // ein zweites Mal zu zeichnen.
         const rt0 = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight) });
         composer = new EffectComposer(renderer, rt0);
         composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-        composer.addPass(new RenderPass(scene, camera));
+        const scenePass = new RenderPass(scene, camera);
+        const sceneRender = scenePass.render.bind(scenePass);
+        // Tiefe des Szenenbilds merken: die Sonnenstrahlen lesen sie später (die Zwischenbilder danach tragen keine eigene)
+        scenePass.render = (r, wb, rb, dt, m) => { if (raysPass) raysPass.depth = rb.depthTexture; sceneRender(r, wb, rb, dt, m); };
+        composer.addPass(scenePass);
         // Umgebungsverdeckung (obere Qualitätsstufen): dunkelt Ecken, Dachüberstände, Fugen und den Fuß von
         // Gebäuden, Bäumen und Figuren leicht ab – das gibt allem Halt am Boden. Der Radius zählt in Welteinheiten,
         // in der Ferne wird die Wirkung deshalb von selbst kleiner als ein Bildpunkt.
@@ -4167,6 +4183,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             aoPass.enabled = false;
             composer.addPass(aoPass);
         } catch { aoPass = null; }
+        // Sonnenstrahlen durch Wolkenlücken und über Grate (SunRays.js) – nur wenn die Sonne im Bild steht
+        try { raysPass = new SunRaysPass(); raysPass.enabled = false; composer.addPass(raysPass); } catch { raysPass = null; }
         // Bloom: nur wirklich helle Stellen (Schnee im Gegenlicht, Sonne,
         // Fenster, Neon) glühen weich aus.
         bloomPass = new UnrealBloomPass(
@@ -4294,13 +4312,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const f = parseInt(localStorage.getItem('mt.qualityFix'), 10);
         if (f >= 0 && f <= Q_MAX) { qFix = f; qTier = f; }
     } catch { /* privater Modus */ }
-    let treeFxNow = null;
+    let treeFxNow = null, raysOK = false, skyTier = 3;
     const applyQuality = () => {
         const q = QUALITY[qTier];
         if (onQuality) onQuality({ tier: qTier, fix: qFix, max: Q_MAX });
         if (bloomPass) bloomPass.enabled = q.bloom;
         if (smaaPass) smaaPass.enabled = q.smaa;
         if (aoPass) aoPass.enabled = !!q.ao;
+        raysOK = !!q.bloom;                                  // Sonnenstrahlen wie das Glühen ab Stufe 4
+        skyTier = qTier;
         SURF.uSurf.value = qTier <= 2 ? 0 : 1;              // Oberflächenmuster (Holz, Putz, Mauerwerk …)
         // Nadelfransen (discard je Bildpunkt) nur oben, Wiegen ab der Mitte. Jeder Wechsel übersetzt die Baum-Shader neu
         // und stockt selbst – die Automatik schaltet deshalb nur AB (höchstens einmal je Effekt und Sitzung), nie wieder an;
@@ -7797,6 +7817,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const _skyD = new THREE.Color(), _skyE = new THREE.Color(), _skyF = new THREE.Color();
     const _skyG = new THREE.Color(), _skyH = new THREE.Color(), _skyI = new THREE.Color();
     let lastCycle = -1, sunsetStrength = 0;
+    const _raysV = new THREE.Vector3(), _raysW = new THREE.Color(1, 0.97, 0.9);
+    let RAYS_K = 1.0;                                // Grundstärke der Sonnenstrahlen (__mtCam.rays)
+    const oc0 = (c) => Math.max(0, Math.min(1, (c - 0.5) / 0.45));     // wie dicht die Decke ist (0 = locker, 1 = geschlossen)
     const applyDaylight = (t) => {
         // 1 = heller Tag, 0 = tiefe Dämmerung (nie ganz Nacht)
         // ===== TAGESVERLAUF MIT MITTAGS-PLATEAU =====
@@ -7867,6 +7890,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (glow > 0) {
                 middle.lerp(_skyG.set(0xf4a06a), glow * 0.55);
                 horiz.lerp(_skyH.set(0xffcb95), glow * 0.7);
+            }
+            // Bedeckter Himmel: bei dichter Wolkendecke wird er grau statt blau
+            const oc = Math.max(0, Math.min(1, (cloudCover - 0.5) / 0.45));
+            if (oc > 0) {
+                const gl = 0.25 + 0.6 * day;
+                zenith.lerp(_skyI.setRGB(0.52 * gl, 0.57 * gl, 0.63 * gl), oc * 0.75);
+                middle.lerp(_skyI.setRGB(0.66 * gl, 0.7 * gl, 0.75 * gl), oc * 0.7);
             }
             skyDome.userData.setColors(zenith, middle, horiz);
             snowU.uHorizon.value.copy(horiz);            // ganz außen geht das Umland in diese Farbe über
@@ -7959,6 +7989,54 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     sunRays.material.color.copy(sunDisc.material.color);
                 }
             } else { sunHalo.visible = false; sunRays.visible = false; }
+        }
+        // ===== WOLKENSCHICHT, ALPENGLÜHEN, SONNENSTRAHLEN =====
+        {
+            const dtS = skyLastT == null ? 1 : Math.max(0, Math.min(1, t - skyLastT)); skyLastT = t;
+            const want = COVER[weather.phase && weather.phase.key] ?? 0.45;
+            cloudCover += (want - cloudCover) * Math.min(1, dtS * 0.06);
+            const u = cloudLayer.userData.uniforms;
+            u.uCover.value = cloudCover;
+            // mit dem Wind ziehen (wie die Haufenwolken) und langsam quellen
+            const wv = (2.2 + (wind.strength || 0) * 7) * dtS;
+            u.uOff.value.x -= (wind.x ?? 1) * wv; u.uOff.value.y -= (wind.z ?? 0) * wv;
+            u.uTime.value += dtS;
+            u.uSunDir.value.copy(sunDir);
+            const br = 0.2 + 0.74 * day;                  // knapp unter der Glühschwelle – sonst blühen die Wolken zu weißen Flecken auf
+            u.uLit.value.setRGB(br, br, br).lerp(_skyI.copy(sun.color).multiplyScalar(br), 0.25 + 0.45 * glow + 0.3 * (1 - day));
+            u.uShadow.value.setRGB(0.6, 0.65, 0.73).multiplyScalar(0.26 + 0.7 * day);
+            if (glow > 0) u.uShadow.value.lerp(_skyI.setRGB(0.55, 0.42, 0.5), glow * 0.5);
+            u.uSunCol.value.copy(sun.color).multiplyScalar(day * (0.55 + 0.9 * glow) * (1 - 0.6 * oc0(cloudCover)));
+            u.uHorizon.value.copy(snowU.uHorizon.value);
+            const H = cloudLayer.userData.height;
+            u.uFade.value = Math.max(0, Math.min(1, (H - camera.position.y) / (worldSpan * 0.08)));
+            cloudLayer.visible = u.uFade.value > 0.01 && skyTier >= 1;      // auf der untersten Stufe nur die Haufenwolken
+            // Alpenglühen: tief stehende Sonne färbt die hohen, ihr zugewandten Schneeflächen rosa-orange, die Täler liegen schon im Schatten
+            const ag = Math.max(0, 1 - Math.abs(day - 0.28) / 0.3) * (0.35 + 0.65 * glow) * (1 - 0.75 * oc0(cloudCover));
+            snowU.uAlpen.value.setRGB(1.0, 0.44, 0.42).multiplyScalar(ag * 0.38);
+            // Sonnenstrahlen: nur wenn die Sonne vor der Kamera steht, tagsüber, kräftiger bei tiefer Sonne und lockeren Wolken
+            let rs = 0;
+            if (raysPass && raysOK && day > 0.03) {
+                _raysV.copy(sunDir).multiplyScalar(1000).add(camera.position).project(camera);
+                const off = Math.max(Math.abs(_raysV.x), Math.abs(_raysV.y));
+                if (_raysV.z < 1 && off < 1.6) {
+                    const onS = 1 - Math.max(0, Math.min(1, (off - 1.0) / 0.6));
+                    const gaps = 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, cloudCover));     // halb bewölkt = die schönsten Lücken
+                    rs = onS * gaps * (0.45 + 0.75 * (1 - day) + 0.5 * glow) * (1 - 0.7 * Math.max(0, (weather.snowfall || 0) - 0.2));
+                    raysPass.set(_raysV.x * 0.5 + 0.5, _raysV.y * 0.5 + 0.5, rs * RAYS_K, _skyI.copy(sun.color).lerp(_raysW, 0.4));
+                }
+            }
+            if (raysPass) raysPass.enabled = rs > 0.01;
+            // Lichtbahnen: bei aufgelockerter Decke, tagsüber, abends kräftiger
+            {
+                const broken = Math.max(0, Math.min(1, (cloudCover - 0.42) / 0.18)) * (1 - Math.max(0, Math.min(1, (cloudCover - 0.9) / 0.08)));
+                const shS = day < 0.08 ? 0 : broken * (0.55 + 0.45 * (1 - day) + 0.4 * glow) * (1 - Math.max(0, (weather.snowfall || 0) - 0.25)) * u.uFade.value * SHAFT_K * 0.16 * (skyTier >= 3 ? 1 : 0);
+                camera.getWorldDirection(_shFwd); _shFwd.y = 0; _shFwd.normalize();
+                _shFocus.copy(camera.position).addScaledVector(_shFwd, worldSpan * 0.3);
+                lightShafts.material.uniforms.uCol.value.copy(sun.color).lerp(_raysW, 0.35);
+                lightShafts.userData.update({ dt: dtS, off: u.uOff.value, cover: cloudCover, sunDir, focus: _shFocus, strength: shS,
+                    ground: (x, z) => (Math.abs(x) < half && Math.abs(z) < half) ? surfaceAt(x, z) : surround ? surround.userData.heightAt(x, z) : 0 });
+            }
         }
         // Fenster leuchten abends stärker
         MATS.winGlow.emissiveIntensity = 0.4 + (1 - day) * 1.4;
@@ -8085,7 +8163,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
             removeLift: (i = 0) => removeLift(guestRoutes.filter(r => r.kind === 'lift' && r.rm)[i]), liftAt: (gx, gy) => liftRouteAt(gx, gy),
             buildLift: (kind, ax, az, bx, bz) => { liftKind = kind; const g0 = worldToGrid(ax, az); try { return constructLift({ pt: new THREE.Vector3(ax, surfaceAt(ax, az), az), gx: g0.gx, gy: g0.gy }, new THREE.Vector3(bx, surfaceAt(bx, bz), bz), 0); } finally { for (const c of constructions) c.t = c.dur; } },   // Bauzeit überspringen
-            quality: { get: () => qTier, set: (n) => { qTier = Math.max(0, Math.min(Q_MAX, n | 0)); applyQuality(); } } });
+            quality: { get: () => qTier, set: (n) => { qTier = Math.max(0, Math.min(Q_MAX, n | 0)); applyQuality(); } },
+            sky: () => ({ cover: cloudCover, layer: cloudLayer, rays: raysPass, alpen: snowU.uAlpen.value }),
+            rays: (k) => { RAYS_K = k; }, cover: (c) => { cloudCover = c; }, glow: (v) => { sunsetStrength = v; }, shafts: (k) => { SHAFT_K = k; return lightShafts; } });
     }
     for (const g of guestPool) g.mesh.userData.lodFig = true;
     const lod = createLod(scene, camera, { guests: () => guestPool }); lodRef = lod;
@@ -8130,6 +8210,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateConstructions(dt);
         updateQueue(t);
         const pfC = performance.now();
+        setCarrierView(camera.position);         // Sessel und Kabinen: nah ausführlich, fern als schlichte Form
         for (const u of updaters) u(t);
         const pfD = performance.now();
         loipen.update(dt, dayNow > 0.3);          // Langläufer: tagsüber unterwegs

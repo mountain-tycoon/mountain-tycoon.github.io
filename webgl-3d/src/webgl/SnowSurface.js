@@ -36,7 +36,9 @@ export function createSnowUniforms() {
         uFreshTop: { value: 1 },                                   // Welt-Y der obersten Stufe
         uDetail: { value: 1 },                                     // Feinstruktur 0..1 (Qualitätsstufe)
         uTime: { value: 0 },
-        uPowder: { value: 0 }                                      // lockerer Neuschnee 0..1: Kissen, Samtglanz, dichtes Glitzern
+        uPowder: { value: 0 },                                     // lockerer Neuschnee 0..1: Kissen, Samtglanz, dichtes Glitzern
+        uAlpen: { value: new THREE.Color(0, 0, 0) },               // Alpenglühen: Farbe × Stärke (abends, auf den hohen Flächen)
+        uAlpenH: { value: new THREE.Vector2(1e8, 2e8) }            // Welt-Y: von … bis voll
     };
 }
 
@@ -70,8 +72,8 @@ const NOISE_GLSL = /* glsl */`
 
 const FRAG_DECL = /* glsl */`
     uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime, uPowder;
-    uniform vec3 uSunDirW, uSunCol, uShade, uRockCol, uSnowCol, uHorizon;
-    uniform vec2 uRim;
+    uniform vec3 uSunDirW, uSunCol, uShade, uRockCol, uSnowCol, uHorizon, uAlpen;
+    uniform vec2 uRim, uAlpenH;
     #ifdef SNOW_BINS
     uniform float uFresh[${FRESH_BINS}];
     uniform float uFreshTop;
@@ -247,6 +249,12 @@ const FRAG_LIGHT = /* glsl */`
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), uShade, gSnowCover);
         // in der Sonne ist Schnee nicht kalkweiß, sondern eine Spur warm – cremig gegen das Blau der Schatten
         reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.08, 1.0, 0.93), gSnowCover);
+        // Alpenglühen: hohe Schneeflächen, die der tief stehenden Sonne zugewandt sind, glühen rosa-orange nach
+        if (uAlpen.r > 0.001) {
+            vec2 sh = normalize(uSunDirW.xz + 1e-4);
+            float face = 0.3 + 0.7 * max(dot(normalize(vSnowN.xz + 1e-4), sh) * length(vSnowN.xz) * 1.6, 0.0);
+            reflectedLight.indirectDiffuse += uAlpen * smoothstep(uAlpenH.x, uAlpenH.y, vSnowPos.y) * min(face, 1.0) * gSnowCover;
+        }
         // Samtglanz: flach angeschaute Schneeflächen leuchten auf (Streulicht in der lockeren Decke)
         vec3 Vw = normalize(cameraPosition - vSnowPos);
         float rimS = pow(1.0 - max(dot(normalize(vSnowN), Vw), 0.0), 3.0);

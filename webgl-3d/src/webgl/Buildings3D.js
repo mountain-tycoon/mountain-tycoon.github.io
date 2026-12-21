@@ -154,7 +154,7 @@ const lookMat = ([color, roughness, metalness, kind, env], extra = {}) =>
     shine(surface(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }), kind), env);
 // Materialien des laufenden Designs: `shell` Stationsdach, `frame` Tragwerk der Station und Sesselrahmen, `band` Zierring am Mast,
 // `panel` Paneele, `rail` Geländer
-const LIFT = { n: 14, shell: null, frame: null, band: null, panel: null, rail: null, bubble: null };
+const LIFT = { n: 14, shell: null, frame: null, frameMove: null, band: null, panel: null, rail: null, bubble: null };
 /** Stellt das Bahn-Design eines Gebiets ein (vor dem Bau der ersten Bahn aufrufen). */
 export function setLiftLook(levelId) {
     const L = LIFT_LOOKS[levelId] || LIFT_LOOKS._default;
@@ -163,6 +163,9 @@ export function setLiftLook(levelId) {
     MAST_MATS.red.color.setHex(L.mark);
     LIFT.panel = lookMat(L.panel); LIFT.rail = lookMat(L.rail);
     LIFT.shell = lookMat(L.shell, { side: THREE.DoubleSide }); LIFT.frame = lookMat(L.frame);
+    // Sesselrahmen fahren: das Muster aus dem Weltpunkt (Surface3D) zöge über das fahrende Teil – deshalb ohne Muster
+    if (LIFT.frameMove) { SHINY.delete(LIFT.frameMove); LIFT.frameMove.dispose(); }
+    LIFT.frameMove = shine(new THREE.MeshStandardMaterial({ color: L.frame[0], roughness: L.frame[1], metalness: L.frame[2] }), L.frame[4]);
     LIFT.band = L.band != null ? lookMat([L.band, 0.4, 0.3, 'paint', 0.5]) : null;
     LIFT.n = L.n;
     // Haube der Sessel: getöntes Glas, Tönung je Gebiet (`tint`)
@@ -1436,6 +1439,23 @@ export const CABIN_LOOKS = {
 };
 const CABIN_LOOK0 = { tub: 0.40, roof: 0.20, r: 0.19 };
 
+/**
+ * Platte mit abgerundetem Grundriss (Breite w quer, Tiefe d längs, Höhe h nach oben, Unterkante bei y = 0, mittig in x/z),
+ * `bevel` rundet zusätzlich die Kanten oben und unten. Für Polster, Klemmen, Armlehnen.
+ */
+function roundSlab(w, d, h, r, bevel = 0, cs = 3, bs = 2) {
+    w -= 2 * bevel; d -= 2 * bevel; r = Math.max(0.005, Math.min(r - bevel, w / 2 - 0.001, d / 2 - 0.001));
+    const sh = new THREE.Shape(), x = -w / 2, y = -d / 2;
+    sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r);
+    sh.lineTo(x + w, y + d - r); sh.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+    sh.lineTo(x + r, y + d); sh.quadraticCurveTo(x, y + d, x, y + d - r);
+    sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.004, h - 2 * bevel), bevelEnabled: bevel > 0,
+        bevelThickness: bevel, bevelSize: bevel, bevelSegments: bs, curveSegments: cs });
+    g.rotateX(-Math.PI / 2); g.translate(0, bevel, 0);
+    return g;
+}
+
 function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xffffff, adBg = 0x1d4ed8, look = null } = {}) {
     const LK = look || CABIN_LOOK0;
     const CW = big ? 1.12 : small ? 0.62 : 0.75;      // Breite (quer zur Fahrt)
@@ -1481,6 +1501,12 @@ function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xf
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         bodyParts.push(at(new THREE.BoxGeometry(post, hGlass - CH * 0.04, post), sx * (CW / 2 - post * 0.75 - R * 0.12), bottom + hShell - CH * 0.03 + (hGlass - CH * 0.04) / 2, sz * (CD / 2 - post * 0.75 - R * 0.12)));
     }
+    // Fensterpfosten: teilen das umlaufende Glasband in einzelne Scheiben (Längsseiten zwei, Stirnseiten einer)
+    const mH = hGlass - CH * 0.06, mY = bottom + hShell - CH * 0.03 + mH / 2 + CH * 0.01;
+    for (const sx of [-1, 1]) for (const zf of (big ? [-0.16, 0.16] : [-0.15, 0.15])) {
+        bodyParts.push(at(new THREE.BoxGeometry(0.028, mH, post * 0.55), sx * (CW * 0.4775 + 0.008), mY, zf * CD));
+    }
+    for (const sz of [-1, 1]) bodyParts.push(at(new THREE.BoxGeometry(post * 0.55, mH, 0.028), 0, mY, sz * (CD * 0.4775 + 0.008)));
     const bodyGeo = mergeGeometries(bodyParts);
 
     // ----- Verglasung: ein umlaufendes Band zwischen Wanne und Dach -----
@@ -1520,7 +1546,16 @@ function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xf
             det.push(tint(at(ski, rx + sx * 0.012, bottom + hShell * 0.62 + CH * 0.24, rz - CD * 0.08 + k * CD * 0.08), SKI[skiNo++ % SKI.length]));
         }
     }
-    const detailGeo = mergeGeometries(det);
+    const detFar = det.slice();                // was die Kabine aus der Ferne trägt (Dach, Streifen, Leisten, Gehänge)
+    // Innenraum, durch die Scheiben zu sehen: zwei Sitzbänke mit Lehne an den Stirnseiten
+    const SEAT = 0x39414c;
+    for (const sz of [-1, 1]) {
+        det.push(tint(at(new THREE.BoxGeometry(CW * 0.78, 0.05, CD * 0.17), 0, bottom + hShell + 0.03, sz * CD * 0.34), SEAT));
+        det.push(tint(at(new THREE.BoxGeometry(CW * 0.78, CH * 0.3, 0.035), 0, bottom + hShell + CH * 0.15, sz * CD * 0.43), SEAT));
+    }
+    // Lüfter auf dem Dach
+    det.push(tint(at(slab(CW * 0.34, CD * 0.2, 0.05, 0.04, 0.012), 0, top - 0.004, -CD * 0.24), DARK));
+    const detailGeo = mergeGeometries(det), detailFar = mergeGeometries(detFar);
 
     // ----- Werbebanderole auf der Wanne (vier Seiten, ein Teil) -----
     let adGeo = null, adMat = null;
@@ -1545,18 +1580,14 @@ function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xf
     });
     glassMat.userData.isWindow = true;                 // glimmt nachts warm (Innenlicht)
     const detailMat = shine(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.7 }), 0.7);
-    const bodyMats = new Map();
-    const bodyMat = (hex) => {
-        let m = bodyMats.get(hex);
-        if (!m) { m = shine(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.26, metalness: 0.3 }), 0.55); bodyMats.set(hex, m); }
-        return m;
-    };
+    // Wagenfarbe: EIN weißes Material, die Farbe jeder Kabine kommt als Instanzfarbe dazu (siehe instanceCarriers)
+    const bodyMatW = shine(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.3 }), 0.55);
 
     return {
         /** Hängt eine Kabine in der Farbe `hex` an die Gruppe `gg` (Ursprung = Klemme am Seil). */
         attach(gg, hex) {
-            const body = new THREE.Mesh(bodyGeo, bodyMat(hex)); body.castShadow = true; gg.add(body);
-            gg.add(new THREE.Mesh(detailGeo, detailMat));
+            const body = new THREE.Mesh(bodyGeo, bodyMatW); body.castShadow = true; body.userData.tint = hex; gg.add(body);
+            const dm = new THREE.Mesh(detailGeo, detailMat); dm.userData.far = detailFar; gg.add(dm);
             const glass = new THREE.Mesh(glassGeo, glassMat); glass.renderOrder = 1; gg.add(glass);
             if (adGeo) gg.add(new THREE.Mesh(adGeo, adMat));
         },
@@ -1579,37 +1610,96 @@ function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xf
  */
 function makeChairKit(nSeats, sw, color, bubble) {
     const frame = [], shellG = [], pads = [];
+    // Alle Teile ohne Index und ohne UV, damit sie sich verschmelzen lassen
+    const prep = (g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); if (q.attributes.uv1) q.deleteAttribute('uv1'); return q; };
     const put = (list, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
-        const q = geo.index ? geo.toNonIndexed() : geo;
+        const q = prep(geo);
         q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
         list.push(q);
     };
     const tube = (r, len) => new THREE.CylinderGeometry(r, r, len, 6);
-    // Gehänge: vom Seil nach hinten-unten gekröpft, dann Querrohr und zwei Seitenbügel zur Sitzschale
-    put(frame, tube(0.03, 0.34), 0, -0.17, 0);
-    put(frame, tube(0.03, 0.3), 0, -0.4, -0.1, 0.75);
-    put(frame, tube(0.028, sw + 0.06), 0, -0.5, -0.2, 0, 0, Math.PI / 2);
+    const V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
+    // Gebogenes Rohr durch die Punkte (sanfte Kurve, sechskantig – aus der Nähe rund genug, aus der Ferne billig)
+    const pipe = (list, pts, r, tub = 0) => list.push(prep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(V)), tub || pts.length * 3, r, 6, false)));
+    // Gerades Rohr von p nach q
+    const rod = (list, p, q, r, seg = 6) => {
+        const a = V(p), b = V(q), d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), seg);
+        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+        g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        list.push(prep(g));
+    };
+    const hw = sw / 2 + 0.035;
+    // ----- Klemme am Seil: Gehäuse, Deckel, zwei Laufrollen -----
+    put(frame, roundSlab(0.17, 0.42, 0.13, 0.05, 0.02), 0, -0.08, 0);
+    put(frame, new THREE.BoxGeometry(0.08, 0.05, 0.3), 0, 0.07, 0);
+    for (const rz of [-0.12, 0.12]) put(frame, new THREE.CylinderGeometry(0.055, 0.055, 0.08, 10), 0, 0.03, rz, 0, 0, Math.PI / 2);
+    // ----- Gehänge: vom Seil hinter die Lehne gekröpft, dort ein Querträger -----
+    pipe(frame, [[0, -0.06, 0], [0, -0.2, -0.02], [0, -0.3, -0.14], [0, -0.37, -0.33], [0, -0.44, -0.39]], 0.032, 14);
+    rod(frame, [-hw, -0.44, -0.39], [hw, -0.44, -0.39], 0.03);
+    put(frame, roundSlab(0.2, 0.12, 0.1, 0.03, 0.015), 0, -0.49, -0.39);          // Knotenblech am Querträger
     for (const sx of [-1, 1]) {
-        put(frame, tube(0.026, 0.36), sx * (sw / 2 + 0.03), -0.66, -0.2);                       // Seitenbügel
-        put(frame, tube(0.024, 0.46), sx * (sw / 2 + 0.03), -0.8, 0.02, Math.PI / 2);           // Armlehne
-        put(frame, tube(0.02, 0.5), sx * sw * 0.3, -0.98, 0.3, 0.25);                           // Strebe zur Fußraste
+        // Seitenrahmen: vom Querträger hinter der Lehne hinunter und unter dem Sitz nach vorn
+        pipe(frame, [[sx * hw, -0.44, -0.39], [sx * hw, -0.62, -0.36], [sx * hw, -0.78, -0.24], [sx * hw, -0.81, -0.04], [sx * hw, -0.8, 0.2]], 0.026, 14);
+        // Armlehne mit Stütze vorn
+        pipe(frame, [[sx * hw, -0.6, -0.33], [sx * hw, -0.565, -0.08], [sx * hw, -0.575, 0.17]], 0.022, 8);
+        rod(frame, [sx * hw, -0.575, 0.17], [sx * hw, -0.8, 0.2], 0.02);
+        put(shellG, roundSlab(0.07, 0.36, 0.035, 0.03, 0.012), sx * hw, -0.565, -0.07);
+        // Schließbügel: Drehlager oben an der Lehne, über die Köpfe nach vorn auf Brusthöhe
+        const bx = sx * (hw + 0.04);
+        put(frame, new THREE.CylinderGeometry(0.045, 0.045, 0.05, 10), bx, -0.44, -0.37, 0, 0, Math.PI / 2);
+        pipe(frame, [[bx, -0.44, -0.37], [bx, -0.33, -0.13], [bx, -0.38, 0.13], [bx, -0.5, 0.31]], 0.022, 12);
     }
-    put(frame, tube(0.026, sw + 0.06), 0, -0.56, 0.27, 0, 0, Math.PI / 2);                      // Schließbügel
-    put(frame, tube(0.024, sw * 0.8), 0, -1.2, 0.36, 0, 0, Math.PI / 2);                        // Fußraste
-    // Sitzschale und Lehne
-    put(shellG, new THREE.BoxGeometry(sw, 0.06, 0.46), 0, -0.76, 0.02);
-    put(shellG, new THREE.BoxGeometry(sw, 0.52, 0.05), 0, -0.52, -0.23, -0.12);
-    // Polster je Platz
+    // Querträger unter dem Sitz
+    rod(frame, [-hw, -0.805, -0.02], [hw, -0.805, -0.02], 0.022);
+    rod(frame, [-hw, -0.8, 0.19], [hw, -0.8, 0.19], 0.02);
+    // Bügel vorn, Streben hinunter zur Fußraste, Fußraste mit Gummiauflage je Platz
+    rod(frame, [-hw - 0.04, -0.5, 0.31], [hw + 0.04, -0.5, 0.31], 0.024, 8);
+    const strut = Math.min(sw * 0.32, 0.6);
+    for (const x of [-strut, strut]) pipe(frame, [[x, -0.5, 0.31], [x, -0.82, 0.35], [x, -1.14, 0.41]], 0.02, 8);
+    rod(frame, [-sw * 0.44, -1.15, 0.41], [sw * 0.44, -1.15, 0.41], 0.022);
     const pw = sw / nSeats;
+    for (let k = 0; k < nSeats; k++) put(shellG, new THREE.BoxGeometry(pw * 0.5, 0.018, 0.08), -sw / 2 + pw * (k + 0.5), -1.13, 0.41);
+    // ----- Sitzschale: EIN gebogenes Kunststoffteil von der Sitzvorderkante bis über die Lehne -----
+    {
+        const line = new THREE.SplineCurve([[0.25, -0.795], [0.22, -0.762], [0.12, -0.755], [-0.12, -0.755], [-0.22, -0.73], [-0.26, -0.64], [-0.29, -0.46], [-0.31, -0.3]]
+            .map(([z, y]) => new THREE.Vector2(-z, y))).getPoints(22);
+        const out = [], inn = [], t = 0.02;
+        for (let i = 0; i < line.length; i++) {
+            const p0 = line[Math.max(0, i - 1)], p1 = line[Math.min(line.length - 1, i + 1)];
+            const dx = p1.x - p0.x, dy = p1.y - p0.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+            out.push(new THREE.Vector2(line[i].x + nx * t, line[i].y + ny * t));
+            inn.push(new THREE.Vector2(line[i].x - nx * t, line[i].y - ny * t));
+        }
+        const sh = new THREE.Shape([...out, ...inn.reverse()]);
+        const g = new THREE.ExtrudeGeometry(sh, { depth: sw, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 1, curveSegments: 4 });
+        g.rotateY(Math.PI / 2); g.translate(-sw / 2, 0, 0);
+        shellG.push(prep(g));
+    }
+    // ----- Polster je Platz: Sitz- und Rückenkissen mit runden Kanten -----
     for (let k = 0; k < nSeats; k++) {
         const x = -sw / 2 + pw * (k + 0.5);
-        put(pads, new THREE.BoxGeometry(pw * 0.86, 0.05, 0.38), x, -0.71, 0.03);
-        put(pads, new THREE.BoxGeometry(pw * 0.86, 0.4, 0.045), x, -0.5, -0.19, -0.12);
+        put(pads, roundSlab(pw * 0.86, 0.39, 0.055, 0.06, 0.02, 2, 1), x, -0.735, 0.02);
+        const back = roundSlab(pw * 0.86, 0.05, 0.4, 0.025, 0.018, 2, 1);
+        back.rotateX(-0.15);
+        put(pads, back, x, -0.7, -0.215);
     }
+    // ----- Fernform: dieselben Umrisse aus wenigen Kisten und Stäben (ab rund 45 Einheiten, siehe instanceCarriers) -----
+    const fF = [], sF = [], pF = [];
+    rod(fF, [0, -0.05, 0], [0, -0.44, -0.36], 0.032, 4);
+    rod(fF, [-hw, -0.44, -0.39], [hw, -0.44, -0.39], 0.03, 4);
+    for (const sx of [-1, 1]) { rod(fF, [sx * hw, -0.44, -0.39], [sx * hw, -0.8, -0.2], 0.026, 4); rod(fF, [sx * hw, -0.8, -0.2], [sx * hw, -0.8, 0.2], 0.026, 4); }
+    rod(fF, [-hw, -0.5, 0.31], [hw, -0.5, 0.31], 0.024, 4);
+    for (const x of [-strut, strut]) rod(fF, [x, -0.5, 0.31], [x, -1.14, 0.41], 0.02, 4);
+    rod(fF, [-sw * 0.44, -1.15, 0.41], [sw * 0.44, -1.15, 0.41], 0.022, 4);
+    put(fF, new THREE.BoxGeometry(0.16, 0.13, 0.4), 0, -0.02, 0);
+    put(sF, new THREE.BoxGeometry(sw, 0.045, 0.48), 0, -0.76, 0.02);
+    put(sF, new THREE.BoxGeometry(sw, 0.48, 0.045), 0, -0.5, -0.29, -0.15);
+    put(pF, new THREE.BoxGeometry(sw * 0.96, 0.05, 0.38), 0, -0.71, 0.03);
+    put(pF, new THREE.BoxGeometry(sw * 0.96, 0.4, 0.045), 0, -0.5, -0.24, -0.15);
     const parts = [
-        [mergeGeometries(frame), LIFT.frame, false],
-        [mergeGeometries(shellG), new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.7 }), true],
-        [mergeGeometries(pads), new THREE.MeshStandardMaterial({ color, roughness: 0.75 }), false],
+        [mergeGeometries(frame), LIFT.frameMove || LIFT.frame, true, mergeGeometries(fF)],
+        [mergeGeometries(shellG), new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.55, metalness: 0.05 }), true, mergeGeometries(sF)],
+        [mergeGeometries(pads), new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), false, mergeGeometries(pF)],
     ];
     if (bubble) {
         // Wetterschutzhaube (geschlossen): getönte Schale mit dem Seitenriss einer echten Haube – hinter der Lehne hoch, flach über
@@ -1646,10 +1736,83 @@ function makeChairKit(nSeats, sw, color, bubble) {
         put(ribs, tube(0.018, 2 * hw - 0.3), 0, p0.y, p0.z, 0, 0, Math.PI / 2);                      // Hinterkante
         for (const sx of [-1, 1]) put(ribs, new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10), sx * (hw - 0.02), -0.56, -0.2, 0, 0, Math.PI / 2);   // Drehlager
         for (const g of ribs) g.deleteAttribute('uv');
-        const rg = mergeGeometries(ribs); parts[0][0].deleteAttribute('uv'); parts[0][0] = mergeGeometries([parts[0][0], rg]);
+        const rg = mergeGeometries(ribs); parts[0][0] = mergeGeometries([parts[0][0], rg]);
     }
     return { parts };
 }
+
+/**
+ * FAHRZEUGE ALS INSTANZEN (Dez. 2026, „viel gebaut, dann stockt es“): Sessel, Kabinen und Bügel einer Bahn werden je Bauteil in EINEM
+ * Aufruf gezeichnet – vorher waren es drei bis sieben Netze je Fahrzeug, bei 14 Bahnen rund 2.000 Aufrufe je Bild. Die Fahrzeuge
+ * bleiben als Gruppen bestehen (Ort, Drehung, Sitzplätze, Innenraum beim Mitfahren, Bauch der Kabine für `fitCabin`); ihre eigenen
+ * Netze sind nur noch unsichtbare Vorlagen. `sync()` überträgt je Bild die Lage jeder Gruppe auf die Instanzen. Teile, die sich je
+ * Fahrzeug bewegen (Seil und Bügel des Schlepplifts), tragen `userData.dyn`; Teile mit `userData.tint` bekommen diese Farbe als
+ * Instanzfarbe. Alle Fahrzeuge einer Bahn müssen gleich aufgebaut sein (gleiche Teile in gleicher Reihenfolge).
+ */
+function instanceCarriers(group, cars, sphere, nearR = 45) {
+    if (!cars.length) return null;
+    const slots = [], col = new THREE.Color();
+    const mk = (geo, mat, o) => {
+        const im = new THREE.InstancedMesh(geo, mat, cars.length);
+        im.castShadow = o.castShadow; im.receiveShadow = o.receiveShadow; im.renderOrder = o.renderOrder;
+        im.boundingSphere = sphere.clone();
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.userData.noLod = true;
+        group.add(im);
+        return im;
+    };
+    cars[0].mesh.children.forEach((o, k) => {
+        if (!o.isMesh) return;
+        for (const cr of cars) { const q = cr.mesh.children[k]; if (!q || q.geometry !== o.geometry || q.material !== o.material) return; }
+        o.updateMatrix();
+        const s = { k, im: mk(o.geometry, o.material, o), far: o.userData.far ? mk(o.userData.far, o.material, o) : null,
+                    dyn: !!o.userData.dyn, local: o.matrix.clone(), cols: null };
+        if (o.userData.tint != null) {
+            s.cols = new Float32Array(cars.length * 3);
+            cars.forEach((cr, i) => col.setHex(cr.mesh.children[k].userData.tint).toArray(s.cols, i * 3));
+            for (const im of [s.im, s.far]) if (im) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cars.length * 3), 3);
+        }
+        slots.push(s);
+        for (const cr of cars) cr.mesh.children[k].visible = false;
+    });
+    if (!slots.length) return null;
+    const anyFar = slots.some(s => s.far);
+    const m = new THREE.Matrix4(), inv = new THREE.Matrix4(), cam = new THREE.Vector3();
+    const R2 = nearR * nearR;
+    return {
+        slots,
+        sync() {
+            // Abstand zur Kamera im Raum der Bahn (die Gruppe wächst beim Bau über ihren Maßstab)
+            let haveCam = anyFar && CARRIER_VIEW.ok;
+            if (haveCam) { group.updateWorldMatrix(true, false); inv.copy(group.matrixWorld).invert(); cam.copy(CARRIER_VIEW.pos).applyMatrix4(inv); }
+            for (const s of slots) { s.nN = 0; s.nF = 0; }
+            for (let i = 0; i < cars.length; i++) {
+                const g = cars[i].mesh;
+                if (!g.visible) continue;
+                g.updateMatrix();
+                const near = !haveCam || g.position.distanceToSquared(cam) < R2;
+                for (const s of slots) {
+                    const im = near || !s.far ? s.im : s.far;
+                    const j = im === s.im ? s.nN++ : s.nF++;
+                    if (s.dyn) { const c = g.children[s.k]; c.updateMatrix(); m.multiplyMatrices(g.matrix, c.matrix); }
+                    else m.multiplyMatrices(g.matrix, s.local);
+                    m.toArray(im.instanceMatrix.array, j * 16);
+                    if (s.cols) { const a = im.instanceColor.array; a[j * 3] = s.cols[i * 3]; a[j * 3 + 1] = s.cols[i * 3 + 1]; a[j * 3 + 2] = s.cols[i * 3 + 2]; }
+                }
+            }
+            for (const s of slots) for (const [im, n] of [[s.im, s.nN], [s.far, s.nF]]) {
+                if (!im) continue;
+                im.count = n; im.visible = n > 0;
+                im.instanceMatrix.needsUpdate = true;
+                if (im.instanceColor) im.instanceColor.needsUpdate = true;
+            }
+        }
+    };
+}
+
+/** Wo die Kamera steht (Welt) – je Bild von der Szene gesetzt; danach wählt instanceCarriers nahe oder ferne Fahrzeugform. */
+const CARRIER_VIEW = { ok: false, pos: new THREE.Vector3() };
+export function setCarrierView(p) { CARRIER_VIEW.pos.copy(p); CARRIER_VIEW.ok = true; }
 
 export function makeLift(a, b, groundYs = null, opts = {}) {
     const group = new THREE.Group();
@@ -2064,11 +2227,10 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     const nGond = Math.max(3, Math.floor(len / (surface ? 5 : chair ? 6 : opts.cabin8 ? 12 : opts.cabin4 ? 6 : 8)));
     const gGeo = new THREE.BoxGeometry(0.75, 0.85, 0.75);
     let chairKit = null;
-    const riderCols = [0xef4444, 0x2563eb, 0x16a34a, 0xf59e0b, 0x9333ea];
     for (let i = 0; i < nGond; i++) {
         const gg = new THREE.Group();
-        // Klemme direkt am Seil (bei Kabinen steckt sie schon im Bausatz)
-        if (!cabinKit) {
+        // Klemme direkt am Seil (bei Kabinen und Sesseln steckt sie im Bausatz)
+        if (surface) {
             const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.34), M.metal);
             clamp.position.y = 0; gg.add(clamp);
             for (const rz of [-0.11, 0.11]) {
@@ -2089,26 +2251,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
                 : new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), M.woodDark);
             gg.add(bar);
             rope.scale.y = 2.28; bar.position.y = -2.28;
+            rope.userData.dyn = bar.userData.dyn = true;          // Länge ändert sich je Bild (instanceCarriers)
             gg.userData.tow = { rope, bar, len: 1.1 };
-            // stehender Skifahrer am Bügel — nur sichtbar bei Auslastung
-            const riders = new THREE.Group();
-            for (let r = 0; r < (platter ? 1 : 2); r++) {
-                const sk = new THREE.Group();
-                const xo = -0.22 + r * 0.44;
-                const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.16), new THREE.MeshStandardMaterial({ color: riderCols[(i + r) % riderCols.length], roughness: 0.7 }));
-                body.position.set(xo, -2.02, 0); sk.add(body);
-                const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf1c9a5 }));
-                head.position.set(xo, -1.68, 0); sk.add(head);
-                const legs = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.12), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
-                legs.position.set(xo, -2.42, 0.02); sk.add(legs);
-                const ski = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.95), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
-                ski.position.set(xo, -2.62, 0.18); sk.add(ski);
-                sk.userData.slot = r;
-                riders.add(sk);
-            }
-            riders.visible = false;
-            gg.add(riders);
-            gg.userData.riders = riders;
             // Wo sitzen/stehen echte Gäste an diesem Fahrzeug?
             gg.userData.seatInfo = { seats: platter ? 1 : 2, y: -2.30, spread: 0.44 };
         } else if (chair) {
@@ -2116,26 +2260,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             const sw = 0.37 * nSeats + 0.05;                 // Sesselbreite nach Sitzanzahl
             // Der Sessel ist ein Bausatz: Form einmal je Bahn, jeder Sessel nur drei Netze (Rahmen, Schale, Polster).
             if (!chairKit) chairKit = makeChairKit(nSeats, sw, opts.cabinColor ?? 0x1d4ed8, !!opts.bubble);
-            for (const [geo, mat, shadow] of chairKit.parts) { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; gg.add(m); }
-            // sitzende Wintersportler — nur sichtbar wenn Gäste einsteigen (Auslastung)
-            const riders = new THREE.Group();
-            const x0 = -(nSeats - 1) * 0.37 / 2;
-            for (let r = 0; r < nSeats; r++) {
-                const seat1 = new THREE.Group();
-                const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.2), new THREE.MeshStandardMaterial({ color: riderCols[(i + r) % riderCols.length], roughness: 0.7 }));
-                body.position.set(x0 + r * 0.37, -0.52, 0.05); seat1.add(body);
-                const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf1c9a5 }));
-                head.position.set(x0 + r * 0.37, -0.32, 0.05); seat1.add(head);
-                const legs = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.1), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
-                legs.position.set(x0 + r * 0.37, -0.86, 0.16); seat1.add(legs);
-                const skis = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.8), new THREE.MeshStandardMaterial({ color: [0xdc2626, 0x2563eb][r % 2] }));
-                skis.position.set(x0 + r * 0.37, -1.02, 0.3); seat1.add(skis);
-                seat1.userData.slot = r; // Sitzplatz-Index für Teilbesetzung
-                riders.add(seat1);
-            }
-            riders.visible = false;
-            gg.add(riders);
-            gg.userData.riders = riders;
+            for (const [geo, mat, shadow, far] of chairKit.parts) { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; if (far) m.userData.far = far; gg.add(m); }
             gg.userData.seatInfo = { seats: nSeats, y: -0.80, spread: 0.37 };
         } else {
             // ===== GONDELKABINE (Bausatz siehe makeCabinKit) =====
@@ -2149,10 +2274,17 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         gg.rotation.y = Math.atan2(nd.x, nd.z); // längs zur Fahrtrichtung
         group.add(gg);
         gondolas.push({ mesh: gg, phase: i / nGond, up: i % 2 === 0, seed: (i * 0.6180339887) % 1,
-            riders: gg.userData.riders || null, along: 0,
+            riders: null, along: 0,
             info: gg.userData.seatInfo || { seats: 4, y: -0.8, spread: 0.37 },
             slots: [] });
     }
+
+    // ===== FAHRZEUGE ALS INSTANZEN (instanceCarriers) =====
+    // Hülle um die ganze Trasse: Seil ± Seilabstand, darunter die hängenden Fahrzeuge bzw. die Bügel bis zum Boden
+    const carBox = new THREE.Box3();
+    for (const q of curve.getPoints(32)) carBox.expandByPoint(q);
+    carBox.expandByVector(new THREE.Vector3(GA + 1.5, 3.5, GA + 1.5));
+    const carInst = instanceCarriers(group, gondolas, carBox.getBoundingSphere(new THREE.Sphere()));
 
     // ===== ECHTE BESETZUNG =====
     // Die Sitze werden NICHT mehr nach einer Auslastungsquote gefüllt. Statt
@@ -2184,7 +2316,6 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
                 if (Math.abs(g.mesh.rotation.x) < 0.001) g.mesh.rotation.x = 0;
             }
             g.along = along;                     // für die Sitzplatzvergabe
-            if (g.riders) g.riders.visible = false;
             // Schleppbügel: Länge nach dem Boden unter dem Bügel richten
             const tow = g.mesh.userData.tow;
             if (tow) {
@@ -2196,7 +2327,9 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
                 tow.rope.scale.y = tow.len; tow.bar.position.y = -tow.len;
             }
         }
+        if (carInst) carInst.sync();
     };
+    update(0);                                   // Fahrzeuge gleich an ihren Platz am Seil (auch solange die Bahn im Bau steht)
     attachNightLights(group, { beacons });
     group.userData.update = update;
     return {

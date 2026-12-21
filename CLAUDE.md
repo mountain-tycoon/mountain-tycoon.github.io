@@ -1608,6 +1608,37 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - PFLICHT: wer Level, Ziele, UNLOCK, Wettkämpfe oder das Gelände (`TERRAIN_GEN`, `MASSIFS`) ändert, lässt vor dem Push
   `node tools/levelcheck.mjs` laufen, bei Gelände- und Bauregeln auch `--terrain`. Code 1 = nicht pushen.
 
+## Himmel, Wolken, Bahnen als Instanzen (21. Dez. 2026)
+- Wunsch des Nutzers: „Himmel und Licht“ und „Bahnen detaillierter, aber sparsamer zeichnen“.
+- **Fahrzeuge als Instanzen** (`instanceCarriers` in `Buildings3D.js`, aufgerufen am Ende der Fahrzeugschleife in `makeLift`): Sessel,
+  Kabinen und Bügel einer Bahn werden je Bauteil in EINEM Aufruf gezeichnet. Die Fahrzeuge bleiben Gruppen (`carriers[i].mesh`: Ort,
+  Drehung, `seatPos`, `fitCabin` sucht dort weiter den Wagenkasten), ihre Netze sind nur noch UNSICHTBARE Vorlagen; `sync()` am Ende von
+  `update` überträgt je Bild die Lage. `userData.dyn` = Teil bewegt sich je Fahrzeug (Seil/Bügel des Schlepplifts), `userData.tint` =
+  Instanzfarbe (Kabinenlack: EIN weißes Material, Farbe je Kabine), `userData.far` = einfachere Form ab `nearR` (45) Einheiten Abstand –
+  die Szene meldet die Kamera je Bild über `setCarrierView`. Alle Fahrzeuge einer Bahn müssen gleich aufgebaut sein. Die unsichtbaren
+  Attrappen-Fahrgäste (`riders`, je Sessel vier Netze mit eigenen Materialien) sind weg. Gemessen (5 Bahnen, 82 Fahrzeuge):
+  1.250 → 887 Aufrufe je Bild bei gleicher Dreieckszahl.
+- **Sessel neu** (`makeChairKit`): Klemme mit Laufrollen, gekröpftes Gehänge hinter die Lehne, Querträger, Seitenrahmen, Armlehnen mit
+  Auflage, Schließbügel mit Drehlager über die Köpfe nach vorn, Streben zur Fußraste, Sitzschale als EIN gebogenes Teil, Polster je Platz
+  mit runden Kanten (`roundSlab`), Rahmen in `LIFT.frameMove` (ohne Weltmuster – das zog über das fahrende Teil). Kabinen: Fensterpfosten,
+  Sitzbänke innen, Dachlüfter. Polster sparsam halten (je Platz zwei Platten mit wenigen Segmenten), sonst wächst die Dreieckszahl stark.
+- **Wolkenschicht** (`makeCloudLayer` in `Sky3D.js`): große Scheibe hoch über den Gipfeln, Wolken je Bildpunkt aus Rauschen, Bedeckung
+  nach Wetter (`COVER` in der Szene: klar 0,34 … starker Schneefall 0,97, weich nachgeführt in `cloudCover`), zieht mit dem Wind, Selbstschatten,
+  Silberrand zur Sonne hin, abends in der Sonnenfarbe, ganz außen in den Horizont. Dichte Decke färbt die Himmelskuppel grau. Die
+  beleuchtete Seite bleibt unter der Glühschwelle (`br`), sonst blühen die Wolken zu weißen Flecken auf. Die Haufenwolken (Sprites)
+  bleiben darunter. Gestellt im Block „WOLKENSCHICHT, ALPENGLÜHEN, SONNENSTRAHLEN“ in `applyDaylight`; auf Stufe 0 aus.
+- **Lichtbahnen** (`makeLightShafts`, `cloudDensity` = dieselbe Wolkenform in JS): wo die Decke eine Lücke oder einen Rand hat, fällt
+  entlang des Sonnenlichts ein weicher, additiver Schacht aufs Gelände (zur Kamera gedrehtes Band, alle in EINEM Netz). Gesucht wird alle
+  2,5 s rund um den Blickpunkt; Schächte blenden weich ein und aus und ziehen mit den Wolken. Nur bei aufgelockerter Decke (0,42…0,95),
+  tagsüber, ab Stufe 3. Die Sonne steht im Spiel selbst abends noch hoch – Strahlen nur im Bild (siehe unten) sähe man fast nie, daher diese.
+- **Sonnenstrahlen im Bild** (`SunRays.js`, Schritt der Bildaufbereitung vor dem Glühen, ab Stufe 4): helle HIMMELSPUNKTE (Tiefe leer)
+  strahlenförmig zur Sonne verwischt, halbe Auflösung; nur aktiv, wenn die Sonne im oder knapp neben dem Bild steht. Die Tiefe kommt vom
+  Szenendurchgang (`scenePass.render` merkt sie sich). Der Sonnenkern schreibt deshalb keine Tiefe mehr.
+- **Alpenglühen** (`uAlpen`, `uAlpenH` in `SnowSurface.js`): bei tief stehender Sonne leuchten hohe, ihr zugewandte Schneeflächen rosa-orange
+  (Stärke nach Tageszeit, Abendrot und Bedeckung).
+- Prüfen: `__mtCam.sky()` (Bedeckung, Schicht, Strahlen), `cover(0…1)`, `glow(0…1)` (Abendrot), `rays(k)`, `shafts(k)` (gibt das Netz,
+  `userData.shafts`). Für Standbilder die Uhr anhalten (`clock.getElapsedTime` überschreiben) – sonst wird es während der Aufnahme Nacht.
+
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
   (`.github/workflows/deploy.yml`); nach ein bis zwei Minuten ist es live. Pull Requests werden nur gebaut.
@@ -1677,8 +1708,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Nähe kein sichtbarer Unterschied. NICHT gemessen: echte Bildrate auf Handy/Tablet (hier nur Software-Zeichner).
 - Messen: `__mtCam.perf()` (`calls`, `tris`, `sim`/`draw` in ms je Bild aufsummiert, `n` Bilder; `renderer.info.autoReset` ist jetzt
   aus und wird je Bild in `animate` zurückgesetzt), `__mtCam.lod().state()` (`load`, `hidden`, `far`), `lod().set({ on: false })`
-  bzw. `{ fix: 0…1 }` (fester Lastwert). Größter Rest: Sessel und Kabinen (3–4 große Netze je Fahrzeug; ließe sich je Bahn als
-  Instanzen zeichnen), Gebäude (rund 12 Netze je Haus), 15 Mio. Dreiecke je Bild in der Übersicht (Gelände + Wald, auch im Schatten).
+  bzw. `{ fix: 0…1 }` (fester Lastwert). Größter Rest: Gebäude (rund 12 Netze je Haus), 15 Mio. Dreiecke je Bild in der Übersicht
+  (Gelände + Wald, auch im Schatten). Sessel und Kabinen sind seit 21. Dez. Instanzen (siehe „Himmel, Wolken, Bahnen als Instanzen“).
 - **Nachtrag** (Dez. 2026, Urteil des Nutzers: „besser, aber die Leute sind nicht mehr da … die Abfahrt hakt schon ganz schön“):
   (1) Fernfigur der Gäste bunter und später: Jacke, Hose und Helm in den Farben des Gasts (`userData.cols` aus `makeSkier`,
   Instanz-Attribute `iPants`/`iHead`, Eckattribut `aPart`), mit Armen und zwei Ski; vereinfacht wird erst unter 8 (unter Last 16)
