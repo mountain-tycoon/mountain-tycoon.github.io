@@ -385,8 +385,12 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Bekleidungsmarke und „ohne Kopfbedeckung": `CLOTH_BRANDS`, `getLabel`/`setLabel` (Speicher `label`; `null` = Marke des
   Oberteils) – erfundene Namen wie bei den Ski. `body.hat === false` setzt bei Alpin `head: 'none'` (Skibrille entfällt).
   Neue Frisuren in `BODY.hairStyles`: `short2`, `fringe`, `side`, `bob2`.
-- Gäste (`makeSkier` in `Vehicles3D.js`): Oberschenkel, Rumpf, Arme und Schuhe sind geteilte Kapseln (`GUEST_GEO`)
-  statt Kisten – gleiche Zahl an Netzen, nur runder.
+- Gäste (`makeSkier` in `Vehicles3D.js`, Dez. 2026 neu – Wunsch: „die anderen Gäste angehen“): alle Formen geteilt in `GUEST_GEO`
+  (einmal angelegt). Kleinerer Kopf mit Hals, Rumpf als gedrehtes Profil (Hüfte, Taille, Brust, Schultern), Hosenbein mit Knie,
+  Skischuh mit Schaft und Sohle, Ärmel mit Bündchen und Handschuh. Je Gast gewürfelt: Zweitfarbe der Jacke (Saum, Brustbahn,
+  Kragen, Bündchen), Handschuh-, Schuh-, Ski- und Haarfarbe, unter der Mütze manchmal ein Pferdeschwanz; Helm mit Schirmkante,
+  Brille mit gebogenem Rahmen und Glas, Stöcke mit Teller und Griff. Gelenkpunkte und `userData` sind die alten (Lift, Rodeln,
+  Snowboard, Skilehrer-Weste bauen darauf), und `bakeFigure` macht daraus weiter dieselbe Zahl an Netzen je Figur.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/
   Einteiler, Streifen, Rucksack, Passform `fit`), jedes mit Jahreszahl von heute bis 1935. Die Teile sind einzeln
   kombinierbar: `SLOTS` (Kopf, Oberteil, Hose, Schuhe, Ski) nennt je Teil die Felder, die es mitbringt;
