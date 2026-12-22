@@ -3157,7 +3157,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         _dbgCars = arrCars;
         for (let i = 0; i < nCars; i++) {
             const isBus = (i % 4) === 3;
-            const veh = isBus ? makeBus() : makeCar(20 + i);
+            const veh = isBus ? makeBus(i >> 2) : makeCar(20 + i);
             veh.visible = false; scene.add(veh);
             const nppl = isBus ? 6 + Math.floor(Math.random() * 5)      // Bus: 6-10 Gäste
                 : 1 + Math.floor(Math.random() * 4);                    // Auto: 1-4 Gäste
@@ -3856,7 +3856,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // Welche Klasse fehlt noch? Erst die großen Maschinen, dann die kleinen.
                 const have = (mdl) => cats.filter(q => q.model === mdl).length;
                 const model = have('600') < cat600Count() ? '600' : have('500') < cat500Count() ? '500' : '300';
-                const m2 = makeSnowcat(SNOWCAT_COLOR, model); m2.visible = false; scene.add(m2);
+                const m2 = makeSnowcat(SNOWCAT_COLOR, model, have(model) % 2 === 1);            // je Klasse abwechselnd neu und Oldtimer m2.visible = false; scene.add(m2);
                 if (m2.userData.setNight) nightVehicles.push(m2);
                 // Sofort losfahren: der Zyklus startet am Garagentor, damit die
                 // frisch gebaute Raupe direkt sichtbar herausfährt.
@@ -5151,7 +5151,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      */
     function parkRescueVehicles(t) {
         syncFleet(heliFleet, 'hospital', makeRescueHeli);
-        syncFleet(sledFleet, 'medical', makeRescueSled);
+        syncFleet(sledFleet, 'medical', () => makeRescueSled(sledFleet.length % 2 === 1));
         for (const h of heliFleet) {
             if (!h.station || h.busy) continue;
             const hp = h.station, wp = worldPosSmooth(hp.gx, hp.gy);
@@ -5179,7 +5179,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function dispatchRescue() {
         if (!injured.length || playerRescue) return;       // der Spieler ist selbst mit Skidoo oder Heli unterwegs: er holt sie
         syncFleet(heliFleet, 'hospital', makeRescueHeli);
-        syncFleet(sledFleet, 'medical', makeRescueSled);
+        syncFleet(sledFleet, 'medical', () => makeRescueSled(sledFleet.length % 2 === 1));
         // Freie Fahrzeuge mit Station
         const freeH = heliFleet.filter(h => h.station && !h.busy);
         const freeS = sledFleet.filter(x => x.station && !x.busy);
@@ -5412,7 +5412,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let breakdown = null;              // { L, smoke, t, phase: 'wait'|'out'|'fix'|'back'|'ext', from, veh, fixT }
     const mechFleet = [];              // je Werkstatt ein Skidoo (gelb)
     const makeMechSled = () => {
-        const m = makeRescueSled();
+        const m = makeRescueSled(true);          // die Werkstatt fährt den Oldtimer
         m.traverse(o => {
             if (!o.isMesh || !o.material || !o.material.color) return;
             const hex = o.material.color.getHex();
@@ -12178,7 +12178,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             garages: () => placedBuildings.filter(b => b.type.startsWith('garage')).map(b => ({ x: b.rec.x, z: b.rec.z })),
             make: () => {
                 const model = cat600Count() > 0 ? '600' : cat500Count() > 0 ? '500' : '300';
-                const m = makeSnowcat(SNOWCAT_COLOR, model); m.userData.model = model;
+                const m = makeSnowcat(SNOWCAT_COLOR, model, Math.random() < 0.3); m.userData.model = model;       // manchmal steht der Oldtimer bereit
                 return m;
             },
             settle: (mesh, dx, dz) => settleCat(mesh, { dx, dy: dz }),

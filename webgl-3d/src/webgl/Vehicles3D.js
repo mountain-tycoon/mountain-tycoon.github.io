@@ -4,10 +4,9 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { loft } from './Cars3D.js';
+export { makeCar, makeBus } from './Cars3D.js';        // Autos und Busse stehen in einer eigenen Datei
 
-const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.85 });
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x8fbfe0, roughness: 0.16, metalness: 0.18, envMapIntensity: 0.35 });
-const CAR_COLORS = [0xe5e7eb, 0x9ca3af, 0x4b5563, 0x1f2937, 0x1e3a5f, 0x6b1f2a, 0xd6d3d1];
 // Fahrzeugmaterialien — exportiert, damit die Szene den metallischen
 // Oberflächen gezielt eine Reflexionskarte zuweisen kann.
 export const M0 = {
@@ -15,17 +14,6 @@ export const M0 = {
     metalDark: new THREE.MeshStandardMaterial({ color: 0x525a65, roughness: 0.42, metalness: 0.65, envMapIntensity: 0.35 }),
     warn: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 })
 };
-
-function wheels(g, w, l, y) {
-    const geo = new THREE.CylinderGeometry(0.18, 0.18, 0.16, 10);
-    geo.rotateZ(Math.PI / 2);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const wm = new THREE.Mesh(geo, wheelMat);
-        wm.position.set(sx * w * 0.5, y, sz * l * 0.32);
-        wm.castShadow = true;
-        g.add(wm);
-    }
-}
 
 // ============================================================
 // ZUSAMMENFASSEN – jedes Einzelteil kostet einen Zeichenaufruf. Bei einem vollen Gebiet (Hunderte Gäste, Dutzende
@@ -89,78 +77,20 @@ export function bakeFigure(g, skip = null) {
 }
 
 
-export function makeCar(colorIdx = 0) {
-    // Drei Bauformen (Kombi, Geländewagen, Limousine), dazu je nach Wagen Dachbox, Skiträger oder Schnee auf dem Dach.
-    // `userData.setBrake(an)` lässt die Rücklichter beim Bremsen aufleuchten.
-    const g = new THREE.Group();
-    const kind = colorIdx % 3, suv = kind === 1, sedan = kind === 2;
-    const w = suv ? 0.98 : 0.9, l = suv ? 2.1 : 2.0, lift = suv ? 0.07 : 0, top = suv ? 0.34 : 0.26;
-    const col = CAR_COLORS[colorIdx % CAR_COLORS.length];
-    const bodyMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.34, metalness: 0.35, envMapIntensity: 0.4 });  // Autolack
-    const trim = new THREE.MeshStandardMaterial({ color: 0x1b1f25, roughness: 0.8 });
-    const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
-    // untere Karosserie mit abgesetzten Stoßfängern
-    add(new THREE.BoxGeometry(w, 0.32, l * 0.94), bodyMat, 0, 0.28 + lift, 0).castShadow = true;
-    add(new THREE.BoxGeometry(w * 0.96, 0.14, 0.1), trim, 0, 0.2 + lift, l * 0.48);
-    add(new THREE.BoxGeometry(w * 0.96, 0.14, 0.1), trim, 0, 0.2 + lift, -l * 0.48);
-    add(new THREE.BoxGeometry(w * 1.02, 0.06, l * 0.7), trim, 0, 0.14 + lift, 0);
-    // Motorhaube (leicht abfallend) und Schulterlinie
-    add(new THREE.BoxGeometry(w * 0.96, 0.12, l * 0.3), bodyMat, 0, 0.45 + lift, l * 0.3, 0.07);
-    add(new THREE.BoxGeometry(w * 0.98, 0.14, l * (sedan ? 0.5 : 0.64)), bodyMat, 0, 0.46 + lift, sedan ? -0.06 : -0.16);
-    // Dach (Greenhouse): Kombi und Geländewagen reichen bis ans Heck, die Limousine hat einen Kofferraum
-    const roofL = sedan ? l * 0.36 : l * 0.5, roofZ = sedan ? -0.02 : -0.16, roofY = 0.53 + lift + top / 2;
-    add(new THREE.BoxGeometry(w * 0.82, top, roofL), bodyMat, 0, roofY, roofZ).castShadow = true;
-    // getönte Scheiben: Front, Heck, zwei Seiten
-    const glass = new THREE.MeshStandardMaterial({ color: 0x203040, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.85 });
-    add(new THREE.BoxGeometry(w * 0.76, top * 0.92, 0.05), glass, 0, roofY - 0.01, roofZ + roofL / 2 + 0.03, -0.32);
-    add(new THREE.BoxGeometry(w * 0.76, top * 0.85, 0.05), glass, 0, roofY - 0.01, roofZ - roofL / 2 - 0.02, sedan ? 0.4 : 0.14);
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.04, top * 0.72, roofL * 0.86), glass, sx * w * 0.41, roofY, roofZ);
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.05, 0.1), trim, sx * w * 0.53, 0.52 + lift, roofZ + roofL / 2 + 0.02);   // Spiegel
-    // Scheinwerfer, Kennzeichen, Rücklichter
-    const hl = new THREE.MeshStandardMaterial({ color: 0xfff6c8, emissive: 0xffe07a, emissiveIntensity: 0.6 });
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.18, 0.09, 0.04), hl, sx * w * 0.32, 0.36 + lift, l * 0.475);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.6 });
-    add(new THREE.BoxGeometry(0.26, 0.07, 0.02), plate, 0, 0.22 + lift, l * 0.535);
-    add(new THREE.BoxGeometry(0.26, 0.07, 0.02), plate, 0, 0.3 + lift, -l * 0.535);
-    const tl = new THREE.MeshStandardMaterial({ color: 0xcc2222, emissive: 0xaa1111, emissiveIntensity: 0.45 });
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.16, 0.09, 0.04), tl, sx * w * 0.32, 0.36 + lift, -l * 0.475);
-    g.userData.setBrake = (on) => { tl.emissiveIntensity = on ? 2.4 : 0.45; };
-    // Wintergepäck: Dachbox, Ski auf dem Träger oder einfach Schnee auf dem Dach
-    const extra = (colorIdx >> 1) % 4, roofTop = roofY + top / 2;
-    if (extra === 0) add(new THREE.CapsuleGeometry(0.13, roofL * 0.62, 3, 8), trim, 0, roofTop + 0.12, roofZ, Math.PI / 2).scale.set(2.1, 1, 0.75);
-    else if (extra === 1) {
-        for (const z of [-0.2, 0.2]) add(new THREE.BoxGeometry(w * 0.8, 0.03, 0.04), trim, 0, roofTop + 0.05, roofZ + z * roofL);
-        const skiCols = [0xe11d48, 0x2563eb, 0xfacc15, 0x16a34a];
-        for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(0.07, 0.025, roofL * 1.15), new THREE.MeshStandardMaterial({ color: skiCols[(colorIdx + k) % 4], roughness: 0.5 }), (k - 1) * 0.13, roofTop + 0.08, roofZ);
-    } else if (extra === 2) add(new THREE.BoxGeometry(w * 0.78, 0.07, roofL * 0.92), new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.95 }), 0, roofTop + 0.035, roofZ);
-    wheels(g, w, l, 0.19 + lift * 0.4);
-    return mergeByMaterial(g);
-}
-
-export function makeBus() {
-    const g = new THREE.Group();
-    const w = 1.0, l = 3.2, bodyH = 1.0;
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, l), bodyMat);
-    body.position.y = 0.62; body.castShadow = true; g.add(body);
-    // Fensterband
-    for (const sx of [1, -1]) {
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, l * 0.82), glassMat);
-        strip.position.set(sx * w * 0.5, 0.78, 0); g.add(strip);
-    }
-    const front = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.4, 0.02), glassMat);
-    front.position.set(0, 0.78, l * 0.5); g.add(front);
-    wheels(g, w, l, 0.2);
-    return mergeByMaterial(g);
-}
-
+/** Lack der Oldtimer-Raupen je Klasse */
+const OLD_CAT = { 300: 0xb8432f, 500: 0x3c6b8f, 600: 0x4f7a4c };
 /** Pistenraupe (Snowcat): Kettenfahrzeug mit Räumschild & Fräse. */
 /**
  * Pistenraupe. `model` wählt die Baureihe:
  *  - '300' = kompakter Allrounder (schmaler, kürzer, kleines Schild)
  *  - '500' = großes Flaggschiff (breiter, längere Kette, Heckfräse, Kabinenaufbau)
  */
-export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
+/**
+ * `old` = Oldtimer derselben Klasse (Dez. 2026, Wunsch „teils alt, teils neu“): kantiges Blechhaus mit geteilter, fast
+ * senkrechter Scheibe, runde Lampen, offene Speichenräder, flaches Schild, statt der Fräse Walze und Glättbrett. Gleiche
+ * Aufstandsfläche, gleiche Schnittstelle (`userData`).
+ */
+export function makeSnowcat(bodyColor = 0xf97316, model = '300', old = false) {
     // Drei Klassen: 300 (kompakt), 500 (groß), 600 (Windenraupe, die größte)
     const huge = model === '600', big = model === '500' || huge;
     const g = new THREE.Group();
@@ -172,10 +102,10 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     // Breite Kettenlaufwerke außen (Gummiband mit Stegen, Laufräder sichtbar), dazwischen die Wanne. Darüber die
     // Plattform in Wagenfarbe, vorn die Kabine mit großer, schräger Panoramascheibe, dahinter der Motordeckel mit
     // Lüftungsgitter und Auspuff. Vorn das gewölbte Räumschild am Schubrahmen, hinten die Fräse mit Finisher.
-    const orange = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.38, metalness: 0.45, envMapIntensity: 0.5 });
+    const orange = new THREE.MeshStandardMaterial({ color: old ? OLD_CAT[model] || 0xc8452e : bodyColor, roughness: old ? 0.55 : 0.32, metalness: old ? 0.15 : 0.45, envMapIntensity: old ? 0.25 : 0.55 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.75, metalness: 0.35 });
     const steel = new THREE.MeshStandardMaterial({ color: 0xa8b2bd, roughness: 0.3, metalness: 0.75 });
-    const white = new THREE.MeshStandardMaterial({ color: 0xf3f3ef, roughness: 0.4, metalness: 0.25 });
+    const white = new THREE.MeshStandardMaterial({ color: old ? 0xefe6cf : 0xf3f3ef, roughness: 0.4, metalness: 0.25 });
     const black = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.6, metalness: 0.35 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1f25, roughness: 0.92 });
     const tint = new THREE.MeshStandardMaterial({ color: 0x1d3146, roughness: 0.12, metalness: 0.7, envMapIntensity: 1.2 });
@@ -194,7 +124,8 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     };
 
     // ===== LAUFWERK =====
-    const tw = w * 0.27, th = 0.44 * k, tx = w / 2 - tw / 2, tl = l * 0.94;
+    const cleat = old ? new THREE.MeshStandardMaterial({ color: 0x9a7148, roughness: 0.85 }) : steel;      // Holzleisten statt Stahlstege
+    const tw = w * (old ? 0.31 : 0.27), th = 0.44 * k, tx = w / 2 - tw / 2, tl = l * 0.94;
     {
         const r = th / 2, pts = [];
         for (let n = 0; n <= 8; n++) { const a = -Math.PI / 2 + (n / 8) * Math.PI; pts.push([tl / 2 - r + Math.cos(a) * r, r + Math.sin(a) * r]); }
@@ -205,16 +136,17 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
             // Stege oben und unten, dazu je drei um die Umlenkungen
             for (let n = 0; n < nCl; n++) {
                 const cz = -tl / 2 + r + (n + 0.5) / nCl * (tl - th);
-                box(steel, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, th + 0.012, cz);
-                box(steel, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, -0.004, cz);
+                box(cleat, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, th + 0.012, cz);
+                box(cleat, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, -0.004, cz);
             }
             for (const sz of [-1, 1]) for (const a of [-0.9, 0, 0.9]) {
-                box(steel, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, r + Math.sin(a) * (r + 0.012), sz * (tl / 2 - r + Math.cos(a) * (r + 0.012)), -sz * (Math.PI / 2 - a) , 0, 0);
+                box(cleat, tw + 0.05, 0.035 * k, 0.07 * k + 0.02, sx * tx, r + Math.sin(a) * (r + 0.012), sz * (tl / 2 - r + Math.cos(a) * (r + 0.012)), -sz * (Math.PI / 2 - a) , 0, 0);
             }
             // Laufräder: außen sichtbare Scheiben mit Nabe
             for (let n = 0; n < nWh; n++) {
                 const cz = -tl / 2 + r + n / (nWh - 1) * (tl - th);
-                add(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.03, 14), dark, sx * (tx + tw / 2 + 0.012), r, cz, 0, 0, Math.PI / 2);
+                if (old) { add(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.03, 16), orange, sx * (tx + tw / 2 + 0.006), r, cz, 0, 0, Math.PI / 2); for (let q = 0; q < 5; q++) add(new THREE.CylinderGeometry(r * 0.17, r * 0.17, 0.012, 8), black, sx * (tx + tw / 2 + 0.022), r + Math.cos(q * 1.257) * r * 0.5, cz + Math.sin(q * 1.257) * r * 0.5, 0, 0, Math.PI / 2); }
+                else add(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.03, 14), dark, sx * (tx + tw / 2 + 0.012), r, cz, 0, 0, Math.PI / 2);
                 add(new THREE.CylinderGeometry(r * 0.3, r * 0.3, 0.05, 10), steel, sx * (tx + tw / 2 + 0.02), r, cz, 0, 0, Math.PI / 2);
             }
         }
@@ -233,29 +165,53 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     const top = dy + dh;                                   // Oberkante Plattform
 
     // ===== KABINE (vorn) =====
-    const cw = w * (big ? 0.72 : 0.8), cl = l * 0.4, cz0 = l * 0.17, ch = (big ? 0.86 : 0.9) * k;
-    const belt = ch * 0.36;                                // Brüstungshöhe: darunter Blech, darüber Glas
-    // Unterteil in Wagenfarbe, mit vorgezogener Nase
-    add(profile([[-cl / 2, 0], [cl / 2 + l * 0.05, 0], [cl / 2 + l * 0.05, belt * 0.7], [cl / 2 + l * 0.01, belt], [-cl / 2, belt]], cw, 0.02), orange, 0, top, cz0, 0, 0, 0, true);
-    // Glashaus: Frontscheibe weit nach hinten geneigt, Heck leicht
-    const gz1 = cl / 2 + l * 0.005, gz2 = cl / 2 - cl * 0.3, gb = -cl / 2 + 0.02, gb2 = -cl / 2 + cl * 0.08;
-    add(profile([[gb, belt], [gz1, belt], [gz2, ch], [gb2, ch]], cw - 0.05, 0.015), tint, 0, top, cz0);
-    // Holme und Dachrahmen in Wagenfarbe
-    const rake = Math.atan2(gz1 - gz2, ch - belt), aLen = Math.hypot(gz1 - gz2, ch - belt);
-    for (const sx of [-1, 1]) {
-        box(orange, 0.05 * k + 0.02, aLen, 0.05 * k + 0.02, sx * (cw / 2 - 0.03), top + (belt + ch) / 2, cz0 + (gz1 + gz2) / 2, -rake, 0, 0);       // A-Säule
-        box(orange, 0.05 * k + 0.02, ch - belt, 0.06 * k + 0.02, sx * (cw / 2 - 0.03), top + (belt + ch) / 2, cz0 + (gb + gb2) / 2, 0.1, 0, 0); // C-Säule
-        box(orange, 0.04 * k + 0.015, ch - belt, 0.04 * k + 0.015, sx * (cw / 2 - 0.028), top + (belt + ch) / 2, cz0 - cl * 0.05);              // B-Säule
+    const cw = w * (old ? 0.66 : big ? 0.72 : 0.8), cl = l * (old ? 0.36 : 0.42), cz0 = l * 0.17, ch = (old ? 0.84 : big ? 0.9 : 0.94) * k;
+    const belt = ch * (old ? 0.48 : 0.34);                                                             // darunter Blech, darüber Glas
+    const nose = old ? 0.004 : 0.07;                                                                  // wie weit die Nase vorsteht
+    const gz1 = cl / 2 + l * 0.005, gz2 = cl / 2 - cl * (old ? 0.05 : 0.24), gb = -cl / 2 + 0.02, gb2 = -cl / 2 + cl * (old ? 0.02 : 0.1);
+    if (old) {
+        // Blechhaus: gerade Wände, Fenster mit Rahmen, geteilte Scheibe, Tropfkante, leicht gewölbtes helles Dach
+        add(loft([[-cl / 2, cw / 2, 0, ch, 0.03 * k], [cl / 2 - 0.02, cw / 2, 0, ch, 0.03 * k], [cl / 2 + l * nose, cw / 2 - 0.02, 0, ch * 0.97, 0.03 * k]], 0.4), orange, 0, top, cz0, 0, 0, 0, true);
+        const wy = top + (belt + ch) / 2 + 0.01 * k, wh = (ch - belt) * 0.7, fz = cz0 + cl / 2 + l * nose;
+        for (const sx of [-1, 1]) {
+            box(white, cw * 0.42, wh + 0.05 * k, 0.012, sx * cw * 0.225, wy, fz + 0.002); box(tint, cw * 0.38, wh, 0.016, sx * cw * 0.225, wy, fz + 0.004);
+            for (const [z, d] of [[cz0 + cl * 0.2, cl * 0.36], [cz0 - cl * 0.24, cl * 0.36]]) { box(white, 0.012, wh + 0.05 * k, d + 0.04 * k, sx * cw / 2, wy, z); box(tint, 0.018, wh, d, sx * cw / 2, wy, z); }
+            box(black, 0.012, wh * 0.9, 0.012, sx * cw * 0.2, wy - wh * 0.12, fz + 0.016, 0, 0, sx * 0.5);        // Wischer
+            box(black, 0.008, ch * 0.9, 0.01, sx * (cw / 2 + 0.002), top + ch * 0.47, cz0 - cl * 0.01);           // Türfuge
+            box(white, 0.012, 0.05 * k, cl * 0.98, sx * (cw / 2 + 0.002), top + belt * 0.78, cz0);                // Zierstreifen
+        }
+        box(white, cw * 0.96, 0.05 * k, 0.012, 0, top + belt * 0.78, fz + 0.003);
+        box(tint, cw * 0.6, wh * 0.8, 0.014, 0, wy, cz0 - cl / 2);
+    } else {
+        // Glaskanzel: unten Wagenfarbe mit vorgezogener, runder Nase, oben rundum getöntes Glas mit schrägen Holmen
+        const hb = cw / 2;
+        add(loft([[-cl / 2, hb - 0.02, 0, belt, 0.04 * k], [cl * 0.25, hb, 0, belt, 0.05 * k], [cl / 2 + l * 0.02, hb * 0.97, 0, belt, 0.07 * k], [cl / 2 + l * nose * 0.8, hb * 0.86, 0.01, belt * 0.86, 0.08 * k], [cl / 2 + l * nose, hb * 0.74, 0.02, belt * 0.74, 0.07 * k]]), orange, 0, top, cz0, 0, 0, 0, true);
+        const n = 5, st = []; for (let q = 0; q <= n; q++) { const f = q / n; st.push([gz1 + l * 0.018 * (1 - f) + (gz2 - gz1) * f, belt - 0.01 + (ch - belt + 0.01) * f, hb * (0.955 - 0.1 * f)]); }
+        // Glashaus als liegender Loft: Querschnitte von unten nach oben, vorn rund
+        const pos = [], ringG = ([zf, y, hw]) => { const zb = gb + (gb2 - gb) * ((y - belt) / (ch - belt)), c = 0.1 * k; return [[-hw, y, zb], [hw, y, zb], [hw, y, zf - c * 1.6], [hw - c * 0.35, y, zf - c * 0.55], [hw - c * 1.3, y, zf], [-hw + c * 1.3, y, zf], [-hw + c * 0.35, y, zf - c * 0.55], [-hw, y, zf - c * 1.6]]; };
+        for (let q = 0; q < n; q++) { const A = ringG(st[q]), B = ringG(st[q + 1]); for (let e = 0; e < 8; e++) { const f = (e + 1) % 8; pos.push(...A[e], ...B[f], ...A[f], ...A[e], ...B[e], ...B[f]); } }
+        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.computeVertexNormals(); gg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+        add(gg, tint, 0, top, cz0);
+        const rake = Math.atan2(gz1 - gz2, ch - belt), aLen = Math.hypot(gz1 - gz2, ch - belt), pt = 0.035 * k + 0.012;
+        for (const sx of [-1, 1]) {
+            box(orange, pt, aLen, pt * 1.5, sx * (hb * 0.905 - 0.02), top + (belt + ch) / 2, cz0 + (gz1 + gz2) / 2 - 0.12 * k, -rake, 0, sx * 0.09 * k);          // A-Säule
+            box(orange, pt, ch - belt, pt * 2.6, sx * (hb * 0.91), top + (belt + ch) / 2, cz0 + (gb + gb2) / 2 + 0.04, 0.2, 0, sx * 0.1 * k);                    // C-Säule, breit
+            box(black, pt * 0.7, ch - belt, pt, sx * (hb * 0.91), top + (belt + ch) / 2, cz0 - cl * 0.06, 0.06, 0, sx * 0.1 * k);                               // B-Säule
+            box(black, 0.012, ch * 0.3, cl * 0.5, sx * (hb + 0.001), top + belt * 0.45, cz0 - cl * 0.02);                                                           // dunkles Türfeld
+            box(white, 0.014, 0.022 * k + 0.004, cl * 0.72, sx * (hb + 0.003), top + belt * 0.86, cz0 - cl * 0.04);
+            box(black, 0.012, 0.3 * k, 0.012, sx * hb * 0.3, top + belt + 0.17 * k, cz0 + gz1 - 0.02 * k, -rake, 0, sx * 0.55);                                    // Wischer
+        }
     }
     const roofL = gz2 - gb2 + 0.16 * k, roofZ = cz0 + (gz2 + gb2) / 2;
-    box(orange, cw + 0.03, 0.07 * k, roofL, 0, top + ch + 0.03 * k, roofZ, 0, 0, 0, true);
-    box(white, cw - 0.1, 0.03 * k, roofL - 0.12, 0, top + ch + 0.08 * k, roofZ);
+    if (old) add(loft([[-roofL / 2 - 0.02, cw * 0.47, 0, 0.06 * k, 0.03], [-roofL * 0.3, cw / 2 + 0.03, -0.005, 0.1 * k, 0.05 * k], [roofL * 0.3, cw / 2 + 0.03, -0.005, 0.1 * k, 0.05 * k], [roofL / 2 + 0.05 * k, cw * 0.49, 0, 0.07 * k, 0.03]]), white, 0, top + ch, roofZ, 0, 0, 0, true);
+    else {
+        add(loft([[-roofL / 2, cw * 0.39, 0, 0.05 * k, 0.03], [-roofL * 0.32, cw * 0.455, -0.005, 0.085 * k, 0.04 * k], [roofL * 0.25, cw * 0.455, -0.005, 0.085 * k, 0.04 * k], [roofL / 2 + 0.07 * k, cw * 0.37, 0, 0.045 * k, 0.02]]), orange, 0, top + ch, roofZ, 0, 0, 0, true);
+        box(black, cw * 0.5, 0.05 * k, roofL * 0.34, 0, top + ch + 0.1 * k, roofZ - roofL * 0.14);          // Klimagerät
+    }
     const roofY = top + ch + 0.095 * k;
-    // Sonnenblende
-    box(black, cw * 0.96, 0.025, 0.16 * k, 0, top + ch - 0.01, cz0 + gz2 + 0.07 * k, 0.32);
     // Türgriff und Trittstufe
     for (const sx of [-1, 1]) {
-        box(steel, 0.02, 0.025, 0.12 * k, sx * (cw / 2 + 0.012), top + belt * 0.75, cz0 - cl * 0.12);
+        box(steel, 0.02, 0.025, 0.12 * k, sx * (cw / 2 + 0.012), top + belt * 0.62, cz0 - cl * 0.12);
         box(black, 0.1 * k, 0.03, cl * 0.3, sx * (cw / 2 + 0.05 * k), top + 0.02, cz0 - cl * 0.1);
     }
     // Seitenspiegel
@@ -266,12 +222,23 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
 
     // ===== MOTORDECKEL (hinten) =====
     const hz0 = -l * 0.21, hl = l * 0.36, hh = 0.36 * k, hw = w * (big ? 0.78 : 0.84);
-    add(profile([[-hl / 2, 0], [hl / 2, 0], [hl / 2, hh * 1.15], [-hl / 2 + hl * 0.12, hh], [-hl / 2, hh * 0.6]], hw, 0.02), orange, 0, top, hz0, 0, 0, 0, true);
-    for (let n = 0; n < 5; n++) box(black, hw * 0.6, 0.02, hl * 0.07, 0, top + hh * (1.02 + (1 - n / 4) * 0.1) + 0.012, hz0 - hl * 0.22 + n * hl * 0.13, -0.06);   // Lüftungsgitter
-    for (const sx of [-1, 1]) box(black, 0.014, hh * 0.5, hl * 0.5, sx * (hw / 2 + 0.006), top + hh * 0.5, hz0);                                                  // Lufteinlass seitlich
-    box(white, hw * 0.4, hh * 0.3, 0.012, 0, top + hh * 0.34, hz0 - hl / 2 - 0.02, 0.5);                                                                       // Typfeld am Heck
+    if (old) {
+        // Pritsche aus Holz mit Bordwand, darauf Motorkasten, Fass und Schaufel
+        box(cleat, hw, 0.05 * k, hl, 0, top + 0.03 * k, hz0); for (const sx of [-1, 1]) for (const y of [0.13, 0.25]) box(cleat, 0.03, 0.08 * k, hl, sx * hw / 2, top + y * k, hz0);
+        for (const y of [0.13, 0.25]) box(cleat, hw, 0.08 * k, 0.03, 0, top + y * k, hz0 - hl / 2);
+        add(loft([[-hl * 0.24, hw * 0.28, 0, hh, 0.04 * k], [hl * 0.46, hw * 0.28, 0, hh, 0.04 * k]]), orange, 0, top, hz0, 0, 0, 0, true);
+        add(new THREE.CylinderGeometry(0.12 * k, 0.12 * k, 0.3 * k, 12), new THREE.MeshStandardMaterial({ color: 0x3f6b8c, roughness: 0.6 }), -hw * 0.36, top + 0.2 * k, hz0 - hl * 0.3);
+        box(steel, 0.02, 0.02, hl * 0.8, -hw * 0.38, top + 0.34 * k, hz0 + hl * 0.05, 0.08); box(steel, 0.16 * k, 0.02, 0.2 * k, -hw * 0.38, top + 0.3 * k, hz0 + hl * 0.42, 0.08);
+    } else {
+        add(loft([[-hl / 2, hw * 0.44, 0, hh * 0.62, 0.05 * k], [-hl * 0.36, hw * 0.495, 0, hh * 0.98, 0.07 * k], [hl * 0.3, hw / 2, 0, hh * 1.1, 0.07 * k], [hl / 2, hw * 0.49, 0, hh * 1.15, 0.05 * k]]), orange, 0, top, hz0, 0, 0, 0, true);
+        // Geländer und Leuchtstreifen
+        for (const sx of [-1, 1]) { add(new THREE.CylinderGeometry(0.012 + 0.006 * k, 0.012 + 0.006 * k, hl * 0.86, 6), steel, sx * w * 0.44, top + hh * 0.95, hz0, Math.PI / 2); for (const q of [-0.4, 0, 0.4]) add(new THREE.CylinderGeometry(0.01 + 0.005 * k, 0.01 + 0.005 * k, hh * 0.95, 6), steel, sx * w * 0.44, top + hh * 0.47, hz0 + hl * q); }
+    }
+    for (let n = 0; n < 5; n++) box(black, hw * (old ? 0.36 : 0.6), 0.02, hl * 0.07, 0, top + hh * (1.02 + (1 - n / 4) * 0.1) + 0.012, hz0 - hl * 0.22 + n * hl * 0.13, -0.06);   // Lüftungsgitter
+    if (!old) for (const sx of [-1, 1]) box(black, 0.014, hh * 0.5, hl * 0.5, sx * (hw / 2 + 0.006), top + hh * 0.5, hz0);                                                  // Lufteinlass seitlich
+    if (!old) box(white, hw * 0.4, hh * 0.3, 0.012, 0, top + hh * 0.34, hz0 - hl / 2 - 0.02, 0.5);                                                                       // Typfeld am Heck
     // Auspuff mit Regenklappe
-    const exX = hw * 0.36, exZ = hz0 + hl * 0.34, exH = (big ? 0.62 : 0.5) * k;
+    const exX = hw * (old ? 0.2 : 0.36), exZ = hz0 + hl * 0.34, exH = (big ? 0.62 : 0.5) * k;
     add(new THREE.CylinderGeometry(0.04 * k + 0.012, 0.05 * k + 0.012, exH, 8), steel, exX, top + hh + exH / 2, exZ);
     box(black, 0.09 * k + 0.02, 0.012, 0.09 * k + 0.02, exX, top + hh + exH + 0.02, exZ, 0.5);
     if (huge) add(new THREE.CylinderGeometry(0.052, 0.062, exH, 8), steel, -exX, top + hh + exH / 2, exZ);
@@ -297,8 +264,9 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     }
     // Lichtbalken über der Frontscheibe
     const barMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.5, roughness: 0.3 });
-    box(black, cw * 0.56, 0.05 * k + 0.01, 0.05, 0, roofY + 0.035 * k, cz0 + gz2 - 0.02);
-    for (let n = 0; n < (big ? 5 : 3); n++) box(barMat, cw * 0.075, 0.04 * k + 0.008, 0.02, ((n + 0.5) / (big ? 5 : 3) - 0.5) * cw * 0.52, roofY + 0.035 * k, cz0 + gz2 + 0.012);
+    if (!old) box(black, cw * 0.56, 0.05 * k + 0.01, 0.05, 0, roofY + 0.035 * k, cz0 + gz2 - 0.02);
+    if (old) add(new THREE.CylinderGeometry(0.09 * k, 0.09 * k, 0.06, 14), barMat, 0, roofY + 0.09 * k, cz0 + gz2 + 0.02, Math.PI / 2);            // ein runder Suchscheinwerfer
+    else for (let n = 0; n < (big ? 5 : 3); n++) box(barMat, cw * 0.075, 0.04 * k + 0.008, 0.02, ((n + 0.5) / (big ? 5 : 3) - 0.5) * cw * 0.52, roofY + 0.035 * k, cz0 + gz2 + 0.012);
     // Rundumleuchte: Dom mit drehendem Reflektor, dessen Lichtsektor mitwandert
     const beaconG = new THREE.Group();
     beaconG.add(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.05, 12), dark));
@@ -325,11 +293,12 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8d0, emissive: 0xfff0b0, emissiveIntensity: 1.6 });
     const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.16, depthWrite: false,
         fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-    const noseZ = cz0 + cl / 2 + l * 0.05;
-    box(black, cw * 0.5, belt * 0.34, 0.02, 0, top + belt * 0.36, noseZ + 0.012);                 // Kühlergrill
+    const noseZ = cz0 + cl / 2 + l * nose;
+    if (old) for (let n = 0; n < 5; n++) box(black, cw * 0.34, belt * 0.05, 0.02, 0, top + belt * (0.2 + n * 0.1), noseZ + 0.006);
+    else box(black, cw * 0.44, belt * 0.3, 0.02, 0, top + belt * 0.36, noseZ + 0.012);                 // Kühlergrill
     for (const sx of [-1, 1]) {
-        box(black, cw * 0.2, belt * 0.4, 0.03, sx * cw * 0.36, top + belt * 0.4, noseZ + 0.012);
-        box(headMat, cw * 0.15, belt * 0.26, 0.03, sx * cw * 0.36, top + belt * 0.4, noseZ + 0.022);
+        if (old) { add(new THREE.CylinderGeometry(0.085 * k, 0.085 * k, 0.05, 16), steel, sx * cw * 0.34, top + belt * 0.4, noseZ + 0.012, Math.PI / 2); add(new THREE.CylinderGeometry(0.068 * k, 0.068 * k, 0.03, 16), headMat, sx * cw * 0.34, top + belt * 0.4, noseZ + 0.03, Math.PI / 2); }
+        else { box(black, cw * 0.17, belt * 0.36, 0.05, sx * cw * 0.32, top + belt * 0.42, noseZ - 0.006, 0, sx * 0.35); for (const q of [0.1, -0.1]) box(headMat, cw * 0.14, belt * 0.09, 0.05, sx * cw * 0.322, top + belt * (0.42 + q), noseZ + 0.004, 0, sx * 0.35); }
         const beam = add(new THREE.ConeGeometry(1.1, 6.5, 14, 1, true), beamMat, sx * cw * 0.36, top + belt * 0.3, noseZ + 3.3, -Math.PI / 2);
         beam.renderOrder = 6;
     }
@@ -357,18 +326,18 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
     g.userData.setNight(0);
 
     // ===== RÄUMSCHILD: gewölbt, mit Flügeln, am Schubrahmen =====
-    const bladeW = w * (big ? 1.62 : 1.4), bladeH = (big ? 0.68 : 0.62) * k, bR = bladeH * 0.85, bladeY = bladeH * 0.52, bladeZ = l * 0.56;
+    const bladeW = w * (old ? 1.36 : big ? 1.62 : 1.4), bladeH = (big ? 0.68 : 0.62) * k, bR = bladeH * (old ? 1.7 : 0.85), bladeY = bladeH * 0.52, bladeZ = l * 0.56;
     {
-        const arc = 0.66;
+        const arc = old ? 0.3 : 0.66;
         const bg = new THREE.CylinderGeometry(bR, bR, bladeW, 8, 1, true, Math.PI - arc, arc * 2); bg.rotateZ(Math.PI / 2);
         add(bg, bladeMat, 0, bladeY, bladeZ + bR, 0, 0, 0, true);
         const eZ = bladeZ + bR - Math.cos(arc) * bR, eY = Math.sin(arc) * bR;
         box(orange, bladeW, 0.06 * k + 0.01, 0.1 * k + 0.02, 0, bladeY + eY, eZ + 0.02, 0.5);            // Oberkante in Wagenfarbe
         box(steel, bladeW, 0.045 * k + 0.01, 0.1 * k + 0.02, 0, bladeY - eY + 0.01, eZ + 0.02, -0.5);    // Schürfleiste
         for (const sx of [-1, 1]) {
-            // Flügel, außen nach vorn angestellt
-            box(bladeMat, bladeW * 0.16, bladeH * 0.92, 0.06, sx * (bladeW * 0.5 + bladeW * 0.068), bladeY, bladeZ + 0.03 * k + bladeW * 0.04, 0, -sx * 0.5, 0, true);
-            box(orange, bladeW * 0.16, 0.05 * k + 0.01, 0.08, sx * (bladeW * 0.5 + bladeW * 0.068), bladeY + bladeH * 0.47, bladeZ + 0.03 * k + bladeW * 0.04, 0, -sx * 0.5, 0);
+            // Flügel, außen nach vorn angestellt (die alten Schilde sind gerade)
+            if (!old) box(bladeMat, bladeW * 0.16, bladeH * 0.92, 0.06, sx * (bladeW * 0.5 + bladeW * 0.068), bladeY, bladeZ + 0.03 * k + bladeW * 0.04, 0, -sx * 0.5, 0, true);
+            if (!old) box(orange, bladeW * 0.16, 0.05 * k + 0.01, 0.08, sx * (bladeW * 0.5 + bladeW * 0.068), bladeY + bladeH * 0.47, bladeZ + 0.03 * k + bladeW * 0.04, 0, -sx * 0.5, 0);
             box(orange, 0.03, bladeH * 0.9, 0.12 * k + 0.03, sx * bladeW * 0.5, bladeY, bladeZ + 0.05 * k);   // Seitenwange
             // Schubrahmen und Hubzylinder
             const fz0 = l * 0.4, fl = bladeZ - fz0 + 0.02;
@@ -380,7 +349,15 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300') {
 
     // ===== HECKFRÄSE mit Finisher =====
     const tillW = w * (big ? 1.58 : 1.3), tR = 0.2 * k, tZ = -l * 0.57;
-    {
+    if (old) {
+        // Walze aus Holzlatten im Stahlrahmen, dahinter ein Glättbrett
+        const rR = 0.24 * k, rz = tZ - rR * 0.2;
+        add(new THREE.CylinderGeometry(rR * 0.86, rR * 0.86, tillW, 14), dark, 0, rR, rz, 0, 0, Math.PI / 2, true);
+        for (let n = 0; n < 14; n++) { const a = n / 14 * 6.283; box(cleat, tillW, 0.03, rR * 0.24, 0, rR + Math.sin(a) * rR * 0.92, rz + Math.cos(a) * rR * 0.92, Math.PI / 2 - a); }
+        for (const sx of [-1, 1]) { box(orange, 0.05, 0.07 * k, rR * 2.6, sx * (tillW * 0.5 + 0.04), rR, rz); add(new THREE.CylinderGeometry(rR * 1.02, rR * 1.02, 0.03, 16), orange, sx * tillW * 0.5, rR, rz, 0, 0, Math.PI / 2); box(dark, 0.07 * k, 0.07 * k, l * 0.24, sx * w * 0.24, rR + 0.12 * k, -l * 0.47, -0.12); }
+        box(orange, tillW + 0.1, 0.06 * k, 0.06 * k, 0, rR + 0.03, rz + rR * 1.25); box(cleat, tillW * 0.96, 0.05 * k, 0.16 * k, 0, 0.05 * k, rz - rR * 1.9, -0.2); box(steel, tillW * 0.96, 0.02, 0.05 * k, 0, 0.02, rz - rR * 2.2);
+        for (const sx of [-1, 1]) box(dark, 0.04, 0.04, rR * 1.4, sx * tillW * 0.3, 0.12 * k, rz - rR * 1.3, -0.2);
+    } else {
         const cover = new THREE.CylinderGeometry(tR, tR, tillW, 9, 1, false, 0, Math.PI); cover.rotateZ(Math.PI / 2);
         add(cover, dark, 0, tR * 0.75, tZ, 0, 0, 0, true);
         box(orange, tillW * 0.2, 0.03, tR * 1.3, 0, tR * 1.76, tZ);                                           // Mittelabdeckung
@@ -896,7 +873,7 @@ export function makeAlertMark(color = 0xef4444) {
  * angehängtem Akja (Rettungsschlitten), auf dem der Verletzte abtransportiert
  * wird. Das Blaulicht blinkt über `userData.update`.
  */
-export function makeRescueSled() {
+export function makeRescueSled(old = false) {
     // Motorschlitten mit Fahrer und Akja. Alles außer dem Akja hängt in `core`, damit sich der Schlitten in die Kurve
     // legen und beim Gasgeben die Nase heben kann (`userData.setLean`). Die Farben der Materialien sind Kennfarben:
     // die Werkstatt färbt Rumpf (0xdc2626), Fahrer (0xf97316) und Blinklicht (0x60a5fa) um.
@@ -910,13 +887,27 @@ export function makeRescueSled() {
     add(new THREE.CapsuleGeometry(0.16, 0.95, 4, 10), dark, 0, 0.17, -0.3, Math.PI / 2, 0, 0).scale.set(1.15, 1, 0.85);
     add(new THREE.BoxGeometry(0.42, 0.1, 1.05), red, 0, 0.36, -0.28, 0, 0, 0, true);
     for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.12, 0.03, 0.9), dark, sx * 0.27, 0.2, -0.05);
-    // Haube: nach vorn abfallend und schmaler werdend, mit Scheinwerfer und Lufteinlass
-    const hood = add(new THREE.CapsuleGeometry(0.22, 0.42, 4, 12), red, 0, 0.42, 0.42, Math.PI / 2 - 0.22, 0, 0, true); hood.scale.set(1.05, 1, 0.72);
-    add(new THREE.BoxGeometry(0.36, 0.16, 0.3), red, 0, 0.3, 0.72, -0.5, 0, 0, true);
-    add(new THREE.BoxGeometry(0.2, 0.06, 0.04), new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 1.6 }), 0, 0.4, 0.83, -0.35, 0, 0);
-    add(new THREE.BoxGeometry(0.3, 0.03, 0.14), dark, 0, 0.52, 0.42, -0.22, 0, 0);
+    // `old` = Oldtimer der Siebziger: runde Haube, runder Scheinwerfer, niedrige Scheibe, lange Sitzbank mit Chromleiste
+    const lampM = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 1.6 }), pale = new THREE.MeshStandardMaterial({ color: old ? 0xf1e8d3 : 0xe8ebee, roughness: 0.4 });
+    if (old) {
+        add(loft([[0.16, 0.2, 0.24, 0.5, 0.08], [0.34, 0.25, 0.2, 0.57, 0.12], [0.62, 0.25, 0.18, 0.52, 0.14], [0.84, 0.19, 0.2, 0.42, 0.11], [0.92, 0.1, 0.26, 0.35, 0.04]]), red, 0, 0, 0, 0, 0, 0, true);
+        add(loft([[0.3, 0.05, 0.5, 0.585, 0.02], [0.64, 0.05, 0.44, 0.54, 0.02], [0.86, 0.045, 0.34, 0.43, 0.02]]), pale, 0, 0, 0);
+        add(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 16), steel, 0, 0.44, 0.83, Math.PI / 2 - 0.2); add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), lampM, 0, 0.445, 0.86, Math.PI / 2 - 0.2);
+        for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.012, 0.025, 1.0), steel, sx * 0.216, 0.4, -0.28); for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.02, 0.014, 0.14), dark, sx * 0.245, 0.34 + i * 0.035, 0.5); }
+        add(new THREE.BoxGeometry(0.42, 0.04, 0.04), steel, 0, 0.2, 0.97);
+    } else {
+        // Keilförmige Verkleidung mit Lichtschlitzen und Seitenflügeln
+        add(loft([[0.12, 0.17, 0.26, 0.56, 0.05], [0.32, 0.235, 0.18, 0.62, 0.06], [0.6, 0.21, 0.17, 0.52, 0.07], [0.86, 0.13, 0.2, 0.38, 0.06], [0.96, 0.06, 0.25, 0.32, 0.03]], 0.45), red, 0, 0, 0, 0, 0, 0, true);
+        for (const sx of [-1, 1]) {
+            add(new THREE.BoxGeometry(0.14, 0.028, 0.03), lampM, sx * 0.085, 0.4, 0.845, -0.5, sx * 0.4, sx * -0.12);
+            add(new THREE.BoxGeometry(0.02, 0.2, 0.4), dark, sx * 0.225, 0.34, 0.36, 0, sx * -0.05, 0); add(new THREE.BoxGeometry(0.02, 0.05, 0.42), pale, sx * 0.232, 0.47, 0.36, 0.12, sx * -0.04, 0);
+            add(new THREE.BoxGeometry(0.025, 0.16, 0.34), red, sx * 0.26, 0.31, 0.52, 0.2, sx * 0.25, 0);
+        }
+        for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.2, 0.012, 0.03), dark, 0, 0.592 - i * 0.022, 0.44 + i * 0.06, 0.38);
+        add(new THREE.CylinderGeometry(0.016, 0.016, 0.4, 8), steel, 0, 0.27, 0.99, 0, 0, Math.PI / 2);
+    }
     // Scheibe, Lenker mit Griffen, Sitzbank mit Lehne
-    add(new THREE.PlaneGeometry(0.36, 0.3), new THREE.MeshStandardMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 0.15 }), 0, 0.72, 0.38, -0.55, 0, 0);
+    add(new THREE.PlaneGeometry(old ? 0.4 : 0.32, old ? 0.2 : 0.3), new THREE.MeshStandardMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 0.15 }), 0, old ? 0.64 : 0.72, old ? 0.36 : 0.38, -0.55, 0, 0);
     add(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 6), dark, 0, 0.7, 0.22, 0, 0, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 6), steel, 0, 0.6, 0.27, -0.45, 0, 0);
     for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.026, 0.026, 0.1, 6), dark, sx * 0.27, 0.7, 0.22, 0, 0, Math.PI / 2);
@@ -924,14 +915,13 @@ export function makeRescueSled() {
     add(new THREE.BoxGeometry(0.3, 0.2, 0.06), dark, 0, 0.6, -0.68, 0.2, 0, 0);
     // Vorderski an Querlenkern mit Federbein
     for (const sx of [-1, 1]) {
-        const ski = add(new THREE.BoxGeometry(0.1, 0.035, 0.78), dark, sx * 0.34, 0.035, 0.52);
-        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.16), dark); tip.position.set(0, 0.04, 0.44); tip.rotation.x = -0.6; ski.add(tip);
+        add(new THREE.BoxGeometry(0.1, 0.035, 0.78), old ? steel : dark, sx * 0.34, 0.035, 0.52); add(new THREE.BoxGeometry(0.1, 0.03, 0.16), old ? steel : dark, sx * 0.34, 0.075, 0.96, -0.6);
         add(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 6), steel, sx * 0.22, 0.2, 0.52, 0, 0, sx * 0.95);
         add(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8), red, sx * 0.3, 0.2, 0.5, 0.25, 0, sx * 0.35);
     }
     // Fahrer: aus Gelenkpunkten gebaut (Hüfte → Schulter, Schulter → Ellbogen → Griff, Hüfte → Knie → Fuß), damit die
     // Hände wirklich am Lenker liegen und die Füße auf den Trittbrettern stehen.
-    const riderFrom = core.children.length;                 // ab hier: der Fahrer (lässt sich ausblenden, `setRider`)
+    const rider = new THREE.Group(), riderFrom = core.children.length;                 // ab hier: der Fahrer (lässt sich ausblenden, `setRider`)
     const suit = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 });
     const helmet = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
     const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = new THREE.Vector3(0, 1, 0);
@@ -954,9 +944,10 @@ export function makeRescueSled() {
         limbTo(hp, knee, 0.07, suit); limbTo(knee, foot, 0.06, suit);
         add(new THREE.BoxGeometry(0.1, 0.08, 0.22), dark, foot.x, 0.25, 0.04);     // Stiefel auf dem Trittbrett
     }
-    const riderParts = core.children.slice(riderFrom);
+    rider.add(...core.children.slice(riderFrom)); core.add(rider);
+    mergeByMaterial(rider); mergeByMaterial(core);          // gut fünfzig Teile → je Material ein Netz
     /** Fahrer zeigen oder ausblenden (abgestellt oder abgeworfen sitzt niemand drauf). */
-    g.userData.setRider = (on) => { for (const m of riderParts) m.visible = on; };
+    g.userData.setRider = (on) => { rider.visible = on; };
     const beacon = add(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 2 }), 0, 0.76, -0.68);
     // Akja am Heck: flache Wanne, der Patient wird sichtbar geschaltet
     const akja = new THREE.Group();

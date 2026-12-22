@@ -1723,6 +1723,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Fachs: gewähltes Stück mit Farbpunkten, „Passt dazu“ (höchstens eins je Marke, drei je Art), Art, Marke. Schritt „Stil“: Stimmung oder Marke
   → drei Vorschläge, „Behalten“, eigene Looks, Rückgängig.
 
+## Fahrzeuge neu, teils alt (22. Dez. 2026)
+- Wunsch des Nutzers: „Pistenbullis und Fahrzeuge neu, teils alt, teils neu“.
+- `Cars3D.js`: `makeCar(i, art)` mit neun Bauformen (`BUILD`: modern `wagon`, `suv`, `ev`, `pickup`, `van`; alt `mini`, `bulli`, `jeep`, `woody`; Mischung im
+  Verkehr = `LINE`), `makeBus(i)` (gerade = Reisebus, ungerade = alter Bergbus mit Haube). Karosserie = `loft` (Querschnitte mit runden Ecken
+  entlang z), `greenhouse` = Scheiben + Holme + Dachschale, `kit()` sammelt Teile mit Eckfarben. Je Form/Farbe/Gepäck EINMAL gebaut
+  (`cache`), drei geteilte Materialien; je Wagen fünf Netze (früher bis neun), eigen sind nur die Rücklichter (`setBrake`).
+  Nur allgemeine Formen, keine Nachbauten echter Modelle oder deren Zeichen. Dunkle Lacke nicht zu dunkel (abends sonst schwarz).
+- `makeSnowcat(farbe, klasse, old)`: neu mit Glaskanzel und Geländer; `old` = kantiges Blechhaus, geteilte Scheibe, runde Lampen, Holzleisten
+  auf der Kette, Holzpritsche, gerades Schild, hinten Lattenwalze und Glättbrett, Lack `OLD_CAT` je Klasse. Schnittstelle und `foot` gleich. Je
+  Klasse wechseln sich neu und alt ab; beim Selbstfahren steht zu 30 % der Oldtimer bereit. Das Cockpit ist für beide dasselbe.
+- `makeRescueSled(old)`: neu keilförmig, alt mit runder Haube; Werkstatt fährt alt, Rettung im Wechsel. Fahrer = eigene Gruppe, alles je
+  Material verschmolzen (rund 50 → 15 Netze). Kennfarben unverändert. Freigestellt ansehen: Module in der Dev-Seite laden.
+
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
   (`.github/workflows/deploy.yml`); nach ein bis zwei Minuten ist es live. Pull Requests werden nur gebaut.
