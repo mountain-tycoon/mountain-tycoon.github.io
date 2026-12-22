@@ -391,6 +391,10 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Kragen, Bündchen), Handschuh-, Schuh-, Ski- und Haarfarbe, unter der Mütze manchmal ein Pferdeschwanz; Helm mit Schirmkante,
   Brille mit gebogenem Rahmen und Glas, Stöcke mit Teller und Griff. Gelenkpunkte und `userData` sind die alten (Lift, Rodeln,
   Snowboard, Skilehrer-Weste bauen darauf), und `bakeFigure` macht daraus weiter dieselbe Zahl an Netzen je Figur.
+- Fußgänger (`makeWalker` in `Vehicles3D.js`, Dez. 2026 neu): Ankommende an den Parkplätzen und Flanierende im Ort, im Stil der Gäste
+  (`GUEST_GEO` mit, dazu `WALK_GEO`): Parka bis über die Hüfte mit Taschen und Reißverschluss, Jeans, Winterstiefel, Mütze/Stirnband/
+  Kapuze mit Fellrand, manchmal Schal oder Umhängetasche. Beine und Arme sind GRUPPEN mit Drehpunkt an Hüfte bzw. Schulter (vorher
+  drehten die Beine um ihre Mitte); die Szene schwingt `legL/legR` und `armL/armR` beim Gehen. `userData.cols` für die Fernfigur.
 - Outfits: `SkiOutfits.js` – je Outfit ein Satz Farben und Formschalter (Kopfbedeckung, Brille, Jacke/Pullover/
   Einteiler, Streifen, Rucksack, Passform `fit`), jedes mit Jahreszahl von heute bis 1935. Die Teile sind einzeln
   kombinierbar: `SLOTS` (Kopf, Oberteil, Hose, Schuhe, Ski) nennt je Teil die Felder, die es mitbringt;

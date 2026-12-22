@@ -774,33 +774,85 @@ export function makePisteMarkers(points, tipColor = 0xf97316) {
 // ============================================================
 // FUSSGÄNGER (Gäste): laufende Figur mit Bein-Wackeln
 // ============================================================
-const COATS = [0xef4444, 0x2563eb, 0x0d9488, 0xf59e0b, 0x7c3aed, 0xdb2777, 0x334155];
+const COATS = [0xef4444, 0x2563eb, 0x0d9488, 0xf59e0b, 0x7c3aed, 0xdb2777, 0x334155, 0x7c5a3a, 0x1e3a5f, 0x9ca3af];
+const JEANS = [0x1f2937, 0x24364f, 0x3b4a63, 0x2a2a2e, 0x4b3a2a];
+// Fußgänger (Dez. 2026 neu, wie die Gäste: geteilte Formen, Beine und Arme schwingen aus Hüfte bzw. Schulter).
+// Winterkleidung statt Skimontur: Parka bis über die Hüfte, Jeans, Winterstiefel, Mütze oder Stirnband, manchmal Schal
+// oder Umhängetasche. `userData.legL/legR/armL/armR` sind Gruppen – die Szene schwingt sie beim Gehen.
+const WALK_GEO = (() => {
+    const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+    return {
+        coat: lathe([[0.001, -0.17], [0.1, -0.165], [0.106, -0.1], [0.098, 0.0], [0.094, 0.05], [0.108, 0.13], [0.116, 0.19],
+            [0.106, 0.235], [0.072, 0.262], [0.044, 0.276], [0.001, 0.279]], 12).scale(1, 1, 0.8),
+        hood: new THREE.TorusGeometry(0.06, 0.03, 6, 12).rotateX(Math.PI / 2).scale(1, 1, 1.15),
+        leg: new THREE.CylinderGeometry(0.046, 0.04, 0.3, 8).translate(0, -0.15, 0),
+        boot: new THREE.CapsuleGeometry(0.044, 0.06, 2, 8).rotateX(Math.PI / 2).scale(1, 0.85, 1),
+        bootTop: new THREE.CylinderGeometry(0.047, 0.045, 0.07, 8)
+    };
+})();
+for (const k of Object.keys(WALK_GEO)) WALK_GEO[k].userData.shared = true;
 export function makeWalker(colorIdx = 0) {
     const g = new THREE.Group();
-    const coat = new THREE.MeshStandardMaterial({ color: COATS[colorIdx % COATS.length], roughness: 0.7 });
-    const pants = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xf1c9a5, roughness: 0.7 });
-    const hat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
-
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.1), pants);
-    legL.position.set(-0.07, 0.2, 0); g.add(legL);
-    const legR = legL.clone(); legR.position.x = 0.07; g.add(legR);
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.16), coat);
-    torso.position.y = 0.5; torso.castShadow = true; g.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), skin);
-    head.position.y = 0.74; g.add(head);
-    // Bunte Bommelmütze
-    const beanieCols = [0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x7c3aed, 0x0ea5e9, 0xffffff];
-    const beanieMat = new THREE.MeshStandardMaterial({ color: beanieCols[(colorIdx*3+1) % beanieCols.length], roughness: 0.85 });
-    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 10, 0, Math.PI*2, 0, Math.PI*0.62), beanieMat);
-    beanie.position.y = 0.79; g.add(beanie);
-    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 8, 14), beanieMat);
-    brim.rotation.x = Math.PI/2; brim.position.y = 0.75; g.add(brim);
-    const bommel = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
-    bommel.position.y = 0.9; g.add(bommel);
-    g.scale.setScalar(1.25);
-    g.userData.legL = legL; g.userData.legR = legR;
-    return bakeFigure(g, new Set([legL, legR]));
+    const h = (n) => ((colorIdx + 7) * 2246822519 >>> (n * 3)) & 1023;
+    const M = (color, roughness = 0.75) => new THREE.MeshStandardMaterial({ color, roughness });
+    const coatCol = COATS[h(1) % COATS.length];
+    const coat = M(coatCol, 0.7), jeans = M(JEANS[h(2) % JEANS.length], 0.85), skin = M(SKINS[h(3) % SKINS.length], 0.6);
+    const knitCol = [0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x7c3aed, 0x0ea5e9, 0xf8fafc, 0x111827][h(4) % 8];
+    const knit = M(knitCol, 0.9), boots = M([0x3b2a1e, 0x111827, 0x6b4a2b][h(5) % 3], 0.7), dark = M(0x1f2937, 0.85);
+    const fur = M(0xe7dcc8, 0.95), hair = M(HAIRS[h(6) % HAIRS.length], 0.8);
+    const style = h(7) % 4;            // 0 Mütze · 1 Mütze+Schal · 2 Stirnband · 3 Kapuze mit Fellrand
+    const part = (geo, mat, x, y, z, parent, rx = 0, ry = 0, rz = 0) => {
+        const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
+    };
+    const mkLeg = (x) => {
+        const hip = new THREE.Group(); hip.position.set(x, 0.4, 0);
+        part(WALK_GEO.leg, jeans, 0, 0, 0, hip).castShadow = true;
+        part(WALK_GEO.bootTop, boots, 0, -0.31, 0.003, hip);
+        part(WALK_GEO.boot, boots, 0, -0.35, 0.025, hip);
+        part(GUEST_GEO.sole, dark, 0, -0.378, 0.03, hip).scale.set(0.95, 1, 0.75);
+        return hip;
+    };
+    const legL = mkLeg(-0.055), legR = mkLeg(0.055);
+    g.add(legL, legR);
+    // Parka: Rumpf bis über die Hüfte, Saum und Reißverschluss
+    part(WALK_GEO.coat, coat, 0, 0.37, 0, g).castShadow = true;
+    part(new THREE.BoxGeometry(0.012, 0.4, 0.012), dark, 0, 0.42, 0.085, g, -0.03);
+    for (const sx of [-1, 1]) part(new THREE.BoxGeometry(0.05, 0.035, 0.015), dark, sx * 0.06, 0.32, 0.082, g, 0, sx * 0.45, 0);   // Taschen
+    if (style === 3) part(WALK_GEO.hood, fur, 0, 0.64, -0.02, g, 0.35);
+    else part(GUEST_GEO.collar, coat, 0, 0.633, 0, g);
+    // Kopf
+    part(GUEST_GEO.neck, skin, 0, 0.645, 0, g);
+    part(GUEST_GEO.head, skin, 0, 0.71, 0.005, g);
+    part(new THREE.SphereGeometry(0.075, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, 0, 0.712, -0.008, g, -0.35);
+    if (style <= 1) {
+        part(GUEST_GEO.beanie, knit, 0, 0.716, -0.004, g, -0.12);
+        part(GUEST_GEO.fold, knit, 0, 0.722, -0.002, g, -0.12);
+        if (h(8) % 2) part(GUEST_GEO.pom, M(0xf8fafc, 0.95), 0, 0.81, -0.014, g);
+    } else if (style === 2) {
+        part(new THREE.TorusGeometry(0.074, 0.016, 5, 14), knit, 0, 0.735, 0.0, g, Math.PI / 2 - 0.15);
+    }
+    if (style === 1) part(new THREE.CylinderGeometry(0.052, 0.058, 0.06, 10), knit, 0, 0.64, 0, g);
+    // Augen als zwei dunkle Punkte – aus der Spielentfernung genügt das
+    for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.009, 5, 4), dark, sx * 0.025, 0.718, 0.067, g);
+    if (h(9) % 3 === 0) {   // Umhängetasche
+        part(new THREE.BoxGeometry(0.1, 0.12, 0.04), M(0x4b3a2a, 0.8), 0.11, 0.36, 0.02, g);
+        part(new THREE.BoxGeometry(0.012, 0.34, 0.012), M(0x4b3a2a, 0.8), 0.0, 0.5, 0.075, g, 0, 0, 0.62);
+    }
+    // Arme aus der Schulter, Handschuh oder bloße Hand
+    const hand = h(10) % 3 ? M(GLOVES[h(11) % GLOVES.length], 0.8) : skin;
+    const mkArm = (x) => {
+        const sh = new THREE.Group(); sh.position.set(x, 0.6, 0);
+        const lean = Math.sign(x) * 0.08;
+        part(GUEST_GEO.arm, coat, Math.sin(lean) * 0.14, -0.14, 0, sh, 0, 0, lean);
+        part(GUEST_GEO.glove, hand, Math.sin(lean) * 0.29, -0.29, 0.005, sh);
+        return sh;
+    };
+    const armL = mkArm(-0.145), armR = mkArm(0.145);
+    g.add(armL, armR);
+    g.scale.setScalar(1.22);
+    g.userData.legL = legL; g.userData.legR = legR; g.userData.armL = armL; g.userData.armR = armR;
+    g.userData.cols = { jacket: coatCol, pants: JEANS[h(2) % JEANS.length], helmet: knitCol };
+    return bakeFigure(g);
 }
 
 /**

@@ -3628,7 +3628,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 w.mesh.visible = true;
                 if (look) faceTo(w.mesh, look[0] ?? look.x, look[1] ?? look.z);
                 const sw = walking ? Math.sin(ph) * 0.5 : 0;                     // Bein-Wackeln nur beim Gehen
-                if (w.mesh.userData.legL) { w.mesh.userData.legL.rotation.x = sw; w.mesh.userData.legR.rotation.x = -sw; }
+                if (w.mesh.userData.legL) { const u = w.mesh.userData; u.legL.rotation.x = sw; u.legR.rotation.x = -sw; if (u.armL) { u.armL.rotation.x = -sw * 0.8; u.armR.rotation.x = sw * 0.8; } }
             }
         });
         // (kein Deko-Bus mehr — Busse kommen als echte Anreise-Fahrzeuge)
@@ -4136,7 +4136,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 w.mesh.lookAt(ah.x, w.mesh.position.y, ah.z);
                 // Bein-Wackeln
                 const sw = Math.sin(tt*8 + w.t*20) * 0.5;
-                if (w.mesh.userData.legL) { w.mesh.userData.legL.rotation.x = sw; w.mesh.userData.legR.rotation.x = -sw; }
+                if (w.mesh.userData.legL) { const u = w.mesh.userData; u.legL.rotation.x = sw; u.legR.rotation.x = -sw; if (u.armL) { u.armL.rotation.x = -sw * 0.8; u.armR.rotation.x = sw * 0.8; } }
                 w.mesh.position.y += Math.abs(Math.sin(tt*8 + w.t*20)) * 0.03;
             }
         });
