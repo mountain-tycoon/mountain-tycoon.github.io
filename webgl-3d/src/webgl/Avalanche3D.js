@@ -44,10 +44,10 @@ export function createAvalancheFx({ pts, width, dur, at, tile, dust = 1, look = 
 
     // ===== SCHOLLEN =====
     const lumps = [];
-    for (let k = 0, N = Math.round(480 + n * 8); k < N; k++) {
+    for (let k = 0, N = Math.round(560 + n * 10); k < N; k++) {
         const r0 = H1(k * 3 + 1), r1 = H1(k * 3 + 2), r2 = H1(k * 3 + 3), f = k % 9 === 0 ? 0.12 + r0 * 0.4 : 0.42 + 0.58 * Math.pow(r0, 0.8), side = (r1 * 2 - 1) * (0.92 - 0.35 * Math.max(0, f - 0.9) * 10 * Math.abs(r1 * 2 - 1)), q = spot(f, side);
         const big = Math.pow(r2, 3);
-        lumps.push({ gx: q.gx, gy: q.gy, f, side, s: (0.16 + 0.3 * r2 + 0.55 * big) * (0.7 + 0.5 * f), ry: r1 * 6.28, rx: (r2 - 0.5) * 1.1, rz: (r0 - 0.5) * 1.1, lag: 0.015 + r1 * 0.07, spin: 3 + r2 * 5, on: true, rest: false });
+        lumps.push({ gx: q.gx, gy: q.gy, f, side, s: (0.15 + 0.24 * r2 + 0.26 * big) * (0.7 + 0.5 * f), ry: r1 * 6.28, rx: (r2 - 0.5) * 1.1, rz: (r0 - 0.5) * 1.1, lag: 0.015 + r1 * 0.07, spin: 3 + r2 * 5, on: true, rest: false });
     }
     // eckige Schneeblöcke: Quader mit verzogenen Ecken – runde Kugeln sahen aus wie Schaum
     const bg = new THREE.BoxGeometry(1.5, 0.9, 1.2, 2, 2, 2).toNonIndexed(), bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i), s = Math.round(x * 10) * 37 + Math.round(y * 10) * 101 + Math.round(z * 10) * 211, k = 0.86 + 0.26 * H1(s), c = 0.72 / Math.max(0.5, Math.hypot(x / 1.5, y / 0.9, z / 1.2) * 1.25) * 0.45 + 0.55; bp.setXYZ(i, x * k * c, y * (0.88 + 0.22 * H1(s + 9)) * c, z * k * c); } bg.deleteAttribute('uv'); bg.computeVertexNormals(); bg.scale(0.68, 0.72, 0.68);
@@ -119,7 +119,15 @@ export function createAvalancheFx({ pts, width, dur, at, tile, dust = 1, look = 
     if (look) [snow, wmat, crack.children[0].material].forEach((m, i) => { const own = i === 1 ? m.onBeforeCompile : null; look(m, 'snow-look-ava' + i); m.emissiveIntensity *= i === 2 ? 0.8 : i ? 0.5 : 0.95; if (own) { const l = m.onBeforeCompile; m.onBeforeCompile = (s) => { own(s); l(s); }; } });        // Schattenton und Dunst wie die Schneedecke
     let dirty = false, dirtyT = 0, settled = false;
     return {
-        group, lumps, pathAt, wide,
+        group, lumps, pathAt, wide, spot,
+        /** Höhe des Schneewalls über dem Gelände an einer Rasterstelle (0 neben dem Kegel) – für alle, die darauf laufen. */
+        topAt(gx, gy) {
+            let bd = Infinity, bi = 0; for (let i = 0; i <= n; i++) { const dx = pts[i].gx - gx, dy = pts[i].gy - gy, d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = i; } }
+            const p = pathAt(bi / n), al = (gx - pts[bi].gx) * p.tx + (gy - pts[bi].gy) * p.ty, f = bi / n + al / (1.5 * n), s = (-(gx - pts[bi].gx) * p.ty + (gy - pts[bi].gy) * p.tx) / wide(Math.min(1, f));
+            if (Math.abs(s) > 1.03 || f < 0.03 || f > 1.03) return 0;
+            const a = Math.min(A - 0.001, (f - 0.03) * A), c = Math.min(C - 0.001, (s / 1.04 + 1) / 2 * C), a0 = a | 0, c0 = c | 0, u = a - a0, w = c - c0, H = (i, j) => wh[i * (C + 1) + j];
+            return Math.max(0, (H(a0, c0) * (1 - w) + H(a0, c0 + 1) * w) * (1 - u) + (H(a0 + 1, c0) * (1 - w) + H(a0 + 1, c0 + 1) * w) * u);
+        },
         /** `t` = Sekunden seit dem Abgang (negativ = Riss läuft), `day` 0…1. */
         step(t, dt, { day, sun, wind }) {
             crack.children[0].geometry.setDrawRange(0, t < 0 ? Math.ceil(M * Math.min(1, (t + AVA_WARN) / 0.7)) * 12 : Infinity);
@@ -134,11 +142,11 @@ export function createAvalancheFx({ pts, width, dur, at, tile, dust = 1, look = 
             if (dirty && (dirtyT -= dt) <= 0) { dirty = false; wgeo.attributes.position.needsUpdate = true; wgeo.computeVertexNormals(); }
         },
         /** Räumen: Schollen im Umkreis verschwinden, der Wall sinkt ein. Liefert die Zahl der geräumten Schollen. */
-        clear(gx, gy, r) {
+        clear(gx, gy, r, k = 1) {      // k < 1 = der Wall sinkt nur um diesen Anteil ein (graben)
             let m = 0; const r2 = r * r;
             for (let i = 0; i < lumps.length; i++) { const q = lumps[i]; if (!q.on) continue; const dx = q.gx - gx, dy = q.gy - gy; if (dx * dx + dy * dy > r2) continue; q.on = false; inst.setMatrixAt(i, ZERO); m++; }
             let any = false; const R = r + 0.5;
-            for (let i = 0; i < wh.length; i++) { if (wh[i] <= -0.29) continue; const dx = wg[i * 2] - gx, dy = wg[i * 2 + 1] - gy; if (dx * dx + dy * dy > R * R) continue; wp[i * 3 + 1] -= wh[i] + 0.3; wh[i] = -0.3; any = true; }
+            for (let i = 0; i < wh.length; i++) { if (wh[i] <= -0.29) continue; const dx = wg[i * 2] - gx, dy = wg[i * 2 + 1] - gy; if (dx * dx + dy * dy > R * R) continue; const to = k < 1 ? Math.min(wh[i], wh[i] * (1 - k)) : -0.3; wp[i * 3 + 1] -= wh[i] - to; wh[i] = to; any = true; }
             if (m) inst.instanceMatrix.needsUpdate = true; if (any && !dirty) { dirty = true; dirtyT = 0.25; }
             return m;
         },

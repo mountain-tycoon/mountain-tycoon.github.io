@@ -147,15 +147,15 @@ export function createSkiSound() {
             to(parts.lift.g.gain, lift, 0.4); to(parts.lift2.g.gain, lift * 0.6, 0.4);
         },
         /** Kurzer Signalton (Countdown im Starthaus). */
-        beep(freq = 520, secs = 0.12) {
+        beep(freq = 520, secs = 0.12, vol = 0.3) {
             if (!ctx || !wanted) return;
             const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
             // Startuhr: reiner, harter Piepton (Sinus mit einem Hauch Oberton), klar an- und abgeschnitten
             o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
             const o2 = ctx.createOscillator(), g2 = ctx.createGain(); o2.type = 'sine'; o2.frequency.setValueAtTime(freq * 2, t); g2.gain.value = 0.18;
             o2.connect(g2); g2.connect(g); o2.start(t); o2.stop(t + secs + 0.05);
-            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.004);
-            g.gain.setValueAtTime(0.3, t + secs); g.gain.exponentialRampToValueAtTime(0.0001, t + secs + 0.02);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+            g.gain.setValueAtTime(vol, t + secs); g.gain.exponentialRampToValueAtTime(0.0001, t + secs + 0.02);
             o.connect(g); g.connect(master); o.start(t); o.stop(t + secs + 0.1);
         },
         /** Dumpfer Schlag bei der Landung (strength 0…1). */

@@ -1967,3 +1967,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   erreicht. Die Bahn endet jetzt kurz unterhalb der Piste. Der Spieler wird erfasst (`skiRun.swept`) oder fährt davon (+500 Punkte). Ton:
   `showSound.avalanche` in `FireworkSound.js`. Schollen klein, halb rund und hell halten – groß und kantig sahen sie wie Fels aus. Schrittkosten
   gemessen: höchstens 6 ms, meist unter 1 ms. Prüfen: `__mtCam.avalanche()`, `avaStep(t, dt)`, `avaObj()`.
+
+## Lawinensuche mit Bergrettern und Hunden (22. Dez. 2026)
+- Wunsch des Nutzers: nach einer Lawine rücken Bergretter und Suchhunde aus. `AvaSearch3D.js` (`createAvaSearch`, `makeSearchDog`, `makeRescuer`), Anbindung im
+  Block „LAWINENSUCHE“ in `Scene3D.js` (`startSearch`, `unbury`, `takeAlong`). Alles in Weltkoordinaten.
+- **Verschüttete:** wen die Front erfasst (höchstens drei), der bekommt `g.buried`, ist unsichtbar und steht NICHT in `injured`. Erst ausgegraben übernimmt die normale
+  Bergrettung; ohne Station in Reichweite nimmt ihn der Suchtrupp mit (`g.selfT` als Notbremse). Es stirbt niemand – bewusst so.
+- **Ablauf:** Skidoo (`searchDrive`, nach 24 s geradeaus) → Hunde im Zickzack (Witterung 3,4 Einheiten), Retter mit Sonden → Hund bellt und scharrt → drei Retter schaufeln
+  (`fx.clear(…, anteil)` lässt den Wall stückweise einsinken) → heim. Mit Sanitätsstation oder Klinik zwei Hunde und drei Retter von dort, sonst einer und zwei aus dem
+  Ort, später. Ohne Verschüttete sucht ein Hund einmal ab und gibt Entwarnung.
+- Solange dort gesucht wird, bleiben die Raupen weg (`avaHold`), und im Umkreis der Verschütteten räumt auch die eigene Raupe nicht (`clearDebris`).
+- **Selbst suchen** (`stepLvs` in `SkiRun.js`, `deps.search`): Suchgerät mit Richtung, Entfernung und schneller werdendem Piepen ab 45 Einheiten; direkt darüber anhalten
+  gräbt von selbst (vier Sekunden, +400 Punkte, zählt als Rettung). Kein eigener Knopf.
+- Ereignis: 215 s, geschafft nur, wenn alle gefunden sind; 7.000 € plus 1.500 € je Gerettetem. `ev.goal` überschreibt den Zieltext laufend.
+- `fx.topAt(gx, gy)` = Höhe des Schneewalls; wer auf dem Kegel läuft oder fährt, braucht sie (`skiSurfaceAt` tut es). Schollen jetzt kleiner – große verdeckten die Leute.
+- Bellen: `showSound.bark` in `FireworkSound.js`. Prüfen: `__mtCam.avalanche()`, `avaSearch().state()`, `avaSearch().update(dt, t, dunkel)`.

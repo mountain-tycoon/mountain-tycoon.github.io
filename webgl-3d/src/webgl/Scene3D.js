@@ -32,6 +32,7 @@ import { createAirTraffic } from './AirTraffic3D.js';
 import { createFireworkSound } from './FireworkSound.js';
 import { createAvalancheFx, avaFront, AVA_WARN } from './Avalanche3D.js';
 import { buildGuards } from './PisteGuards3D.js';
+import { createAvaSearch } from './AvaSearch3D.js';
 import { createNightShow } from './NightShow3D.js';
 import { makeAirport } from './Airport3D.js';
 import { makeRailway } from './Rail3D.js';
@@ -1601,6 +1602,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let garageReady = false; // Garage fertig gebaut? Vorher fährt nichts heraus
     let vehAvoid = null;    // Umfahrung für Raupe UND Skidoo (Wald/Fels/Wasser)
     let sledDrive = null;   // Fahrmodell des Skidoos (wird mit der Raupe definiert)
+    let searchDrive = null;  // dasselbe für den Lawinen-Suchtrupp, schneller
     let sledCanReach = null; // Erreichbarkeitsprüfung fürs Skidoo (Pfadsuche)
     let _dbgCars = null;     // nur für Tests: Anreise-Fahrzeuge
     let _dbgWalkers = null;  // nur für Tests: Anreise-Fußgänger
@@ -3848,6 +3850,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const driveCat = (c, dt) => driveVehicle(c, dt, MAX_SPEED.cat / tile, CAT_TURN);
         const sledPassable = (gx, gy, maxSlope = 18) => catPassable(gx, gy, maxSlope);
         sledDrive = (v, dt) => driveVehicle(v, dt, 2.6 / tile, 2.4, sledPassable);
+        searchDrive = (v, dt, sp) => driveVehicle(v, dt, sp / tile, 3, sledPassable);
         // Erreichbarkeit: gibt es überhaupt einen Weg (Wald, Wasser, Fels,
         // Gebäude umfahrbar)? Start und Ziel dürfen im Sperrbereich liegen.
         sledCanReach = (from, to) => {
@@ -3887,6 +3890,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
             // Alle vorhandenen Pisten (inkl. Demo-Abfahrt) sind Arbeitsgebiet der Raupen
             const allPistes = guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length >= 2);
+            const avaHold = (r) => !!r._ava && r._ava === avalanche && avaSearch.buried().length > 0;      // solange dort Verschüttete gesucht werden, bleiben die Raupen weg
             const catS = (c) => Math.max(0.6, (c.mesh.userData.foot?.l || 0.8) / tile);
             const catW = (c) => Math.max(0.35, (c.mesh.userData.foot?.w || 0.45) / tile);
             const pisteAt = (path, p) => {
@@ -3914,6 +3918,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const pickJob = () => {
                     let best = null, bs = 0.22;                              // erst ab spürbarem Verschleiß ausrücken
                     for (const r of allPistes) {
+                        if (avaHold(r)) continue;
                         if (r._cat && r._cat !== c && cats.includes(r._cat) && r._cat._job === r) continue;
                         const nd = need(r); if (nd < 0.22) continue;
                         const d = Math.min(...[r.path[0], r.path[r.path.length - 1]].map(q => Math.hypot(q.gx - here.gx, q.gy - here.gy)));
@@ -3922,7 +3927,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     return best;
                 };
-                if (c._job && !allPistes.includes(c._job)) { c._job = null; c._st = 'home'; }
+                if (c._job && (avaHold(c._job) || !allPistes.includes(c._job))) { c._job = null; c._st = 'home'; }
                 if (!c._st) c._st = 'idle';
                 if (c._st === 'idle') {
                     const job = pickJob();
@@ -5621,7 +5626,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const nearPath = (pts, gx, gy, r) => { const r2 = r * r; for (const q of pts) { const dx = q.gx - gx, dy = q.gy - gy; if (dx * dx + dy * dy < r2) return true; } return false; };
     const _aw = new THREE.Vector3();
     const startAvalanche = (pts) => {
-        clearAvalanche();
+        clearAvalanche(); avaSearch.warm();
         const fx = createAvalancheFx({ pts, width: AVA.width, dur: AVA.dur, tile, at: (gx, gy) => worldPosSmooth(gx, gy), dust: [0.15, 0.3, 0.5, 0.7, 0.85, 1, 1][qTier] ?? 0.7, look: (m, key) => matchSnowLook(m, snowU, key) });
         scene.add(fx.group);
         // Bäume in der Bahn: einmal suchen, umgelegt werden sie, wenn die Front sie erreicht
@@ -5632,7 +5637,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (bi >= 0) trees.push([bi / n, sp]);
         }
         trees.sort((a, b) => a[0] - b[0]);
-        avalanche = { pts, t: -AVA_WARN, fx, trees, ti: 0, lumps: null, hit: false, buried: 0, near: false, caught: false, snd: null, gt: 0 };
+        avalanche = { pts, t: -AVA_WARN, fx, trees, ti: 0, lumps: null, hit: false, buried: 0, under: [], near: false, caught: false, snd: null, gt: 0 };
     };
     const avalancheDamage = (A) => {
         const pts = A.pts; let beds = 0, liftHit = null;
@@ -5651,12 +5656,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         sim.satisfaction = Math.max(10, sim.satisfaction - 3);
         A.result = { beds, lift: liftHit ? (liftHit.name || 'Bahn') : '', buried: A.buried };
         // Der Lawinenkegel liegt schon (Avalanche3D.js); ab jetzt zählt er und die Raupen räumen ihn (`clearDebris`)
-        A.lumps = A.fx.lumps; for (const q of A.lumps) q.piste = !!pisteRouteAt(q.gx, q.gy);
+        A.lumps = A.fx.lumps; for (const q of A.lumps) { const r = pisteRouteAt(q.gx, q.gy); q.piste = !!r; if (r) r._ava = A; }
         guardsDirty = 0.1;                          // Fangnetze in der Bahn sind mitgerissen
     };
     /** Raupe (selbst gefahren oder allein unterwegs) räumt die Lawinenbrocken in ihrer Breite weg. */
     const clearDebris = (gx, gy, rad) => {
         const A = avalanche; if (!A || !A.lumps) return 0;
+        for (const v of avaSearch.buried()) if (Math.hypot(v.x + half - gx, v.z + half - gy) < rad + 6) return 0;      // hier wird noch gesucht
         const n = A.fx.clear(gx, gy, rad + 0.6);
         if (n) A.left = A.lumps.reduce((m, q) => m + (q.on ? 1 : 0), 0);
         return n;
@@ -5670,6 +5676,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     const clearAvalanche = () => {
         const A = avalanche; if (!A) return;
+        avaSearch.finish(); for (const g of A.under) if (g.buried) unbury(g, null);
         scene.remove(A.fx.group); A.fx.dispose(); if (A.snd) A.snd.stop(); guardsDirty = 0.1;
         avalanche = null;
     };
@@ -5686,8 +5693,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             while (A.ti < A.trees.length && A.trees[A.ti][0] <= f + 0.01) { const sp = A.trees[A.ti++][1]; if (!sp.cut) cutTree(sp); }
             // Gäste unter der Front (viermal je Sekunde)
             if ((A.gt -= dt) <= 0) { A.gt = 0.25; for (const g of guestPool) {
-                if (A.buried >= 2) break; if (g.state !== 'piste' || g.hurt || !g.mesh || !g.mesh.visible) continue;
-                const gg = worldToGrid(g.mesh.position.x, g.mesh.position.z); if (Math.hypot(gg.gx - q.gx, gg.gy - q.gy) < AVA.width * 0.9) { startFall(g, gg); A.buried++; }
+                if (A.buried >= 3) break; if (g.state !== 'piste' || g.hurt || !g.mesh || !g.mesh.visible) continue;
+                const gg = worldToGrid(g.mesh.position.x, g.mesh.position.z); if (Math.hypot(gg.gx - q.gx, gg.gy - q.gy) < AVA.width * 1.15) { startFall(g, gg); const k = injured.indexOf(g); if (k >= 0) injured.splice(k, 1); g.buried = true; A.under.push(g); A.buried++; }
             } }
             // der Spieler: wer in der Bahn ist, wird erfasst – oder fährt ihr davon
             if (skiRun && skiRun.active()) {
@@ -5700,12 +5707,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         if (t0 < AVA.dur && A.t >= AVA.dur && A.near && !A.caught && skiRun.active()) { skiRun.addScore(500); skiRun.say('Der Lawine davongefahren! +500', 4); }
         if (!A.hit && A.t >= AVA.dur * 0.97) {
-            A.hit = true; avalancheDamage(A);
+            A.hit = true; avalancheDamage(A); startSearch(A);
             const r = A.result, parts = [];
             if (r.beds) parts.push(r.beds === 1 ? 'eine Piste ist verschüttet' : `${r.beds} Pisten sind verschüttet`);
             if (r.lift) parts.push(`die ${r.lift} steht`);
-            if (r.buried) parts.push(r.buried === 1 ? 'ein Gast liegt im Schnee' : `${r.buried} Gäste liegen im Schnee`);
-            evSay('warn', parts.length ? `Die Lawine ist durch: ${parts.join(', ')}. Raupen raus und räumen!` : 'Die Lawine ist durch – zum Glück ohne Schaden an Pisten und Bahnen.', r.buried ? 'rescue' : 'piste');
+            if (r.buried) parts.push(r.buried === 1 ? 'ein Gast ist verschüttet' : `${r.buried} Gäste sind verschüttet`);
+            evSay('warn', parts.length ? `Die Lawine ist durch: ${parts.join(', ')}. ${r.buried ? 'Die Bergrettung rückt mit Suchhunden aus – wer Ski anhat, kann mitsuchen!' : 'Raupen raus und räumen!'}` : 'Die Lawine ist durch – zum Glück ohne Schaden an Pisten und Bahnen.', r.buried ? 'rescue' : 'piste');
         }
     }
     // Luftverkehr: Werbeflugzeug (solange eine Kampagne läuft) und Gäste am Gleitschirm
@@ -5737,6 +5744,45 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Jede zweite Nacht fahren die Skilehrer mit Fackeln die schönste Piste hinunter (nur mit Bahn, Gästen und ohne Sturm);
     // nach einem Wettkampf oder einem geschafften Gebiet gibt es bei der nächsten Dunkelheit ein Feuerwerk über dem Ort.
     const showSound = createFireworkSound(), _shV = new THREE.Vector3(), _shR = new THREE.Vector3();
+    // ===== LAWINENSUCHE (AvaSearch3D.js): Bergretter und Suchhunde holen die Verschütteten aus dem Kegel =====
+    // Mit Sanitätsstation oder Klinik kommen drei Retter mit zwei Hunden von dort, sonst die Bergwacht aus dem Ort (ein Hund, später).
+    const avaSearch = createAvaSearch({
+        scene, half, groundAt: (x, z) => surfaceAt(x, z), makeSled: () => makeRescueSled(false),
+        drive: (v, dt, sp) => (searchDrive ? searchDrive(v, dt, sp) : false), settle: (m, dx, dz) => settleCat(m, { dx, dy: dz }, 0.55, 0.3),
+        free: (x, z) => { const ix = Math.round(x + half), iy = Math.round(z + half); return ix > 4 && iy > 4 && ix < gridSize - 5 && iy < gridSize - 5 && world.landcover[iy * gridSize + ix] !== 2 && world.landcover[iy * gridSize + ix] !== 3 && occAt(ix, iy) !== OCC_BUILD && !solidHit(x, z, 1.4); },
+        bark: (x, y, z) => showSound.bark(camera.position.distanceTo(_shV.set(x, y, z)), 0.9 + Math.random() * 0.12),
+        onNews: (kind, v, dog) => {
+            const left = avaSearch.buried().length;
+            if (kind === 'out') {
+                if (v.g) unbury(v.g, v); if (avalanche) avalanche.saved = (avalanche.saved || 0) + (v.by === 'late' ? 0 : 1);
+                if (v.by === 'late') return;
+                sim.satisfaction = Math.min(100, sim.satisfaction + 1.5); if (v.by === 'player') sim.aRescue = (sim.aRescue || 0) + 1;
+                evSay('good', `${v.by === 'player' ? 'Du hast jemanden herausgeholt' : 'Ausgegraben'}: durchgefroren, aber ansprechbar! ${left ? `Noch ${left === 1 ? 'eine Person' : `${left} Leute`} unter dem Schnee, weitersuchen.` : 'Damit sind alle gefunden – die Raupen dürfen räumen.'}`, 'rescue');
+            } else if (kind === 'scent') evSay('warn', `${dog} schlägt an! Da liegt jemand unter dem Schnee, die Retter graben.`, 'rescue');
+            else if (kind === 'done') { const w = guestPool.filter(g => g.selfT > 0 && g.state === 'down' && !g.carried && !rescues.some(r => r.g === g)); w.forEach(takeAlong); return w.length > 0; }
+            else if (kind === 'clear') evSay('good', `${dog} hat den ganzen Kegel abgesucht: niemand verschüttet. Entwarnung!`, 'rescue');
+        }
+    });
+    /** Der Suchtrupp versorgt den Gast selbst (keine Station in Reichweite). */
+    function takeAlong(g) { const k = injured.indexOf(g); if (k >= 0) injured.splice(k, 1); finishRescue(g); }
+    /** Verschütteter Gast kommt frei: ab jetzt holt ihn die normale Bergrettung (ohne Station nimmt ihn der Trupp mit). */
+    function unbury(g, v) {
+        g.buried = false; if (g.state !== 'down') return;
+        if (v) { g.downAt = { gx: v.x + half, gy: v.z + half }; g.mesh.position.set(v.x, surfaceAt(v.x, v.z) + 0.12, v.z); }
+        g.hurtT = 0; if (hasAnyBuilding(['medical', 'hospital'])) { if (!injured.includes(g)) injured.push(g); g.selfT = 60; } else g.selfT = 9;      // spätestens dann ist er versorgt
+    }
+    function startSearch(A) {
+        const vics = [];
+        A.under.forEach((g, i) => {
+            if (!g.buried || g.state !== 'down') return;
+            let q = null; for (let k = 0; k < 12; k++) { q = A.fx.spot(0.52 + Math.random() * 0.38, Math.random() * 1.3 - 0.65); if (!vics.some(w => Math.hypot(w.x + half - q.gx, w.z + half - q.gy) < 4)) break; }
+            g.downAt = { gx: q.gx, gy: q.gy }; vics.push({ x: q.gx - half, z: q.gy - half, g, i });
+        });
+        const end = A.pts[A.pts.length - 1], st = [...allBuildingPos('medical'), ...allBuildingPos('hospital')].sort((a, b) => Math.hypot(a.gx - end.gx, a.gy - end.gy) - Math.hypot(b.gx - end.gx, b.gy - end.gy))[0];
+        const v0 = villages.find(q => q.main) || villages[0], from = st ? { gx: st.gx, gy: st.gy + SLED_PARK_OFF } : v0 || end;
+        avaSearch.start({ pts: A.pts.map(q => ({ x: q.gx - half, z: q.gy - half })), wide: A.fx.wide, topAt: (x, z) => A.fx.topAt(x + half, z + half), dig: (x, z, r, k) => A.fx.clear(x + half, z + half, r, k),
+            victims: vics, from: { x: from.gx - half, z: from.gy - half }, dogs: vics.length && st ? 2 : 1, men: vics.length ? (st ? 3 : 2) : 1, delay: st ? 2 : 7 });
+    }
     const nightShow = createNightShow({ scene, groundAt: (x, z) => skiSurfaceAt(x, z), makeBearer: () => makeSkiInstructor(5),
         onShell: (s) => {
             _shV.set(s.x, s.y, s.z); const dist = _shV.distanceTo(camera.position); _shV.sub(camera.position).normalize();
@@ -5907,14 +5953,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (!ok) sim.satisfaction = Math.max(10, sim.satisfaction - 6); }
         },
         avalanche: {
-            name: 'Lawine', secs: 170, goal: 'Räumen: Lawinenkegel auf den Pisten wegwalzen, alle Bahnen laufen',
+            name: 'Lawine', secs: 215, goal: 'Verschüttete finden, Lawinenkegel auf den Pisten räumen, alle Bahnen laufen',
             ok() { avaPlan = planAvalanche(); return !!avaPlan; },
             start() { avaPlan = avaPlan || planAvalanche(); if (!avaPlan) { ev.left = 0; return; } startAvalanche(avaPlan); avaPlan = null; evSay('warn', 'Wumm – da reißt ein Schneebrett an! Lawine oberhalb der Piste, sofort raus aus dem Hang!', 'piste'); },
-            tick() { if (avalanche && avalanche.hit && avalanche.t > AVA.dur + 6 && pisteDebrisLeft() === 0 && !breakdown) ev.left = Math.min(ev.left, 0.5); },
-            end() { const ok = pisteDebrisLeft() === 0 && !breakdown;
+            tick() { const n = avaSearch.buried().length; if (avalanche && avalanche.hit) ev.goal = n ? `Noch ${n} ${n === 1 ? 'Verschütteter' : 'Verschüttete'}: die Suche läuft – auf Ski kannst du mithelfen` : 'Lawinenkegel auf den Pisten räumen, alle Bahnen laufen';
+                if (avalanche && avalanche.hit && avalanche.t > AVA.dur + 6 && !n && pisteDebrisLeft() === 0 && !breakdown) ev.left = Math.min(ev.left, 0.5); },
+            end() { const miss = avaSearch.buried().length, ok = !miss && pisteDebrisLeft() === 0 && !breakdown, sv = (avalanche && avalanche.saved) || 0, sum = 7000 + sv * 1500;
                 clearAvalanche();
-                if (ok) evPay(7000);
-                evSay(ok ? 'good' : 'tip', ok ? 'Lawinenkegel geräumt, alles läuft wieder. Die Gemeinde zahlt 7.000 € für den schnellen Einsatz.' : 'Der Lawinenkegel ist weg, aber Pisten oder Bahn sind noch nicht wieder in Schuss. Mehr Raupen und eine Werkstatt hätten geholfen.', 'piste'); }
+                if (ok) evPay(sum); if (miss) { sim.satisfaction = Math.max(10, sim.satisfaction - 5); evSay('warn', 'Der Einsatz dauerte zu lange. Die Bergrettung hat am Ende alle gefunden, aber das spricht sich herum. Eine Sanitätsstation in der Nähe bringt mehr Hunde und spart Zeit.', 'rescue'); return; }
+                evSay(ok ? 'good' : 'tip', ok ? `${sv ? (sv === 1 ? 'Verschütteter gerettet' : `Alle ${sv} Verschütteten gerettet`) + ', Kegel geräumt' : 'Lawinenkegel geräumt'}, alles läuft wieder. Die Gemeinde zahlt ${sum.toLocaleString('de-DE')} € für den schnellen Einsatz.` : 'Der Lawinenkegel ist weg, aber Pisten oder Bahn sind noch nicht wieder in Schuss. Mehr Raupen und eine Werkstatt hätten geholfen.', 'piste'); }
         },
         race: {
             name: 'Vereinsrennen', secs: 150, goal: 'Selbst auf der Rennstrecke eine Medaillenzeit fahren',
@@ -6131,7 +6178,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (ev.left <= 0) { const d = ev.def; ev0rank = ev.rank || 0; ev0joined = !!ev.joined; ev = null; d.end(); evWait = 210 + Math.random() * 120; if (onEvent) onEvent(null); return; }
             // nur melden, wenn die Sekunde umspringt – sonst zeichnet das HUD in jedem Bild neu und verschluckt Klicks
             const sec = Math.ceil(ev.left);
-            if (sec !== ev.shown) { ev.shown = sec; if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.def.goal, left: sec }); }
+            if (sec !== ev.shown) { ev.shown = sec; if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.goal || ev.def.goal, left: sec }); }
             return;
         }
         evWait -= dt;
@@ -6164,7 +6211,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     }
     /** Geborgener Gast: erholt sich und startet wieder unten. */
     function finishRescue(g) {
-        g.carried = false;
+        g.carried = false; g.buried = false; g.selfT = 0;
         g.hurt = false;
         g.hurtT = 0;
         g.state = null; g.prog = 0; g.route = null;
@@ -6844,6 +6891,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // ===== GESTÜRZT =====
             // Selten, aber sichtbar: der Gast liegt und wartet auf Rettung.
             if (g.state === 'down') {
+                if (g.buried) { g.mesh.visible = false; if (g.mark) g.mark.visible = false; g.stuck = 0; g.lastProg = -1; continue; }      // liegt noch unter dem Lawinenschnee
+                if (g.selfT > 0 && !g.carried && (g.selfT -= dt) <= 0) { if (rescues.some(r => r.g === g)) g.selfT = 5; else { takeAlong(g); continue; } }
                 g.prog += dt;
                 g.hurtT = (g.hurtT || 0) + dt;
                 // Je länger jemand unversorgt liegt, desto stärker der
@@ -8216,7 +8265,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaSearch: () => avaSearch, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -8274,7 +8323,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const pfB = performance.now();
         updateRescues(t, dt);
         updateBreakdowns(t, dt);
-        updateAvalanche(t, dt);
+        updateAvalanche(t, dt); avaSearch.update(dt, t, 1 - dayNow);
         if (guardsDirty > 0 && !replaying && (guardsDirty -= dt) <= 0) { guardsDirty = 0; rebuildGuards(); }
         updateAir(t, dt);
         updateShow(dt);
@@ -12097,7 +12146,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             return base + parkHeight(q.rn, (wx + half) / tile, (wz + half) / tile);
         }
         const pp = pipeAt((wx + half) / tile, (wz + half) / tile);
-        if (!pp) return base;
+        if (!pp) return avalanche && avalanche.hit ? base + avalanche.fx.topAt((wx + half) / tile, (wz + half) / tile) : base;      // auf dem Schneewall der Lawine
         // am äußersten Rand der Schneeform weich aufs Gelände
         const k = Math.min(1, (PIPE.W - Math.abs(pp.across)) / 0.9) * Math.min(1, (PIPE.L - Math.abs(pp.along)) / 0.9);
         const yShell = pipeWorldY(pp.rn.strip, pp.along, pp.across) + 0.05;
@@ -12250,6 +12299,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             /** Fahrt abgebrochen: der Verletzte liegt wieder dort, wo er lag, und wartet. */
             drop: (g) => { g.carried = false; g.mesh.visible = true; if (g.state === 'down' && !injured.includes(g)) injured.push(g); }
         },
+        // Lawinen-Suchgerät: Verschüttete orten und selbst ausgraben
+        search: { list: () => avaSearch.buried(), dig: (v) => avaSearch.free(v) },
         launches: () => placedBuildings.filter(b => b.type === 'paraglide').map(b => ({ x: b.rec.x, z: b.rec.z })),
         jumps: () => placedBuildings.filter(b => b.type === 'skijump').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y, yaw: b.mesh.rotation.y, k: b.mesh.userData.hillK || 1 })),
         loipeDir: (wx, wz) => loipen.dirAt((wx + half) / tile, (wz + half) / tile),

@@ -900,6 +900,11 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                           padding: steering ? '0 calc(min(31vw, 190px) + 24px)' : `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})`,
                           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, pointerEvents: 'none', textAlign: 'center' }}>
                 {ski.hint && <div style={{ ...chip, color: '#fcd34d', fontSize: 12 }}>{ski.hint}</div>}
+                {ski.lvs && (
+                    <div style={{ ...chip, color: ski.lvs.dig ? '#86efac' : '#e8eef6', fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        {ski.lvs.dig ? `Du gräbst · ${ski.lvs.dig} %` : `Suchgerät ${ski.lvs.arrow} ${ski.lvs.m} m`}
+                    </div>
+                )}
                 {ski.riding && (
                     <div style={{ ...chip, color: '#e8eef6', fontSize: 12 }}>
                         {ski.waiting ? `${ski.riding} · gleich geht es los`
@@ -964,7 +969,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                         {ski.lift} nach oben{touch ? '' : ' (L)'}
                     </button>
                 )}
-                {!ski.riding && !ski.resting && !aim && !ski.hint && (touch ? ski.kmh < 4 : true) && (
+                {!ski.riding && !ski.resting && !aim && !ski.hint && !ski.lvs && (touch ? ski.kmh < 4 : true) && (
                     <div style={{ ...chip, color: '#c8ccd2', fontSize: 11.5, lineHeight: 1.45 }}>
                         {ski.heli
                             ? (touch ? 'Bild halten = fliegen · Seitentasten drehen · ▲ ▼ steigen und sinken' : 'W fliegen · A / D drehen · S bremsen · R steigen · F sinken · P aussteigen (am Boden)')

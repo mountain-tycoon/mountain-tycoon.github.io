@@ -743,6 +743,7 @@ export function createSkiRun(deps) {
             heli: drive && isHeli(drive.kind) ? { alt: Math.round(drive.alt * 3.3), low: drive.alt < HELI.pickAlt } : null,
             load: drive && drive.kind === 'cat' ? Math.round(drive.load * 100) : null,
             catCtl: drive && drive.kind === 'cat' ? { blade: drive.blade !== false, tiller: drive.tiller !== false, lights: !!drive.lights } : null,
+            lvs: lvs && !drive && !ride ? { m: lvs.m, arrow: lvs.arrow, dig: lvs.dig > 0 ? Math.min(99, Math.round(lvs.dig * 100)) : 0 } : null,
             rescue: drive && isResc(drive.kind) ? { waiting: (drive.list || []).length, carry: !!drive.carry, saved: drive.saved, guide: drive.guide } : null,
             range: !ride && !rest && !shoot && !!rangeOffer && !bia,
             biaOffer: !ride && !rest && !shoot && !drive && !glide && !bia && !!rangeOffer && !!rangeOffer.bia,
@@ -757,6 +758,25 @@ export function createSkiRun(deps) {
             air: !!(air || (drive && drive.air)), crash: crashT > 0 || tumble.active,     // für die Musik
             hint: hintT > 0 ? hint : ''
         } : null);
+    };
+
+    // Lawinen-Suchgerät: liegt in der Nähe jemand unter dem Schnee, zeigt es Richtung und Entfernung und piept immer schneller.
+    // Direkt darüber anhalten = graben (rund vier Sekunden, wegfahren bricht ab).
+    const LVS_R = 45;
+    let lvs = null, lvsT = 0;
+    const stepLvs = (dt) => {
+        const list = deps.search && !ride && !rest && !shoot && !glide && !hill && !drive && !comp && !race && !(crashT > 0) && !tumble.active ? deps.search.list() : [];
+        let b = null, bd = LVS_R; for (const q of list) { const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < bd) { bd = d; b = q; } }
+        if (!b) { lvs = null; return; }
+        if (!lvs) { lvs = { dig: 0, v: b }; say('Dein Suchgerät piept: hier liegt jemand! Folge dem Pfeil und halte direkt darüber an.', 4.5); }
+        if (lvs.v !== b) { lvs.v = b; lvs.dig = 0; }
+        let a = Math.atan2(b.x - pos.x, b.z - pos.z) - th; a = Math.atan2(Math.sin(a), Math.cos(a));
+        lvs.m = Math.max(1, Math.round(bd * 3.3)); lvs.arrow = bd < 1.7 ? '●' : ['↑', '↖', '←', '↙', '↓', '↘', '→', '↗'][((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+        if (bd < 1.7 && Math.abs(v) < 1.4 && !air) {
+            v *= Math.exp(-6 * dt); lvs.dig += dt / 4; if (Math.random() < dt * 14) burstDust(3); emitT = Math.min(emitT, 0.08);
+            if (lvs.dig >= 1) { const q = lvs.v; lvs = null; deps.search.dig(q); score += 400; sound.thump(0.3); say('Ausgegraben! Durchgefroren, aber wohlauf. +400 Punkte', 4); return; }
+        } else lvs.dig = Math.max(0, lvs.dig - dt * 0.5);
+        if ((lvsT -= dt) <= 0) { lvsT = lvs.dig > 0 ? 0.45 : 0.1 + 1.1 * Math.min(1, bd / 30); sound.beep(2100 - Math.min(700, bd * 25), 0.045, 0.1); }
     };
 
     const resetPose = () => {
@@ -1275,6 +1295,7 @@ export function createSkiRun(deps) {
             let bd = 8;
             for (const h of deps.huts()) { const d = Math.hypot(h.x - pos.x, h.z - pos.z); if (d < bd) { bd = d; hutOffer = h; } }
         }
+        stepLvs(dt);
         catOffer = null;
         if (v < 3) {
             let bd = 11;
@@ -1997,6 +2018,7 @@ export function createSkiRun(deps) {
             return;
         }
         if (rest || shoot) { ud.setPose({ lean: 0.03, armX: 0.05, elbow: -0.2 }); return; }
+        if (lvs && lvs.dig > 0) { const k = Math.sin(t * 7.5); ud.setPose({ bendL: 0.95, bendR: 0.8, lean: 0.85 + k * 0.08, armX: -0.75 + k * 0.4, armXR: -0.75 - k * 0.4, elbow: -0.5, pole: 1.3, nod: 0.3 }); return; }
         if (sled && !air) {
             // Rodeln: sitzend, Beine voraus, zurückgelehnt; in der Kurve legt sich der Oberkörper hinein, beim Bremsen richtet er sich auf
             mesh.position.y -= ud.sledDrop * PLAYER_SCALE;

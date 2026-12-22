@@ -115,6 +115,20 @@ export function createFireworkSound() {
             src.connect(lp); lp.connect(g); g.connect(bus); src.start();
             return { set(v, r) { const n = 1 / (1 + Math.pow(r / 80, 1.3)), t = ctx.currentTime; g.gain.setTargetAtTime(skiSoundWanted() ? 0.75 * v * n : 0, t, 0.12); lp.frequency.setTargetAtTime(110 + 1500 * v * Math.exp(-r / 120), t, 0.15); }, stop() { try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); src.stop(ctx.currentTime + 1); src.onended = () => g.disconnect(); } catch { /* schon aus */ } } };
         },
+        /** Suchhund schlägt an: zwei kurze „Wuff“ (Sägezahn mit fallender Tonhöhe durch zwei Formanten, etwas Hauch). */
+        bark(dist, deep = 1) {
+            if (!ctx || ctx.state !== 'running' || document.hidden || !skiSoundWanted()) return;
+            const vol = 0.5 / (1 + Math.pow(dist / 16, 1.5)); if (vol < 0.006) return;
+            for (const [at, k] of [[0, 1], [0.2 + Math.random() * 0.05, 0.85]]) {
+                const t = ctx.currentTime + at, out = ctx.createGain(), o1 = ctx.createOscillator(), f0 = (330 + Math.random() * 40) * deep * (k + 0.1);
+                o1.type = 'sawtooth'; o1.frequency.setValueAtTime(f0 * 0.75, t); o1.frequency.linearRampToValueAtTime(f0 * 1.3, t + 0.025); o1.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + 0.14);
+                const nb = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.15), ctx.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+                const ns = ctx.createBufferSource(), ng = ctx.createGain(); ns.buffer = nb; ng.gain.value = 0.35;
+                for (const [f, q, g] of [[620 * deep, 3, 1.4], [1350 * deep, 4, 0.8]]) { const b = ctx.createBiquadFilter(), bg = ctx.createGain(); b.type = 'bandpass'; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * 0.65, t + 0.14); b.Q.value = q; bg.gain.value = g; o1.connect(b); ng.connect(b); b.connect(bg); bg.connect(out); }
+                ns.connect(ng); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(vol * k, t + 0.018); out.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+                out.connect(bus); o1.start(t); ns.start(t); o1.stop(t + 0.17); ns.stop(t + 0.17);
+            }
+        },
         /** Klangstücke vorab rechnen (rund 30 ms) – beim Start der Abfahrt, nicht erst bei der ersten Rakete. */
         warm() { if (ctx && !kit) kit = renderKit(ctx); },
         dispose() { off(); if (ctx) { try { ctx.close(); } catch { /* schon zu */ } } ctx = null; }
