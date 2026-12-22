@@ -8544,9 +8544,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, liftOpts)
             : liftKind === 'chair8' ? makeChairlift8(a, b, samples, liftOpts)
             : liftKind === 'platter' ? makePlatterLift(a, b, samples, liftOpts)
-            : liftKind === 'carpet' ? makeMagicCarpet(a, b, samples)
+            : liftKind === 'carpet' ? makeMagicCarpet(a, b, samples, liftOpts)
             : liftKind === 'tbar' ? makeSurfaceLift(a, b, samples, liftOpts)
-            : liftKind === 'tram' ? makeAerialTram(a, b, samples, { neonAd: nextNeonAd() })
+            : liftKind === 'tram' ? makeAerialTram(a, b, samples, { ...liftOpts, neonAd: nextNeonAd() })
             : liftKind === 'tramxl' ? makeAerialTramXL(a, b, samples, { ...liftOpts, neonAd: nextNeonAd() })
             : liftKind === 'mega' ? makeMegaGondola(a, b, samples, { ...liftOpts, neonAd: nextNeonAd() })
             : liftKind === 'gondola4' ? makeGondola4(a, b, samples, liftOpts)
@@ -10944,9 +10944,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             : liftKind === 'chair6' ? makeChairlift6(a, b, samples, lo)
             : liftKind === 'chair8' ? makeChairlift8(a, b, samples, lo)
             : liftKind === 'platter' ? makePlatterLift(a, b, samples, lo)
-            : liftKind === 'carpet' ? makeMagicCarpet(a, b, samples)
+            : liftKind === 'carpet' ? makeMagicCarpet(a, b, samples, lo)
             : liftKind === 'tbar' ? makeSurfaceLift(a, b, samples, lo)
-            : liftKind === 'tram' ? makeAerialTram(a, b, samples, { neonAd: nextNeonAd() })
+            : liftKind === 'tram' ? makeAerialTram(a, b, samples, { ...lo, neonAd: nextNeonAd() })
             : liftKind === 'tramxl' ? makeAerialTramXL(a, b, samples, { ...lo, neonAd: nextNeonAd() })
             : liftKind === 'mega' ? makeMegaGondola(a, b, samples, { ...lo, neonAd: nextNeonAd() })
             : liftKind === 'gondola4' ? makeGondola4(a, b, samples, lo)
@@ -10979,6 +10979,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const lane = [{ gx: start.gx, gy: start.gy }, { gx: grE.gx, gy: grE.gy }];
             clearForestAlongPath(lane);
             snowifyGroundAlongPath(lane, 3.0);
+        } else if (!isRail) {
+            // Seilbahnen: Bauplatz beider Stationen roden (samt Ein- und Ausfahrt) – sonst stehen Bäume in der Halle
+            const dl = Math.hypot(grE.gx - start.gx, grE.gy - start.gy) || 1, dx = (grE.gx - start.gx) / dl, dy = (grE.gy - start.gy) / dl;
+            for (const [q, s] of [[start, 1], [grE, -1]]) clearForestAlongPath([{ gx: q.gx - dx * 3 * s, gy: q.gy - dy * 3 * s }, { gx: q.gx + dx * 3.5 * s, gy: q.gy + dy * 3.5 * s }]);
         }
         // Beide Stationen im Raster sperren
         for (const q of [start.pt, pt]) {

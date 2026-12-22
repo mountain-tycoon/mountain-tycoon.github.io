@@ -1934,3 +1934,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Felsrippen** (`uCrag`, `snCragH` in `SnowSurface.js`, Stärke je Gebiet `CRAGS` in `Scene3D.js`): NUR Optik – die Normale wird in steilem Gelände entlang
   eines Kammrauschens gekippt, der Schnee reißt an den Kanten auf. Der Anteil quer zum Hang ist gedämpft (sonst Wellen wie im Sand). Höhenkarte,
   Bauplätze und Spielstände sind unberührt.
+
+## Pendelbahn-Halle, Sessel, Schlepplifte (22. Dez. 2026)
+- Wunsch des Nutzers: „erst die Pendelbahn-Halle, dann Sessel und Schlepplifte“. Gilt vor den älteren Absätzen zu `mkStation`/`buildPortal` der Pendelbahn,
+  `makeChairKit`, `stationHouse`, Stahlportal der Bodenlifte, Schleppbügeln und `makeMagicCarpet`.
+- **Pendelbahn-Halle** (`makeTramHall` in `Station3D.js`): Eingangsgeschoss, Bahnsteig mit ZWEI Einfahrten (je Seil eine – vorher standen die Kabinen in der
+  Betonplatte), Glaswände, Dach des Gebiets. Dach und Baukasten (`roofOn`, `toolbox`) teilt sie sich mit den übrigen Stationen. Das Dach steigt mit dem Seil,
+  den Rest hebt `extra`; an der Bergstation senkt sich der Boden der Einfahrt nach vorn (`pF`), weil die Kabine nach unten hinausfährt. Geprüft bis 74 %
+  Steigung. Die Pendelbahn (`tram`) bekam in der Szene kein `liftOpts` – Gebietsform und gewählte Farbe wirkten nicht; behoben.
+- **Sessel** (`Chairs3D.js`): Bauart je Level-Id in `CHAIRS` (`klassik`, `sport`, `lounge`, `holz`) – ein neues Level dort eintragen; Polster im Farbpaar des Gebiets
+  (Instanzfarbe), Nummer auf der Lehne. Schließbügel und Haube sind eigene Teile mit Drehpunkt (`pivot`, `userData.dyn`) und klappen in den Stationen auf
+  (`chairKit.open`, gestellt in `makeLift`). Der Sessel hängt dafür 0,3 tiefer (`DY`) – sonst schlägt der Bügel beim Öffnen ins Seil. Kleinster Bodenabstand
+  gemessen: 1,1 (8er), 1,4 (4er).
+- **Schlepp- und Tellerlift, Förderband** (`Tow3D.js`): `makeTowStation` (Bock mit Antrieb, Wärterhütte, Anstellspur; oben Spanngewicht, Fangnetz, Unterstand),
+  `makeTowKit` (Federtrommel, Holzbügel bzw. Teller; Seillänge stellt weiter `update`), `makeCarpet` (EIN Band entlang des Bodens, läuft über den
+  Texturversatz, Laufrost mit Handseil; 105 → 8 Netze).
+- Seilbahnen roden jetzt den Bauplatz beider Stationen (`constructLift`) – vorher standen Bäume in der Halle.

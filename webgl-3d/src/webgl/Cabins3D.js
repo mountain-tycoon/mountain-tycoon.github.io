@@ -361,7 +361,7 @@ function numberTexture() {
     _numTex = new THREE.CanvasTexture(c); _numTex.colorSpace = THREE.SRGBColorSpace; _numTex.anisotropy = 4;
     return _numTex;
 }
-function numberMat() {
+export function numberMat() {
     if (_numMat) return _numMat;
     _numMat = new THREE.MeshStandardMaterial({ map: numberTexture(), roughness: 0.5 });
     _numMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#ifdef USE_INSTANCING_COLOR\n vColor = vec3(1.0); vMapUv = (uv + instanceColor.xy) * 0.125;\n#endif'); };
