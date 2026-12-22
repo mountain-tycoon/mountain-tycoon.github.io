@@ -13,6 +13,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GUEST_GEO } from './Vehicles3D.js';
 
 /** Halbe Breite der Loipe in Kacheln. */
 export const LOIPE_W = 1.25;
@@ -20,6 +21,9 @@ const MAX_SKATERS = 14;
 const V_FLAT = 3.3;                 // Einheiten je Sekunde in der Ebene
 const SUITS = [0xd9302c, 0x1f6fd0, 0x14a37f, 0xf2b01e, 0x7a3fc4, 0xe2e6ec, 0x1c2430, 0xe0559a];
 const TROUSERS = [0x1c2430, 0x22304a, 0x2a2a2e, 0x15384a];
+
+const HAIR = [0x2b1d14, 0x4a3020, 0x8a5a2b, 0xd8b26a, 0x9a3412];
+const SKIN = [0xf1c9a5, 0xe8b98c, 0xd6a276, 0x8d5a3b];
 
 const tinted = (geo, hex) => {
     const g = geo.index ? geo.toNonIndexed() : geo;
@@ -29,41 +33,76 @@ const tinted = (geo, hex) => {
     return g;
 };
 const box = (w, h, d, x, y, z, hex) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+const lathe = (pts, seg = 8) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+/** Glied von a nach b (Radius r0 → r1). */
+const limb = (a, b, r0, r1, hex, seg = 6) => {
+    _a.fromArray(a); _b.fromArray(b); const l = _a.distanceTo(_b);
+    _q.setFromUnitVectors(_up, _b.clone().sub(_a).normalize());
+    return tinted(new THREE.CylinderGeometry(r1, r0, l, seg).applyQuaternion(_q).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), hex);
+};
 
-/** Langläufer: Rumpf, zwei Beine mit Ski, Arme mit Stöcken – jeweils ein Netz. */
+/**
+ * Langläufer im Rennanzug (Dez. 2026 neu, im Stil der Gäste): schlanker geformter Rumpf mit Zweitfarbe und Startnummer oder
+ * Trinkgurt, Kopf mit Mütze oder Stirnband und Sportbrille, gebeugte Arme mit langen Stöcken, schmale Ski mit aufgebogener
+ * Spitze. Vier Netze wie bisher: Rumpf mit Kopf, zwei Beine, beide Arme – Gelenkpunkte unverändert.
+ */
 export function makeNordicSkier(seed, mat) {
     const g = new THREE.Group();
-    const suit = SUITS[seed % SUITS.length], legs = TROUSERS[(seed * 7 + 3) % TROUSERS.length];
-    const cap = SUITS[(seed * 5 + 2) % SUITS.length];
-    // Rumpf dreht um die Hüfte (vorbeugen, zur Seite pendeln)
-    const body = new THREE.Mesh(mergeGeometries([
-        box(0.2, 0.27, 0.15, 0, 0.14, 0, suit),
-        tinted(new THREE.SphereGeometry(0.085, 8, 6).translate(0, 0.36, 0.01), 0xe8b995),
-        tinted(new THREE.SphereGeometry(0.09, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 0.375, 0), cap),
-        box(0.13, 0.03, 0.03, 0, 0.365, 0.075, 0x20242c)                       // Brille
-    ]), mat);
+    const h = (k) => ((seed + 3) * 2654435761 >>> (k * 3)) & 1023;
+    const suit = SUITS[seed % SUITS.length], legs = h(1) % 3 === 0 ? suit : TROUSERS[(seed * 7 + 3) % TROUSERS.length];
+    const cap = SUITS[(seed * 5 + 2) % SUITS.length], trim = SUITS[(seed * 3 + 5) % SUITS.length];
+    const skin = SKIN[h(2) % SKIN.length], hair = HAIR[h(3) % HAIR.length], band = h(4) % 3 === 0, bib = h(5) % 2 === 0;
+    const skiCol = [0xf0f2f5, 0xd9302c, 0x1c2430, 0xf2b01e][h(6) % 4], tail = h(7) % 3 === 0;
+    // Rumpf dreht um die Hüfte (vorbeugen, zur Seite pendeln); der Kopf ist gegengeneigt, der Blick geht nach vorn
+    const parts = [
+        tinted(lathe([[0.001, -0.05], [0.078, -0.04], [0.083, 0.0], [0.074, 0.06], [0.09, 0.14], [0.1, 0.195], [0.09, 0.235], [0.05, 0.262], [0.001, 0.268]], 12).scale(1, 1, 0.76), suit),
+        tinted(new THREE.CylinderGeometry(0.0765, 0.0845, 0.026, 12, 1, true).scale(1, 1, 0.8).translate(0, 0.03, 0), trim),
+        tinted(new THREE.TorusGeometry(0.044, 0.014, 5, 10).rotateX(Math.PI / 2).translate(0, 0.258, 0.004), trim)
+    ];
+    for (const sx of [-1, 1]) parts.push(tinted(new THREE.BoxGeometry(0.016, 0.17, 0.05).rotateZ(-sx * 0.13).translate(sx * 0.088, 0.12, 0), trim));      // Seitenstreifen
+    if (bib) { parts.push(box(0.12, 0.1, 0.012, 0, 0.15, 0.072, 0xf8fafc), box(0.05, 0.05, 0.014, 0, 0.15, 0.073, 0x1c2430), box(0.13, 0.12, 0.012, 0, 0.15, -0.073, 0xf8fafc)); }
+    else parts.push(tinted(new THREE.CapsuleGeometry(0.026, 0.05, 2, 6).rotateZ(Math.PI / 2).translate(0, 0.035, -0.082), 0x1c2430));                        // Trinkgurt
+    const hd = [
+        tinted(GUEST_GEO.neck.clone().translate(0, -0.06, -0.004), skin),
+        tinted(GUEST_GEO.head.clone(), skin),
+        box(0.014, 0.02, 0.016, 0, -0.012, 0.074, skin),
+        tinted(new THREE.CylinderGeometry(0.0755, 0.0755, 0.026, 12, 1, true, -1.0, 2.0).translate(0, 0.012, 0.002), 0x141a24)                              // Sportbrille
+    ];
+    if (band) hd.push(tinted(new THREE.SphereGeometry(0.076, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 0.008, -0.008), hair), tinted(new THREE.CylinderGeometry(0.076, 0.078, 0.032, 12, 1, true).translate(0, 0.036, -0.002), cap));
+    else hd.push(tinted(new THREE.SphereGeometry(0.079, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.12, 1.04).translate(0, 0.02, -0.003), cap), tinted(new THREE.CylinderGeometry(0.0795, 0.0795, 0.02, 12, 1, true).scale(1, 1, 1.03).translate(0, 0.03, -0.003), trim),
+        tinted(new THREE.SphereGeometry(0.07, 10, 5, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.25).translate(0, 0, -0.012), hair));
+    if (tail) hd.push(tinted(GUEST_GEO.pony.clone().rotateX(0.5).translate(0, -0.03, -0.09), hair));
+    for (const q of hd) parts.push(q.rotateX(-0.36).translate(0, 0.325, 0.012));
+    const body = new THREE.Mesh(mergeGeometries(parts), mat);
     body.position.y = 0.36; body.castShadow = true; g.add(body);
     const leg = (sx) => {
         const m = new THREE.Mesh(mergeGeometries([
-            box(0.085, 0.3, 0.11, 0, -0.16, 0, legs),
-            box(0.09, 0.07, 0.16, 0, -0.325, 0.02, 0x14171c),
-            box(0.045, 0.014, 0.98, 0, -0.367, 0.1, 0xf0f2f5)                  // schmaler Langlaufski
+            limb([0, 0.015, 0], [0, -0.15, 0.022], 0.052, 0.041, legs, 8),
+            tinted(new THREE.SphereGeometry(0.0415, 8, 6).translate(0, -0.15, 0.022), legs),
+            limb([0, -0.15, 0.022], [0, -0.31, -0.005], 0.041, 0.03, legs, 8),
+            tinted(new THREE.CapsuleGeometry(0.033, 0.085, 2, 7).rotateX(Math.PI / 2).translate(0, -0.33, 0.022), 0x14171c),
+            tinted(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 8).translate(0, -0.298, -0.004), trim),
+            box(0.036, 0.013, 0.94, 0, -0.367, 0.08, skiCol),                              // schmaler Langlaufski …
+            tinted(new THREE.BoxGeometry(0.034, 0.011, 0.13).rotateX(-0.42).translate(0, -0.342, 0.605), skiCol)      // … mit aufgebogener Spitze
         ]), mat);
         m.position.set(sx * 0.055, 0.38, 0);
-        m.rotation.order = 'YZX';
+        m.rotation.order = 'YZX'; m.castShadow = true;
         g.add(m);
         return m;
     };
     const legL = leg(-1), legR = leg(1);
-    // beide Arme samt Stöcken an einem Drehpunkt in Schulterhöhe (Doppelstockschub)
+    // beide Arme samt Stöcken an einem Drehpunkt in Schulterhöhe (Doppelstockschub), Ellbogen gebeugt
     const armGeo = [];
     for (const sx of [-1, 1]) {
-        armGeo.push(box(0.06, 0.25, 0.07, sx * 0.135, -0.11, 0, suit));
-        const pole = new THREE.CylinderGeometry(0.008, 0.008, 0.7, 5).rotateX(-0.5).translate(sx * 0.15, -0.5, -0.17);
-        armGeo.push(tinted(pole, 0x2a2e36));
+        const S = [sx * 0.108, 0, 0], E = [sx * 0.152, -0.125, -0.025], H = [sx * 0.135, -0.2, 0.09];
+        armGeo.push(limb(S, E, 0.036, 0.03, suit), tinted(new THREE.SphereGeometry(0.031, 6, 5).translate(...E), suit), limb(E, H, 0.03, 0.023, suit),
+            tinted(GUEST_GEO.glove.clone().scale(0.85, 0.85, 0.85).translate(...H), 0x1c2430),
+            limb([H[0], H[1] + 0.04, H[2] + 0.02], [H[0] + sx * 0.02, H[1] - 0.6, H[2] - 0.33], 0.008, 0.006, trim, 5),
+            tinted(new THREE.CylinderGeometry(0.004, 0.022, 0.022, 6).translate(H[0] + sx * 0.019, H[1] - 0.565, H[2] - 0.31), 0x1c2430));
     }
     const arms = new THREE.Mesh(mergeGeometries(armGeo), mat);
-    arms.position.set(0, 0.6, 0.02); g.add(arms);
+    arms.position.set(0, 0.585, 0.09); g.add(arms);
     /** Haltung: p = Schrittphase, glide 0…1 = Abfahrtshocke statt Skatingschritt. */
     g.userData.pose = (p, glide) => {
         const k = 1 - glide, sw = Math.sin(p);

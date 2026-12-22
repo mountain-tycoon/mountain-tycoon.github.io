@@ -1691,6 +1691,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Schneehauben (`snowCapMat` in `buildForest`): deckend; die Last (`capLoad`) bestimmt per `discard` je Bildpunkt, wie viel der Haube
   liegt – wenig Last = einzelne Flecken auf den Zweigen. Dreieckszahl der Bäume unverändert.
 
+## Langläufer, Zuschauer, Fackelabfahrt (22. Dez. 2026)
+- **Langläufer** (`makeNordicSkier` in `Loipe3D.js`) im Stil der neuen Gäste: Rennanzug mit Zweitfarbe, Startnummer oder Trinkgurt, Mütze
+  oder Stirnband, Sportbrille, gebeugte Arme, Ski mit aufgebogener Spitze. Weiter vier Netze je Läufer, Gelenkpunkte und `pose` unverändert.
+- **Zuschauer** (`Crowd3D.js`, `makeCrowd([[x, y, z, Blickrichtung] …])`): eine Quelle für Rennstrecken, Anlagen-Ring und Biathlon-Rundkurs.
+  Richtige kleine Figuren (rund 260 Dreiecke) mit eigenen Farben, zur Strecke gedreht; ruhig, jubelnd oder mit Fähnchen (`iMood`). Hüpfen
+  und Winken rechnet der Shader (`crowdTime(t)` = eine gemeinsame Uhr) – vorher wurden je Bild alle Matrizen neu geschrieben und
+  hochgeladen. Nicht wieder auf dem Prozessor bewegen. Wer Zuschauer ergänzt, gibt die Blickrichtung mit.
+- **Fackelabfahrt und Feuerwerk** (`NightShow3D.js`, `updateShow`, `torchPiste` in `Scene3D.js`): jede zweite Nacht (Bahn, ab 15 Gästen, kein
+  Sturm) fahren 26 Skilehrer mit Fackeln in gemeinsamen Schwüngen die längste Piste nahe am Ort hinunter, stellen sich unten im Halbkreis
+  auf, dahinter 22 s Feuerwerk; danach etwas Laune und Ruf, Funkspruch mit Sprungziel. Nach einem Wettkampf oder geschafften Gebiet
+  (`celebrate()`) in der nächsten Nacht Feuerwerk über dem Ort (`show.party`). Fünf Zeichenaufrufe insgesamt, KEINE echten Lichter (jedes neue
+  Licht übersetzt alle Materialien neu); Funken rechnet der Shader. Ohne Ton. Prüfen: `__mtCam.torches()`, `party()`, `show().state()`.
+
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
   (`.github/workflows/deploy.yml`); nach ein bis zwei Minuten ist es live. Pull Requests werden nur gebaut.

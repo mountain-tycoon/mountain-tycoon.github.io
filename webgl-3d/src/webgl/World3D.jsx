@@ -1313,7 +1313,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             if ((level?.objectives?.length > 0) && level.objectives.every(o => evaluateObjective(o, st).done)) {
                 wonRef.current = true;
                 setWon(prev => {
-                    if (!prev) { setTimeout(() => music.stinger('win'), 200); setTimeout(() => apiRef.current?.playCine?.('victory'), 1600); }
+                    if (!prev) { setTimeout(() => music.stinger('win'), 200); setTimeout(() => apiRef.current?.playCine?.('victory'), 1600); apiRef.current?.celebrate?.(); }
                     if (!prev && level?.story?.outro && !level.isSandbox) setTimeout(() => { radioAt.current = Date.now(); setRadioMsg({ tone: 'good', who: 'boss', text: level.story.outro }); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 16000); }, 22000);
                     if (!prev && level?.id && !level.isSandbox) {
                         const before = loadProgress().completed.length;

@@ -29,6 +29,7 @@ import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
 import { makeGliderLaunch, LAUNCH_R } from './Paraglider3D.js';
 import { createAirTraffic } from './AirTraffic3D.js';
+import { createNightShow } from './NightShow3D.js';
 import { makeAirport } from './Airport3D.js';
 import { makeRailway } from './Rail3D.js';
 // ===== POSTPROCESSING =====
@@ -5708,6 +5709,43 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         return best ? { x: best.gx * tile - half, z: best.gy * tile - half } : null;
     };
+    // ===== FACKELABFAHRT UND FEUERWERK =====
+    // Jede zweite Nacht fahren die Skilehrer mit Fackeln die schönste Piste hinunter (nur mit Bahn, Gästen und ohne Sturm);
+    // nach einem Wettkampf oder einem geschafften Gebiet gibt es bei der nächsten Dunkelheit ein Feuerwerk über dem Ort.
+    const nightShow = createNightShow({ scene, groundAt: (x, z) => skiSurfaceAt(x, z), makeBearer: () => makeSkiInstructor(5) });
+    const show = { night: false, n: 0, party: false };
+    /** Piste für die Fackelabfahrt: lang, und sie endet möglichst nah am Ort. */
+    const torchPiste = () => {
+        const v = villages.find(q => q.main) || villages[0];
+        let best = null, bs = 0;
+        for (const r of guestRoutes) {
+            if (r.kind !== 'piste' || r.rodel || !r.path || r.path.length < 2) continue;
+            const len = routeTiles(r), a = r.path[0], e = r.path[r.path.length - 1];
+            if (len < 35 || yAtSmooth(a.gx, a.gy) - yAtSmooth(e.gx, e.gy) < 5) continue;
+            const sc = Math.min(len, 260) - (v ? Math.hypot(e.gx - v.gx, e.gy - v.gy) * 0.6 : 0) + 400;
+            if (sc > bs) { bs = sc; best = r; }
+        }
+        return best;
+    };
+    const startTorches = () => {
+        const r = torchPiste(); if (!r) return false;
+        const ok = nightShow.torches(r.path.map(q => ({ x: q.gx * tile - half, z: q.gy * tile - half })), { wide: Math.min(1.7, (r.snowW || 2.5) * 0.5),
+            onEnd: () => { sim.satisfaction = Math.min(100, sim.satisfaction + 3); sim.reput = Math.min(1, (sim.reput || 0) + 0.01); } });
+        const m = r.path[Math.floor(r.path.length * 0.6)], w = worldPosSmooth(m.gx, m.gy);
+        if (ok && onRadio && !ev) { onRadio({ id: 'torch', tone: 'good', who: 'piste', text: 'Fackelabfahrt! Unsere Skilehrer kommen gerade mit Licht den Hang herunter, unten wartet das Feuerwerk. Schau dir das an.', at: { x: w.x, z: w.z } }); radio.wait = Math.max(radio.wait, 28); }
+        return ok;
+    };
+    const partyFireworks = () => { const v = villages.find(q => q.main) || villages[0]; if (!v) return; const w = worldPosSmooth(v.gx, v.gy); nightShow.fireworks(w.x, w.z, 26, 1.15); };
+    function updateShow(dt) {
+        if (replaying) return;
+        if (dayNow > 0.5) show.night = false;
+        else if (dayNow < 0.06 && !show.night) {
+            show.night = true;
+            if (show.party) { show.party = false; partyFireworks(); }
+            else if ((weather.fall || 0) < 0.5 && sim.active >= 15 && guestRoutes.some(r => r.kind === 'lift') && show.n++ % 2 === 0) startTorches();
+        }
+        nightShow.update(dt, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), 1 - dayNow);
+    }
     function updateAir(t, dt) {
         if (replaying) return;
         heliState.bases = placedBuildings.filter(b => b.type === 'heliski').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y + (b.mesh.userData.padY || 0.3), yaw: b.mesh.rotation.y }));
@@ -6021,7 +6059,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const rk = ev0rank, joined = ev0joined, sum = Math.round(c.tier.prize * (1 + rk * 0.15 + (joined ? 0.1 : 0))) + c.gate;
                 evPay(sum); sim.reput = Math.min(1, (sim.reput || 0) + 0.04);
                 sim.compTop = Math.max(sim.compTop || 0, c.ti + 1);
-                sim.compWon = (sim.compWon || 0) + 1; sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
+                show.party = true; sim.compWon = (sim.compWon || 0) + 1; sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
                 evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : joined ? ' (und du warst selbst am Start)' : ' – nur du hast am Start gefehlt; beim nächsten Mal trittst du selbst an'}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
             }
         };
@@ -8147,7 +8185,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -8207,6 +8245,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateBreakdowns(t, dt);
         updateAvalanche(t, dt);
         updateAir(t, dt);
+        updateShow(dt);
         if (cine) cineStep(dt); else if (!(skiRun && skiRun.active())) orbit.step();     // Kamerafahrt bzw. laufender Kameraflug
         updateFog();           // Dunst an Kartengröße und Zoom anpassen
         updateConstructions(dt);
@@ -12558,6 +12597,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setOnCine(cb){ onCine = cb; },
         playCine(kind){ return playCine(kind); },
         stopCine(){ endCine(); },
+        /** Feuerwerk über dem Ort, sobald es das nächste Mal dunkel ist. */
+        celebrate(){ show.party = true; },
         setOnEvent(cb){ onEvent = cb; },
         setOnComp(cb){ onComp = cb; compShown = ''; },
         // Bildqualität: fix = -1 regelt sich selbst, sonst feste Stufe 0…Q_MAX.

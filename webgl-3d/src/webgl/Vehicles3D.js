@@ -550,7 +550,7 @@ export function makeSkiInstructor(idx = 0) {
 // angehen“ – neben der eigenen Figur wirkten sie wie Spielzeug): Erwachsenenmaße mit kleinerem Kopf, geformter Rumpf (gedrehtes
 // Profil mit Hüfte, Taille, Brust, Schultern), Hosenbeine mit Knie, Skischuhe mit Sohle, Handschuhe. Gelenkpunkte (Hüfte 0,38,
 // Rumpf 0,36, Schultern 0,56 ±0,16) sind die alten – Laufen, Sitzen im Lift, Rodeln und Snowboard rechnen damit.
-const GUEST_GEO = (() => {
+export const GUEST_GEO = (() => {
     const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
     // Rumpf: Hüfte → Taille → Brust → Schulter → Halsansatz, vorn/hinten flacher
     const torso = lathe([[0.001, -0.06], [0.082, -0.05], [0.088, 0.0], [0.084, 0.05], [0.104, 0.13], [0.114, 0.19],
