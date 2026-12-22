@@ -8,6 +8,7 @@
 // flach bleiben und die Füße unter der Hüfte stehen.
 // ============================================================
 import { attachBody, bodyModelOn } from './SkiBody.js';
+import { drawSkiDesign } from './Patterns2D.js';
 import { drawMark } from './BrandMarks.js';
 import { makeHelmet, makeGoggles, makeBeanie, makeHeadband, makeShades, makeCap, HAT_K } from './SkiHeadgear.js';
 import * as THREE from 'three';
@@ -181,17 +182,20 @@ const skiGeo = () => {
 /** Dekor der Skioberseite: Grundfarbe, Grafik in der Zweitfarbe und der Markenname als Schrift. Je Kombination einmal. */
 const topSheets = new Map();
 const css = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
-const skiTopSheet = (ski, top, brand) => {
-    const k = ski + '|' + top + '|' + brand;
+const skiTopSheet = (ski, top, brand, design = 'wedge', third = top) => {
+    const k = [ski, top, brand, design, third].join('|');
     if (topSheets.has(k)) return topSheets.get(k);
     const W = 64, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     x.fillStyle = css(ski); x.fillRect(0, 0, W, H);
+    if (design !== 'wedge') { drawSkiDesign(x, design, css(ski), css(top), css(third), W, H); x.fillStyle = css(ski); x.fillRect(6, 66, W - 12, 170); }      // hinter Schrift und Zeichen bleibt es ruhig
     x.fillStyle = css(top);
-    x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, 30); x.lineTo(W / 2, 62); x.lineTo(0, 30); x.fill();      // Schaufel mit Keil
-    x.beginPath(); x.moveTo(0, H); x.lineTo(W, H); x.lineTo(W, H - 60); x.lineTo(0, H - 28); x.fill();                   // Ende schräg abgesetzt
-    x.fillRect(0, H - 150, W, 5); x.fillRect(0, H - 138, W, 2);
-    x.globalAlpha = 0.16; x.fillRect(W - 9, 0, 9, H); x.globalAlpha = 1;                                                 // Kantenstreifen
+    if (design === 'wedge') {
+        x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, 30); x.lineTo(W / 2, 62); x.lineTo(0, 30); x.fill();      // Schaufel mit Keil
+        x.beginPath(); x.moveTo(0, H); x.lineTo(W, H); x.lineTo(W, H - 60); x.lineTo(0, H - 28); x.fill();                   // Ende schräg abgesetzt
+        x.fillRect(0, H - 150, W, 5); x.fillRect(0, H - 138, W, 2);
+        x.globalAlpha = 0.16; x.fillRect(W - 9, 0, 9, H); x.globalAlpha = 1;                                                 // Kantenstreifen
+    }
     // Markenname vor der Bindung, von hinten nach vorn zu lesen
     x.save(); x.translate(W / 2 + 2, 190); x.rotate(-Math.PI / 2);
     x.font = 'italic 900 40px Arial, Helvetica, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
@@ -245,7 +249,7 @@ export function makePlayerSkier(o = composeOutfit()) {
     }
     // Skioberseite mit Dekor und Markenschrift (ohne Zeichenfläche – etwa in Node-Tests – einfarbig)
     M.skiSheet = typeof document !== 'undefined'
-        ? new THREE.MeshStandardMaterial({ map: skiTopSheet(o.ski, o.skiTop, o.skiBrand || 'Gipfelwerk'), roughness: 0.32, metalness: 0.05 }) : M.ski;
+        ? new THREE.MeshStandardMaterial({ map: skiTopSheet(o.ski, o.skiTop, o.skiBrand || 'Gipfelwerk', o.skiDesign, o.pole), roughness: 0.32, metalness: 0.05 }) : M.ski;
     // Statur: `bw` macht Rumpf, Arme und Beine breiter bzw. schmaler; der Kopf bleibt, wie er ist
     const bw = o.build ?? 1, limbW = 0.55 + 0.45 * bw;
     // Passform: weite Hose … enger Rennanzug. Daraus folgt auch, wie stark der Stoff im Fahrtwind flattert.
@@ -510,7 +514,7 @@ export function makePlayerSkier(o = composeOutfit()) {
         const armM = skinTube(ARM_PROF.map(([dy, r]) => [dy, r * limbW]), x, 0.285, M.jacket, { joint: -0.18, soft: 0.045, seg: 12 });
         torso.add(armM); skins.push({ mesh: armM, bones: [bU, bF] }); form.push(armM);
         // Stulpe: gedrehtes Profil, am Handgelenk schmal, oben ein runder Rand ÜBER dem Ärmelende (dessen Kante ist ausgefranst)
-        const cuffA = new THREE.Mesh(CUFF_GEO, M.glove);
+        const cuffA = new THREE.Mesh(CUFF_GEO, o.cuff === undefined ? M.glove : mat(o.cuff, 0.8));
         cuffA.position.y = -0.15; elbow.add(cuffA);
         const hand = new THREE.Mesh(FIST_GEO, M.glove);                                             // Handschuh: Faust um den Stockgriff
         hand.position.y = -0.187; elbow.add(hand);

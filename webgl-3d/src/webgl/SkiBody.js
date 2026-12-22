@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three';
 import { drawMark } from './BrandMarks.js';
+import { drawPattern } from './Patterns2D.js';
 
 // Muster für Oberteile (Strickpulli, Hawaii-Hemd): Zeichenfläche, von VORN auf das Netz gelegt (u = quer, v = Höhe)
 const patTex = new Map();
@@ -31,6 +32,8 @@ function patternMap(kind, base, a, b) {
         row(H - 64, 4, a); zig(H - 56, 12, b, 16); row(H - 40, 4, a);
         for (let i = 0; i < 64; i++) { x.fillStyle = 'rgba(0,0,0,0.14)'; x.fillRect(i * 4, 0, 1, H); }      // Maschen
         for (let j = 0; j < H; j += 4) { x.fillStyle = 'rgba(0,0,0,0.08)'; x.fillRect(0, j, W, 1); }
+    } else if (kind !== 'hawaii') {
+        drawPattern(x, kind, css(base), css(a), css(b), W);
     } else {
         // Hawaii: Blüten und Blätter, fest gewürfelt
         let sd = 20261211; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
@@ -45,10 +48,16 @@ function patternMap(kind, base, a, b) {
             }
         }
     }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; patTex.set(k, t); return t;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    const sc = PAT_SCALE[kind] || 1; if (kind !== 'knit') { t.repeat.set(1 / sc, 1 / sc); t.offset.set(0.5 - 0.5 / sc, 0); }
+    patTex.set(k, t); return t;
 }
-/** Legt (einmal je Geometrie) eine Abwicklung von vorn auf: u quer über den Körper, v vom Saum zum Hals. */
-function frontUV(geo, y0, y1, uPer) {
+/**
+ * Legt (einmal je Geometrie) eine Abwicklung von vorn auf: u quer über den Körper, v vom Saum zum Hals – immer im selben Maß
+ * (eine Kachel = `UV_M` Meter). Was anders liegen soll, stellt die Textur über `repeat`/`offset` – die Geometrie teilen sich alle.
+ */
+const UV_M = 0.36, PAT_SCALE = { stripes: 1.5, fade: 1.62, sunset: 1.5, speed: 1.4, camo: 1, topo: 1.25, bolt: 1.4, argyle: 0.75, hex: 0.7, check: 0.6 };
+function frontUV(geo, y0, y1 = y0 + UV_M, uPer = UV_M) {
     if (geo.userData.frontUV) return; geo.userData.frontUV = true;
     const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / uPer + 0.5; uv[i * 2 + 1] = (p.getY(i) - y0) / (y1 - y0); }
@@ -521,6 +530,8 @@ export function attachBody(g, J, hide, o) {
         // Farbflächen des Oberteils: Rumpf, Ärmel, Passe (oberhalb der Brustlinie; `ski_cap` = ihr Stück am Oberarm)
         const vest = o.torso === 'vest', shirt = o.torso === 'shirt', tee = o.torso === 'tee', mid = o.under ?? (shirt ? 0xf4f2ec : o.panel);
         const pat = o.pattern && typeof document !== 'undefined' ? patternMap(o.pattern, o.jacket, o.panel, o.trim) : null;
+        const soft = o.torso === 'sweater' || tee || shirt;            // hier liegt das Muster auch auf Bund und Kragen
+        const pat2 = o.pantsPattern && typeof document !== 'undefined' ? patternMap(o.pantsPattern, o.pants, o.knee, o.pantsB ?? o.knee) : null, pantMeshes = [];
         const COL = { ski_jacket: o.jacket, ski_trim: o.panel, ski_band: o.panel, ski_pants: o.pants,
             ski_sleeve: o.sleeve ?? o.jacket, ski_yoke: o.yoke ?? o.jacket, ski_cap: o.yoke ?? o.sleeve ?? o.jacket };
         // Oberteil und Hose: das Modell trägt mehrere, je Outfit ist eines zu sehen
@@ -543,12 +554,13 @@ export function attachBody(g, J, hide, o) {
             mt.metalness = 0;
             if (nm === 'ski_skin') { mt.color.copy(skin); mt.roughness = 0.6; mt.side = THREE.DoubleSide; }
             else if (pn === 'ski_tee' && shirt) { mt.color.set(mid); mt.roughness = 0.85; }                 // T-Shirt unter dem offenen Hemd
-            else if (pn === top && (tee || shirt || pat) && COL[nm] !== undefined) {
+            else if (pn === top && (tee || shirt || pat) && COL[nm] !== undefined && !(pat && !soft && (nm === 'ski_trim' || nm === 'ski_band'))) {
                 // T-Shirt, Hemd, Strick: einfarbig bzw. mit Muster, das von vorn auf Rumpf und Ärmeln liegt
                 if (pat) { mt.map = pat; mt.color.setScalar(1.25); mt.emissive.setScalar(0.1); mt.emissiveMap = pat; mt.roughness = o.pattern === 'knit' ? 0.95 : 0.7; }
                 else { mt.color.set(o.jacket); mt.roughness = 0.8; }
                 if (shirt || tee) mt.side = THREE.DoubleSide;                                                      // offen: man sieht die Innenseite
-            } else if (COL[nm] !== undefined) { mt.color.set(vest && pn === 'ski_sweater' ? mid : COL[nm]); mt.roughness = nm === 'ski_pants' || (vest && pn === 'ski_sweater') ? 0.82 : 0.62; }
+            } else if (pat2 && pn === pant) { mt.map = pat2; mt.color.setScalar(1.25); mt.emissive.setScalar(0.08); mt.emissiveMap = pat2; mt.roughness = 0.82; pantMeshes.push(n); }
+            else if (COL[nm] !== undefined) { mt.color.set(vest && pn === 'ski_sweater' ? mid : COL[nm]); mt.roughness = nm === 'ski_pants' || (vest && pn === 'ski_sweater') ? 0.82 : 0.62; }
             else if (/eyebrow|eyelash/.test(nm)) mt.color.set(o.hair ?? 0x3b2a1e).multiplyScalar(1.4);
             else if (mt.map && !/eye|teeth|low-poly/.test(nm)) { if (beard) { try { mt.map = beardMap(mt.map, beard, hairC.getHex()); } catch { /* Textur nicht lesbar: ohne Bart */ } }
                 if (buzz || under) { try { mt.map = scalpMap(mt.map, hairC.getHex(), !buzz); } catch { /* Textur nicht lesbar: Formelhaare bleiben */ buzz = false; } }
@@ -557,9 +569,11 @@ export function attachBody(g, J, hide, o) {
                 if (/low-poly/.test(nm) && typeof document !== 'undefined') { try { mt.map = eyeMap(mt.map, eyeC); } catch { /* Textur nicht lesbar: Augen bleiben braun */ } }
                 mt.color.setScalar(1.4); mt.emissive.setScalar(0.15); mt.emissiveMap = mt.map; mt.roughness = 0.25; }
         });
+        if (pantMeshes.length) { let y0 = 1e9; for (const n of pantMeshes) { n.geometry.computeBoundingBox(); y0 = Math.min(y0, n.geometry.boundingBox.min.y); } for (const n of pantMeshes) frontUV(n.geometry, y0); }
         if (pat && topMeshes.length) {              // Muster von vorn auflegen – über ALLE Netze des Oberteils mit demselben Maß
             let y0 = 1e9, y1 = -1e9; for (const n of topMeshes) { n.geometry.computeBoundingBox(); y0 = Math.min(y0, n.geometry.boundingBox.min.y); y1 = Math.max(y1, n.geometry.boundingBox.max.y); }
-            for (const n of topMeshes) frontUV(n.geometry, y0, o.pattern === 'knit' ? y1 : y0 + 0.36, o.pattern === 'knit' ? 0.5 : 0.36);
+            for (const n of topMeshes) frontUV(n.geometry, y0);
+            if (o.pattern === 'knit') { pat.repeat.set(UV_M / 0.5, UV_M / (y1 - y0)); pat.offset.set(0.5 - 0.5 * UV_M / 0.5, 0); }
         }
         // Stoff im Fahrtwind: Saum, Ärmelenden und offene Kanten flattern wirklich (Ecken wandern im Shader)
         const amp = FLAP_AMP[top] ?? 0;
@@ -574,7 +588,7 @@ export function attachBody(g, J, hide, o) {
                 fu.uFlapW.value = (0.1 + 0.9 * k) * (0.75 + 0.25 * Math.sin(t * 1.9) * Math.sin(t * 0.73 + 1.1)); };
         }
         // Markenschriftzug auf Brust und Rücken (erfundene Marken: eigenes Zeichen + Schrift)
-        if (o.brand && topMeshes.length && o.gear !== 'hockey' && !shirt && !o.pattern) {
+        if (o.brand && topMeshes.length && o.gear !== 'hockey' && !shirt && !(o.pattern && soft)) {
             const jc = new THREE.Color(o.jacket), dark = jc.r * 0.3 + jc.g * 0.59 + jc.b * 0.11 > 0.36, tex = labelMap(o.brand, dark), y0 = shM.y;      // shM stammt aus dem ungestreckten Modell
             for (const d of [decal(topMeshes, 0.066, y0 - 0.105, 0.052, 0.013, 1, tex), decal(topMeshes, 0, y0 - 0.1, 0.13, 0.0325, -1, tex)]) if (d) { d.castShadow = false; m.add(d); }
         }

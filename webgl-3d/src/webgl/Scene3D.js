@@ -29,6 +29,7 @@ import { makeIceRink } from './IceRink3D.js';
 import { makeSkiJump, HILL } from './SkiJump3D.js';
 import { makeGliderLaunch, LAUNCH_R } from './Paraglider3D.js';
 import { createAirTraffic } from './AirTraffic3D.js';
+import { createFireworkSound } from './FireworkSound.js';
 import { createNightShow } from './NightShow3D.js';
 import { makeAirport } from './Airport3D.js';
 import { makeRailway } from './Rail3D.js';
@@ -5712,7 +5713,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // ===== FACKELABFAHRT UND FEUERWERK =====
     // Jede zweite Nacht fahren die Skilehrer mit Fackeln die schönste Piste hinunter (nur mit Bahn, Gästen und ohne Sturm);
     // nach einem Wettkampf oder einem geschafften Gebiet gibt es bei der nächsten Dunkelheit ein Feuerwerk über dem Ort.
-    const nightShow = createNightShow({ scene, groundAt: (x, z) => skiSurfaceAt(x, z), makeBearer: () => makeSkiInstructor(5) });
+    const showSound = createFireworkSound(), _shV = new THREE.Vector3(), _shR = new THREE.Vector3();
+    const nightShow = createNightShow({ scene, groundAt: (x, z) => skiSurfaceAt(x, z), makeBearer: () => makeSkiInstructor(5),
+        onShell: (s) => {
+            _shV.set(s.x, s.y, s.z); const dist = _shV.distanceTo(camera.position); _shV.sub(camera.position).normalize();
+            showSound.shell({ ...s, dist, pan: _shV.dot(_shR.setFromMatrixColumn(camera.matrixWorld, 0)), whistle: Math.random() < 0.45 });
+        } });
     const show = { night: false, n: 0, party: false };
     /** Piste für die Fackelabfahrt: lang, und sie endet möglichst nah am Ort. */
     const torchPiste = () => {
@@ -5739,6 +5745,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function updateShow(dt) {
         if (replaying) return;
         if (dayNow > 0.5) show.night = false;
+        else if (dayNow < 0.3 && !show.night) showSound.warm();
         else if (dayNow < 0.06 && !show.night) {
             show.night = true;
             if (show.party) { show.party = false; partyFireworks(); }
@@ -12558,7 +12565,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiRaceEnd(){ return skiRun.endRace(); },
         skiCat(){ return skiRun.toggleCat(); },
         setOnSki(cb){ onSki = cb; },
-        dispose(){ cancelAnimationFrame(raf); skiRun.dispose(); orbit.dispose(); window.removeEventListener('resize',onResize); window.visualViewport?.removeEventListener('resize',onResize); canvas.removeEventListener('pointermove',onHover); canvas.removeEventListener('pointerdown',onDown); canvas.removeEventListener('pointerup',onUp); canvas.removeEventListener('pointerup',onDemolish); canvas.removeEventListener('pointerup',onPick); canvas.removeEventListener('pointerup',onTouchEnd); canvas.removeEventListener('pointercancel',onTouchEnd); canvas.removeEventListener('dblclick',onDblClick); renderer.dispose(); scene.traverse(o=>{o.geometry?.dispose?.(); if(o.material&&!Array.isArray(o.material))o.material.dispose?.();}); },
+        dispose(){ cancelAnimationFrame(raf); showSound.dispose(); skiRun.dispose(); orbit.dispose(); window.removeEventListener('resize',onResize); window.visualViewport?.removeEventListener('resize',onResize); canvas.removeEventListener('pointermove',onHover); canvas.removeEventListener('pointerdown',onDown); canvas.removeEventListener('pointerup',onUp); canvas.removeEventListener('pointerup',onDemolish); canvas.removeEventListener('pointerup',onPick); canvas.removeEventListener('pointerup',onTouchEnd); canvas.removeEventListener('pointercancel',onTouchEnd); canvas.removeEventListener('dblclick',onDblClick); renderer.dispose(); scene.traverse(o=>{o.geometry?.dispose?.(); if(o.material&&!Array.isArray(o.material))o.material.dispose?.();}); },
         // ----- Bedienung per Finger: vorgemerkte Aktion bestätigen oder verwerfen -----
         setOnPending(cb){ onPending = cb; },
         confirmPending(){ confirmPending(); },

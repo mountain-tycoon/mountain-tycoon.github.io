@@ -36,9 +36,9 @@ function bakeStatic(fig) {
 }
 
 /**
- * deps: scene · groundAt(x, z) = Fahrfläche · makeBearer() = Figur mit userData.armL/armR/legL/legR (für die Fackelträger)
+ * deps: scene · onShell({ x, y, z, up, big, willow, crackle }) = Rakete steigt auf (für den Ton) · groundAt(x, z) = Fahrfläche · makeBearer() = Figur mit userData.armL/armR/legL/legR (für die Fackelträger)
  */
-export function createNightShow({ scene, groundAt, makeBearer }) {
+export function createNightShow({ scene, groundAt, makeBearer, onShell = null }) {
     let T = 0, run = null, B = null;
     const jobs = [];
     const uni = { uT: { value: 0 }, uPx: { value: 700 }, uK: { value: 1 } };
@@ -85,6 +85,7 @@ export function createNightShow({ scene, groundAt, makeBearer }) {
         const c1 = COL[(Math.random() * COL.length) | 0], c2 = COL[(Math.random() * COL.length) | 0];
         spark(bx, by, bz, 0, 0, 0, c1, b, 0.35, 1, 15 * big);                                       // Blitz beim Zerlegen
         const ring = kind > 0.8, willow = kind < 0.25, n = willow ? 150 : ring ? 90 : 200, V = (willow ? 13 : 19) * big;
+        if (onShell) onShell({ x: bx, y: by, z: bz, up, big, willow, crackle: ring || Math.random() < 0.3 });
         const tilt = Math.random() * 6.28, ct = Math.cos(tilt), st = Math.sin(tilt);
         for (let k = 0; k < n; k++) {
             let vx, vy, vz;

@@ -1,3 +1,4 @@
+import { skiSoundWanted } from './SkiSound.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { buildLevelWorld } from '../engine/utils';
 import { createScene3D } from './Scene3D.js';
@@ -1227,6 +1228,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [buildHint, setBuildHint] = useState('');  // Grund, warum es gerade nicht baubar ist
     const [land, setLand] = useState(null);             // Grundstücke { n, owned[], buyable[], price, all }
     const [landOpen, setLandOpen] = useState(false);
+    const [, bumpSound] = useState(0);                       // Ton-Schalter im Punkt „•••" neu zeichnen
     const [brief, setBrief] = useState(null);        // Ansprache der Betriebsleitung zur Ankunftsfahrt
     const [mapData, setMapData] = useState(null);    // geöffneter Pistenplan (Momentaufnahme aus getMap)
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
@@ -1940,7 +1942,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
             <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
-                        more={skiing ? null : { onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
+                        more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
                         pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }

@@ -117,3 +117,63 @@
 .wd-waxbar i { display: block; height: 100%; background: #e8eef6; border-radius: 3px; }
 .wd-grid.one { grid-template-columns: 1fr; }
 .wd-grid.one .wd-card small { white-space: normal; overflow: visible; text-transform: none; letter-spacing: 0; font-size: 11.5px; line-height: 1.35; }
+
+/* ===== Regale: gewähltes Stück, Filter, Karten mit Vorschaubild (Dez. 2026) ===== */
+.wd-hero { margin-top: 10px; display: flex; gap: 12px; align-items: center; padding: 8px 12px 8px 6px; margin-bottom: 10px; border-radius: 14px; background: rgba(232,238,246,0.08); border: 1px solid rgba(232,238,246,0.16); }
+.wd-hero canvas { flex: none; }
+.wd-hero > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.wd-hero small { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #9aa6b6; }
+.wd-hero b { font-size: 18px; line-height: 1.15; }
+.wd-hero span { font-size: 12px; line-height: 1.35; color: #aeb9c8; }
+.wd-hero em { font-style: normal; font-size: 11.5px; color: #c3ccd8; }
+.wd-duos { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.wd-duos button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: none; cursor: pointer; display: grid; place-items: center; }
+.wd-duos button.on { border-color: #e8eef6; }
+.wd-duos i { width: 25px; height: 25px; border-radius: 50%; border: 1px solid rgba(232,238,246,0.25); display: block; }
+.wd-row { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; margin: 0 -18px 8px; padding: 0 18px; }
+.wd-row::-webkit-scrollbar { display: none; }
+.wd-row > * { flex: none; }
+.wd-lab { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa6b6; margin-right: 2px; }
+.wd-brand { display: inline-flex; align-items: center; padding: 6px 10px 6px 7px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600; color: #aeb9c8; background: none; border: 1px solid rgba(232,238,246,0.12); }
+.wd-brand:hover { background: rgba(232,238,246,0.08); }
+.wd-brand.on { background: rgba(232,238,246,0.9); color: #0b1220; }
+.wd-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 10px; }
+.wd-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 5px 9px; min-width: 0; border-radius: 12px; cursor: pointer; font: inherit; color: #e8eef6; text-align: center;
+    background: rgba(232,238,246,0.05); border: 1px solid rgba(232,238,246,0.1); }
+.wd-item:hover { background: rgba(232,238,246,0.1); }
+.wd-item.on { background: rgba(232,238,246,0.17); border-color: rgba(232,238,246,0.9); }
+.wd-item b { font-size: 12px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+.wd-item small { font-size: 10px; color: #9aa6b6; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-mini { display: flex; gap: 3px; margin-top: 4px; }
+.wd-mini i { width: 8px; height: 8px; border-radius: 50%; display: block; box-shadow: 0 0 0 0.5px rgba(232,238,246,0.35); }
+.wd-none { width: 74px; height: 74px; display: grid; place-items: center; font-size: 12px; color: #9aa6b6; border: 1px dashed rgba(232,238,246,0.25); border-radius: 50%; }
+.wd-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 11px; background: rgba(232,238,246,0.07); }
+.wd-tabs button { padding: 9px 6px; border-radius: 8px; border: 0; background: none; color: #aeb9c8; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.wd-tabs button.on { background: rgba(232,238,246,0.9); color: #0b1220; }
+/* Stilberatung */
+.wd-moods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.wd-moods button { display: flex; flex-direction: column; gap: 2px; padding: 10px; text-align: left; border-radius: 11px; cursor: pointer; font: inherit; color: #e8eef6; background: rgba(232,238,246,0.05); border: 1px solid rgba(232,238,246,0.12); }
+.wd-moods button:hover { background: rgba(232,238,246,0.1); }
+.wd-moods button.on { background: rgba(232,238,246,0.17); border-color: rgba(232,238,246,0.9); }
+.wd-moods b { font-size: 13.5px; }
+.wd-moods small { font-size: 10.5px; line-height: 1.25; color: #9aa6b6; }
+.wd-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 8px 0; }
+.wd-look { position: relative; display: flex; flex-direction: column; align-items: center; padding: 8px 4px 10px; min-width: 0; border-radius: 13px; font: inherit; color: #e8eef6; cursor: pointer; background: rgba(232,238,246,0.06); border: 1px solid rgba(232,238,246,0.12); }
+.wd-look:hover { background: rgba(232,238,246,0.11); }
+.wd-look.on { background: rgba(232,238,246,0.18); border-color: rgba(232,238,246,0.9); }
+.wd-look b { font-size: 12px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-look small { font-size: 10px; color: #9aa6b6; }
+.wd-look.add { justify-content: center; border-style: dashed; min-height: 150px; }
+.wd-look.add i { font-style: normal; font-size: 30px; line-height: 1; margin-bottom: 8px; color: #aeb9c8; }
+.wd-lookb { display: flex; flex-direction: column; align-items: center; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wd-x { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: #9aa6b6; font-size: 17px; cursor: pointer; }
+.wd-lt { position: relative; display: block; width: 100px; height: 124px; margin-bottom: 5px; }
+.wd-lt > span { position: absolute; }
+.wd-lt .ski { left: 30px; top: 22px; } .wd-lt .hat { left: 24px; top: 0; } .wd-lt .top { left: 8px; top: 18px; } .wd-lt .pants { left: 11px; top: 64px; } .wd-lt .boots { left: 27px; top: 104px; }
+.wd-wide { width: 100%; }
+.wd-btn.round { padding: 0; width: 44px; display: grid; place-items: center; flex: none; }
+.wd-btn.round svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 820px), (max-aspect-ratio: 4/5) {
+    .wd-row { margin: 0 -14px 8px; padding: 0 14px; }
+    .wd-hero b { font-size: 16px; } .wd-hero span { display: none; }
+}

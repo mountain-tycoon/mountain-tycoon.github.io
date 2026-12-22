@@ -1702,7 +1702,26 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Sturm) fahren 26 Skilehrer mit Fackeln in gemeinsamen Schwüngen die längste Piste nahe am Ort hinunter, stellen sich unten im Halbkreis
   auf, dahinter 22 s Feuerwerk; danach etwas Laune und Ruf, Funkspruch mit Sprungziel. Nach einem Wettkampf oder geschafften Gebiet
   (`celebrate()`) in der nächsten Nacht Feuerwerk über dem Ort (`show.party`). Fünf Zeichenaufrufe insgesamt, KEINE echten Lichter (jedes neue
-  Licht übersetzt alle Materialien neu); Funken rechnet der Shader. Ohne Ton. Prüfen: `__mtCam.torches()`, `party()`, `show().state()`.
+  Licht übersetzt alle Materialien neu); Funken rechnet der Shader. Ton: `FireworkSound.js` (Abschuss, Pfeifen bei knapp der Hälfte der
+  Raketen, Knall, Echo, Knistern; alles einmal vorgerechnet – 110…190 ms, deshalb `warm()` schon in der Dämmerung; leiser, dumpfer und
+  später mit dem Abstand), angestoßen über `onShell` je Rakete, hört auf `mt.skiSound` (Schalter im Punkt „•••“ der Insel). Prüfen: `__mtCam.torches()`, `party()`, `show().state()`.
+
+## Ankleide mit Katalog und Stilberatung (22. Dez. 2026)
+- Wunsch des Nutzers: „Ankleidemenü besser, alles Marken, verschiedene Farben, nicht repetitiv und sehr smart“. Gilt vor den älteren
+  Absätzen zur Garderobe (Marke/Farbe waren dort noch fest).
+- `SkiCatalog.js`: jedes Stück = Modell einer ERFUNDENEN Marke (`brand`, `name`, `kind`, `tags`, `text`) mit mehreren Farbstellungen
+  `cols: [{ name, c: { Outfit-Felder } }]` – `TOPS`, `PANTS`, `BOOTS`, `GLOVES`, `HATS_NEW`, `SPECS_NEW`, `SKIS`; `BRANDS` = ein Satz je
+  Marke. `dress(stück, n)` legt Farbstellung n darüber. Ein neues Modell = ein Eintrag; neue Marke auch in `BrandMarks.js` (`OF`).
+  Die ERSTE Farbe alter Ids (Mützen, Brillen, Ski) ist die frühere – nicht umsortieren, gespeicherte Figuren hängen daran.
+- `SkiOutfits.js`: `CATALOG` je Fach (top, pants, hat, specs, boots, glove, ski; Einzelteile der Outfits tragen `set`), Auswahl um `glove` und
+  `cw` (Farbstellung je Fach) erweitert, `composeOutfit` mischt. `one: true` = Einteiler, die Hose folgt. `looks` = eigene Looks (bis 8).
+- `StyleAdvisor.js`: bewertet Farbpaare in OKLab (`match`), sucht die beste Farbstellung (`bestCol` – beim Modellwechsel von selbst),
+  stellt ganze Looks zusammen (`makeLook`: Stimmung `MOODS`, Marke, was bleibt, zuletzt Gezeigtes meiden).
+- `Patterns2D.js`: EINE Quelle der Muster (Camo, Kleckse, Höhenlinien, Zacken, Karo, Rauten …) und Skidekore für Figur, Ski und Vorschaubild.
+  Alle Muster liegen im selben UV-Maß (`UV_M` in `SkiBody.js`; die Geometrie ist geteilt), Größe über `PAT_SCALE`/`texture.repeat`.
+- `WardrobeThumbs.jsx` zeichnet je Stück ein Bild in den echten Farben (kein Bild-Upload nötig); `Shelf` in `Wardrobe.jsx` ist das Regal jedes
+  Fachs: gewähltes Stück mit Farbpunkten, „Passt dazu“ (höchstens eins je Marke, drei je Art), Art, Marke. Schritt „Stil“: Stimmung oder Marke
+  → drei Vorschläge, „Behalten“, eigene Looks, Rückgängig.
 
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages

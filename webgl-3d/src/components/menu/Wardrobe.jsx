@@ -2,22 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { makePlayerSkier } from '../../webgl/SkiFigure.js';
 import { bodyModelOn } from '../../webgl/SkiBody.js';
-import { OUTFITS, SLOTS, SKI_BRANDS, SPORTS, SPORT_OUTFITS, CANOPIES, SKI_TYPES, HATS, SPECS, topModels, WAXES, getWax, setWax, getSkiType, setSkiType, getSelection, setSelection, presetSelection, composeOutfit,
-    outfitById, getSportChoice, setSportChoice, getCanopyChoice, isUnlocked, BODY, getBody, setBody } from '../../webgl/SkiOutfits.js';
+import { OUTFITS, SLOTS, CATALOG, catItem, SPORTS, SPORT_OUTFITS, CANOPIES, SKI_TYPES, WAXES, getWax, setWax, getSkiType, setSkiType, getSelection, setSelection, presetSelection, composeOutfit,
+    getSportChoice, setSportChoice, getCanopyChoice, isUnlocked, BODY, getBody, setBody, getLooks, setLooks, LOOKS_MAX } from '../../webgl/SkiOutfits.js';
+import { dress, BRANDS } from '../../webgl/SkiCatalog.js';
+import { MOODS, match, bestCol, colorsOf, makeLook } from '../../webgl/StyleAdvisor.js';
+import Thumb from './WardrobeThumbs.jsx';
 import { markPath } from '../../webgl/BrandMarks.js';
 import { loadProgress } from '../../constants/campaign';
 import './Wardrobe.css';
 
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
-/** Farbfelder, die ein Teil am besten zeigen. */
-const SWATCH = {
-    head: (o) => [o.headCol, o.headTrim], top: (o) => [o.jacket, o.trim], pants: (o) => [o.pants, o.knee],
-    boots: (o) => [o.boot, o.bootDark], ski: (o) => [o.ski, o.skiTop]
-};
-const FIT = { loose: 'weit', tight: 'eng' };
-const HEADS = { helmet: 'Helm', beanie: 'Mütze', bobble: 'Bommelmütze', headband: 'Stirnband', cap: 'Schirmmütze', trucker: 'Kappe' };
-const EYES = { goggles: 'Skibrille', shades: 'Sonnenbrille', none: 'ohne Brille' };
-const TOPS = { jacket: 'Jacke', sweater: 'Pullover', suit: 'Rennanzug', vest: 'Steppweste über Pullover' };
 const SKI_STATS = [['turn', 'Wendigkeit'], ['speed', 'Tempo'], ['powder', 'Tiefschnee'], ['grip', 'Kantengriff']];
 
 /**
@@ -27,11 +21,11 @@ const SKI_STATS = [['turn', 'Wendigkeit'], ['speed', 'Tempo'], ['powder', 'Tiefs
 const STEPS = [
     { key: 'person', name: 'Person', title: 'Wer fährt?',              text: 'Zuerst die Person: Mann oder Frau, Größe, Statur und Hautton. Alles Weitere baut darauf auf.', cam: { y: 0.6, d: 3.5, h: 0.15 } },
     { key: 'face',  name: 'Gesicht',  title: 'Frisur und Gesicht',      text: 'Für diesen Schritt nimmt die Figur Helm und Brille ab.', cam: { y: 1.085, d: 1.0, h: 0.02, face: 0.3 } },
-    { key: 'style', name: 'Stil',     title: 'Wähle einen Stil',        text: 'Ein ganzes Outfit als Ausgangspunkt. In den nächsten Schritten tauschst du einzelne Teile – oder lässt es, wie es ist.', cam: { y: 0.56, d: 3.7, h: 0.25 } },
-    { key: 'head',  name: 'Kopf',     title: 'Helm, Mütze, Brille',     text: 'Oder ganz ohne – dann weht die Frisur im Fahrtwind.', cam: { y: 1.08, d: 1.3, h: 0.03, face: 0.45 } },
-    { key: 'top',   name: 'Oberteil', title: 'Oberteil',                text: 'Jedes Stück ist ein Modell eines Herstellers in fester Farbstellung – such dir eines aus. Auch Strickpulli, T-Shirt und Hawaii-Hemd sind dabei.', cam: { y: 0.84, d: 1.9, h: 0.06, face: 0.35 } },
-    { key: 'pants', name: 'Hose',     title: 'Hose',                    text: 'Weite Hosen flattern im Fahrtwind, enge nicht.', cam: { y: 0.42, d: 2.0, h: 0.06, face: 0.4 } },
-    { key: 'boots', name: 'Schuhe',   title: 'Skischuhe',               text: 'Reine Geschmackssache – sie fahren alle gleich.', cam: { y: 0.1, d: 1.5, h: 0.28, face: 0.7 } },
+    { key: 'style', name: 'Stil',     title: 'Wähle einen Stil',        text: 'Sag, wonach dir ist – die Stilberatung stellt drei Looks zusammen, bei denen Schnitt und Farben zueinander passen.', cam: { y: 0.56, d: 3.7, h: 0.25 } },
+    { key: 'head',  name: 'Kopf',     title: 'Kopf und Brille',         text: '', cam: { y: 1.08, d: 1.3, h: 0.03, face: 0.45 } },
+    { key: 'top',   name: 'Oberteil', title: 'Oberteil',                text: '', cam: { y: 0.84, d: 1.9, h: 0.06, face: 0.35 } },
+    { key: 'pants', name: 'Hose',     title: 'Hose',                    text: '', cam: { y: 0.42, d: 2.0, h: 0.06, face: 0.4 } },
+    { key: 'boots', name: 'Schuhe',   title: 'Schuhe und Handschuhe',   text: '', cam: { y: 0.1, d: 1.5, h: 0.28, face: 0.7 } },
     { key: 'ski',   name: 'Ski',      title: 'Ski: Bauart, Wachs, Marke', text: 'Hier entscheidet sich, wie du fährst: Jede Bauart hat ihre Stärke, und frisch gewachst läuft jeder Ski schneller.', cam: { y: 0.2, d: 3.3, h: 0.95, face: 0.9 } },
     { key: 'sport', name: 'Sport',    title: 'Andere Sportarten',       text: 'Im Spiel legt die Figur die passende Ausrüstung von selbst an.', cam: { y: 0.56, d: 3.7, h: 0.25 } }
 ];
@@ -210,6 +204,93 @@ function Mark({ name }) {
     return <svg className="wd-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={markPath(name)} /></svg>;
 }
 
+// Gruppen je Fach für die Auswahl nach Art
+const groupOf = (slot, o) => {
+    if (o.set) return 'Klassiker';
+    if (slot === 'top') return { sweater: 'Strick', suit: 'Rennanzug', vest: 'Weste', tee: 'Shirt', shirt: 'Shirt' }[o.torso] || (o.fit === 'loose' ? 'Shell' : 'Jacke');
+    if (slot === 'pants') return o.pantsPattern ? 'Muster' : o.fit === 'loose' ? 'Weit' : o.fit === 'tight' ? 'Eng' : 'Gerade';
+    if (slot === 'hat') return { helmet: 'Helm', headband: 'Stirnband', trucker: 'Kappe', cap: 'Kappe' }[o.head] || 'Mütze';
+    if (slot === 'specs') return o.eyes === 'none' ? 'Ohne' : o.eyes === 'goggles' ? 'Skibrille' : 'Sonnenbrille';
+    return '';
+};
+const SLOT_NAME = { top: 'Oberteil', pants: 'Hose', hat: 'Kopf', specs: 'Brille', boots: 'Schuhe', glove: 'Handschuhe', ski: 'Ski' };
+const ALL_SLOTS = Object.keys(SLOT_NAME);
+/** Zweifarbiger Punkt einer Farbstellung. */
+const duo = (slot, f) => { const c = colorsOf(slot, f), a = c[0] ?? 0x333842, b = c.find((q, i) => i > 0 && q !== a) ?? a; return `linear-gradient(135deg, ${hex(a)} 0 60%, ${hex(b)} 60% 100%)`; };
+const verdict = (v) => (v > 0.84 ? 'passt perfekt' : v > 0.74 ? 'passt gut' : v > 0.6 ? 'geht zusammen' : 'gewagt');
+
+/** Ein Look als kleines Bild: Kopf, Oberteil, Hose übereinander, Ski daneben. */
+function LookThumb({ look }) {
+    const f = (k) => dress(catItem(k, look[k].id), look[k].n);
+    const topF = f('top'), pantsF = topF.one ? { ...topF, pants: topF.jacket, knee: topF.panel, fit: 'tight', pantsPattern: undefined } : look.pants && f('pants');
+    return (
+        <span className="wd-lt">
+            {look.ski && <span className="ski"><Thumb slot="ski" f={f('ski')} size={92} /></span>}
+            {pantsF && <span className="pants"><Thumb slot="pants" f={pantsF} size={56} /></span>}
+            <span className="top"><Thumb slot="top" f={topF} size={62} /></span>
+            {look.hat && <span className="hat"><Thumb slot="hat" f={f('hat')} size={30} /></span>}
+            {look.boots && <span className="boots"><Thumb slot="boots" f={f('boots')} size={26} /></span>}
+        </span>
+    );
+}
+
+/** Regal eines Fachs: gewähltes Stück mit Farbstellungen, Filter nach Art und Marke, Karten mit Vorschaubild. */
+function Shelf({ slot, items, curId, curN, worn, mood, onPick, none = null }) {
+    const [grp, setGrp] = useState('fit'), [brand, setBrand] = useState(null);
+    const cur = items.find(i => i.id === curId) || null, curF = cur ? dress(cur, curN) : null;
+    const groups = [...new Set(items.map(i => groupOf(slot, i)))].filter(Boolean), brands = [...new Set(items.filter(i => i.brand && !i.set).map(i => i.brand))];
+    const rated = items.map((it, i) => { const b = bestCol(slot, it, worn), tag = (it.tags || []).some(t => mood.includes(t)) ? 0.08 : 0; return { it, i, n: it.id === curId ? curN : b.n, s: b.score + tag }; });
+    let list;
+    if (brand) list = rated.filter(q => q.it.brand === brand);
+    else if (grp === 'all') list = rated;
+    else if (grp !== 'fit') list = rated.filter(q => groupOf(slot, q.it) === grp);
+    else {
+        // „Passt dazu": die besten – aber gemischt, je Marke und Art nicht zu viele
+        const seenB = {}, seenG = {}; list = [];
+        for (const q of rated.filter(x => !x.it.set && x.it.eyes !== 'none').sort((a, b) => b.s - a.s)) {
+            const g = groupOf(slot, q.it) || q.it.id; if ((seenB[q.it.brand] || 0) >= 1 || (seenG[g] || 0) >= 3) continue;
+            seenB[q.it.brand] = 1; seenG[g] = (seenG[g] || 0) + 1; list.push(q); if (list.length >= 9) break;
+        }
+    }
+    const pickG = (g) => { setGrp(g); setBrand(null); };
+    return (<>
+        {cur && curF && (
+            <div className="wd-hero">
+                <Thumb slot={slot} f={curF} size={92} />
+                <div>
+                    <small>{cur.brand ? <><Mark name={cur.brand} />{cur.brand} · </> : null}{cur.kind}</small>
+                    <b>{cur.name}</b>
+                    {cur.text && <span>{cur.text}</span>}
+                    {cur.cols && cur.cols.length > 1 ? (<>
+                        <div className="wd-duos">{cur.cols.map((c, i) => <button key={c.name} className={i === curN ? 'on' : ''} title={c.name} aria-label={c.name} onClick={() => onPick(cur.id, i)}><i style={{ background: duo(slot, dress(cur, i)) }} /></button>)}</div>
+                        <em>{cur.cols[curN]?.name} · {verdict(match(slot, colorsOf(slot, curF), worn))}</em>
+                    </>) : <em>{cur.set ? `aus dem Outfit „${cur.set}“` : verdict(match(slot, colorsOf(slot, curF), worn))}</em>}
+                </div>
+            </div>
+        )}
+        <div className="wd-row">
+            <button className={`wd-chip ${grp === 'fit' && !brand ? 'on' : ''}`} onClick={() => pickG('fit')}>Passt dazu</button>
+            <button className={`wd-chip ${grp === 'all' && !brand ? 'on' : ''}`} onClick={() => pickG('all')}>Alle {items.length}</button>
+            {groups.length > 1 && groups.map(g => <button key={g} className={`wd-chip ${grp === g && !brand ? 'on' : ''}`} onClick={() => pickG(g)}>{g}</button>)}
+        </div>
+        <div className="wd-row brands">
+            {brands.map(b => <button key={b} className={`wd-brand ${brand === b ? 'on' : ''}`} onClick={() => setBrand(brand === b ? null : b)}><Mark name={b} />{b}</button>)}
+        </div>
+        {brand && <p className="wd-note"><b>{brand}:</b> {BRANDS[brand] || 'Aus kleiner Serie.'}</p>}
+        <div className="wd-shelf">
+            {none}
+            {list.map(({ it, n }) => (
+                <button key={it.id} className={`wd-item ${it.id === curId ? 'on' : ''}`} onClick={() => onPick(it.id, n)}>
+                    <Thumb slot={slot} f={dress(it, n)} size={74} />
+                    <b>{it.name}</b>
+                    <small>{it.brand ? <><Mark name={it.brand} />{it.brand}</> : it.kind}</small>
+                    {it.cols && it.cols.length > 1 && <span className="wd-mini">{it.cols.map((c, i) => <i key={c.name} style={{ background: duo(slot, dress(it, i)) }} />)}</span>}
+                </button>
+            ))}
+        </div>
+    </>);
+}
+
 const Wardrobe = ({ welcome = false, onDone = null }) => {
     const canvasRef = useRef(null), rootRef = useRef(null), panelRef = useRef(null);
     const [step, setStep] = useState(0);
@@ -229,7 +310,11 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
     const [canopy, setCanopy] = useState(() => getCanopyChoice());
     const [skiType, setSkiT] = useState(() => getSkiType().id);
     const [wax, setWaxState] = useState(() => getWax());
-    const [retro, setRetro] = useState(false);          // Einzelteile: die Klassiker (1935–1975) erst auf Wunsch zeigen
+    const [tab, setTab] = useState({ head: 'hat', boots: 'boots' });           // Schritte mit zwei Regalen
+    const [past, setPast] = useState([]);                   // Rückgängig
+    // Stilberatung: Stimmung, Marke, was bleiben soll, und die drei Vorschläge
+    const [mood, setMood] = useState(null), [lookBrand, setLookBrand] = useState(null), [keep, setKeep] = useState([]), [ideas, setIdeas] = useState([]);
+    const [mine, setMine] = useState(() => getLooks());
     const [seen, setSeen] = useState(() => new Set([0]));
     const lockNote = (o) => (o.unlock === 1 ? 'nach dem 1. Level' : `nach ${o.unlock} Leveln`);
     // was die Bühne gerade zeigen soll (der Bildtakt liest es)
@@ -241,43 +326,41 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
 
     useEffect(() => (canvasRef.current ? runStage(canvasRef.current, rootRef.current, panelRef.current, viewRef) : undefined), []);
 
-    const apply = (next) => { setSel(next); setSelection(next); };
-    const whole = OUTFITS.find(o => SLOTS.every(sl => sel[sl.key] === o.id)) || null;
-    const brand = SKI_BRANDS.find(b => b.id === sel.ski) || null;
+    const apply = (next) => { setPast([...past.slice(-19), sel]); setSel(next); setSelection(next); };
+    const undo = () => { const l = past[past.length - 1]; setPast(past.slice(0, -1)); if (l) { setSel(l); setSelection(l); } };
+    const cw = sel.cw || {};
+    const pool = Object.fromEntries(ALL_SLOTS.map(k => [k, CATALOG[k].filter(o => isUnlocked(o, done))]));
+    const outfitNow = composeOutfit(sel, 'alpin', null, { ...body, hat: true });
+    const worn = Object.fromEntries(ALL_SLOTS.map(k => [k, colorsOf(k, outfitNow)]));
+    const pick = (slot, id, n) => { const next = { ...sel, [slot]: id, cw: { ...cw, [slot]: n } }; apply(next); };
+    const topIt = catItem('top', sel.top), curTags = topIt?.tags || [];
+    const shelf = (slot, none = null) => <Shelf key={slot} slot={slot} items={pool[slot]} curId={sel[slot]} curN={cw[slot] || 0} worn={worn} mood={curTags} none={none} onPick={(id, n) => pick(slot, id, n)} />;
+    // Vorschläge der Stilberatung
+    const suggest = (m, b, k = keep) => {
+        const kept = Object.fromEntries(k.filter(q => sel[q]).map(q => [q, { id: sel[q], n: cw[q] || 0 }])), out = [], last = [];
+        const free = Object.fromEntries(ALL_SLOTS.map(q => [q, pool[q].filter(o => !o.set)]));
+        for (const q of Object.keys(kept)) if (!free[q].some(o => o.id === kept[q].id)) { const it = catItem(q, kept[q].id); if (it) free[q] = [...free[q], it]; }
+        for (let i = 0; i < 3; i++) { const l = makeLook(free, { mood: m, brand: b, keep: kept, last }); out.push(l); last.push(...Object.values(l).map(q => q.id)); }
+        setMood(m); setLookBrand(b); setIdeas(out);
+    };
+    const wear = (l) => apply({ ...sel, ...Object.fromEntries(ALL_SLOTS.map(k => [k, l[k] && !(keep.includes(k) && !sel[k]) ? l[k].id : sel[k]])), cw: { ...cw, ...Object.fromEntries(ALL_SLOTS.filter(k => l[k]).map(k => [k, l[k].n])) } });
+    const isWorn = (l) => ALL_SLOTS.every(k => !l[k] || (sel[k] === l[k].id && (cw[k] || 0) === l[k].n));
+    const saveLook = () => { const next = [{ ...sel, cw: { ...cw } }, ...mine].slice(0, LOOKS_MAX); setMine(next); setLooks(next); };
+    const dropLook = (i) => { const next = mine.filter((_, q) => q !== i); setMine(next); setLooks(next); };
+    const whole = OUTFITS.find(o => SLOTS.every(sl => sel[sl.key] === o.id) && !sel.hat && !sel.specs && !sel.glove) || null;
     const kit = stepKey === 'sport' ? (SPORT_OUTFITS[sport].find(o => o.id === choice[sport]) || SPORT_OUTFITS[sport][0]) : null;
     const sportInfo = SPORTS.find(s => s.id === sport);
-    const topSrc = topModels().find(o => o.id === sel.top) || outfitById(sel.top);
-    const title = kit ? kit.name : whole ? whole.name : 'Eigene Mischung';
-    const skiName = brand ? brand.name : outfitById(sel.ski).skiBrand;
+    const colName = (it, n) => (it && it.cols && it.cols[n] ? it.cols[n].name : '');
+    const title = kit ? kit.name : whole ? whole.name : [topIt?.name, colName(topIt, cw.top || 0)].filter(Boolean).join(' · ');
+    const skiName = catItem('ski', sel.ski)?.brand || 'Gipfelwerk';
     const sub = kit ? <>{sportInfo.name} · {kit.era}</>
-        : <><Mark name={topSrc.brand} />{topSrc.brand} · Ski <Mark name={skiName} />{skiName}</>;
+        : <><Mark name={topIt?.brand} />{topIt?.brand} · Ski <Mark name={skiName} />{skiName}</>;
     const pickKit = (id) => { setChoice({ ...choice, [sport]: id }); setSportChoice(sport, id); };
-    const open = OUTFITS.filter(o => isUnlocked(o, done));
-    const topKind = (o) => (o.torso === 'jacket' ? (o.fit === 'loose' ? 'Weite Jacke' : 'Steppjacke') : TOPS[o.torso] || 'Jacke');
-    const headKind = (o) => `${HEADS[o.head] || 'Schirmmütze'} · ${EYES[o.eyes] || 'ohne Brille'}`;
     const curType = SKI_TYPES.find(t => t.id === skiType) || SKI_TYPES[0];
     const pct = (f) => (f >= 1 ? '+' : '−') + Math.abs(Math.round((f - 1) * 100)) + ' %';
     const finish = () => { setSelection(sel); onDone?.(); };
     const go = (n) => { const k = Math.max(0, Math.min(STEPS.length - 1, n)); setStep(k); setSeen(new Set([...seen, k])); if (panelRef.current) panelRef.current.querySelector('.wd-body')?.scrollTo?.(0, 0); };
 
-    /** Karten für ein Einzelteil (Kopf, Oberteil, Hose, Schuhe, Ski): je Outfit eine. */
-    const slotCards = (slotKey, text, brandOf) => {
-        const sl = SLOTS.find(s => s.key === slotKey);
-        return (
-            <div className="wd-grid">
-                {open.filter(o => retro || !o.retro || sel[slotKey] === o.id).map(o => {
-                    const [c1, c2] = SWATCH[slotKey](o);
-                    return (
-                        <button key={o.id} className={`wd-card ${sel[slotKey] === o.id && !(slotKey === 'head' && (sel.hat || sel.specs)) ? 'on' : ''}`} onClick={() => apply(slotKey === 'head' ? { ...sel, head: o.id, hat: null, specs: null } : { ...sel, [slotKey]: o.id })}>
-                            <i style={{ background: `linear-gradient(135deg, ${hex(c1)} 0 58%, ${hex(c2)} 58% 100%)` }} />
-                            <span><b>{text(o)}</b><small>{brandOf ? <><Mark name={brandOf(o)} />{brandOf(o)} · </> : null}{o.name} · {o.era}{sl.fit && FIT[o.fit] ? ' · ' + FIT[o.fit] : ''}</small></span>
-                        </button>
-                    );
-                })}
-                {!retro && open.some(o => o.retro) && <button className="wd-card more" onClick={() => setRetro(true)}><span><b>+ Klassiker zeigen</b><small>Teile von 1935 bis 1975</small></span></button>}
-            </div>
-        );
-    };
     const chips = (list, cur, pick) => (
         <div className="wd-chips">
             {list.map(h => <button key={h.id} className={`wd-chip ${cur === h.id ? 'on' : ''}`} onClick={() => pick(h.id)}>{h.name}</button>)}
@@ -329,7 +412,43 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                         {STEPS[step].text && <p>{STEPS[step].text}</p>}
                     </div>
 
-                    {stepKey === 'style' && kitCards(OUTFITS, whole?.id, (id) => apply(presetSelection(id)), (o) => <>{topKind(o)} · <Mark name={o.brand} />{o.brand} · {o.era}</>)}
+                    {stepKey === 'style' && (<>
+                        <div className="wd-moods">
+                            {MOODS.map(m => <button key={m.id} className={mood === m.id ? 'on' : ''} onClick={() => suggest(m.id, null)}><b>{m.name}</b><small>{m.text}</small></button>)}
+                        </div>
+                        <div className="wd-row brands">
+                            {[...new Set(CATALOG.top.filter(o => !o.set && o.brand).map(o => o.brand))].map(b => <button key={b} className={`wd-brand ${lookBrand === b ? 'on' : ''}`} onClick={() => suggest(null, lookBrand === b ? null : b)}><Mark name={b} />{b}</button>)}
+                        </div>
+                        <div className="wd-row"><small className="wd-lab">Behalten</small>
+                            {ALL_SLOTS.map(k => <button key={k} className={`wd-chip ${keep.includes(k) ? 'on' : ''}`} onClick={() => { const next = keep.includes(k) ? keep.filter(q => q !== k) : [...keep, k]; setKeep(next); if (ideas.length) suggest(mood, lookBrand, next); }}>{SLOT_NAME[k]}</button>)}
+                        </div>
+                        {ideas.length > 0 && (
+                            <div className="wd-looks">
+                                {ideas.map((l, i) => (
+                                    <button key={i} className={`wd-look ${isWorn(l) ? 'on' : ''}`} onClick={() => wear(l)}>
+                                        <LookThumb look={l} />
+                                        <b>{catItem('top', l.top.id)?.name}</b><small>{colName(catItem('top', l.top.id), l.top.n) || 'Klassiker'}</small>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        <button className="wd-btn main wd-wide" onClick={() => suggest(mood, lookBrand)}>{ideas.length ? 'Drei neue Vorschläge' : 'Überrasch mich'}</button>
+                        <h3>Meine Looks</h3>
+                        <div className="wd-looks">
+                            {mine.length < LOOKS_MAX && <button className="wd-look add" onClick={saveLook}><i>+</i><b>Aktuellen merken</b><small>{mine.length} von {LOOKS_MAX}</small></button>}
+                            {mine.map((m, i) => {
+                                const l = Object.fromEntries(ALL_SLOTS.filter(k => m[k] && catItem(k, m[k])).map(k => [k, { id: m[k], n: (m.cw || {})[k] || 0 }]));
+                                return (
+                                    <div key={i} className="wd-look">
+                                        <button className="wd-lookb" onClick={() => apply({ ...sel, ...m, cw: { ...(m.cw || {}) } })}><LookThumb look={l} /><b>{catItem('top', m.top)?.name || 'Look'}</b><small>anziehen</small></button>
+                                        <button className="wd-x" title="Look löschen" aria-label="Look löschen" onClick={() => dropLook(i)}>×</button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <h3>Fertige Outfits von 1935 bis heute</h3>
+                        {kitCards(OUTFITS, whole?.id, (id) => apply({ ...sel, ...presetSelection(id) }), (o) => <><Mark name={o.brand} />{o.brand} · {o.era}</>)}
+                    </>)}
 
                     {stepKey === 'person' && (<>
                         <div className="wd-pair">
@@ -355,50 +474,22 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                     </>)}
 
                     {stepKey === 'head' && (<>
-                        <div className="wd-chips">
-                            <button className={`wd-chip ${body.hat !== false ? 'on' : ''}`} onClick={() => applyBody({ hat: true })}>mit Kopfbedeckung</button>
-                            <button className={`wd-chip ${body.hat === false ? 'on' : ''}`} onClick={() => applyBody({ hat: false })}>ohne – Haare zeigen</button>
-                        </div>
-                        <div className={body.hat === false ? 'wd-dim' : ''}>
-                            <h3>Mützen, Kappen, Helme</h3>
-                            <div className="wd-grid">
-                                {HATS.map(h => (
-                                    <button key={h.id} className={`wd-card ${sel.hat === h.id ? 'on' : ''}`} onClick={() => apply({ ...sel, hat: sel.hat === h.id ? null : h.id })}>
-                                        <i style={{ background: `linear-gradient(135deg, ${hex(h.headCol)} 0 58%, ${hex(h.headTrim)} 58% 100%)` }} />
-                                        <span><b>{h.name}</b><small><Mark name={h.brand} />{h.brand} · {h.kind}</small></span>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                        <h3>Brillen</h3>
-                        <div className="wd-grid">
-                            {SPECS.map(h => (
-                                <button key={h.id} className={`wd-card ${sel.specs === h.id ? 'on' : ''}`} onClick={() => apply({ ...sel, specs: sel.specs === h.id ? null : h.id })}>
-                                    <i style={{ background: h.lens === undefined ? 'rgba(255,255,255,0.08)' : `linear-gradient(135deg, ${hex(h.lens)} 0 58%, ${hex(h.strap)} 58% 100%)` }} />
-                                    <span><b>{h.name}</b><small>{h.brand ? <><Mark name={h.brand} />{h.brand} · </> : null}{h.kind}</small></span>
-                                </button>
-                            ))}
-                        </div>
-                        <div className={body.hat === false ? 'wd-dim' : ''}>
-                            <h3>Im Set aus einem Outfit</h3>
-                            {slotCards('head', headKind)}
-                        </div>
+                        <div className="wd-tabs">{[['hat', 'Kopfbedeckung'], ['specs', 'Brille']].map(([k, n]) => <button key={k} className={tab.head === k ? 'on' : ''} onClick={() => setTab({ ...tab, head: k })}>{n}</button>)}</div>
+                        {tab.head === 'hat' ? shelf('hat', (
+                            <button className={`wd-item ${body.hat === false ? 'on' : ''}`} onClick={() => applyBody({ hat: body.hat === false })}><span className="wd-none">Haare</span><b>{body.hat === false ? 'Wieder aufsetzen' : 'Ganz ohne'}</b><small>{body.hat === false ? 'Kopf bedecken' : 'Frisur zeigen'}</small></button>
+                        )) : shelf('specs')}
                     </>)}
 
-                    {stepKey === 'top' && (<>
-                        <div className="wd-grid">
-                            {topModels().filter(o => isUnlocked(o, done) && (retro || !(o.retro || o.rare) || sel.top === o.id)).map(o => (
-                                <button key={o.id} className={`wd-card ${sel.top === o.id ? 'on' : ''}`} onClick={() => apply({ ...sel, top: o.id })}>
-                                    <i style={{ background: `linear-gradient(135deg, ${hex(o.jacket)} 0 52%, ${hex(o.yoke ?? o.under ?? o.panel)} 52% 78%, ${hex(o.trim)} 78% 100%)` }} />
-                                    <span><b>{o.topName}</b><small><Mark name={o.brand} />{o.brand} · {o.kind}</small></span>
-                                </button>
-                            ))}
-                            {!retro && <button className="wd-card more" onClick={() => setRetro(true)}><span><b>+ mehr zeigen</b><small>weitere Modelle und Klassiker</small></span></button>}
-                        </div>
-                    </>)}
+                    {stepKey === 'top' && shelf('top')}
 
-                    {stepKey === 'pants' && slotCards('pants', (o) => (o.torso === 'suit' ? 'Rennhose' : o.fit === 'loose' ? 'Weite Hose' : o.fit === 'tight' ? 'Enge Hose' : 'Skihose'), (o) => o.brand)}
-                    {stepKey === 'boots' && slotCards('boots', () => 'Skischuh', (o) => o.brand)}
+                    {stepKey === 'pants' && (topIt?.one
+                        ? <p className="wd-note"><b>{topIt.name}</b> ist ein Einteiler – die Hose gehört dazu. Mit einem anderen Oberteil kannst du hier wieder wählen.</p>
+                        : shelf('pants'))}
+
+                    {stepKey === 'boots' && (<>
+                        <div className="wd-tabs">{[['boots', 'Skischuhe'], ['glove', 'Handschuhe']].map(([k, n]) => <button key={k} className={tab.boots === k ? 'on' : ''} onClick={() => setTab({ ...tab, boots: k })}>{n}</button>)}</div>
+                        {shelf(tab.boots)}
+                    </>)}
 
                     {stepKey === 'ski' && (<>
                         <h3>Bauart – was der Ski kann</h3>
@@ -427,17 +518,8 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                                 </button>
                             ))}
                         </div>
-                        <h3>Marke</h3>
-                        <div className="wd-grid small">
-                            {SKI_BRANDS.map(b => (
-                                <button key={b.id} className={`wd-card ${sel.ski === b.id ? 'on' : ''}`} onClick={() => apply({ ...sel, ski: b.id })}>
-                                    <i style={{ background: `linear-gradient(135deg, ${hex(b.ski)} 0 58%, ${hex(b.skiTop)} 58% 100%)` }} />
-                                    <span><b><Mark name={b.name} />{b.name}</b></span>
-                                </button>
-                            ))}
-                        </div>
-                        <h3>Dekor aus einem Outfit</h3>
-                        {slotCards('ski', () => 'Ski', (o) => o.skiBrand)}
+                        <h3>Marke und Dekor</h3>
+                        {shelf('ski')}
                     </>)}
 
                     {stepKey === 'sport' && (<>
@@ -454,6 +536,7 @@ const Wardrobe = ({ welcome = false, onDone = null }) => {
                 </div>
                 <div className="wd-nav">
                     <button className="wd-btn" disabled={step === 0} onClick={() => go(step - 1)}>Zurück</button>
+                    <button className="wd-btn round" disabled={!past.length} onClick={undo} title="Letzte Wahl rückgängig machen" aria-label="Rückgängig"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3" /></svg></button>
                     {step < STEPS.length - 1
                         ? <button className="wd-btn main" onClick={() => go(step + 1)}>Weiter · {STEPS[step + 1].name}</button>
                         : <button className="wd-btn main" onClick={finish}>{welcome ? 'So fahre ich – los geht’s' : 'Fertig'}</button>}
