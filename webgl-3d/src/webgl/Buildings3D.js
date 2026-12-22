@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { surface } from './Surface3D.js';
 import { makeStation } from './Station3D.js';
+import { makeCabin } from './Cabins3D.js';
 import { setHouseLook, houseLook, setHouseDay, buildChalet, buildHotel, buildGasthaus, buildRoof } from './Houses3D.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -81,9 +82,10 @@ function attachNightLights(group, opts) {
     // FENSTER werden ausdrücklich markiert (material.userData.isWindow).
     // Nur sie leuchten nachts — der Wagenkasten bleibt dunkel, sonst glüht
     // die ganze Kabine wie eine Laterne.
-    const windows = [];
+    const windows = [], lamps = [];
     group.traverse(o => {
         const m = o.material;
+        if (m && m.userData && m.userData.isLamp) lamps.push(m);          // Deckenlicht und Scheinwerfer der Kabinen (Cabins3D.js)
         if (m && !Array.isArray(m) && m.userData && m.userData.isWindow) windows.push(m);
     });
     group.userData.setNight = (dark, t) => {
@@ -92,8 +94,9 @@ function attachNightLights(group, opts) {
             if (!m.emissive) continue;
             m.emissive.setRGB(1.0, 0.74, 0.40);   // warmes Glühlampenlicht
             m.emissiveIntensity = d * 0.42;       // nur ein leises Glimmen
-            m.opacity = 0.55 + d * 0.18;          // nachts leicht dichter
+            m.opacity = 0.5 + d * 0.14;           // nachts leicht dichter
         }
+        for (const m of lamps) m.emissiveIntensity = 0.25 + d * 1.5;
         // Blinken: kurzer Puls, alle ~1.6 s, Masten leicht versetzt
         for (const b of beacons) {
             const ph = (t * 0.62 + b.off) % 1;
@@ -976,24 +979,24 @@ function stationHouse(w, d, wallH, yaw = 0, seed = 0) {
  * Ursprung ist die Klemme am Seil, die Kabine hängt darunter.
  */
 /**
- * Kabinen-Design je Gebiet (Level-Id): Form (Wannenhöhe `tub`, Dachhöhe `roof`, Eckenradius `r`, alles als Anteil),
+ * Kabinen-Design je Gebiet (Level-Id), gilt für Umlauf- und Pendelbahnen: `form` (siehe FORMS in Cabins3D.js), Polsterfarbe `seat`,
  * Dach in fester Farbe (`roofTint`, sonst Wagenfarbe), Zierstreifen um die Wanne (`stripe`) und das Farbpaar,
  * in dem die Kabinen abwechseln, solange der Spieler keine eigene Farbe wählt (`pair`).
  */
 export const CABIN_LOOKS = {
-    mittelgebirge: { tub: 0.50, roof: 0.22, r: 0.11, roofTint: 0xf1ead8, stripe: 0xf1ead8, pair: [0xb8322a, 0x2e7d4f] },   // Nostalgie: kantig, hohe Brüstung, cremefarbenes Dach
-    vorland:       { tub: 0.42, roof: 0.20, r: 0.17, stripe: 0xf2f4f7, pair: [0x2f7fd0, 0xf2b20a] },
-    schweiz:       { tub: 0.30, roof: 0.14, r: 0.22, roofTint: 0xc9d2dc, stripe: 0xf7f8fa, pair: [0xd81e2c, 0xd81e2c] },   // Panorama: tiefe Scheiben, rot mit weißem Band
-    frankreich:    { tub: 0.36, roof: 0.18, r: 0.32, stripe: 0xd81e2c, pair: [0x1f4fa8, 0xeef1f5] },                         // rundlich
-    alpen:         { tub: 0.40, roof: 0.20, r: 0.19, roofTint: 0x262c35, pair: [0xe04242, 0x3494db] },
-    italien:       { tub: 0.38, roof: 0.18, r: 0.25, roofTint: 0xf4f5f7, pair: [0x1e9a5a, 0xd62f2f] },
-    norwegen:      { tub: 0.44, roof: 0.18, r: 0.13, stripe: 0xf4f5f7, pair: [0x1f3f77, 0xb8232f] },
-    rockies:       { tub: 0.34, roof: 0.20, r: 0.20, roofTint: 0x262c35, stripe: 0xe06a1c, pair: [0x1d2a3a, 0xe06a1c] },
-    kanada:        { tub: 0.40, roof: 0.16, r: 0.18, stripe: 0xf4f5f7, pair: [0xc8102e, 0xeef1f5] },
-    anden:         { tub: 0.48, roof: 0.20, r: 0.12, roofTint: 0xf1ead8, stripe: 0x7a3fb0, pair: [0xf2a900, 0x0e8f8a] },
-    japan:         { tub: 0.30, roof: 0.16, r: 0.32, roofTint: 0xd4213a, pair: [0xf4f5f7, 0xd4213a] }                         // rund, viel Glas, rotes Dach
+    mittelgebirge: { form: 'nostalgie', seat: 0x7a4b28, roofTint: 0xf1ead8, stripe: 0xf1ead8, pair: [0xb8322a, 0x2e7d4f] },   // Nostalgie: kantig, hohe Brüstung, cremefarbenes Dach
+    vorland:       { form: 'klassik', stripe: 0xf2f4f7, pair: [0x2f7fd0, 0xf2b20a] },
+    schweiz:       { form: 'panorama', seat: 0x8c1f27, roofTint: 0xc9d2dc, stripe: 0xf7f8fa, pair: [0xd81e2c, 0xd81e2c] },   // Panorama: tiefe Scheiben, rot mit weißem Band
+    frankreich:    { form: 'ei', seat: 0x24406f, stripe: 0xd81e2c, pair: [0x1f4fa8, 0xeef1f5] },                         // rundlich
+    alpen:         { form: 'modern', roofTint: 0x262c35, pair: [0xe04242, 0x3494db] },
+    italien:       { form: 'panorama', seat: 0x8a5a34, roofTint: 0xf4f5f7, pair: [0x1e9a5a, 0xd62f2f] },
+    norwegen:      { form: 'klassik', seat: 0x2f4058, stripe: 0xf4f5f7, pair: [0x1f3f77, 0xb8232f] },
+    rockies:       { form: 'modern', seat: 0x6b3b1c, roofTint: 0x262c35, stripe: 0xe06a1c, pair: [0x1d2a3a, 0xe06a1c] },
+    kanada:        { form: 'modern', seat: 0x7b1822, stripe: 0xf4f5f7, pair: [0xc8102e, 0xeef1f5] },
+    anden:         { form: 'nostalgie', zig: true, seat: 0x6a3a8c, roofTint: 0xf1ead8, stripe: 0x7a3fb0, pair: [0xf2a900, 0x0e8f8a] },
+    japan:         { form: 'kugel', seat: 0x8f2433, roofTint: 0xd4213a, pair: [0xf4f5f7, 0xd4213a] }                         // rund, viel Glas, rotes Dach
 };
-const CABIN_LOOK0 = { tub: 0.40, roof: 0.20, r: 0.19 };
+const CABIN_LOOK0 = { form: 'modern' };
 
 /**
  * Platte mit abgerundetem Grundriss (Breite w quer, Tiefe d längs, Höhe h nach oben, Unterkante bei y = 0, mittig in x/z),
@@ -1013,149 +1016,15 @@ function roundSlab(w, d, h, r, bevel = 0, cs = 3, bs = 2) {
 }
 
 function makeCabinKit({ big = false, small = false, adText = null, adColor = 0xffffff, adBg = 0x1d4ed8, look = null } = {}) {
-    const LK = look || CABIN_LOOK0;
-    const CW = big ? 1.12 : small ? 0.62 : 0.75;      // Breite (quer zur Fahrt)
-    const CD = CW * 1.05;                              // Länge (in Fahrtrichtung)
-    const CH = big ? 1.05 : small ? 0.74 : 0.85;       // Höhe
-    const cabY = big ? -1.22 : -1.05;                  // Kabinenmitte unter dem Seil
-    const bottom = cabY - CH / 2, top = cabY + CH / 2;
-    const R = CW * LK.r;                               // Eckenradius des Grundrisses
-
-    // Scheibe mit abgerundetem Grundriss, Unterkante bei y = 0. `bevel` rundet zusätzlich die Kanten oben/unten.
-    // (Die Fase wächst nach außen – der Grundriss wird deshalb um sie verkleinert, damit w und d die Außenmaße bleiben.)
-    const slab = (w, d, h, r, bevel = 0) => {
-        w -= 2 * bevel; d -= 2 * bevel; r = Math.max(0.01, r - bevel);
-        const sh = new THREE.Shape();
-        const x = -w / 2, y = -d / 2;
-        sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r);
-        sh.lineTo(x + w, y + d - r); sh.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
-        sh.lineTo(x + r, y + d); sh.quadraticCurveTo(x, y + d, x, y + d - r);
-        sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y);
-        const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.005, h - 2 * bevel), bevelEnabled: bevel > 0,
-            bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 5 });
-        g.rotateX(-Math.PI / 2);                       // Grundriss auf den Boden legen, Höhe nach oben
-        g.translate(0, bevel, 0);
-        return g;
-    };
-    const plain = (g) => (g.index ? g.toNonIndexed() : g);
-    const at = (g, x, y, z) => { g.translate(x, y, z); return plain(g); };
-    // Eckfarbe für Teile, die sich ein Material teilen (Anbauteile in Silber, Anthrazit, bunt)
-    const tint = (g, hex) => {
-        const c = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
-        g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-        return g;
-    };
-
-    // ----- Wagenfarbe: Wanne, Dachhaube, vier Ecksäulen -----
-    const hShell = CH * LK.tub, hRoof = CH * LK.roof;
-    const hGlass = CH - hShell - hRoof + CH * 0.10;        // Scheibenband, greift oben und unten etwas unter
-    const post = CW * 0.075;
-    const roofGeo0 = at(slab(CW * 0.98, CD * 0.98, hRoof, R, Math.min(CH * 0.06, hRoof * 0.3)), 0, top - hRoof, 0);
-    const bodyParts = [at(slab(CW, CD, hShell, R, CH * 0.035), 0, bottom, 0)];
-    if (LK.roofTint == null) bodyParts.push(roofGeo0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        bodyParts.push(at(new THREE.BoxGeometry(post, hGlass - CH * 0.04, post), sx * (CW / 2 - post * 0.75 - R * 0.12), bottom + hShell - CH * 0.03 + (hGlass - CH * 0.04) / 2, sz * (CD / 2 - post * 0.75 - R * 0.12)));
-    }
-    // Fensterpfosten: teilen das umlaufende Glasband in einzelne Scheiben (Längsseiten zwei, Stirnseiten einer)
-    const mH = hGlass - CH * 0.06, mY = bottom + hShell - CH * 0.03 + mH / 2 + CH * 0.01;
-    for (const sx of [-1, 1]) for (const zf of (big ? [-0.16, 0.16] : [-0.15, 0.15])) {
-        bodyParts.push(at(new THREE.BoxGeometry(0.028, mH, post * 0.55), sx * (CW * 0.4775 + 0.008), mY, zf * CD));
-    }
-    for (const sz of [-1, 1]) bodyParts.push(at(new THREE.BoxGeometry(post * 0.55, mH, 0.028), 0, mY, sz * (CD * 0.4775 + 0.008)));
-    const bodyGeo = mergeGeometries(bodyParts);
-
-    // ----- Verglasung: ein umlaufendes Band zwischen Wanne und Dach -----
-    const glassGeo = at(slab(CW * 0.955, CD * 0.955, hGlass, R * 0.95), 0, bottom + hShell - CH * 0.04, 0);
-
-    // ----- Anbauteile (ein Material, Farbe je Teil) -----
-    const SILVER = 0xc9d2dc, DARK = 0x262c35;
-    const det = [];
-    if (LK.roofTint != null) det.push(tint(roofGeo0, LK.roofTint));                       // Dach in fester Farbe
-    if (LK.stripe != null && !adText) det.push(tint(at(slab(CW * 1.012, CD * 1.012, hShell * 0.2, R * 1.01), 0, bottom + hShell * 0.42, 0), LK.stripe));
-    if (LK.stripe != null && adText) det.push(tint(at(slab(CW * 1.012, CD * 1.012, hShell * 0.09, R * 1.01), 0, bottom + hShell * 0.84, 0), LK.stripe));
-    // Zierleiste unter dem Fensterband und Schürze am Boden
-    det.push(tint(at(slab(CW * 1.025, CD * 1.025, 0.03, R * 1.02), 0, bottom + hShell - 0.015, 0), SILVER));
-    det.push(tint(at(slab(CW * 1.035, CD * 1.035, 0.055, R * 1.03), 0, bottom + 0.012, 0), DARK));
-    // Türfugen an beiden Längsseiten (die große Kabine hat Doppeltüren)
-    for (const sx of [-1, 1]) for (const dz of (big ? [-CD * 0.2, CD * 0.2] : [0])) {
-        det.push(tint(at(new THREE.BoxGeometry(0.014, CH * 0.78, 0.022), sx * (CW / 2 + 0.003), cabY - CH * 0.02, dz), DARK));
-    }
-    // Gehänge: Joch auf dem Dach, Tragarm, Kopf und Klemme mit Rollen am Seil
-    det.push(tint(at(new THREE.BoxGeometry(CW * 0.46, 0.05, 0.09), 0, top + 0.02, 0), SILVER));
-    const armLen = Math.max(0.1, -top - 0.16);
-    det.push(tint(at(new THREE.CylinderGeometry(big ? 0.034 : 0.027, big ? 0.05 : 0.04, armLen, 8), 0, top + 0.04 + armLen / 2, 0), SILVER));
-    det.push(tint(at(new THREE.BoxGeometry(0.15, 0.13, 0.30), 0, -0.10, 0), DARK));
-    det.push(tint(at(new THREE.BoxGeometry(0.18, 0.11, 0.36), 0, 0, 0), SILVER));
-    for (const rz of [-0.12, 0.12]) {
-        const roll = new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10); roll.rotateX(Math.PI / 2);
-        det.push(tint(at(roll, 0, 0.02, rz), DARK));
-    }
-    // Skiköcher außen neben den Türen – mit ein paar Paar Ski darin
-    const SKI = [0xe23b3b, 0xf5b60a, 0x2f8fd6, 0x22a06b, 0xf2f4f7, 0xf97316];
-    let skiNo = 0;
-    for (const sx of [-1, 1]) {
-        const rx = sx * (CW / 2 + 0.05), rz = CD * 0.29;
-        det.push(tint(at(new THREE.BoxGeometry(0.075, CH * 0.20, CD * 0.26), rx, bottom + hShell * 0.62, rz), DARK));
-        for (let k = 0; k < 3; k++) {
-            const ski = new THREE.BoxGeometry(0.018, CH * 0.62, 0.034);
-            det.push(tint(at(ski, rx + sx * 0.012, bottom + hShell * 0.62 + CH * 0.24, rz - CD * 0.08 + k * CD * 0.08), SKI[skiNo++ % SKI.length]));
-        }
-    }
-    const detFar = det.slice();                // was die Kabine aus der Ferne trägt (Dach, Streifen, Leisten, Gehänge)
-    // Innenraum, durch die Scheiben zu sehen: zwei Sitzbänke mit Lehne an den Stirnseiten
-    const SEAT = 0x39414c;
-    for (const sz of [-1, 1]) {
-        det.push(tint(at(new THREE.BoxGeometry(CW * 0.78, 0.05, CD * 0.17), 0, bottom + hShell + 0.03, sz * CD * 0.34), SEAT));
-        det.push(tint(at(new THREE.BoxGeometry(CW * 0.78, CH * 0.3, 0.035), 0, bottom + hShell + CH * 0.15, sz * CD * 0.43), SEAT));
-    }
-    // Lüfter auf dem Dach
-    det.push(tint(at(slab(CW * 0.34, CD * 0.2, 0.05, 0.04, 0.012), 0, top - 0.004, -CD * 0.24), DARK));
-    const detailGeo = mergeGeometries(det), detailFar = mergeGeometries(detFar);
-
-    // ----- Werbebanderole auf der Wanne (vier Seiten, ein Teil) -----
-    let adGeo = null, adMat = null;
-    if (adText) {
-        const planes = [];
-        const hAd = hShell * 0.52, yAd = bottom + hShell * 0.50;
-        for (const [ax, az, ry, w] of [[CW / 2 + 0.006, 0, Math.PI / 2, CD - 2 * R], [-CW / 2 - 0.006, 0, -Math.PI / 2, CD - 2 * R],
-                                       [0, CD / 2 + 0.006, 0, CW - 2 * R], [0, -CD / 2 - 0.006, Math.PI, CW - 2 * R]]) {
-            const pl = new THREE.PlaneGeometry(w, hAd); pl.rotateY(ry);
-            planes.push(at(pl, ax, yAd, az));
-        }
-        adGeo = mergeGeometries(planes);
-        adMat = new THREE.MeshBasicMaterial({ map: makeLabelTexture(adText, adColor, adBg), transparent: true });
-    }
-
-    // Materialien: Glas und Anbauteile einmal je Bahn, die Wagenfarbe je Farbton
-    // Dunkel getönt und nur leicht spiegelnd – mit viel Metallanteil spiegelte die Scheibe
-    // den hellen Schnee und wirkte milchig statt gläsern.
-    const glassMat = new THREE.MeshStandardMaterial({
-        color: 0x15202b, roughness: 0.10, metalness: 0.15,
-        transparent: true, opacity: 0.84
-    });
-    glassMat.userData.isWindow = true;                 // glimmt nachts warm (Innenlicht)
-    const detailMat = shine(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.7 }), 0.7);
-    // Wagenfarbe: EIN weißes Material, die Farbe jeder Kabine kommt als Instanzfarbe dazu (siehe instanceCarriers)
-    const bodyMatW = shine(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.3 }), 0.55);
-
+    const W = big ? 1.12 : small ? 0.68 : 0.80, D = W * 1.06, H = big ? 1.10 : small ? 0.80 : 0.90;     // Breite, Länge (Fahrtrichtung), Höhe
+    const y = big ? -1.22 : -1.05;                     // Kabinenmitte unter dem Seil
+    const cab = makeCabin({ size: { W, D, H, y }, look: look || CABIN_LOOK0, k: big ? 1 : small ? 0.72 : 0.8, shine, ad: adText ? makeLabelTexture(adText, adColor, adBg) : null });
     return {
         /** Hängt eine Kabine in der Farbe `hex` an die Gruppe `gg` (Ursprung = Klemme am Seil). */
-        attach(gg, hex) {
-            const body = new THREE.Mesh(bodyGeo, bodyMatW); body.castShadow = true; body.userData.tint = hex; gg.add(body);
-            const dm = new THREE.Mesh(detailGeo, detailMat); dm.userData.far = detailFar; gg.add(dm);
-            const glass = new THREE.Mesh(glassGeo, glassMat); glass.renderOrder = 1; gg.add(glass);
-            if (adGeo) gg.add(new THREE.Mesh(adGeo, adMat));
-        },
+        attach: (gg, hex, no) => cab.attach(gg, hex, no),
         // Gäste stehen auf dem KABINENBODEN und werden auf Innenhöhe skaliert – eine
         // ungeschrumpfte Figur (~1.55 hoch) passt in die Kabine nicht hinein.
-        seatInfo: {
-            seats: big ? 8 : small ? 4 : 6,
-            y: bottom + 0.05,
-            spread: CW * 0.28,
-            rows: 2, rowGap: CD * 0.25,
-            scale: Math.min(1, (CH * 0.84) / 1.55)
-        }
+        seatInfo: { seats: big ? 8 : small ? 4 : 6, y: y - H / 2 + 0.05, spread: W * 0.24, rows: 2, rowGap: D * 0.22, scale: Math.min(1, (H * 0.78) / 1.55), eye: H * 0.70, view: big ? 1 : small ? 0 : 1 }
     };
 }
 
@@ -1322,10 +1191,10 @@ function instanceCarriers(group, cars, sphere, nearR = 45) {
         for (const cr of cars) { const q = cr.mesh.children[k]; if (!q || q.geometry !== o.geometry || q.material !== o.material) return; }
         o.updateMatrix();
         const s = { k, im: mk(o.geometry, o.material, o), far: o.userData.far ? mk(o.userData.far, o.material, o) : null,
-                    dyn: !!o.userData.dyn, local: o.matrix.clone(), cols: null };
-        if (o.userData.tint != null) {
+                    dyn: !!o.userData.dyn, local: o.matrix.clone(), cols: null, nearOnly: !!o.userData.nearOnly };
+        if (o.userData.tint != null || o.userData.raw) {        // Farbe je Fahrzeug bzw. rohe Werte (Kabinennummer)
             s.cols = new Float32Array(cars.length * 3);
-            cars.forEach((cr, i) => col.setHex(cr.mesh.children[k].userData.tint).toArray(s.cols, i * 3));
+            cars.forEach((cr, i) => { const u = cr.mesh.children[k].userData; if (u.raw) s.cols.set(u.raw, i * 3); else col.setHex(u.tint).toArray(s.cols, i * 3); });
             for (const im of [s.im, s.far]) if (im) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cars.length * 3), 3);
         }
         slots.push(s);
@@ -1348,6 +1217,7 @@ function instanceCarriers(group, cars, sphere, nearR = 45) {
                 g.updateMatrix();
                 const near = !haveCam || g.position.distanceToSquared(cam) < R2;
                 for (const s of slots) {
+                    if (s.nearOnly && !near) continue;
                     const im = near || !s.far ? s.im : s.far;
                     const j = im === s.im ? s.nN++ : s.nF++;
                     if (s.dyn) { const c = g.children[s.k]; c.updateMatrix(); m.multiplyMatrices(g.matrix, c.matrix); }
@@ -1787,7 +1657,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             // oder das abwechselnde Rot/Blau des Levels.
             const pair = (CABIN_LOOKS[opts.cabinLook] || {}).pair;
             const paint = opts.cabinColor != null ? opts.cabinColor : pair ? pair[i % 2] : (i % 2 ? M.cabinB : M.cabinR).color.getHex();
-            cabinKit.attach(gg, paint);
+            cabinKit.attach(gg, paint, i + 1);
             gg.userData.seatInfo = cabinKit.seatInfo;
         }
         gg.rotation.y = Math.atan2(nd.x, nd.z); // längs zur Fahrtrichtung
@@ -2419,187 +2289,16 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
     // Abgerundeter Wagenkasten mit umlaufendem Panoramaband, Dachaufbau mit
     // Laufwerk und Gehänge. `JUMBO` liefert die Großvariante.
     // (Kabinenmaße CW/CH/CD/cabY sind oben definiert — der Perron hängt daran.)
-    const cabBase = opts.cabinColor != null ? opts.cabinColor : null;
-    // Lackierter Blechkasten mit Patina: hohe Metalligkeit, aber deutlich
-    // rauer als Neulack — dadurch wirkt die Oberfläche stumpf und benutzt
-    // statt frisch poliert. Die leicht abgedunkelte Farbe unterstützt das.
-    const usedCab = (hex) => new THREE.MeshStandardMaterial({
-        color: hex, roughness: 0.42, metalness: 0.45, envMapIntensity: 0.55
-    });
-    const cabMat = [ usedCab(cabBase ?? 0xd8354b), usedCab(cabBase ?? 0x2668c8) ];
-    const cabGlass = new THREE.MeshStandardMaterial({ color: 0x93a6b6, roughness: 0.1,
-        metalness: 0.35, transparent: true, opacity: 0.58, side: THREE.DoubleSide });
-    cabGlass.userData.isWindow = true;
+    const cabLook = CABIN_LOOKS[opts.cabinLook] || CABIN_LOOK0;
+    const cabKit = makeCabin({ size: { W: CW, D: CD, H: CH, y: cabY }, kind: 'tram', look: cabLook, k: 1.5, shine });
     const cabins = [];
     for (let i = 0; i < 2; i++) {
         const cg = new THREE.Group();
 
-        // ===== LAUFWERK =====
-        // Zwei Wagen auf den Tragseilen, verbunden durch eine Traverse.
-        // Auf jedem Wagen sitzen vier Laufrollen — genau dieses gedrungene
-        // Rollenpaket prägt die Silhouette einer großen Pendelbahn.
-        const bogieY = 0.0;
-        const bogieSpan = CD * 0.34;
-        for (const bz of [-bogieSpan, bogieSpan]) {
-            const frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.30, 1.15), M.metal);
-            frame.position.set(0, bogieY + 0.05, bz); cg.add(frame);
-            for (const wz of [-0.40, -0.14, 0.14, 0.40]) {
-                const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.20, 14), M.metal);
-                roll.rotation.x = Math.PI / 2;
-                roll.position.set(0, bogieY + 0.20, bz + wz); cg.add(roll);
-            }
-        }
-        // Längstraverse zwischen den beiden Wagen
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, bogieSpan * 2 + 0.6), M.metal);
-        beam.position.set(0, bogieY - 0.22, 0); cg.add(beam);
-
-        // ===== A-BOCK-GEHÄNGE =====
-        // Ein breiter, nach unten sich verjüngender Bock trägt die Kabine.
-        // Er läuft oben zu einem Träger zusammen und spreizt sich unten zu
-        // zwei Beinen, die auf dem Kabinendach aufsetzen.
-        const hangTop = bogieY - 0.35;
-        const hangBot = cabY + CH / 2;
-        const hangH = hangTop - hangBot;
-        for (const sx of [-1, 1]) {
-            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.30, hangH, 0.44), M.metal);
-            leg.position.set(sx * CW * 0.24, hangBot + hangH / 2, 0);
-            leg.rotation.z = sx * 0.13;                 // spreizt sich nach unten
-            leg.castShadow = true; cg.add(leg);
-        }
-        // Querjoch oben, wo die Beine zusammenlaufen
-        const yoke = new THREE.Mesh(new THREE.BoxGeometry(CW * 0.62, 0.26, 0.5), M.metal);
-        yoke.position.set(0, hangTop - 0.05, 0); cg.add(yoke);
-
-        // ===== WAGENKASTEN: LIEGENDER ZYLINDER =====
-        // Kein Kasten mit angesetzten Rundungen mehr, sondern EIN
-        // durchgehender Körper — eine liegende Röhre längs zur Fahrtrichtung,
-        // oben und unten leicht abgeflacht.
-        const R = CH * 0.5;
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, CD, 22, 1, false), cabMat[i]);
-        body.rotation.x = Math.PI / 2;           // Achse längs zur Fahrt
-        body.scale.set(CW / (R * 2), 1, 0.94);   // Breite anpassen, Dach abflachen
-        body.position.y = cabY; body.castShadow = true; cg.add(body);
-        // Stirnkappen bündig im Zylinder
-        for (const ez of [-1, 1]) {
-            const cap = new THREE.Mesh(new THREE.CircleGeometry(R, 22), cabMat[i]);
-            cap.scale.set(CW / (R * 2), 0.94, 1);
-            cap.position.set(0, cabY, ez * (CD / 2 - 0.004));
-            if (ez < 0) cap.rotation.y = Math.PI;
-            cg.add(cap);
-        }
-        // Umlaufende Spanten geben der Röhre Struktur
-        for (const rz of [-CD * 0.30, 0, CD * 0.30]) {
-            const rib = new THREE.Mesh(new THREE.TorusGeometry(R * 1.008, 0.032, 6, 24), M.metal);
-            rib.rotation.y = Math.PI / 2;
-            rib.scale.set(1, 0.94, CW / (R * 2));
-            rib.position.set(0, cabY, rz); cg.add(rib);
-        }
-
-        // ===== FENSTERBAND IM ZYLINDER =====
-        // Mehrere schmale Scheibensegmente folgen der Rundung statt einer
-        // flachen Platte an der Wand.
-        const winY = cabY + CH * 0.10;
-        const winH = CH * 0.42;
-        const nPane = JUMBO ? 9 : 6;
-        const mull = new THREE.MeshStandardMaterial({ color: 0x9aa4af, roughness: 0.45, metalness: 0.6 });
-        const segW = (CD * 0.92) / nPane;
-        for (const sx of [1, -1]) {
-            for (let k = 0; k < nPane; k++) {
-                const zc = -CD * 0.46 + segW * (k + 0.5);
-                const pane = new THREE.Mesh(new THREE.PlaneGeometry(segW * 0.86, winH), cabGlass);
-                pane.position.set(sx * (CW / 2 - 0.015), winY, zc);
-                pane.rotation.y = sx * Math.PI / 2;
-                cg.add(pane);
-                if (k < nPane - 1) {
-                    const post = new THREE.Mesh(new THREE.BoxGeometry(0.022, winH + 0.02, 0.028), mull);
-                    post.position.set(sx * (CW / 2 - 0.006), winY, zc + segW / 2);
-                    cg.add(post);
-                }
-            }
-        }
-        // Stirnfenster
-        for (const ez of [1, -1]) {
-            const band = new THREE.Mesh(new THREE.PlaneGeometry(CW * 0.66, winH * 0.88), cabGlass);
-            band.position.set(0, winY, ez * (CD / 2 + 0.004));
-            if (ez < 0) band.rotation.y = Math.PI; cg.add(band);
-        }
-
-        // Dunkles Schürzenblech als schmaler Ring unterhalb der Fenster
-        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.004, R * 1.004, CD * 0.99, 22, 1, true,
-            Math.PI * 0.62, Math.PI * 0.76),
-            new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide }));
-        skirt.rotation.x = Math.PI / 2;
-        skirt.scale.set(CW / (R * 2), 1, 0.94);
-        skirt.position.y = cabY; cg.add(skirt);
-
-        // ===== KABINENDACH =====
-        // Keine aufgelegte Platte mehr: das Dach ist eine flach gewölbte
-        // Schale, die der Röhre folgt, mit Regenrinne, zwei Dachrelings,
-        // Quersprossen, Technikkasten und Antenne — so wie das Dach einer
-        // echten Großkabine, auf dem auch Personal steht.
-        {
-            const RY = R * 0.94;                       // vertikaler Radius der Röhre
-            const roofY = cabY + RY;
-            // Schale: oberes Segment eines liegenden Zylinders
-            const shell = new THREE.Mesh(
-                new THREE.CylinderGeometry(R * 1.012, R * 1.012, CD * 0.995, 24, 1, true,
-                    Math.PI * 0.30, Math.PI * 0.40),
-                new THREE.MeshStandardMaterial({ color: 0xd9dee5, roughness: 0.45,
-                    metalness: 0.35, side: THREE.DoubleSide }));
-            shell.rotation.x = Math.PI / 2;
-            shell.scale.set(CW / (R * 2), 1, 0.94);
-            shell.position.y = cabY; shell.castShadow = true; cg.add(shell);
-            // Regenrinne als schmale Leiste an beiden Traufen
-            for (const sx of [-1, 1]) {
-                const gut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, CD * 0.98), M.metal);
-                gut.position.set(sx * CW * 0.44, cabY + RY * 0.72, 0); cg.add(gut);
-            }
-            // Zwei Dachrelings längs, dazwischen Quersprossen
-            for (const sx of [-1, 1]) {
-                const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, CD * 0.86, 8), M.metal);
-                rail.rotation.x = Math.PI / 2;
-                rail.position.set(sx * CW * 0.30, roofY + 0.20, 0); cg.add(rail);
-                for (let k = -2; k <= 2; k++) {
-                    const st2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.20, 6), M.metal);
-                    st2.position.set(sx * CW * 0.30, roofY + 0.10, k * CD * 0.18); cg.add(st2);
-                }
-            }
-            for (const rz of [-CD * 0.30, 0, CD * 0.30]) {
-                const cr = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, CW * 0.60, 6), M.metal);
-                cr.rotation.z = Math.PI / 2;
-                cr.position.set(0, roofY + 0.20, rz); cg.add(cr);
-            }
-            // Technikkasten (Antrieb Türen, Notversorgung) + Lüftergitter
-            const box = new THREE.Mesh(new THREE.BoxGeometry(CW * 0.34, 0.20, CD * 0.26),
-                new THREE.MeshStandardMaterial({ color: 0x59626d, roughness: 0.55, metalness: 0.5 }));
-            box.position.set(0, roofY + 0.10, CD * 0.22); cg.add(box);
-            for (let k = 0; k < 4; k++) {
-                const fin = new THREE.Mesh(new THREE.BoxGeometry(CW * 0.34 + 0.01, 0.02, 0.03), M.metal);
-                fin.position.set(0, roofY + 0.04 + k * 0.045, CD * 0.22 + CD * 0.13); cg.add(fin);
-            }
-            // Antenne und Rundumleuchte
-            const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.5, 6), M.metal);
-            ant.position.set(CW * 0.20, roofY + 0.32, -CD * 0.30); cg.add(ant);
-            const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 10),
-                new THREE.MeshStandardMaterial({ color: 0xff8a2a, emissive: 0xff6a00,
-                    emissiveIntensity: 0.9, roughness: 0.4 }));
-            bl.position.set(-CW * 0.20, roofY + 0.10, -CD * 0.30); cg.add(bl);
-        }
-
-        // Schiebetüren mittig auf den Längsseiten
-        const doors = [];
-        const doorW = CD * 0.20, doorH = CH * 0.62;
-        for (const sx of [1, -1]) {
-            for (const dz of [-1, 1]) {
-                // Bündig in der Wand — kein aufgesetzter Kasten
-                const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.02, doorH, doorW),
-                    new THREE.MeshStandardMaterial({ color: 0x8e99a6, roughness: 0.35, metalness: 0.4 }));
-                leaf.position.set(sx * (CW / 2 + 0.012), cabY - CH * 0.04, dz * doorW / 2);
-                cg.add(leaf);
-                doors.push({ mesh: leaf, closedZ: dz * doorW / 2, openZ: dz * doorW * 1.5 });
-            }
-        }
-        cg.userData.doors = doors;
+        // Kabine, Laufwerk und Gehänge kommen aus Cabins3D.js; die Türflügel sind eigene Teile (sie fahren in der Station auf)
+        const paint = opts.cabinColor ?? (cabLook.pair ? cabLook.pair[i] : [0xd8354b, 0x2668c8][i]);
+        cabKit.attach(cg, paint, i + 1, false);
+        cg.userData.doors = cabKit.leaves(cg, paint);
 
         cg.rotation.y = yaw;
         cg.userData.seatInfo = {
@@ -2611,8 +2310,7 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
             scale: Math.min(1, (CH * 0.9) / 1.55),
             eye: CH * 0.62                              // Augenhöhe über dem Boden: mitten im Fensterband
         };
-        // Innenmaße für die Mitfahrt des Spielers (SkiRun baut daraus den Innenraum)
-        cg.userData.cabinBox = { w: CW, h: CH * 0.94, d: CD, y: cabY, winY, winH, panes: nPane };
+        cg.userData.bigCabin = true;                    // Mitfahrt: Platz und Blick wie in einer großen Kabine
         group.add(cg);
         cabins.push({ mesh: cg, side: i === 0 ? -TRAM_GAUGE : TRAM_GAUGE, dir: i,
             along: 0, up: i === 0, info: cg.userData.seatInfo, slots: [], riders: null,
@@ -4633,150 +4331,34 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
     const hallB = mkHall(b, true);
 
     // ---- Kuppelbare 10er-Kabinen ----
-    const cabinColor = opts.cabinColor ?? 0xc81e3c;
-    const bodyMat = new THREE.MeshStandardMaterial({ color: cabinColor, roughness: 0.42, metalness: 0.42, envMapIntensity: 0.55 });
+    const megaLook = CABIN_LOOKS[opts.cabinLook] || CABIN_LOOK0;
+    const CW = 2.60, CH = 1.85, CD = 2.70, cabY = -1.90;
+    const cabKit = makeCabin({ size: { W: CW, D: CD, H: CH, y: cabY }, kind: 'mega', look: megaLook, k: 1.6, shine });
     const nCab = Math.max(4, Math.round(d3.length() / 11));
     const carriers = [];
     for (let i = 0; i < nCab; i++) {
         const cg = new THREE.Group();
-        // Kuppelklemme + Laufwerk auf dem Seil
-        const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.85), M.metal);
-        clamp.position.y = 0.04; cg.add(clamp);
-        for (const wz of [-0.3, 0.3]) {
-            const rollw = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.13, 10), M.woodDark);
-            rollw.rotation.x = Math.PI / 2; rollw.position.set(0, 0.16, wz); cg.add(rollw);
-        }
-        const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.92), M.metal);
-        hang.position.y = -0.50; cg.add(hang);
-        // Kabinenkörper: großes abgerundetes Volumen
-        // ===== 10er-KABINE ALS TONNE =====
-        // Ein stehender, leicht bauchiger Rundkörper — die Silhouette einer
-        // Tonne. Kein Kasten, keine flachen Wände.
-        const CW = 2.70, CH = 1.70, CD = 2.70, cabY = -1.90;
-        const RR = CW * 0.5;
-        // Bauch: oben und unten etwas enger als in der Mitte
-        const bodyG = new THREE.CylinderGeometry(RR * 0.90, RR * 0.90, CH, 22, 3, false);
-        {   // Ausbauchung: mittlere Ringe nach außen drücken
-            const pa = bodyG.attributes.position, arr = pa.array;
-            for (let k = 0; k < arr.length; k += 3) {
-                const yy = arr[k + 1] / (CH * 0.5);                 // -1 .. 1
-                const bulge = 1 + (1 - yy * yy) * 0.13;             // in der Mitte dicker
-                arr[k] *= bulge; arr[k + 2] *= bulge;
-            }
-            pa.needsUpdate = true; bodyG.computeVertexNormals();
-        }
-        const cab = new THREE.Mesh(bodyG, bodyMat);
-        cab.position.y = cabY; cab.castShadow = true; cg.add(cab);
-        // AUSSENRADIUS der ausgebauchten Wand. Alle Anbauten (Fenster,
-        // Reifen, Streben) müssen sich daran orientieren — sonst
-        // verschwinden sie im Kabinenkörper.
-        const RW = RR * 0.90 * 1.13;
-        // Fassreifen — das kennzeichnende Merkmal einer Tonne
-        for (const ry of [-CH * 0.32, -CH * 0.06, CH * 0.20, CH * 0.38]) {
-            const hoop = new THREE.Mesh(new THREE.TorusGeometry(RW * 1.01, 0.033, 6, 26), M.metal);
-            hoop.rotation.x = Math.PI / 2;
-            hoop.position.y = cabY + ry; cg.add(hoop);
-        }
-        // ===== RUNDE BULLAUGEN MIT QUERSTREBEN =====
-        // Kein Fensterband, sondern einzelne kreisrunde Scheiben rings um die
-        // Tonne — jede mit einem waagerechten und einem senkrechten Steg.
-        const glass = new THREE.MeshStandardMaterial({ color: 0x9aa9b8, roughness: 0.14,
-            metalness: 0.30, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
-        glass.userData.isWindow = true;
-        {
-            const nWin = 8;                       // Bullaugen rings um die Tonne
-            const wr = RR * 0.30;                 // Radius eines Fensters
-            const winY2 = cabY + CH * 0.06;
-            const frameMat = new THREE.MeshStandardMaterial({
-                color: 0x9aa4af, roughness: 0.45, metalness: 0.5 });
-            for (let k = 0; k < nWin; k++) {
-                const ang = (k / nWin) * Math.PI * 2 + Math.PI / nWin;
-                // Die Scheibe ist keine flache Platte, sondern eine leicht
-                // nach außen gewölbte Kalotte — sonst verschwände sie in der
-                // gebauchten Tonnenwand. Der Rand liegt genau auf der Wand,
-                // die Kuppe steht rund 0.11 davor.
-                const TH = 0.5;                       // halber Öffnungswinkel
-                const SR = wr / Math.sin(TH);         // Kugelradius der Kalotte
-                const pane = new THREE.Mesh(
-                    new THREE.SphereGeometry(SR, 16, 10, 0, Math.PI * 2, 0, TH), glass);
-                const ctrR = (RW + 0.01) - SR * Math.cos(TH);
-                pane.position.set(Math.sin(ang) * ctrR, winY2, Math.cos(ang) * ctrR);
-                pane.rotation.y = ang; pane.rotateX(Math.PI / 2); cg.add(pane);
-                // Rahmenring
-                const ring = new THREE.Mesh(new THREE.TorusGeometry(wr, 0.026, 6, 18), frameMat);
-                ring.position.set(Math.sin(ang) * (RW + 0.03), winY2, Math.cos(ang) * (RW + 0.03));
-                ring.rotation.y = ang; cg.add(ring);
-                // Querstreben: ein Steg waagerecht, einer senkrecht
-                for (const rot of [0, Math.PI / 2]) {
-                    const bar = new THREE.Mesh(new THREE.BoxGeometry(wr * 1.95, 0.022, 0.022), frameMat);
-                    bar.position.set(Math.sin(ang) * (RW + 0.035), winY2, Math.cos(ang) * (RW + 0.035));
-                    bar.rotation.y = ang; bar.rotation.z = rot;
-                    cg.add(bar);
-                }
-            }
-        }
-        // ===== DECKEL, BODEN UND AUFBAUTEN =====
-        // Die Tonne bekommt Profil: abgesetzter Deckelrand, Sockelring,
-        // senkrechte Streben zwischen den Bullaugen, Dachluke mit Bügel und
-        // eine umlaufende Zierleiste unterhalb der Fenster.
-        const lid = new THREE.Mesh(new THREE.CylinderGeometry(RR * 0.99, RR * 0.90, 0.12, 24), bodyMat);
-        lid.position.y = cabY + CH / 2 + 0.05; lid.castShadow = true; cg.add(lid);
-        const lidRim = new THREE.Mesh(new THREE.TorusGeometry(RW * 0.99, 0.038, 6, 26), M.metal);
-        lidRim.rotation.x = Math.PI / 2;
-        lidRim.position.y = cabY + CH / 2 + 0.01; cg.add(lidRim);
-        const base2 = new THREE.Mesh(new THREE.CylinderGeometry(RR * 0.90, RR * 0.82, 0.14, 24), bodyMat);
-        base2.position.y = cabY - CH / 2 - 0.06; cg.add(base2);
-        const baseRim = new THREE.Mesh(new THREE.TorusGeometry(RR * 0.90, 0.036, 6, 26), M.metal);
-        baseRim.rotation.x = Math.PI / 2;
-        baseRim.position.y = cabY - CH / 2 - 0.01; cg.add(baseRim);
-        // Senkrechte Streben zwischen den Fenstern
-        {
-            const strutMat = new THREE.MeshStandardMaterial({ color: 0x9aa4af, roughness: 0.45, metalness: 0.5 });
-            const nS = 8;
-            for (let k = 0; k < nS; k++) {
-                const ang = (k / nS) * Math.PI * 2;   // genau zwischen den Bullaugen
-                const st2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, CH * 0.62, 0.05), strutMat);
-                st2.position.set(Math.sin(ang) * (RW + 0.02), cabY + CH * 0.04, Math.cos(ang) * (RW + 0.02));
-                st2.rotation.y = ang; cg.add(st2);
-            }
-        }
-        // Zierleiste unterhalb der Fenster
-        const trim = new THREE.Mesh(new THREE.TorusGeometry(RW * 1.005, 0.028, 6, 26),
-            new THREE.MeshStandardMaterial({ color: 0xeceff3, roughness: 0.4, metalness: 0.3 }));
-        trim.rotation.x = Math.PI / 2;
-        trim.position.y = cabY - CH * 0.24; cg.add(trim);
-        // Dachluke mit Haltebügel
-        const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 14), M.metal);
-        hatch.position.y = cabY + CH / 2 + 0.13; cg.add(hatch);
-        const hoopTop = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.022, 6, 16), M.metal);
-        hoopTop.rotation.x = Math.PI / 2;
-        hoopTop.position.y = cabY + CH / 2 + 0.19; cg.add(hoopTop);
-        // Türfuge mit Griffleiste
-        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, CH * 0.74, 0.02), M.metal);
-        seam.position.set(0, cabY, RW + 0.02); cg.add(seam);
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), M.metal);
-        handle.position.set(0.14, cabY - CH * 0.08, RW + 0.04); cg.add(handle);
-
-        // Kabinennummer
-        const numTex = makeLabelTexture(String(i + 1), '#0f172a', '#f8fafc');
-        const num = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22),
-            new THREE.MeshBasicMaterial({ map: numTex, transparent: true }));
-        num.position.set(0, cabY + CH * 0.36, CD / 2 + 0.02); cg.add(num);
+        cabKit.attach(cg, opts.cabinColor ?? (megaLook.pair ? megaLook.pair[i % 2] : 0xc81e3c), i + 1);
         cg.rotation.y = yaw;
         cg.userData.seatInfo = {
             // RING statt Raster: in einer runden Kabine stehen die Gäste im
             // Kreis. Der Radius bleibt sicher innerhalb der Tonnenwand.
-            seats: 10, ring: RR * 0.58,
+            seats: 10, ring: CW * 0.27,
             y: cabY - CH / 2 + 0.03, spread: CW * 0.18,
             rows: 2, rowGap: CD * 0.22, scale: Math.min(1, (CH * 0.82) / 1.55),
-            eye: CH * 0.56
+            eye: CH * 0.66, view: 5
         };
-        cg.userData.cabinBox = { round: true, r: RW, h: CH, y: cabY, winY: cabY + CH * 0.06, winH: RR * 0.6, panes: 8 };
+        cg.userData.bigCabin = true;
         group.add(cg);
         carriers.push({ mesh: cg, phase: i / nCab, up: i % 2 === 0,
             seed: (i * 0.6180339887) % 1, riders: null, along: 0,
             info: cg.userData.seatInfo, slots: [] });
     }
+
+    const carBox = new THREE.Box3();
+    for (const q of curve.getPoints(32)) carBox.expandByPoint(q);
+    carBox.expandByVector(new THREE.Vector3(GAUGE + 3, 5, GAUGE + 3));
+    const carInst = instanceCarriers(group, carriers, carBox.getBoundingSphere(new THREE.Sphere()), 80);
 
     let _lt = 0;
     // ===== FAHRPROFIL EINER KUPPELBAREN UMLAUFBAHN =====
@@ -4827,7 +4409,7 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
             c._sw = Math.max(-0.15, Math.min(0.15, c._sw));
             c.mesh.position.copy(pos);
             c.mesh.rotation.x = c._sw;
-            // Bö: die Tonne legt sich quer und pendelt sichtbar nach
+            // Bö: die Kabine legt sich quer und pendelt sichtbar nach
             if (_windGust > 0.01) {
                 c.mesh.rotation.z = windCross(yaw) * 0.28
                     + Math.sin(t * 4.9 + c.seed * 17) * _windGust * 0.06;
@@ -4837,7 +4419,9 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
             }
             c.along = along;
         }
+        if (carInst) carInst.sync();
     };
+    update(0);
     attachNightLights(group, { beacons: megaBeacons });
     group.userData.update = update;
     return {

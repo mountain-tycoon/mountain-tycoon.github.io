@@ -127,8 +127,7 @@ export function createSkiRun(deps) {
     };
 
     // ===== KABINE VON INNEN =====
-    // Die Kabinen sind massive Körper ohne Innenleben. Für die eigene Fahrt bekommt die Kabine
-    // eine helle Decke mit Lichtband und einen Rahmen über dem Fensterband.
+    // Für die eigene Fahrt wird die Kabine von innen hell ausgekleidet (Seilbahnen: Cabins3D.js, Züge: fitBigCabin).
     const cabinIn = new THREE.Group();
     const linerMat = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, emissive: 0x6a665e, roughness: 0.9, side: THREE.DoubleSide });   // leuchtet leicht: von unten fällt kaum Licht darauf
     const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe2a8, emissiveIntensity: 0.9, roughness: 0.6 });
@@ -136,27 +135,14 @@ export function createSkiRun(deps) {
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x33373d, emissive: 0x14161a, roughness: 0.95, side: THREE.DoubleSide });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd2, emissive: 0x4c4f54, roughness: 0.85, side: THREE.DoubleSide });
     const poleMat = new THREE.MeshStandardMaterial({ color: 0xe0b23a, emissive: 0x3a2c08, roughness: 0.45, metalness: 0.3 });
-    // Große Kabinen (Pendelbahn, 3S-Bahn): ganzer Innenraum – Boden, Decke mit Lichtbändern, Brüstung unter und Blende
+    // Züge: ganzer Innenraum – Boden, Decke mit Lichtbändern, Brüstung unter und Blende
     // über dem Fensterband, Säulen zwischen den Scheiben, Haltestangen. Von außen sind die Kabinen geschlossene Körper;
     // ohne das sähe man von innen durch sie hindurch und stünde scheinbar im Freien.
     const fitBigCabin = (car, bx) => {
         const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); cabinIn.add(m); return m; };
         const y0 = bx.y - bx.h / 2 + 0.02, y1 = bx.y + bx.h / 2 - 0.03;            // Boden, Decke
         const wLo = bx.winY - bx.winH / 2, wHi = bx.winY + bx.winH / 2;
-        if (bx.round) {
-            const r = bx.r * 0.97;
-            add(new THREE.CylinderGeometry(r, r, 0.02, 24), floorMat, 0, y0, 0);
-            add(new THREE.CylinderGeometry(r, r, 0.02, 24), linerMat, 0, y1, 0);
-            add(new THREE.CylinderGeometry(r, r, wLo - y0, 24, 1, true), wallMat, 0, (wLo + y0) / 2, 0);
-            add(new THREE.CylinderGeometry(r, r, y1 - wHi, 24, 1, true), wallMat, 0, (y1 + wHi) / 2, 0);
-            add(new THREE.TorusGeometry(r * 0.55, 0.012, 6, 28), lampMat, 0, y1 - 0.02, 0).rotation.x = Math.PI / 2;
-            for (let k = 0; k < bx.panes; k++) {
-                const a = k / bx.panes * Math.PI * 2;
-                const m = add(new THREE.BoxGeometry(r * 0.22, wHi - wLo, 0.03), wallMat, Math.sin(a) * r * 0.985, bx.winY, Math.cos(a) * r * 0.985); m.rotation.y = a;
-            }
-            add(new THREE.CylinderGeometry(0.022, 0.022, y1 - y0, 8), poleMat, 0, (y0 + y1) / 2, 0);                 // Mittelstange
-            add(new THREE.TorusGeometry(r * 0.9, 0.016, 6, 28), poleMat, 0, wLo + 0.02, 0).rotation.x = Math.PI / 2;  // Handlauf ringsum
-        } else {
+        {
             const w = bx.w * 0.94, d = bx.d * 0.985;
             add(new THREE.BoxGeometry(w, 0.02, d), floorMat, 0, y0, 0);
             add(new THREE.BoxGeometry(w, 0.02, d), linerMat, 0, y1, 0);
@@ -181,26 +167,9 @@ export function createSkiRun(deps) {
     };
     const fitCabin = (car) => {
         cabinIn.clear();
+        // Umlauf- und Pendelbahnen: der Bausatz kleidet seine eigene Hülle von innen aus (Cabins3D.js)
+        if (car.mesh.userData.cabinFit) { cabinIn.add(car.mesh.userData.cabinFit({ wall: wallMat, liner: linerMat, floor: floorMat, frame: frameMat, lamp: lampMat, pole: poleMat })); car.mesh.add(cabinIn); return; }
         if (car.mesh.userData.cabinBox) { fitBigCabin(car, car.mesh.userData.cabinBox); return; }
-        const body = car.mesh.children.find(o => o.isMesh && o.geometry);
-        if (!body) return;
-        if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
-        const bb = body.geometry.boundingBox, w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y;
-        const yC = bb.max.y - h * 0.2 - 0.004;                  // Unterkante der Dachhaube
-        const ceil = new THREE.Mesh(new THREE.BoxGeometry(w * 0.95, 0.012, d * 0.95), linerMat);
-        ceil.position.y = yC; cabinIn.add(ceil);
-        for (const sx of [-1, 1]) {
-            const lamp = new THREE.Mesh(new THREE.BoxGeometry(w * 0.06, 0.006, d * 0.6), lampMat);
-            lamp.position.set(sx * w * 0.2, yC - 0.009, 0); cabinIn.add(lamp);
-        }
-        // Rahmen unter der Decke und Brüstung an der Fensterunterkante, ringsum
-        for (const [yy, hh] of [[yC - h * 0.03, h * 0.06], [bb.min.y + h * 0.4 + 0.012, 0.024]]) {
-            for (const sx of [-1, 1]) {
-                const a = new THREE.Mesh(new THREE.BoxGeometry(0.012, hh, d * 0.93), frameMat); a.position.set(sx * w * 0.468, yy, 0); cabinIn.add(a);
-                const b = new THREE.Mesh(new THREE.BoxGeometry(w * 0.93, hh, 0.012), frameMat); b.position.set(0, yy, sx * d * 0.468); cabinIn.add(b);
-            }
-        }
-        car.mesh.add(cabinIn);
     };
 
     // ===== SKISPUREN =====
@@ -863,8 +832,8 @@ export function createSkiRun(deps) {
             if (!ride.car) {
                 ride.wait += dt;
                 // Nur in eine fahrende Anlage steigen: im Bau stehen die Fahrzeuge still (und unsichtbar)
-                let sum = 0;
-                for (const k of ride.model.carriers) sum += k.along || 0;
+                // (EIN Fahrzeug beobachten, nicht die Summe aller: Berg- und Talfahrt heben sich darin genau auf – die Anlage galt als stehend)
+                const sum = ride.model.carriers[0]?.along || 0;
                 if (ride.sum !== undefined && sum !== ride.sum) ride.moving = true;
                 ride.sum = sum;
                 // Pendelbahn: die Kabine steht planmäßig in der Station und ist die halbe Zeit oben – warten, bis sie unten hält
@@ -887,8 +856,10 @@ export function createSkiRun(deps) {
                     const inf = c.info || {}, rows = inf.rows || 1, perRow = Math.ceil((inf.seats || 1) / rows);
                     ride.seat = Math.min((inf.seats || 1) - 1, perRow * (rows - 1) + Math.floor((perRow - 1) / 2));
                     // große Kabine: eine Reihe weiter hinten, dann sieht man auch etwas vom Innenraum
-                    if (c.mesh.userData.cabinBox && rows > 2) ride.seat = Math.max(0, ride.seat - perRow);
-                    mesh.visible = false; lookYaw = 0.3; lookPitch = c.mesh.userData.cabinBox ? -0.03 : -0.1;
+                    const big = c.mesh.userData.cabinBox || c.mesh.userData.bigCabin;
+                    if (big && rows > 2) ride.seat = Math.max(0, ride.seat - perRow);
+                    if (inf.view != null) ride.seat = inf.view;             // Kabinen mit Bänken: hinten sitzen, dann ist der Raum davor zu sehen
+                    mesh.visible = false; lookYaw = 0.22; lookPitch = big ? -0.03 : -0.1;
                     camera.near = 0.05; camera.updateProjectionMatrix();
                 } else { lookYaw = ride.chair ? 0.55 : 0.35; lookPitch = ride.chair ? -0.16 : -0.05; }   // schräg von hinten oben
                 emitT = 0;

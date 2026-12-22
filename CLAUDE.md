@@ -1901,6 +1901,23 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   beidseits des Rundkurses (`b.bia.lap`) und außen an der Strafrunde (`b.bia.pen`), mit Banden und Fahnen; nicht auf Piste, Wasser,
   Bauplatz oder der eigenen Spur. Alle Zuschauer EIN Instanz-Netz. Prüfen: `__mtCam.venue('biathlon', true)`.
 
+## Kabinen aller Seilbahnen (22. Dez. 2026)
+- Wunsch des Nutzers: „weiter mit den Kabinen der Lifte“. Gilt vor den älteren Absätzen zu Gondelkabinen, `CABIN_LOOKS` (Wannen- und Dachhöhe),
+  Pendelbahn-Kabine, `cabinBox`/`fitBigCabin` (nur noch für Züge) und der Großkabine als „Tonne“.
+- `Cabins3D.js`, `makeCabin({ size, kind: 'gondola' | 'mega' | 'tram', look, k, ad })`: EIN Bausatz für 4er-, 6er-, 8er-Kabine, Großkabine und beide
+  Pendelbahnen. Die Hülle (`makeHull`) ist ein abgerundeter Grundriss, dessen Größe von der Höhe abhängt; ALLE Teile (Wand, Glas, Holme, Türen, Dach,
+  Schnee, Innenwand) sind Streifen darauf (`strip(U0, U1, [[Höhe, Abstand] …])`, U = Umfang in acht Abschnitten). Neue Teile ebenso bauen, dann passt
+  nichts daneben. Bänke richten sich nach der Rundung (`chord`).
+- Formen `FORMS`: nostalgie, klassik, modern, ei, panorama, kugel; je Gebiet `form` (dazu `seat`, `stripe`, `zig` = Zackenband) in `CABIN_LOOKS`. Ein
+  neues Level dort eintragen. `pair` färbt jetzt auch Pendelbahn und Großkabine.
+- Je Bahn fünf Materialien (Lack, Metall, matt, Glas, Lampe) plus Nummerntafel; rund 3.000 Dreiecke nah, einfache Fernform. Auch die Großbahn
+  zeichnet ihre Kabinen jetzt als Instanzen (vorher 59 Netze je Kabine), die Pendelbahn hat 18 statt 74 Netze. Kabinennummer: `userData.raw` = Feld der
+  Nummerntafel, steht in der Instanzfarbe; `nearOnly` = fehlt in der Ferne. `isLamp`-Materialien schaltet `attachNightLights`.
+- Mitfahren: `userData.cabinFit(materialien)` kleidet dieselbe Hülle innen aus; `info.view` = Platz des Spielers (hinten, sonst sieht man nur die
+  Rückenlehne), `info.eye` = Augenhöhe. Haltestangen nie in die Mitte stellen.
+- Behoben: ob eine Anlage läuft, prüfte `stepRide` an der Summe aller Positionen – bei gerader Kabinenzahl ist die immer gleich, es gab nur die
+  Ersatzfahrt am Hang. Jetzt zählt EIN Fahrzeug.
+
 ## Häuser, Stationen, Felsrippen je Gebiet (22. Dez. 2026)
 - Wunsch des Nutzers: „Lifte und Häuser verbessern! Paar mehr Kanten und Felsen ok, je nach Level“. Gilt vor den älteren Absätzen zu `dressHouse`,
   Hotels, Gasthäusern, `makePrismRoof`, `stationHouse` und `buildHall`.
