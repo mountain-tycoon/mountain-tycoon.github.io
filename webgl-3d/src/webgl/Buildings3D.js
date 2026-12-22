@@ -6,6 +6,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { surface } from './Surface3D.js';
+import { makeStation } from './Station3D.js';
+import { setHouseLook, houseLook, setHouseDay, buildChalet, buildHotel, buildGasthaus, buildRoof } from './Houses3D.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ===== SEILKURVE ALS TABELLE =====
@@ -115,32 +117,33 @@ const MAST_MATS = {
 // ===== BAHN-DESIGN JE GEBIET =====
 // Jedes Gebiet hat seine eigene Bauart: Metall der Stützen (verzinkt, gebürsteter Edelstahl, Lack, wetterfester Stahl …),
 // Form des Mastes (`n` = Kanten: 14 rund, 8/6 gekantet, 4 Kastenprofil), Stationsdach, Tragwerk, Geländer, Markierung.
+// `hall` = Dachform der Stationen (Station3D.js).
 // Je Eintrag [Farbe, Rauheit, Metallanteil, Muster aus Surface3D, Stärke der Spiegelung].
 // Ein neues Level hier eintragen, sonst gilt `_default`.
 const LIFT_LOOKS = {
-    _default:      { n: 14, steel: [0xb4bcc4, 0.42, 0.75, 'galv', 0.7], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe6eaee, 0.4, 0.35, 'paint', 0.5], frame: [0xb4bcc4, 0.4, 0.75, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
+    _default:      { hall: 'arch', n: 14, steel: [0xb4bcc4, 0.42, 0.75, 'galv', 0.7], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe6eaee, 0.4, 0.35, 'paint', 0.5], frame: [0xb4bcc4, 0.4, 0.75, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
     // Schwarzwald: Nostalgie – moosgrün lackiert, Kupferdach mit Patina, cremefarbene Paneele
-    mittelgebirge: { n: 14, tint: 0xd9a441, steel: [0x3f5d49, 0.46, 0.3, 'paint', 0.45], dark: [0x23302a, 0.5, 0.5, 'paint', 0.4], shell: [0x6fa890, 0.62, 0.45, 'corten', 0.35], frame: [0x34503f, 0.46, 0.3, 'paint', 0.45], panel: [0xece4cf, 0.55, 0.1, 'paint', 0.3], rail: [0x2b3a31, 0.45, 0.5, 'paint', 0.4], mark: 0xf1ead8, band: 0xf1ead8 },
+    mittelgebirge: { hall: 'gable', n: 14, tint: 0xd9a441, steel: [0x3f5d49, 0.46, 0.3, 'paint', 0.45], dark: [0x23302a, 0.5, 0.5, 'paint', 0.4], shell: [0x6fa890, 0.62, 0.45, 'corten', 0.35], frame: [0x34503f, 0.46, 0.3, 'paint', 0.45], panel: [0xece4cf, 0.55, 0.1, 'paint', 0.3], rail: [0x2b3a31, 0.45, 0.5, 'paint', 0.4], mark: 0xf1ead8, band: 0xf1ead8 },
     // Alpenvorland: klassisch feuerverzinkt mit Zinkblumen
-    vorland:       { n: 14, steel: [0xb7bfc7, 0.40, 0.8, 'galv', 0.75], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe9edf1, 0.38, 0.3, 'paint', 0.5], frame: [0xb7bfc7, 0.4, 0.8, 'galv', 0.75], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0x2f7fd0 },
+    vorland:       { hall: 'arch', n: 14, steel: [0xb7bfc7, 0.40, 0.8, 'galv', 0.75], dark: [0x2c3138, 0.5, 0.6, 'paint', 0.4], shell: [0xe9edf1, 0.38, 0.3, 'paint', 0.5], frame: [0xb7bfc7, 0.4, 0.8, 'galv', 0.75], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0x2f7fd0 },
     // Wallis: gebürsteter Edelstahl, Aluminiumdach, rote Markierung
-    schweiz:       { n: 14, steel: [0xcfd5da, 0.26, 0.95, 'brushed', 1.0], dark: [0x3a4048, 0.35, 0.8, 'brushed', 0.7], shell: [0xd3d9df, 0.30, 0.9, 'brushed', 0.9], frame: [0xcfd5da, 0.26, 0.95, 'brushed', 1.0], panel: [0xf2f4f6, 0.4, 0.15, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd81e2c, band: 0xd81e2c },
+    schweiz:       { hall: 'glass', n: 14, steel: [0xcfd5da, 0.26, 0.95, 'brushed', 1.0], dark: [0x3a4048, 0.35, 0.8, 'brushed', 0.7], shell: [0xd3d9df, 0.30, 0.9, 'brushed', 0.9], frame: [0xcfd5da, 0.26, 0.95, 'brushed', 1.0], panel: [0xf2f4f6, 0.4, 0.15, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd81e2c, band: 0xd81e2c },
     // Savoyen: weiß lackierte Sechskantmasten, marineblaues Dach
-    frankreich:    { n: 6, steel: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], dark: [0x1c2c4a, 0.45, 0.5, 'paint', 0.4], shell: [0x1f3f77, 0.32, 0.45, 'paint', 0.6], frame: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], panel: [0xf4f5f7, 0.45, 0.1, 'paint', 0.35], rail: [0xc5ccd4, 0.3, 0.9, 'brushed', 0.8], mark: 0x1f4fa8, band: 0xd81e2c },
+    frankreich:    { hall: 'wing', n: 6, steel: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], dark: [0x1c2c4a, 0.45, 0.5, 'paint', 0.4], shell: [0x1f3f77, 0.32, 0.45, 'paint', 0.6], frame: [0xeef1f4, 0.34, 0.25, 'paint', 0.55], panel: [0xf4f5f7, 0.45, 0.1, 'paint', 0.35], rail: [0xc5ccd4, 0.3, 0.9, 'brushed', 0.8], mark: 0x1f4fa8, band: 0xd81e2c },
     // Tirol: verzinkt, dunkles Zinkblechdach
-    alpen:         { n: 14, tint: 0xf59a1c, steel: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], dark: [0x262b32, 0.5, 0.6, 'paint', 0.4], shell: [0x49525c, 0.36, 0.8, 'brushed', 0.6], frame: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
+    alpen:         { hall: 'wing', n: 14, tint: 0xf59a1c, steel: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], dark: [0x262b32, 0.5, 0.6, 'paint', 0.4], shell: [0x49525c, 0.36, 0.8, 'brushed', 0.6], frame: [0xa9b2ba, 0.44, 0.78, 'galv', 0.7], panel: [0xdfe4ea, 0.5, 0.2, 'paint', 0.4], rail: [0x8d97a2, 0.35, 0.85, 'brushed', 0.7], mark: 0xd4362c },
     // Dolomiten: anthrazit pulverbeschichtet, achtkantig, helles Dach
-    italien:       { n: 8, tint: 0x59636e, steel: [0x363c45, 0.40, 0.55, 'paint', 0.6], dark: [0x1d2127, 0.45, 0.6, 'paint', 0.45], shell: [0xf1f2f4, 0.34, 0.3, 'paint', 0.55], frame: [0x363c45, 0.4, 0.55, 'paint', 0.6], panel: [0xeceae4, 0.5, 0.1, 'paint', 0.35], rail: [0xb9c1c9, 0.28, 0.9, 'brushed', 0.85], mark: 0x1e9a5a, band: 0xd62f2f },
+    italien:       { hall: 'flat', n: 8, tint: 0x59636e, steel: [0x363c45, 0.40, 0.55, 'paint', 0.6], dark: [0x1d2127, 0.45, 0.6, 'paint', 0.45], shell: [0xf1f2f4, 0.34, 0.3, 'paint', 0.55], frame: [0x363c45, 0.4, 0.55, 'paint', 0.6], panel: [0xeceae4, 0.5, 0.1, 'paint', 0.35], rail: [0xb9c1c9, 0.28, 0.9, 'brushed', 0.85], mark: 0x1e9a5a, band: 0xd62f2f },
     // Norwegen: wetterfester Stahl als Kastenprofil, schwarzes Dach
-    norwegen:      { n: 4, tint: 0x4b5563, steel: [0x9a5632, 0.78, 0.4, 'corten', 0.25], dark: [0x1f2226, 0.55, 0.5, 'paint', 0.35], shell: [0x24282d, 0.42, 0.6, 'brushed', 0.5], frame: [0x8f4f2e, 0.78, 0.4, 'corten', 0.25], panel: [0x2c3035, 0.55, 0.3, 'paint', 0.35], rail: [0x30353b, 0.4, 0.7, 'brushed', 0.5], mark: 0xf4f5f7 },
+    norwegen:      { hall: 'flat', n: 4, tint: 0x4b5563, steel: [0x9a5632, 0.78, 0.4, 'corten', 0.25], dark: [0x1f2226, 0.55, 0.5, 'paint', 0.35], shell: [0x24282d, 0.42, 0.6, 'brushed', 0.5], frame: [0x8f4f2e, 0.78, 0.4, 'corten', 0.25], panel: [0x2c3035, 0.55, 0.3, 'paint', 0.35], rail: [0x30353b, 0.4, 0.7, 'brushed', 0.5], mark: 0xf4f5f7 },
     // Rocky Mountains: mattschwarz, achtkantig, Dach aus rostigem Stahl, orange Markierung
-    rockies:       { n: 8, tint: 0xe06a1c, steel: [0x22262c, 0.48, 0.6, 'paint', 0.5], dark: [0x14171b, 0.5, 0.6, 'paint', 0.4], shell: [0x8a4d2c, 0.75, 0.4, 'corten', 0.25], frame: [0x22262c, 0.48, 0.6, 'paint', 0.5], panel: [0x3a3f46, 0.55, 0.3, 'paint', 0.35], rail: [0x565d66, 0.38, 0.8, 'brushed', 0.6], mark: 0xe06a1c, band: 0xe06a1c },
+    rockies:       { hall: 'gable', n: 8, tint: 0xe06a1c, steel: [0x22262c, 0.48, 0.6, 'paint', 0.5], dark: [0x14171b, 0.5, 0.6, 'paint', 0.4], shell: [0x8a4d2c, 0.75, 0.4, 'corten', 0.25], frame: [0x22262c, 0.48, 0.6, 'paint', 0.5], panel: [0x3a3f46, 0.55, 0.3, 'paint', 0.35], rail: [0x565d66, 0.38, 0.8, 'brushed', 0.6], mark: 0xe06a1c, band: 0xe06a1c },
     // Kanada: tannengrün lackiert, verzinktes Dach
-    kanada:        { n: 14, tint: 0x9fb7c9, steel: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], dark: [0x15241c, 0.5, 0.5, 'paint', 0.4], shell: [0xb7bfc7, 0.42, 0.8, 'galv', 0.7], frame: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], panel: [0xeef1f5, 0.5, 0.1, 'paint', 0.35], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0xc8102e, band: 0xf4f5f7 },
+    kanada:        { hall: 'gable', n: 14, tint: 0x9fb7c9, steel: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], dark: [0x15241c, 0.5, 0.5, 'paint', 0.4], shell: [0xb7bfc7, 0.42, 0.8, 'galv', 0.7], frame: [0x1f4a36, 0.42, 0.35, 'paint', 0.5], panel: [0xeef1f5, 0.5, 0.1, 'paint', 0.35], rail: [0x9aa4ae, 0.35, 0.85, 'brushed', 0.7], mark: 0xc8102e, band: 0xf4f5f7 },
     // Anden: verwittert verzinkt, sechskantig, terrakottafarbenes Dach, türkise Markierung
-    anden:         { n: 6, tint: 0x2fb3a8, steel: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], dark: [0x2c3138, 0.55, 0.5, 'paint', 0.35], shell: [0xb5532f, 0.5, 0.25, 'paint', 0.4], frame: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], panel: [0xf1ead8, 0.55, 0.1, 'paint', 0.3], rail: [0x0e8f8a, 0.42, 0.4, 'paint', 0.45], mark: 0x0e8f8a, band: 0xf2a900 },
+    anden:         { hall: 'arch', n: 6, tint: 0x2fb3a8, steel: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], dark: [0x2c3138, 0.55, 0.5, 'paint', 0.35], shell: [0xb5532f, 0.5, 0.25, 'paint', 0.4], frame: [0x9aa3a8, 0.56, 0.7, 'galv', 0.55], panel: [0xf1ead8, 0.55, 0.1, 'paint', 0.3], rail: [0x0e8f8a, 0.42, 0.4, 'paint', 0.45], mark: 0x0e8f8a, band: 0xf2a900 },
     // Japan: hochglänzend weiß, zinnoberrotes Dach, Edelstahl-Geländer
-    japan:         { n: 14, tint: 0xd94a5a, steel: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], dark: [0x2a2d33, 0.4, 0.7, 'brushed', 0.5], shell: [0xc8321f, 0.26, 0.4, 'paint', 0.7], frame: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], panel: [0xf4f5f7, 0.4, 0.1, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd4213a, band: 0xd4213a },
+    japan:         { hall: 'gable', n: 14, tint: 0xd94a5a, steel: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], dark: [0x2a2d33, 0.4, 0.7, 'brushed', 0.5], shell: [0xc8321f, 0.26, 0.4, 'paint', 0.7], frame: [0xf3f5f7, 0.24, 0.3, 'paint', 0.7], panel: [0xf4f5f7, 0.4, 0.1, 'paint', 0.4], rail: [0xd6dbe0, 0.22, 0.95, 'brushed', 1.0], mark: 0xd4213a, band: 0xd4213a },
 };
 // Spiegelung: die Szene reicht ihre Umgebungskarte herein (`setLiftEnv`); `shine` hängt sie an ein Material.
 let LIFT_ENV = null;
@@ -149,15 +152,16 @@ let LIFT_DAY = 1;
 export const shine = (m, k = 0.5) => { m.userData.env = k; SHINY.add(m); if (LIFT_ENV) { m.envMap = LIFT_ENV; m.envMapIntensity = k * LIFT_DAY; m.needsUpdate = true; } return m; };
 export function setLiftEnv(tex) { LIFT_ENV = tex; for (const m of SHINY) { m.envMap = tex; m.envMapIntensity = m.userData.env * LIFT_DAY; m.needsUpdate = true; } }
 /** Helligkeit der Spiegelung (1 = Tag): die Umgebungskarte zeigt einen Taghimmel, nachts muss sie gedimmt werden. */
-export function setLiftDay(k) { if (Math.abs(k - LIFT_DAY) < 0.01) return; LIFT_DAY = k; for (const m of SHINY) if (m.envMap) m.envMapIntensity = m.userData.env * k; }
+export function setLiftDay(k) { if (Math.abs(k - LIFT_DAY) < 0.01) return; LIFT_DAY = k; setHouseDay(k); for (const m of SHINY) if (m.envMap) m.envMapIntensity = m.userData.env * k; }
 const lookMat = ([color, roughness, metalness, kind, env], extra = {}) =>
     shine(surface(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }), kind), env);
 // Materialien des laufenden Designs: `shell` Stationsdach, `frame` Tragwerk der Station und Sesselrahmen, `band` Zierring am Mast,
 // `panel` Paneele, `rail` Geländer
 const LIFT = { n: 14, shell: null, frame: null, frameMove: null, band: null, panel: null, rail: null, bubble: null };
-/** Stellt das Bahn-Design eines Gebiets ein (vor dem Bau der ersten Bahn aufrufen). */
+/** Stellt das Design eines Gebiets ein – Bahnen und Häuser (vor dem ersten Bau aufrufen). */
 export function setLiftLook(levelId) {
     const L = LIFT_LOOKS[levelId] || LIFT_LOOKS._default;
+    setHouseLook(levelId, shine);
     for (const m of [MAST_MATS.steel, MAST_MATS.dark, LIFT.panel, LIFT.rail, LIFT.shell, LIFT.frame, LIFT.band]) if (m) { SHINY.delete(m); m.dispose(); }
     MAST_MATS.steel = lookMat(L.steel); MAST_MATS.dark = lookMat(L.dark);
     MAST_MATS.red.color.setHex(L.mark);
@@ -167,7 +171,10 @@ export function setLiftLook(levelId) {
     if (LIFT.frameMove) { SHINY.delete(LIFT.frameMove); LIFT.frameMove.dispose(); }
     LIFT.frameMove = shine(new THREE.MeshStandardMaterial({ color: L.frame[0], roughness: L.frame[1], metalness: L.frame[2] }), L.frame[4]);
     LIFT.band = L.band != null ? lookMat([L.band, 0.4, 0.3, 'paint', 0.5]) : null;
-    LIFT.n = L.n;
+    LIFT.n = L.n; LIFT.hall = L.hall || 'arch';
+    // Betriebsgebäude (Kassen, Skischule, Werkstatt …) nehmen Holz und Dachfarbe des Gebiets an
+    const HL = houseLook(), plain = HL.up[1] === 'plaster';
+    M.wood.color.setHex(plain ? (levelId === 'japan' ? 0x6a4a34 : 0x9a6a42) : HL.up[0]); M.woodDark.color.setHex(HL.balc === 'white' ? 0x5a2a22 : HL.trim); M.roof.color.setHex(HL.roof[0]);
     // Haube der Sessel: getöntes Glas, Tönung je Gebiet (`tint`)
     if (LIFT.bubble) { SHINY.delete(LIFT.bubble); LIFT.bubble.dispose(); }
     LIFT.bubble = shine(new THREE.MeshStandardMaterial({ color: L.tint ?? 0x6aa9cf, roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.36,
@@ -224,51 +231,6 @@ function makeChimneySmoke(x, y, z) {
     return { pts, update };
 }
 
-const DRESS = {
-    plaster: new THREE.MeshStandardMaterial({ color: 0xf1ebdf, roughness: 0.9 }),
-    frame: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.8 }),
-    shutter: new THREE.MeshStandardMaterial({ color: 0x2f5d43, roughness: 0.85 }),
-    beam: new THREE.MeshStandardMaterial({ color: 0x3f2c1e, roughness: 0.9 }),
-};
-surface(DRESS.plaster, 'plaster');
-/**
- * Fassaden-Ausstattung für Hütten, Hotels und Gasthäuser, die sonst nur vorn gestaltet sind: Seiten und Rückwand
- * bekommen ein verputztes Erdgeschoss, Eckbalken und Fenster mit Rahmen, Läden und verschneitem Sims.
- * w, d = Grundfläche des Baukörpers, y0 = Unterkante, h = Höhe; rows = Fensterhöhen (Mitte) je Geschoss.
- */
-function dressHouse(g, w, d, y0, h, opt = {}) {
-    const rows = opt.rows || [y0 + h * 0.5], hg = opt.plasterH ?? Math.min(h * 0.46, 1.15);
-    const box = (mat, bw, bh, bd, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(x, y, z); g.add(m); return m; };
-    if (opt.plaster !== false) {
-        for (const sx of [-1, 1]) box(DRESS.plaster, 0.05, hg, d + 0.04, sx * (w / 2 + 0.005), y0 + hg / 2, 0);
-        box(DRESS.plaster, w + 0.06, hg, 0.05, 0, y0 + hg / 2, -d / 2 - 0.005);
-        box(DRESS.beam, w + 0.1, 0.07, 0.07, 0, y0 + hg, -d / 2 - 0.01);
-        for (const sx of [-1, 1]) box(DRESS.beam, 0.07, 0.07, d + 0.08, sx * (w / 2 + 0.01), y0 + hg, 0);
-    }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(DRESS.beam, 0.1, h, 0.1, sx * (w / 2 + 0.005), y0 + h / 2, sz * (d / 2 + 0.005));
-    const ww = opt.ww ?? 0.42, wh = opt.wh ?? 0.5;
-    const win = (x, y, z, side) => {
-        // side: 'x+' | 'x-' | 'z-'  → Fenster zeigt nach außen
-        const along = side === 'z-' ? 'x' : 'z', out = side === 'x+' ? 1 : -1;
-        const mk = (mat, a, bh, t, off, dy = 0, da = 0) => (along === 'x'
-            ? box(mat, a, bh, t, x + da, y + dy, z - off)
-            : box(mat, t, bh, a, x + out * off, y + dy, z + da));
-        mk(DRESS.frame, ww + 0.1, wh + 0.1, 0.04, 0.03);
-        mk(M.winGlow, ww, wh, 0.04, 0.045);
-        mk(DRESS.frame, 0.03, wh, 0.04, 0.05);
-        for (const sd of [-1, 1]) mk(DRESS.shutter, ww * 0.46, wh + 0.06, 0.035, 0.04, 0, sd * (ww * 0.75 + 0.05));
-        mk(M.snow, ww + 0.16, 0.05, 0.1, 0.07, -wh / 2 - 0.06);
-    };
-    const nSide = opt.nSide ?? Math.max(1, Math.round(d / 1.3)), nBack = opt.nBack ?? Math.max(2, Math.round(w / 1.3));
-    for (const y of rows) {
-        for (let k = 0; k < nSide; k++) {
-            const z = ((k + 0.5) / nSide - 0.5) * d * 0.82;
-            win(w / 2, y, z, 'x+'); win(-w / 2, y, z, 'x-');
-        }
-        if (opt.back !== false) for (let k = 0; k < nBack; k++) win(((k + 0.5) / nBack - 0.5) * w * 0.84, y, -d / 2, 'z-');
-    }
-}
-
 function addWindows(group, w, d, h, y0) {
     // vier Fenster vorne + hinten, warm leuchtend
     const wg = new THREE.PlaneGeometry(0.5, 0.6);
@@ -283,125 +245,30 @@ function addWindows(group, w, d, h, y0) {
     }
 }
 
-/**
- * Chalet / Hütte: Steinsockel + Holzkörper + verschneites Giebeldach.
- * size: {w, d} Grundfläche, floors: Stockwerke
- */
-export function makeChalet(size = { w: 2.4, d: 2 }, floors = 1) {
-    const g = new THREE.Group();
-    const { w, d } = size;
-    const bodyH = 1.1 * floors;
-
-    // Steinsockel
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.35, d + 0.1), M.stone);
-    sock.position.y = 0.175; sock.castShadow = sock.receiveShadow = true;
-    g.add(sock);
-
-    // Holzkörper
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), M.wood);
-    body.position.y = 0.35 + bodyH / 2; body.castShadow = body.receiveShadow = true;
-    g.add(body);
-    addWindows(g, w, d, bodyH, 0.35);
-    dressHouse(g, w, d, 0.35, bodyH, { back: false, rows: floors > 1 ? [0.35 + bodyH * 0.27, 0.35 + bodyH * 0.74] : [0.35 + bodyH * 0.5], plasterH: floors > 1 ? bodyH * 0.5 : bodyH * 0.42, wh: 0.42 });
-
-    // Giebeldach (Prisma) + Schneeauflage
-    const roofH = 0.8;
-    const roofGeo = new THREE.CylinderGeometry(0.001, d * 0.72, roofH, 3, 1);
-    roofGeo.rotateY(Math.PI / 2); // First entlang x
-    const roof = new THREE.Mesh(roofGeo, M.roof);
-    roof.scale.set(1, 1, (w + 0.5) / (d * 0.72 * Math.sqrt(3)) * 1.0);
-    roof.position.y = 0.35 + bodyH + roofH / 2;
-    roof.rotation.z = 0;
-    roof.castShadow = true;
-    // einfacher: eigenes Prisma bauen
-    g.remove(roof);
-    const rp = makePrismRoof(w + 0.5, d + 0.4, roofH);
-    rp.position.y = 0.35 + bodyH;
-    g.add(rp);
-    // ===== Alpine Details: Balkon, Blumenkästen, Kamin, Wetterfahne, Laterne =====
-    const balcY = 0.35 + bodyH * 0.62;
-    const balc = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.08, 0.42), M.woodDark);
-    balc.position.set(0, balcY, d / 2 + 0.2); g.add(balc);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.05, 0.05), M.woodDark);
-    rail.position.set(0, balcY + 0.38, d / 2 + 0.38); g.add(rail);
-    const nBar = Math.max(4, Math.round(w * 2.5));
-    for (let i = 0; i <= nBar; i++) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.36, 0.035), M.woodDark);
-        bar.position.set(-(w + 0.3) / 2 + (w + 0.3) * i / nBar, balcY + 0.2, d / 2 + 0.38); g.add(bar);
-    }
-    // Blumenkästen am Balkon (rote Geranien)
-    for (const bx of [-w * 0.28, w * 0.28]) {
-        const box = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 0.12, 0.16), M.woodDark);
-        box.position.set(bx, balcY + 0.12, d / 2 + 0.44); g.add(box);
-        for (let f = 0; f < 3; f++) {
-            const fl = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6),
-                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.8 }));
-            fl.position.set(bx - w * 0.1 + f * w * 0.1, balcY + 0.21, d / 2 + 0.44); g.add(fl);
-        }
-    }
-    // Steinkamin mit Rauchfang
-    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 0.3), M.stone);
-    chim.position.set(w * 0.3, 0.35 + bodyH + roofH * 0.55, -d * 0.2); chim.castShadow = true; g.add(chim);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.07, 0.4), M.stone);
-    cap.position.set(w * 0.3, 0.35 + bodyH + roofH * 0.55 + 0.48, -d * 0.2); g.add(cap);
-    // Wetterfahne auf dem First
-    const vane = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), M.metal);
-    vane.position.set(-w * 0.25, 0.35 + bodyH + roofH + 0.25, 0); g.add(vane);
-    const vaneFlag = makeFlagCloth(0.24, 0.14, { color: 0x1f2937, seg: 8 });
-    vaneFlag.position.set(-w * 0.25, 0.35 + bodyH + roofH + 0.42, 0); g.add(vaneFlag);
-    // Laterne neben der Tür
-    const lampPost = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), M.metal);
-    lampPost.position.set(-w * 0.34, 0.35 + bodyH * 0.62, d / 2 + 0.1); g.add(lampPost);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), M.winGlow);
-    lamp.position.set(-w * 0.34, 0.35 + bodyH * 0.62, d / 2 + 0.22); g.add(lamp);
-    // Brennholzstapel an der Seitenwand
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
-        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.5, 7), r % 2 ? M.wood : M.woodDark);
-        log.rotation.z = Math.PI / 2;
-        log.position.set(-(w / 2 + 0.3), 0.4 + r * 0.12, -d * 0.2 + c * 0.12); g.add(log);
-    }
-
-    // Kamin + aufsteigender Rauch
-    const chY = 0.35 + bodyH + roofH * 0.7;
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.7, 0.3), M.stone);
-    chimney.position.set(w * 0.28, chY, 0);
-    chimney.castShadow = true;
-    g.add(chimney);
-    const smoke = makeChimneySmoke(w * 0.28, chY + 0.5, 0);
-    g.add(smoke.pts);
-    g.userData.update = smoke.update;
-
-    g.userData.footprintY = 0.35 + bodyH + roofH;
+// ===== HÜTTEN, HOTELS, GASTHÄUSER =====
+// Die Häuser selbst baut Houses3D.js (Baustil je Gebiet); hier kommen Rauch, Schriftzug, Fahnen und Belegungstafel dazu.
+let _houseN = 0;
+/** Schriftzug: eine Textur je Text und Farbe. */
+const SIGN_TEX = new Map();
+function houseSign(g, s, text, fg = '#f7ead0', bg = '#3a2417') {
+    if (!s) return;
+    let m = SIGN_TEX.get(text);
+    if (!m) { const map = makeLabelTexture(text, fg, bg); m = new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.7 }); SIGN_TEX.set(text, m); }
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), m); q.position.set(s.x, s.y, s.z); g.add(q);
+}
+function finishHouse(h, text) {
+    const g = h.group;
+    houseSign(g, h.sign, text);
+    for (const [x, y, z] of h.flags || []) { const f = makeFlagPole(2.2, { country: _levelCountry, w: 0.6, h: 0.38 }); f.position.set(x, y, z); g.add(f); }
+    if (h.smoke) { const sm = makeChimneySmoke(...h.smoke); g.add(sm.pts); g.userData.update = sm.update; }
+    g.userData.footprintY = h.top;
     return g;
 }
+/** Chalet / Hütte. size: {w, d}, floors: Stockwerke (die Größe wählt nur noch zwischen kleiner und großer Hütte). */
+export function makeChalet(size = { w: 2.4, d: 2 }, floors = 1) { return finishHouse(buildChalet(floors > 1 || size.w > 3 ? 'large' : 'small', ++_houseN)); }
 
-// Giebeldach als Prisma mit Schnee-Oberseite
-function makePrismRoof(w, d, h) {
-    const grp = new THREE.Group();
-    const shape = new THREE.Shape();
-    shape.moveTo(-d / 2, 0);
-    shape.lineTo(d / 2, 0);
-    shape.lineTo(0, h);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
-    geo.translate(0, 0, -w / 2);
-    geo.rotateY(Math.PI / 2);
-    const roof = new THREE.Mesh(geo, M.roof);
-    roof.castShadow = true;
-    grp.add(roof);
-    // Schnee: je Dachseite eine Decke, die der Neigung folgt, an der Traufe ein Wulst, dazu die Firstkappe.
-    // (Früher ein gestauchtes Prisma – das lag fast ganz IM Dach und war nur als heller Rand zu sehen.)
-    const a = Math.atan2(h, d / 2), sl = Math.hypot(h, d / 2), th = 0.1;
-    for (const sz of [-1, 1]) {
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, th, sl * 0.95), M.snow);
-        slab.position.set(0, h / 2 + Math.cos(a) * th * 0.5, sz * (d / 4 + Math.sin(a) * th * 0.5)); slab.rotation.x = sz * a; grp.add(slab);
-        const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, th * 1.5, 0.16), M.snow);
-        lip.position.set(0, 0.07, sz * (d / 2 - 0.02)); lip.rotation.x = sz * a; grp.add(lip);
-    }
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.12, 0.3), M.snow);
-    cap.position.y = h + 0.03; grp.add(cap);
-    return grp;
-}
+/** Satteldach für Betriebsgebäude (w × d samt Überstand, First entlang x) in der Art des Gebiets. */
+function makePrismRoof(w, d, h) { return buildRoof(w, d, h); }
 
 /** Großes Hotel: mehrstöckiger Bau mit Balkonreihen + Giebeldach. */
 /** Hotelklassen aus dem 2D: Budget / Mittelklasse / Luxus. */
@@ -414,159 +281,7 @@ function makePrismRoof(w, d, h) {
  * `HOTEL_BEDS` (siehe unten) hält die zugehörigen Bettenzahlen.
  */
 export function makeHotelClass(cls = 'mid') {
-    const floors = { pension: 2, budget: 3, standard: 4, mid: 5, resort: 6, luxury: 7 }[cls] ?? 4;
-    const g = makeHotel(floors);
-    const gold  = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.32, metalness: 0.65 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x8fb4cc, roughness: 0.12, metalness: 0.4,
-        transparent: true, opacity: 0.55, side: THREE.DoubleSide });
-    glass.userData.isWindow = true;
-    const warmGlow = new THREE.MeshStandardMaterial({ color: 0xffe0a3, emissive: 0xffb347, emissiveIntensity: 1.0 });
-    const carpet = new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.85 });
-    const stoneL = new THREE.MeshStandardMaterial({ color: 0xd6d2c8, roughness: 0.82 });
-    const woodD  = new THREE.MeshStandardMaterial({ color: 0x6b4a30, roughness: 0.8 });
-
-    /** Reihe kleiner Balkone an einer Fassadenseite. */
-    const balconies = (n, y0, dy, zSign, width) => {
-        for (let f = 0; f < n; f++) {
-            const y = y0 + f * dy;
-            const slab = new THREE.Mesh(new THREE.BoxGeometry(width, 0.09, 0.55), stoneL);
-            slab.position.set(0, y, zSign * 1.75); g.add(slab);
-            for (const hy of [0.16, 0.34]) {
-                const rail = new THREE.Mesh(new THREE.BoxGeometry(width, 0.045, 0.045), M.metal);
-                rail.position.set(0, y + hy, zSign * 2.0); g.add(rail);
-            }
-            // Blumenkästen
-            for (let k = -1; k <= 1; k++) {
-                const box = new THREE.Mesh(new THREE.BoxGeometry(width * 0.24, 0.13, 0.16), woodD);
-                box.position.set(k * width * 0.3, y + 0.1, zSign * 1.98); g.add(box);
-                const bloom = new THREE.Mesh(new THREE.BoxGeometry(width * 0.22, 0.09, 0.13),
-                    new THREE.MeshStandardMaterial({ color: 0xd7484f, roughness: 0.85 }));
-                bloom.position.set(k * width * 0.3, y + 0.20, zSign * 1.98); g.add(bloom);
-            }
-        }
-    };
-
-    if (cls === 'pension') {
-        // Umgebautes Wohnhaus: klein, breiter als hoch, Holzbalkon, Gaststube
-        g.scale.set(0.72, 0.66, 0.78);
-        const shed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 1.6), M.wood);
-        shed.position.set(2.6, 0.95, -0.4); shed.castShadow = true; g.add(shed);
-        const shedRoof = makePrismRoof(2.5, 1.8, 0.55);
-        shedRoof.position.set(2.6, 1.5, -0.4); g.add(shedRoof);
-        // Holzbalkon über die ganze Front
-        const bal = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.1, 0.7), woodD);
-        bal.position.set(0, 2.05, 1.75); g.add(bal);
-        for (let k = 0; k < 11; k++) {
-            const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), woodD);
-            bar.position.set(-2.0 + k * 0.4, 2.28, 2.05); g.add(bar);
-        }
-        // Gartenzaun und zwei Bänke
-        for (let k = 0; k < 9; k++) {
-            const pk = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.07), woodD);
-            pk.position.set(-2.4 + k * 0.6, 0.45, 2.9); g.add(pk);
-        }
-    } else if (cls === 'budget') {
-        // Zweckbau: flach, nüchtern, aber mit Vordach und Leuchtreklame
-        g.scale.set(0.9, 0.85, 0.92);
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 1.1), stoneL);
-        canopy.position.set(0, 1.35, 1.95); g.add(canopy);
-        for (const sx of [-1.2, 1.2]) {
-            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.3, 8), M.metal);
-            col.position.set(sx, 0.72, 2.35); g.add(col);
-        }
-        balconies(2, 2.0, 1.0, 1, 3.4);
-    } else if (cls === 'standard') {
-        // Klassisches Alpenhotel: Balkonreihen, Erker, Wintergarten
-        g.scale.set(1.0, 1.0, 1.0);
-        balconies(3, 1.7, 1.0, 1, 3.6);
-        const erker = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.6, 8), M.wood);
-        erker.position.set(-2.0, 1.7, 1.2); erker.castShadow = true; g.add(erker);
-        const erkerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.7, 8), M.cabinR);
-        erkerRoof.position.set(-2.0, 3.2, 1.2); g.add(erkerRoof);
-        const winterG = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 1.4), glass);
-        winterG.position.set(1.5, 0.95, 2.1); g.add(winterG);
-    } else if (cls === 'mid') {
-        // Vier-Sterne-Haus: Seitenflügel, Glasfoyer, Terrasse mit Schirmen
-        g.scale.set(1.1, 1.12, 1.05);
-        for (const sx of [-1, 1]) {
-            const wing = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.8, 2.6), M.wood);
-            wing.position.set(sx * 2.7, 1.8, -0.2); wing.castShadow = true; g.add(wing);
-            const wr = makePrismRoof(2.1, 2.9, 0.85);
-            wr.position.set(sx * 2.7, 3.2, -0.2); g.add(wr);
-        }
-        const foyer = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 1.5), glass);
-        foyer.position.set(0, 1.25, 2.1); g.add(foyer);
-        balconies(3, 2.3, 1.0, 1, 3.6);
-        // Terrasse mit Sonnenschirmen
-        const terr = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, 2.2), stoneL);
-        terr.position.set(0, 0.45, 3.4); g.add(terr);
-        for (const sx of [-1.6, 0, 1.6]) {
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), M.metal);
-            pole.position.set(sx, 1.0, 3.4); g.add(pole);
-            const shade = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.32, 8),
-                new THREE.MeshStandardMaterial({ color: 0xe7dfd0, roughness: 0.9 }));
-            shade.position.set(sx, 1.6, 3.4); g.add(shade);
-        }
-    } else if (cls === 'resort') {
-        // Großes Resort: zwei versetzte Baukörper, Verbindungsbrücke, Pool
-        g.scale.set(1.18, 1.2, 1.12);
-        const annex = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.4, 2.6), M.wood);
-        annex.position.set(3.6, 2.1, -1.0); annex.castShadow = true; g.add(annex);
-        const ar = makePrismRoof(3.6, 3.0, 1.0);
-        ar.position.set(3.6, 3.8, -1.0); g.add(ar);
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.1), glass);
-        bridge.position.set(2.2, 2.4, -0.6); g.add(bridge);
-        balconies(4, 1.9, 1.0, 1, 3.6);
-        // Beheizter Aussenpool mit Beckenrand
-        const pool = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.12, 1.7),
-            new THREE.MeshStandardMaterial({ color: 0x2f9fd6, roughness: 0.12, metalness: 0.25,
-                transparent: true, opacity: 0.85 }));
-        pool.position.set(-1.6, 0.5, 3.3); g.add(pool);
-        const rim = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 2.1), stoneL);
-        rim.position.set(-1.6, 0.44, 3.3); g.add(rim);
-        for (let k = 0; k < 4; k++) {
-            const bed = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 1.0),
-                new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.9 }));
-            bed.position.set(0.6 + k * 0.62, 0.58, 3.3); bed.rotation.z = -0.12; g.add(bed);
-        }
-    } else if (cls === 'luxury') {
-        // Grandhotel: Portal mit Säulen, Turm, Dachterrasse, Fahnen
-        g.scale.set(1.3, 1.4, 1.22);
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 1.4), gold);
-        canopy.position.set(0, 1.55, 2.05); canopy.castShadow = true; g.add(canopy);
-        const rug = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 2.6), carpet);
-        rug.position.set(0, 0.43, 3.0); g.add(rug);
-        for (const sx of [-1.4, 1.4]) {
-            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 1.5, 12), stoneL);
-            col.position.set(sx, 0.85, 2.6); col.castShadow = true; g.add(col);
-            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.14, 12), gold);
-            cap.position.set(sx, 1.66, 2.6); g.add(cap);
-            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), warmGlow);
-            lamp.position.set(sx, 1.86, 2.6); g.add(lamp);
-        }
-        // Eckturm mit Zwiebelhaube
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 4.6, 12), M.wood);
-        tower.position.set(-2.4, 2.7, -0.8); tower.castShadow = true; g.add(tower);
-        const onion = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 12), M.cabinB);
-        onion.scale.set(1, 1.3, 1); onion.position.set(-2.4, 5.4, -0.8); g.add(onion);
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.9, 8), gold);
-        spire.position.set(-2.4, 6.4, -0.8); g.add(spire);
-        balconies(4, 2.1, 1.0, 1, 3.8);
-        // Dachterrasse mit Glasbrüstung und Spa-Kuppel
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 2.4), stoneL);
-        deck.position.set(1.2, 4.1, 0); g.add(deck);
-        for (const [dx, dz, dw] of [[1.2, 1.2, 3.6], [1.2, -1.2, 3.6]]) {
-            const par = new THREE.Mesh(new THREE.BoxGeometry(dw, 0.5, 0.05), glass);
-            par.position.set(dx, 4.4, dz); g.add(par);
-        }
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10, 0, 6.283, 0, Math.PI / 2), glass);
-        dome.position.set(1.9, 4.16, 0); g.add(dome);
-        // Zwei Landesflaggen am Portal
-        for (const sx of [-1.9, 1.9]) {
-            const fp = makeFlagPole(2.2, { country: _levelCountry, w: 0.9, h: 0.56 });
-            fp.position.set(sx, 1.7, 2.2); g.add(fp);
-        }
-    }
+    const h = buildHotel(cls, ++_houseN), g = finishHouse(h, { pension: 'PENSION', resort: 'RESORT', luxury: 'GRAND HOTEL' }[cls] || 'HOTEL');
     // ===== BELEGUNGSANZEIGE =====
     // Kleine Leuchttafel an der Fassade: grün = Zimmer frei, rot = ausgebucht.
     // Wird zur Laufzeit über setOccupancy() gefüttert.
@@ -583,7 +298,7 @@ export function makeHotelClass(cls = 'mid') {
     const txtMat = new THREE.MeshStandardMaterial({ transparent: true, emissiveIntensity: 1.2 });
     const txt = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.2), txtMat);
     txt.position.set(0, 0.10, 0.05); board.add(txt);
-    board.position.set(0, 1.05, 2.32);
+    board.position.set(h.occ[0], h.occ[1], h.occ[2]); board.scale.setScalar(0.8);
     g.add(board);
     let lastPct = -1;
     /** @param used belegte Betten @param total Gesamtbetten */
@@ -612,171 +327,11 @@ export const HOTEL_BEDS = {
     pension: 25, budget: 60, standard: 90, mid: 130, resort: 180, luxury: 250, mega: 600
 };
 
-export function makeChaletClass(cls = 'small') {
-    if (cls === 'large') return makeChalet({ w: 3.4, d: 2.8 }, 2);
-    if (cls === 'luxury') {
-        const g = makeChalet({ w: 4.2, d: 3.2 }, 2);
-        const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.35, metalness: 0.6 });
-        // Panoramabalkon + beleuchteter Außenpool
-        const balc = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 1.3), M.woodDark);
-        balc.position.set(0, 1.55, 1.9); g.add(balc);
-        for (let i = -4; i <= 4; i++) {
-            const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), gold);
-            bar.position.set(i * 0.5, 1.85, 2.5); g.add(bar);
-        }
-        const pool = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 1.2),
-            new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.3, emissive: 0x0e7490, emissiveIntensity: 0.5 }));
-        pool.position.set(2.6, 0.12, 1.4); g.add(pool);
-        return g;
-    }
-    return makeChalet({ w: 2.4, d: 2 }, 1);
-}
-export function makeHotel(floorsHint = 4) {
-    const g = new THREE.Group();
-    const w = 4, d = 3, bodyH = 3.2;
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.4, d + 0.2), M.stone);
-    sock.position.y = 0.2; sock.receiveShadow = true; g.add(sock);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), M.wood);
-    body.position.y = 0.4 + bodyH / 2; body.castShadow = body.receiveShadow = true; g.add(body);
-    // Balkonbänder + Fensterreihen
-    for (let f = 0; f < 3; f++) {
-        const y = 0.9 + f * 1.0;
-        const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.08, d + 0.1), M.woodDark);
-        band.position.y = y; g.add(band);
-        for (let i = -1; i <= 1; i++) {
-            const win = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.55), M.winGlow);
-            win.position.set(i * 1.1, y + 0.35, d / 2 + 0.02); g.add(win);
-            const win2 = win.clone(); win2.position.z = -d / 2 - 0.02; win2.rotation.y = Math.PI; g.add(win2);
-        }
-    }
-    dressHouse(g, w, d, 0.4, bodyH, { back: false, rows: [1.25, 2.25, 3.25], plasterH: 0.5, nSide: 2, wh: 0.5 });
-    const rp = makePrismRoof(w + 0.5, d + 0.4, 1.1);
-    rp.position.y = 0.4 + bodyH; g.add(rp);
-    // ===== Hotel-Details: Namensschild, Vordach, Fahnen, Balkongeländer, Blumen =====
-    // Beleuchteter Schriftzug über dem Eingang
-    const nameSign = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.3, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }));
-    nameSign.position.set(0, 0.4 + bodyH * 0.92, d / 2 + 0.08); g.add(nameSign);
-    for (let i = 0; i < 5; i++) {
-        const letter = new THREE.Mesh(new THREE.BoxGeometry(w * 0.075, 0.16, 0.03),
-            new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xfbbf24, emissiveIntensity: 0.85 }));
-        letter.position.set(-w * 0.2 + i * w * 0.1, 0.4 + bodyH * 0.92, d / 2 + 0.13); g.add(letter);
-    }
-    // Eingangs-Vordach mit zwei Stützen
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.1, 0.9), M.woodDark);
-    canopy.position.set(0, 1.5, d / 2 + 0.45); g.add(canopy);
-    for (const sx of [-w * 0.2, w * 0.2]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.5, 8), M.woodDark);
-        col.position.set(sx, 0.75, d / 2 + 0.8); g.add(col);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), M.winGlow);
-        lamp.position.set(sx, 1.65, d / 2 + 0.45); g.add(lamp);
-    }
-    // Balkongeländer + Blumenkästen auf jeder Etage
-    for (let f = 0; f < 3; f++) {
-        const y = 0.9 + f * 1.0;
-        for (let i = -1; i <= 1; i++) {
-            const railing = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.04), M.woodDark);
-            railing.position.set(i * 1.1, y + 0.26, d / 2 + 0.16); g.add(railing);
-            for (let b = 0; b < 4; b++) {
-                const bar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.24, 0.025), M.woodDark);
-                bar.position.set(i * 1.1 - 0.3 + b * 0.2, y + 0.14, d / 2 + 0.16); g.add(bar);
-            }
-            if (f < 2) {   // Geranien auf den unteren Etagen
-                const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.12), M.woodDark);
-                box.position.set(i * 1.1, y + 0.09, d / 2 + 0.2); g.add(box);
-                for (let fl = 0; fl < 3; fl++) {
-                    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6),
-                        new THREE.MeshStandardMaterial({ color: fl % 2 ? 0xdc2626 : 0xf472b6, roughness: 0.85 }));
-                    flower.position.set(i * 1.1 - 0.15 + fl * 0.15, y + 0.16, d / 2 + 0.2); g.add(flower);
-                }
-            }
-        }
-    }
-    // Zwei Fahnenmasten vor dem Haus
-    for (const sx of [-w * 0.42, w * 0.42]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.4, 6), M.metal);
-        pole.position.set(sx, 1.2, d / 2 + 1.2); g.add(pole);
-        const flag = makeFlagCloth(0.56, 0.34, sx < 0 ? { country: _levelCountry, color: 0xdc2626 } : { color: 0x1d4ed8 });
-        flag.position.set(sx, 2.2, d / 2 + 1.2); g.add(flag);
-    }
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.8, 0.35), M.stone);
-    chimney.position.set(w * 0.3, 0.4 + bodyH + 0.7, 0); chimney.castShadow = true; g.add(chimney);
-    const smoke = makeChimneySmoke(w * 0.3, 0.4 + bodyH + 1.2, 0);
-    g.add(smoke.pts); g.userData.update = smoke.update;
-    return g;
-}
+export function makeChaletClass(cls = 'small') { return finishHouse(buildChalet(cls, ++_houseN)); }
+export function makeHotel() { return makeHotelClass('standard'); }
 
-/** Bergrestaurant / Gastro: breiter Flachbau mit Panoramafront + Terrasse. */
-export function makeRestaurant() {
-    const g = new THREE.Group();
-    const w = 3.2, d = 2.4, bodyH = 1.3;
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.3, d + 0.1), M.stone);
-    sock.position.y = 0.15; sock.receiveShadow = true; g.add(sock);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), M.wood);
-    body.position.y = 0.3 + bodyH / 2; body.castShadow = true; g.add(body);
-    // große Panoramaglasfront
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.85, bodyH * 0.7), M.glass);
-    glass.position.set(0, 0.3 + bodyH * 0.5, d / 2 + 0.02); g.add(glass);
-    // Terrasse (Deck + Sonnenschirme)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 1.3), M.woodDark);
-    deck.position.set(0, 0.28, d / 2 + 0.75); deck.receiveShadow = true; g.add(deck);
-    for (const x of [-w * 0.3, 0, w * 0.3]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7), M.metal);
-        pole.position.set(x, 0.6, d / 2 + 0.75); g.add(pole);
-        const shade = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.28, 8), M.cabinR);
-        shade.position.set(x, 0.95, d / 2 + 0.75); g.add(shade);
-    }
-    dressHouse(g, w, d, 0.3, bodyH, { rows: [0.3 + bodyH * 0.58], plasterH: bodyH * 0.38, wh: 0.44 });
-    const rp = makePrismRoof(w + 0.4, d + 0.3, 0.7);
-    rp.position.y = 0.3 + bodyH; g.add(rp);
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.6, 0.28), M.stone);
-    chimney.position.set(-w * 0.3, 0.3 + bodyH + 0.55, 0); chimney.castShadow = true; g.add(chimney);
-    // ===== Details: Wirtshausschild, Speisetafel, Wimpel, Bänke, Laternen =====
-    // Ausleger-Schild wie am Gasthaus
-    const armS = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.55), M.metal);
-    armS.position.set(w / 2 + 0.05, 0.3 + bodyH * 0.85, d / 2 + 0.3); g.add(armS);
-    const signPl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.5),
-        new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.6 }));
-    signPl.position.set(w / 2 + 0.05, 0.3 + bodyH * 0.62, d / 2 + 0.55); g.add(signPl);
-    const signGlow = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.3),
-        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.7 }));
-    signGlow.position.set(w / 2 + 0.11, 0.3 + bodyH * 0.62, d / 2 + 0.55); g.add(signGlow);
-    // Speisekarten-Tafel neben dem Eingang
-    const menu = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.6, 0.06),
-        new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.9 }));
-    menu.position.set(-w * 0.36, 0.62, d / 2 + 0.32); menu.rotation.x = -0.12; g.add(menu);
-    for (let i = 0; i < 3; i++) {
-        const chalk = new THREE.Mesh(new THREE.BoxGeometry(0.26 - i * 0.05, 0.03, 0.01),
-            new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-        chalk.position.set(-w * 0.36, 0.76 - i * 0.11, d / 2 + 0.36); g.add(chalk);
-    }
-    // Wimpelkette über der Terrasse
-    const pennCols = [0xef4444, 0xfbbf24, 0x22c55e, 0x3b82f6];
-    for (let i = 0; i < 9; i++) {
-        const pen = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 3),
-            new THREE.MeshStandardMaterial({ color: pennCols[i % 4], side: THREE.DoubleSide }));
-        pen.rotation.x = Math.PI;
-        pen.position.set(-w * 0.42 + i * (w * 0.84 / 8), 1.28 - Math.sin(i / 8 * Math.PI) * 0.12, d / 2 + 1.35);
-        g.add(pen);
-    }
-    // Bänke auf der Terrasse
-    for (const bx of [-w * 0.22, w * 0.22]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.22), M.wood);
-        bench.position.set(bx, 0.5, d / 2 + 1.25); g.add(bench);
-        for (const lx of [-0.28, 0.28]) {
-            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.06), M.woodDark);
-            leg.position.set(bx + lx, 0.4, d / 2 + 1.25); g.add(leg);
-        }
-    }
-    // Warme Laternen an der Fassade
-    for (const lx of [-w * 0.45, w * 0.45]) {
-        const lan = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.13), M.winGlow);
-        lan.position.set(lx, 0.3 + bodyH * 0.8, d / 2 + 0.14); g.add(lan);
-    }
-    const smoke = makeChimneySmoke(-w * 0.3, 0.3 + bodyH + 1.0, 0);
-    g.add(smoke.pts); g.userData.update = smoke.update;
-    return g;
-}
+/** Bergrestaurant / Gastro: Stube mit Terrasse. */
+export function makeRestaurant() { return makeGastro('restaurant'); }
 
 /**
  * NEON-WERBEBANNER für die großen Anlagen (ab 10 Personen).
@@ -1241,6 +796,7 @@ export function makeFlagPole(height = 2.2, opts = {}) {
 
 // Geteilte Materialien der Stationen von Sessel- und Kabinenbahnen (Paneele, dunkles Glas, Beton, Geländer)
 const ST_GLASS = shine(new THREE.MeshStandardMaterial({ color: 0x1b2632, roughness: 0.12, metalness: 0.7 }), 0.9);
+const ST_PAVE = surface(new THREE.MeshStandardMaterial({ color: 0xa4a9ae, roughness: 0.92 }), 'stone');        // helles Pflaster der Bahnsteige (der dunkle Stein wirkte im Bild fast schwarz)
 const ST_CONC = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9 });
 function stationHouse(w, d, wallH, yaw = 0, seed = 0) {
     const g = new THREE.Group();
@@ -1826,6 +1382,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     // Kabinen und Sessel müssen also klar darüber schweben, sonst hängen sie
     // optisch in den Wipfeln. Schlepplifte bleiben bewusst niedrig, weil man
     // dort am Boden mitgezogen wird.
+    const groundRope = opts.kind === 'tbar' || opts.kind === 'platter';
     const clearance = opts.kind === 'tbar' || opts.kind === 'platter' ? 2.75
         : opts.chair ? 5.2 : 6.2;
 
@@ -1848,14 +1405,16 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     // Gelände. Die Stützen haben eine bauartabhängige Maximalhöhe: über einer
     // Senke kann das Seil also nur so weit "abkürzen", wie die Masten reichen.
     const maxMast = opts.maxMast ?? 9;               // max. Stützenhöhe über Grund
-    const N = Math.max(8, Math.floor(len / 4));
+    const N = Math.max(8, Math.floor(len / 2.5));
     // An den STATIONEN läuft das Seil auf Einstiegshöhe herunter — die Kabinen
     // fahren also in die Station ein, statt hoch darüber zu schweben. Erst
     // dahinter steigt es auf die volle Trassenhöhe.
     const STATION_Y = 2.9;
     const rampT = Math.min(0.32, 16 / Math.max(1, len));   // Länge der Einfahrt
+    // Innerhalb der Halle bleibt es auf Einstiegshöhe (`exitT` = Lage der Ausfahrt), erst dahinter geht es hinauf
+    const exitT = groundRope || len <= 24 ? 0 : Math.min(rampT * 0.5, (opts.chair ? 4.1 : opts.cabin8 ? 5.9 : 4.9) / len);
     const stationBlend = (t) => {
-        const e = Math.min(1, Math.min(t, 1 - t) / rampT);
+        const e = Math.max(0, Math.min(1, (Math.min(t, 1 - t) - exitT) / (rampT - exitT)));
         return e * e * (3 - 2 * e);                        // 0 = Station, 1 = freie Strecke
     };
     const cableA = a.y + STATION_Y, cableB = b.y + STATION_Y;
@@ -1915,6 +1474,14 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         anchors.push({ t, y: pts[idx].y });
     }
     anchors.push({ t: 1, y: pts[N].y });
+    // Ausfahrt der Station: das Seil verlässt die Halle fast waagrecht und steigt erst dahinter (Führungspunkt ohne Stütze) –
+    // sonst zöge es vom Rad weg steil nach oben durch das Dach.
+    if (!surfaceKind && len > 24) {
+        const te = exitT, e0 = anchors[0], e1 = anchors[anchors.length - 1];
+        while (anchors.length > 2 && anchors[1].t < te * 1.6) anchors.splice(1, 1);
+        while (anchors.length > 2 && anchors[anchors.length - 2].t > 1 - te * 1.6) anchors.splice(anchors.length - 2, 1);
+        anchors.splice(1, 0, { t: te, y: e0.y + 0.3, exit: true }); anchors.splice(anchors.length - 1, 0, { t: 1 - te, y: e1.y - 0.1, exit: true });
+    }
     // Seilverlauf neu aufbauen: zwischen den Aufhängepunkten geradlinig,
     // minus einem sinusförmigen Durchhang (gute Näherung der Kettenlinie).
     // Durchhang je Feld — bei Schlepp-/Tellerliften FAST NULL, sonst hingen
@@ -1932,7 +1499,8 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
             const yLine = A.y + (Bp.y - A.y) * f;
             // an den Stationen kein Durchhang (dort läuft das Seil aufs Rad)
             const edge = Math.min(1, Math.min(t, 1 - t) / 0.06);
-            pts[i].y = yLine - Math.sin(Math.PI * Math.max(0, Math.min(1, f))) * SAG * edge;
+            const hall = (A.t === 0 && Bp.exit) || (Bp.t === 1 && A.exit);        // in der Halle läuft es auf Reifen, ohne Durchhang
+            pts[i].y = yLine - (hall ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, f))) * SAG * edge);
         }
     };
     // ===== NIE IN DEN BODEN =====
@@ -1940,8 +1508,10 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     // Kabinen, Sessel und Bügel tauchten in den Schnee. Deshalb wird das fertige Seil gegen den Boden geprüft:
     // wo der Mindestabstand fehlt, kommt genau dort eine weitere Stütze hin (auf der Kuppe, wie in echt) oder die
     // nächste wird höher. Das wiederholt sich, bis das ganze Seil frei hängt.
-    const needAt = (i) => gnd[i] + STATION_Y + (clearance - STATION_Y) * stationBlend(i / N);
-    for (const an of anchors) if (an.t > 0 && an.t < 1) an.y += SAG;       // Luft für den Durchhang
+    // in der Halle und kurz davor genügt etwas weniger (der Bahnsteig liegt dort über dem Hang) – so bleibt die Ausfahrt flach
+    const nearHall = (t) => (exitT ? 0.7 * Math.max(0, Math.min(1, 2.2 - Math.min(t, 1 - t) / exitT)) : 0);
+    const needAt = (i) => gnd[i] + STATION_Y - nearHall(i / N) + (clearance - STATION_Y) * stationBlend(i / N);
+    for (const an of anchors) if (an.t > 0 && an.t < 1 && !an.exit) an.y += SAG;       // Luft für den Durchhang
     const minGap = Math.max(1 / N, (surfaceKind ? 3 : 5) / Math.max(1, len));
     for (let pass = 0; pass < 60; pass++) {
         hang();
@@ -1966,7 +1536,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
     const curve = new THREE.CatmullRomCurve3(pts);
     // Masthöhen aus denselben Aufhängepunkten — dadurch endet jede Stütze
     // GENAU dort, wo das Seil sie berührt.
-    const mastTops = anchors.slice(1, -1).map(an => {
+    const mastTops = anchors.slice(1, -1).filter(an => !an.exit).map(an => {
         const p = a.clone().lerp(b, an.t);
         return { t: an.t, x: p.x, y: an.y, z: p.z };
     });
@@ -2020,64 +1590,13 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         } else {
             const seatsW = opts.chair ? 0.37 * (opts.seats || 4) + 0.05 : opts.cabin8 ? 1.7 : 1.3;
             const R = GA + seatsW / 2 + 0.42, L = opts.chair ? 4.8 : opts.cabin8 ? 6.6 : 5.6, back = 1.5, fy = 0.62;
-            const zc = L / 2 - back, y0 = 0.42;
-            const arch = (mat, r, len, z, y = y0) => {
-                const geo = new THREE.CylinderGeometry(r, r, len, 16, 1, true, -Math.PI / 2, Math.PI); geo.rotateX(-Math.PI / 2); geo.scale(1, fy, 1);
-                const m = new THREE.Mesh(geo, mat); m.position.set(0, y, z); hall.add(m); return m;
-            };
-            arch(LIFT.shell, R, L, zc).castShadow = true;
-            arch(M.snow, R + 0.05, L - 0.5, zc - 0.1, y0 + 0.02).scale.set(0.72, 1.06, 1);          // Schnee auf dem Scheitel
-            arch(accent, R + 0.02, 0.5, L - back - 0.3);                                             // Farbband an der Ausfahrt
-            arch(accent, R + 0.02, 0.22, -back + 0.5);
-            // Stirnseiten: hinten geschlossen, vorn eine dunkle Glasstirn über der Ausfahrt (liegt über dem Seil)
-            const cap = new THREE.Mesh(new THREE.CircleGeometry(R, 16, 0, Math.PI), LIFT.shell); cap.scale.y = fy; cap.position.set(0, y0, -back); cap.rotation.y = Math.PI; hall.add(cap);
-            const front = new THREE.Mesh(new THREE.CircleGeometry(R - 0.06, 16, 0, Math.PI), ST_GLASS); front.scale.y = fy; front.position.set(0, y0, L - back - 0.06); hall.add(front);
-            const pf = G0 + 0.3;                                                                    // Oberkante Bahnsteig
-            for (const sx of [-1, 1]) {
-                box(accent, 0.14, 0.12, L + 0.06, sx * (R + 0.02), y0 + 0.02, zc);                  // Traufband in Bahnfarbe
-                box(LIFT.shell, 0.08, 0.56, L - 0.1, sx * R, y0 - 0.3, zc);                              // Seitenschürze …
-                box(ST_GLASS, 0.1, 0.24, L * 0.78, sx * R, y0 - 0.3, zc);                           // … mit Fensterband
-                for (const z of [L - back - 0.4, -back + 0.35]) {
-                    box(LIFT.frame, 0.24, y0 - pf, 0.24, sx * R, (y0 + pf) / 2, z, true);              // Stützen
-                    box(ST_CONC, 0.56, 0.36, 0.56, sx * R, pf + 0.18, z);                           // Betonsockel
-                    box(accent, 0.28, 0.2, 0.28, sx * R, pf + 0.9, z);
-                }
-            }
-            for (const z of [L - back - 0.4, -back + 0.35]) box(LIFT.frame, R * 2, 0.2, 0.2, 0, y0 - 0.12, z);   // Querträger
-            // Antriebsgehäuse über dem Rad, Stationsschild über der Ausfahrt
-            box(LIFT.frame, 1.1, 0.34, 1.5, 0, 0.36, -0.2);
-            box(accent, R * 1.05, 0.36, 0.08, 0, y0 + R * fy * 0.42, L - back - 0.02);
-            box(LIFT.panel, R * 0.86, 0.14, 0.1, 0, y0 + R * fy * 0.42, L - back + 0.01);
-            // ===== BAHNSTEIG UND KOMMANDORAUM =====
-            const side = 1, pw = R * 2 + 3.0, pl = L + 1.8, cx = side * (R + 0.95), cz = -back + 1.25;
-            box(M.stone, pw, 0.6, pl, side * 0.35, pf - 0.3, zc - 0.2).receiveShadow = true;        // Bahnsteig (steckt im Schnee)
-            box(M.snow, pw + 0.5, 0.2, pl + 0.5, side * 0.35, pf - 0.34, zc - 0.2);                 // Schneerand ringsum
-            // Kommandoraum: helle Paneele, umlaufendes Fensterband, Farbstreifen, Flachdach mit Schnee
-            box(LIFT.panel, 1.5, 1.7, 2.0, cx, pf + 0.85, cz, true);
-            box(ST_GLASS, 1.54, 0.6, 1.7, cx, pf + 1.15, cz);
-            box(ST_GLASS, 1.2, 0.6, 2.04, cx, pf + 1.15, cz);
-            box(accent, 1.53, 0.14, 2.03, cx, pf + 0.66, cz);
-            box(LIFT.frame, 1.9, 0.1, 2.4, cx, pf + 1.75, cz, true);
-            box(M.snow, 1.8, 0.14, 2.3, cx, pf + 1.87, cz);
-            box(M.woodDark, 0.6, 1.25, 0.06, cx, pf + 0.63, cz - 1.01);                              // Tür auf der Zugangsseite
-            box(M.winGlow, 0.5, 0.3, 0.07, cx - side * 0.76, pf + 1.15, cz + 0.2).rotation.y = Math.PI / 2;   // Licht im Fenster zum Bahnsteig
-            // Geländer auf der freien Seite, Drehkreuze und Infotafel am Zugang (Rückseite)
-            const rx = -side * (R + 0.85);
-            box(LIFT.rail, 0.05, 0.05, pl - 0.6, rx, pf + 0.95, zc - 0.2);
-            box(LIFT.rail, 0.04, 0.04, pl - 0.6, rx, pf + 0.5, zc - 0.2);
-            for (let i = 0; i <= 5; i++) box(LIFT.rail, 0.06, 0.95, 0.06, rx, pf + 0.475, zc - 0.2 - (pl - 0.6) / 2 + i * (pl - 0.6) / 5);
-            for (const ox of [-0.7, 0, 0.7]) {
-                box(LIFT.rail, 0.14, 0.95, 0.14, ox, pf + 0.475, -back - 0.55);
-                if (ox < 0.5) box(LIFT.rail, 0.6, 0.04, 0.04, ox + 0.35, pf + 0.8, -back - 0.55);
-            }
-            box(ST_GLASS, 0.9, 0.6, 0.07, rx + side * 0.5, pf + 1.3, -back - 0.6);
-            box(LIFT.rail, 0.07, 1.0, 0.07, rx + side * 0.5, pf + 0.5, -back - 0.6);
-            box(LIFT.panel, 0.7, 0.08, 0.02, rx + side * 0.5, pf + 1.42, -back - 0.645);
-            box(LIFT.panel, 0.5, 0.06, 0.02, rx + side * 0.5, pf + 1.25, -back - 0.645);
-            // Landesfahne am Kommandoraum
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), LIFT.frame); pole.position.set(cx + side * 0.6, pf + 1.3, cz + 0.85); hall.add(pole);
-            const flag = makeFlagCloth(0.56, 0.34, { country: _levelCountry }); flag.position.set(cx + side * 0.6, pf + 2.35, cz + 0.85); hall.add(flag);
-            bakeGroup(hall); bakeTint(hall);
+            // Seilhöhe über der Station in z Einheiten Abstand (waagrecht) – danach richtet sich das Dach
+            const ropeY = (z) => { for (let i = 1; i < pts.length; i++) { const p = pts[flip ? pts.length - 1 - i : i], d = Math.hypot(p.x - cp.x, p.z - cp.z); if (d >= z) { const q = pts[flip ? pts.length - i : i - 1], d0 = Math.hypot(q.x - cp.x, q.z - cp.z); return q.y + (p.y - q.y) * (z - d0) / ((d - d0) || 1) - cp.y; } } return 0; };
+            const st = makeStation({ kind: LIFT.hall, R, L, back, gy, GA, ropeY, shine, mats: { shell: LIFT.shell, frame: LIFT.frame, panel: LIFT.panel, rail: LIFT.rail, glass: ST_GLASS, conc: ST_CONC, stone: ST_PAVE, wood: M.wood, woodDark: M.woodDark, snow: M.snow, glow: M.winGlow, accent } });
+            hall.add(st.group);
+            const txt = flip ? 'BERGSTATION' : 'TALSTATION';
+            st.signs.forEach((q, i) => { const h = i ? 0.24 : st.signH, sg = new THREE.Group(); houseSign(sg, { x: 0, y: 0, z: 0, w: h * 5.2, h }, txt, '#f4f7fa', '#1b2632'); sg.position.set(0, q.y, q.z); sg.rotation.y = q.ry; hall.add(sg); });
+            const pole = makeFlagPole(2.6, { country: _levelCountry, w: 0.62, h: 0.38 }); pole.position.set(...st.flag); hall.add(pole);
         }
         hall.position.copy(cp); hall.rotation.y = yaw + (flip ? Math.PI : 0);
         group.add(hall);
@@ -3704,71 +3223,7 @@ export function makeParkingGarage(floors = 3, w = 12, d = 9) {
 /** Schneekanone: Mast mit Turbine, sprüht feinen Nebel. */
 /** Gastro-Varianten aus dem 2D: Berghütte, Bergrestaurant, Panorama, Sterneküche. */
 export function makeGastro(kind = 'restaurant') {
-    const g = makeRestaurant();
-    if (kind === 'huette') {                  // rustikale kleine Hütte
-        g.scale.setScalar(0.8);
-        const stack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.7, 0.3), M.stone);
-        stack.position.set(1.0, 2.3, 0); g.add(stack);
-    } else if (kind === 'berg') {             // größeres Bergrestaurant mit Sonnenterrasse
-        g.scale.set(1.3, 1.15, 1.3);
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 1.8), M.wood);
-        deck.position.set(0, 0.35, 2.1); g.add(deck);
-        for (let i = 0; i < 4; i++) {
-            const par = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.35, 10),
-                new THREE.MeshStandardMaterial({ color: [0xef4444, 0xf59e0b][i % 2], roughness: 0.75 }));
-            par.position.set(-1.5 + i * 1.0, 1.25, 2.1); g.add(par);
-            const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), M.metal);
-            st.position.set(-1.5 + i * 1.0, 0.85, 2.1); g.add(st);
-        }
-    } else if (kind === 'panorama') {         // Glasfront mit Panoramafenstern
-        g.scale.set(1.45, 1.3, 1.4);
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.5, 0.1),
-            new THREE.MeshStandardMaterial({ color: 0x9fd8ea, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.6 }));
-        glass.position.set(0, 1.3, 1.7); g.add(glass);
-        for (let i = -2; i <= 2; i++) {
-            const mull = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.5, 0.13), M.metal);
-            mull.position.set(i * 1.0, 1.3, 1.72); g.add(mull);
-        }
-        const tele = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.55, 8), M.metal);
-        tele.rotation.x = 0.5; tele.position.set(2.4, 1.1, 2.3); g.add(tele);
-    } else if (kind === 'sterne') {           // Sterneküche: Gourmet-Tempel mit Gold & Kerzenlicht
-        g.scale.set(1.35, 1.4, 1.3);
-        const gold = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.7 });
-        const warmGlow = new THREE.MeshStandardMaterial({ color: 0xffe0a3, emissive: 0xffb347, emissiveIntensity: 1.1 });
-        // Markise mit Fransen + Eingangssäulen
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 1.2), gold);
-        canopy.position.set(0, 1.9, 1.85); canopy.castShadow = true; g.add(canopy);
-        for (let i = 0; i < 9; i++) {
-            const fr = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 4), gold);
-            fr.rotation.x = Math.PI; fr.position.set(-1.2 + i * 0.3, 1.78, 2.42); g.add(fr);
-        }
-        for (const sx of [-1.2, 1.2]) {
-            const t = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 1.3, 10), gold);
-            t.position.set(sx, 0.95, 2.3); t.castShadow = true; g.add(t);
-            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), warmGlow);
-            lamp.position.set(sx, 1.72, 2.3); g.add(lamp);
-        }
-        // Michelin-Stern auf dem First, auf poliertem Sockel
-        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.2, 12), gold);
-        pedestal.position.set(0, 2.62, 0); g.add(pedestal);
-        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), gold);
-        star.position.set(0, 3.0, 0); star.castShadow = true; g.add(star);
-        // Gedeckte Terrassentische mit Kerzen und weißen Decken
-        for (const [tx, tz] of [[-1.3, 2.9], [0, 3.2], [1.3, 2.9]]) {
-            const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.5, 14),
-                new THREE.MeshStandardMaterial({ color: 0xfdfdfd, roughness: 0.85 }));
-            cloth.position.set(tx, 0.55, tz); g.add(cloth);
-            const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 8),
-                new THREE.MeshStandardMaterial({ color: 0xfff7e0 }));
-            candle.position.set(tx, 0.88, tz); g.add(candle);
-            const flame = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), warmGlow);
-            flame.position.set(tx, 1.0, tz); g.add(flame);
-        }
-        // Weinregal-Fenster (warm beleuchtet)
-        const win = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 0.06), M.winGlow);
-        win.position.set(0, 1.1, 1.72); g.add(win);
-    }
-    return g;
+    return finishHouse(buildGasthaus(kind, ++_houseN), { huette: 'BERGHÜTTE', berg: 'BERGGASTHOF', panorama: 'PANORAMA', sterne: 'GOURMET', apres: 'APRÈS-SKI' }[kind] || 'GASTHAUS');
 }
 export function makeSnowCannon(size = 'medium') {
     const g = new THREE.Group();
@@ -4123,35 +3578,7 @@ export function makeBigReservoir() {
 }
 
 /** Après-Ski-Bar (2D: apres_ski_bar) — Holzbar mit Terrasse, Lichterkette, Musik. */
-export function makeApresSkiBar() {
-    const g = new THREE.Group();
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.3, 2.6), M.stone);
-    sock.position.y = 0.15; sock.receiveShadow = true; g.add(sock);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 2.4), M.woodDark);
-    body.position.y = 0.3 + 0.75; body.castShadow = body.receiveShadow = true; g.add(body);
-    const rp = makePrismRoof(3.7, 2.9, 0.6); rp.position.y = 1.8; g.add(rp);
-    dressHouse(g, 3.2, 2.4, 0.3, 1.5, { rows: [1.15], plaster: false, wh: 0.44 });
-    // Terrasse mit Stehtischen
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.1, 1.6), M.wood);
-    deck.position.set(0, 0.3, 2.0); g.add(deck);
-    for (const tx of [-1.0, 0.2, 1.3]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), M.metal);
-        leg.position.set(tx, 0.7, 2.0); g.add(leg);
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 12), M.wood);
-        top.position.set(tx, 1.05, 2.0); g.add(top);
-    }
-    // Lichterkette über der Terrasse
-    const bulbCols = [0xffd166, 0xef476f, 0x06d6a0, 0x118ab2];
-    for (let i = 0; i < 9; i++) {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8),
-            new THREE.MeshStandardMaterial({ color: bulbCols[i % 4], emissive: bulbCols[i % 4], emissiveIntensity: 0.9 }));
-        b.position.set(-1.6 + i * 0.4, 2.05 - Math.sin(i / 8 * Math.PI) * 0.18, 2.7); g.add(b);
-    }
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.4, 0.07),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.6, roughness: 0.5 }));
-    sign.position.set(0, 1.5, 1.24); g.add(sign);
-    return g;
-}
+export function makeApresSkiBar() { return makeGastro('apres'); }
 /** Partyzelt (2D: partyzelt) — gestreiftes Zelt mit Girlanden. */
 /**
  * RIESENHOTEL („Grand Resort"): das größte Haus am Platz. Hoher Mittelbau mit zwei abgewinkelten, abgetreppten
@@ -5488,8 +4915,7 @@ export function makeVillage(opts = {}) {
     const wallMat = new THREE.MeshStandardMaterial({ color: S.wall, roughness: 0.85 });
     const roofMat = new THREE.MeshStandardMaterial({ color: S.roof, roughness: 0.8 });
     const trimMat = new THREE.MeshStandardMaterial({ color: S.trim, roughness: 0.9 });
-    const winMat = new THREE.MeshStandardMaterial({
-        color: 0xffe6a8, emissive: 0xffca6a, emissiveIntensity: 0.75, roughness: 0.4 });
+    const winMat = M.winGlow;                          // bei Tag spiegelndes Glas, abends Licht (Scene3D stellt es)
 
     // Weitere Baustoffe der Häuser. Alle Häuser und Scheunen eines Ortes werden am Ende je Material zu EINEM Netz
     // verschmolzen (bakeHouses) – deshalb nur wenige, geteilte Materialien und keine Farbe je Haus.

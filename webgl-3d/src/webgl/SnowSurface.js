@@ -39,6 +39,7 @@ export function createSnowUniforms() {
         uPowder: { value: 0 },                                     // lockerer Neuschnee 0..1: Kissen, Samtglanz, dichtes Glitzern
         uAlpen: { value: new THREE.Color(0, 0, 0) },               // Alpenglühen: Farbe × Stärke (abends, auf den hohen Flächen)
         uMelt: { value: 0 },                                       // Tauwetter 0…1: Sulz/Firn – nasser Glanz, Schmelzmulden, etwas grauer
+        uCrag: { value: 0 },                                       // Felsrippen und Kanten in steilem Gelände (0…1, je Gebiet: CRAGS in Scene3D.js)
         uAlpenH: { value: new THREE.Vector2(1e8, 2e8) }            // Welt-Y: von … bis voll
     };
 }
@@ -72,7 +73,7 @@ const NOISE_GLSL = /* glsl */`
 `;
 
 const FRAG_DECL = /* glsl */`
-    uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime, uPowder, uMelt;
+    uniform float uSnowLine, uSnowBand, uFreshLoad, uDetail, uTime, uPowder, uMelt, uCrag;
     uniform vec3 uSunDirW, uSunCol, uShade, uRockCol, uSnowCol, uHorizon, uAlpen;
     uniform vec2 uRim, uAlpenH;
     #ifdef SNOW_BINS
@@ -97,6 +98,7 @@ const FRAG_DECL = /* glsl */`
     float gRel = 0.0;            // 1 = die Normale kommt aus der Textur
     #endif
     vec3 gNw = vec3(0.0, 1.0, 0.0);
+    vec2 gCrag = vec2(0.0);      // Felsrippen: Kippung der Normalen (Welt xz)
     float gRockK = 0.0;          // wie stark: nur nah, nur auf schneefreiem Fels
 
     ${NOISE_GLSL}
@@ -104,6 +106,12 @@ const FRAG_DECL = /* glsl */`
     // Fels aus der Nähe (p = quer in der Wand, Höhe): x = Relief, y = Risse. Wie echter geschichteter Fels: senkrechte Klüfte und
     // waagrechte Schichtfugen als lange Linien (Kammrauschen, stark gestreckt), nur stellenweise; dazu Felsbänke als kleine Stufen.
     // (Kammrauschen in beide Richtungen gleich ergab wurmartige Linien wie getrockneter Schlamm – nicht wieder so.)
+    // Grate und Rippen in steilem Gelände: Kammrauschen in zwei Größen, schräg verzogen (keine runden Buckel, sondern Kanten)
+    float snCragH(vec2 p) {
+        vec2 q = p + vec2(snNoise(p * 0.05), snNoise(p * 0.05 + 9.0)) * 9.0;
+        float a = 1.0 - abs(2.0 * snNoise(q * 0.085) - 1.0), b = 1.0 - abs(2.0 * snNoise(q * 0.23 + 5.0) - 1.0);
+        return a * a * 4.6 + b * b * a * 1.9;
+    }
     vec2 snRock(vec2 p) {
         float a = snNoise(p * 0.35);
         float jv = 1.0 - abs(2.0 * snNoise(vec2(p.x * 0.7, p.y * 0.12) + 3.0) - 1.0);
@@ -154,6 +162,22 @@ const FRAG_COLOR = /* glsl */`
             hollow = (0.5 - rt.z) * 2.0 * gRel;
         }
         #endif
+        // Felsrippen (Dez. 2026, Wunsch: „paar mehr Kanten und Felsen, je nach Level“): nur Optik – die Normale wird in steilem Gelände
+        // entlang eines Kammrauschens gekippt; die Decke reißt an den steilen Seiten auf, die Kanten werfen Licht und Schatten. Stärke = uCrag.
+        float cragM = uCrag * uDetail * smoothstep(0.07, 0.17, 1.0 - Nw.y) * (0.45 + 0.55 * smoothstep(uAlpenH.x * 0.6, uAlpenH.y, vSnowPos.y)) * (1.0 - smoothstep(420.0, 1000.0, camDist));
+        #ifdef SNOW_RANGES
+        cragM *= 1.0 - gRel;
+        #endif
+        if (cragM > 0.02) {
+            float ce = 0.35 + camDist * 0.0022;            // weiter weg gröber abtasten, sonst flimmert es
+            float c0 = snCragH(xz);
+            gCrag = vec2(c0 - snCragH(xz + vec2(ce, 0.0)), c0 - snCragH(xz + vec2(0.0, ce))) / ce * cragM;
+            // was quer zum Hang läuft (Stufen wie Wellen im Sand), nur schwach – Rippen laufen die Falllinie hinunter
+            vec2 dn = Nw.xz / max(length(Nw.xz), 1e-4);
+            gCrag = (gCrag - dn * dot(gCrag, dn) * 0.72) * 1.25;
+            gCrag *= min(1.0, 0.75 / max(length(gCrag), 1e-4));
+            Nw = normalize(Nw + vec3(gCrag.x, 0.0, gCrag.y) * 0.62);
+        }
         gNw = Nw;
         gSnowNear = (1.0 - smoothstep(70.0, 260.0, camDist)) * uDetail;
         float n1 = snFbm(xz * 0.021);                    // große Flecken
@@ -327,6 +351,7 @@ const FRAG_ROUGH = /* glsl */`
 `;
 // Nach <normal_fragment_maps>: die Normale um das Feinrelief der Schneeoberfläche kippen
 const FRAG_NORMAL = /* glsl */`
+    if (gCrag.x != 0.0 || gCrag.y != 0.0) normal = normalize(normal + (viewMatrix * vec4(gCrag.x, 0.0, gCrag.y, 0.0)).xyz * 0.7);
     #ifdef SNOW_RANGES
     if (gRel > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(gNw, 0.0)).xyz, gRel));
     #endif

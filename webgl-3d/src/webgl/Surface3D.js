@@ -64,6 +64,10 @@ const BODY = {
         float m = smoothstep(0.0, 0.07, f.x) * smoothstep(1.0, 0.93, f.x);
         tone = (0.86 + 0.24 * sHash(vec2(floor(x), row))) * mix(0.7, 1.0, m) * (0.74 + 0.30 * f.y);
         rough = 0.0; return m * 0.5 + f.y * 0.5;`,
+    // Stehfalzblech: schmale Falze längs zur Neigung, kaum Tonunterschied je Bahn
+    seam: `
+        float b = uv.x / 0.34, f = fract(b); float s = smoothstep(0.0, 0.05, f) * smoothstep(1.0, 0.95, f), g = sGrain(uv * 40.0);
+        tone = (0.93 + 0.12 * sHash(vec2(floor(b), 4.0))) * mix(0.62, 1.0, s) * (0.97 + 0.05 * g); rough = 0.05 * g; return 1.0 - s;`,
     // Beton: fleckig, Schalungsfugen
     concrete: `
         float c = sNoise(uv * 1.6), g = sGrain(uv * 22.0), f = fract(uv.y / 0.62);
@@ -115,7 +119,7 @@ const BODY = {
         tone = 0.70 + 0.36 * a + 0.18 * b - 0.16 * smoothstep(0.5, 0.9, run) + 0.08 * g;
         rough = 0.12 * (b - 0.5) + 0.06 * g; return g * 0.6 + b * 0.4;`,
 };
-const BUMP = { planks: 0.05, boards: 0.05, plaster: 0.012, stone: 0.06, roof: 0.05, concrete: 0.02, asphalt: 0.012, needles: 0.06, bark: 0.06, rock: 0.045, galv: 0.008, brushed: 0.008, paint: 0.005, corten: 0.02 };
+const BUMP = { planks: 0.05, boards: 0.05, plaster: 0.012, stone: 0.06, roof: 0.05, seam: 0.03, concrete: 0.02, asphalt: 0.012, needles: 0.06, bark: 0.06, rock: 0.045, galv: 0.008, brushed: 0.008, paint: 0.0015, corten: 0.02 };
 
 /** Gibt einem MeshStandardMaterial das Muster `kind` (siehe BODY). Liefert das Material zurück. */
 export function surface(mat, kind) {

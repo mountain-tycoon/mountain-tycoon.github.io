@@ -50,6 +50,9 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { COMP_DISC, COMP_TIERS, compCapFor } from '../constants/competitions.js';
 import { LIFT_SEATS } from '../constants/buildMenu.js';
 
+const _winDay = new THREE.Color(0x50626f);
+// Felsrippen und Kanten im Gelände (nur Optik, SnowSurface.js `uCrag`): sanfte Mittelgebirge wenig, Dolomiten und Rockies viel
+const CRAGS = { mittelgebirge: 0.12, vorland: 0.3, schweiz: 0.75, frankreich: 0.8, alpen: 0.6, italien: 1, norwegen: 0.6, rockies: 0.9, kanada: 0.65, anden: 0.7, japan: 0.25 };
 // Fels-Optik je Level: Grundfarbe (RGB 0..1), Farbstreuung v, Form.
 // dodeca = rundlich, ico = facettiger Granit, octa = scharfkantig/vulkanisch.
 // base=Grundfarbe, v=Farbstreuung, shape=Form, size=Größenfaktor, rough=Rauheit(Textur)
@@ -2780,6 +2783,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Wolkenschicht darüber (Sky3D.js): Bedeckung folgt dem Wetter, gestellt in applyDaylight
     const cloudLayer = makeCloudLayer(worldSpan, _maxH * hScale * 1.25 + worldSpan * 0.3);
     scene.add(cloudLayer);
+    snowU.uCrag.value = CRAGS[level?.id] ?? 0.5;
     snowU.uAlpenH.value.set(_maxH * hScale * 0.42, _maxH * hScale * 0.95);     // Alpenglühen: von hier an aufwärts
     // Lichtbahnen durch Wolkenlücken (Sky3D.js)
     const lightShafts = makeLightShafts(worldSpan, cloudLayer.userData.height);
@@ -8090,7 +8094,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         // Fenster leuchten abends stärker
-        MATS.winGlow.emissiveIntensity = 0.4 + (1 - day) * 1.4;
+        MATS.winGlow.emissiveIntensity = 0.06 + (1 - day) * 1.25;
+        MATS.winGlow.color.setHex(0xffd27a).lerp(_winDay, Math.min(1, day * 1.3));        // am Tag spiegelndes Glas statt gelber Flächen
         // Flutlicht an den Pisten: ab Dämmerung an, tagsüber aus
         const night = Math.max(0, 1 - day * 1.4); // 0 am hellen Tag, ~1 in der Dämmerung
         for (const f of floodlights) {

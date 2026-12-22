@@ -1514,9 +1514,6 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   zuerst nachsehen (`LAND_RING` kleiner; dann aber `loadSave` um den neuen Versatz ergänzen).
 
 ## Ortschaften und Gebäude (Aussehen)
-- Hütten, Hotels und Gasthäuser: `dressHouse` in `Buildings3D.js` gestaltet Seiten und Rückwand (verputztes
-  Erdgeschoss, Eckbalken, Fenster mit Rahmen, Läden und Schneesims); aufgerufen in `makeChalet`, `makeHotel`,
-  `makeRestaurant` und `makeApresSkiBar` – die Klassen-Varianten bauen darauf auf.
 - Riesenhotel (`makeMegaHotel`, Gebäude `hotel_mega`, Menü „Übernachten", ab dem 6. Level, 600 Betten, 1,9 Mio. €):
   Mittelbau mit zwei abgewinkelten Flügeln auf gläsernem Sockel, Vorfahrt, Außenpool mit Dampf, Helideck,
   Leuchtschrift; Fensterbänder je Geschoss ein Streifen, alles Feste je Material verschmolzen. Große Gebäude dürfen
@@ -1903,3 +1900,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Biathlon-Publikum an der Strecke** (`makeTrackCrowd` in `RaceCourse3D.js`, in `venueDress`): am Wettkampftag stehen Zuschauer zusätzlich
   beidseits des Rundkurses (`b.bia.lap`) und außen an der Strafrunde (`b.bia.pen`), mit Banden und Fahnen; nicht auf Piste, Wasser,
   Bauplatz oder der eigenen Spur. Alle Zuschauer EIN Instanz-Netz. Prüfen: `__mtCam.venue('biathlon', true)`.
+
+## Häuser, Stationen, Felsrippen je Gebiet (22. Dez. 2026)
+- Wunsch des Nutzers: „Lifte und Häuser verbessern! Paar mehr Kanten und Felsen ok, je nach Level“. Gilt vor den älteren Absätzen zu `dressHouse`,
+  Hotels, Gasthäusern, `makePrismRoof`, `stationHouse` und `buildHall`.
+- **Häuser** (`Houses3D.js`): `HOUSE_LOOKS` je Level-Id (Wand unten/oben, Dach, Neigung, Walm, Balkonart, Läden, Blockbau, Fachwerk) – ein neues Level dort
+  eintragen. `houseKit()` sammelt Teile je Material, `block` baut einen Baukörper, `buildChalet`, `buildHotel`, `buildGasthaus` setzen ihn zusammen;
+  `finishHouse` in `Buildings3D.js` ergänzt Rauch, Schild, Fahne. `makePrismRoof` = `buildRoof` (Dach im Stil des Gebiets, Schnee, Eiszapfen). Fenster:
+  tags dunkles Glas, abends leuchten zwei Drittel (`setHouseDay`); die übrigen Gebäude über `MATS.winGlow` (Farbe und Leuchten stellt die Szene) –
+  keine dauergelben Scheiben mehr. Grundrisse und Radien blieben gleich. Dreiecke: Hütte 3.000, Standardhotel 10.000, Grandhotel 36.000 –
+  nicht weiter erhöhen.
+- **Stationen** (`Station3D.js`, `makeStation`): fünf Dachformen, je Gebiet `hall` in `LIFT_LOOKS` – `arch` Tonne, `glass` Glastonne, `wing` Flügeldach, `flat`
+  Flachdach mit Lamellen, `gable` Holzdach (über `buildRoof`). Reifenförderer, Drehsperren unter einem Portal, Glasgeländer, Kommandoraum.
+  Das Seil verlässt die Halle fast waagrecht und steigt erst dahinter (`exitT`, Führungspunkte `exit` ohne Stütze in `makeLift`); den Rest gleicht das
+  Dach aus (`ropeY`). Gemessen an 56 Bahnen auf steilem Grund: kleinster Abstand Fahrzeug–Boden 0,59. Wer am Seil dreht, misst nach.
+- **Felsrippen** (`uCrag`, `snCragH` in `SnowSurface.js`, Stärke je Gebiet `CRAGS` in `Scene3D.js`): NUR Optik – die Normale wird in steilem Gelände entlang
+  eines Kammrauschens gekippt, der Schnee reißt an den Kanten auf. Der Anteil quer zum Hang ist gedämpft (sonst Wellen wie im Sand). Höhenkarte,
+  Bauplätze und Spielstände sind unberührt.
