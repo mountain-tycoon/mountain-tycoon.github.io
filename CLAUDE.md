@@ -1751,6 +1751,21 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   verwischte Rotorscheibe (`rotorDisc`). Der alte Heli (`makeOldHeli`) für Heli-Skiing ist der Oldtimer; sein Ausleger war verkehrt herum verjüngt.
 - Ansehen ohne langes Warten (Software-Zeichner): `__mtCam.noRender(true)`, Kamera stellen, zwei Bilder zeichnen lassen, wieder anhalten.
 
+## Wasser, Felsblöcke, Höhe der Kulisse (22. Dez. 2026)
+- Wunsch des Nutzers: „Wasser und die herumliegenden Felsen besser … das umliegende Gebirge darf nur vereinzelt massiver sein“.
+- **Kulisse** (`makeRanges` in `FarRanges3D.js`): die breiten Hügel der Formel sinken draußen auf die Hälfte (`ramp`), die Höhe tragen die Grate; Obergrenze
+  = eigener Gipfel (`cap`, nur die Spitze wird gestaucht – alles weich zu stauchen ergab Dünen). Darüber hinaus dürfen nur zwei Bergstöcke (`stocks`)
+  und der Vulkan. Gemessen je 30°-Sektor: meist 0,8…0,97 × Gipfelhöhe, zwei bis vier Sektoren darüber (bis 1,4, Vulkan 1,6). Nicht wieder anheben.
+- **Wasser** (`Water3D.js`): eine Karte (`uMap`: Wasser, Uferabstand, Höhe, Wald) statt Eckwerten – die Uferlinie ist eine B-Spline-Kurve und folgt nicht
+  mehr dem Raster; am See Eissaum mit heller Bruchkante, am Meer auslaufende Wellen. Berge und Wald spiegeln sich (kurzer Strahl durch die
+  Höhenkarte, 20 Schritte, ab Stufe 3 über `setReflect`). Strömung in zwei überblendeten Phasen: „Ort minus Strömung mal Zeit“ verzerrte sich mit
+  jeder Spielminute weiter, bis nur Zickzack blieb – nie wieder so. Wellen blenden aus, bevor sie flimmern (`px`). An Steilstufen gräbt
+  `prepareWater` das Bachbett tiefer, sonst sticht Gelände durch.
+- **Felsblöcke** (`Rocks3D.js`, gesetzt in `buildRocks`): konvexe Bruchkörper mit abgespaltenem Stück und Trümmern, rund 100 Dreiecke (früher bis 320), EIN
+  Material, Schnee je Bildpunkt auf flachen Seiten und am Fuß. Sie liegen am Hang an; in der Wand kleiner und tiefer. WO Felsen liegen (Kachel `3`),
+  ist unverändert – daran hängen Bauplätze. Steine im Bachbett (`wet`) sind nur Zierde. `boundingSphere` ist absichtlich nur der Block (Kollision, Kamera).
+  Das Muster `rock` ist jetzt Schichtung mit wenigen Rissen; das alte Zellmuster sah aus wie ein Fußball.
+
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages
   (`.github/workflows/deploy.yml`); nach ein bis zwei Minuten ist es live. Pull Requests werden nur gebaut.

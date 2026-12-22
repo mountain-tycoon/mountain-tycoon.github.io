@@ -7,6 +7,7 @@
 import { surface } from './Surface3D.js';
 import * as THREE from 'three';
 import { waterBedColor } from './Water3D.js';
+import { rockGeos, spireGeo, rockMaterial } from './Rocks3D.js';
 import { makeSnowMaterial, groundColor, groundNoise, groundPalette } from './SnowSurface.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -917,6 +918,12 @@ export function buildRocks(world, gridSize, opts = {}) {
             landcover[idx] = 3;   // Kachel als Fels markieren
         }
     }
+    // Steine im Bachbett: nur Zierde (Kachel bleibt Wasser, zählen nicht als Hindernis)
+    if (opts.brookAt) for (let idx = 0; idx < landcover.length; idx++) {
+        if (landcover[idx] !== 2 || !opts.brookAt(idx)) continue;
+        const gx = idx % gridSize, gy = (idx / gridSize) | 0, hsh = (((gx * 40503) ^ (gy * 12289) ^ (gx * gy * 7919)) >>> 0);
+        if (hsh % 5 === 0 && gx > 0 && gy > 0 && gx < gridSize - 1 && gy < gridSize - 1) boulders.push({ gx, gy, idx, hsh, wet: true });
+    }
     if (boulders.length === 0 && spikes.length === 0) return null;
 
     const rock = opts.rock || { base: [0.42, 0.44, 0.48], v: 0.04, shape: 'dodeca', size: 1.0, rough: 1.0 };
@@ -947,48 +954,27 @@ export function buildRocks(world, gridSize, opts = {}) {
         out.setRGB(clC(br * k), clC(bg * k), clC(bb * k));
         return out;
     };
+    const rockUp = new THREE.Vector3(), rockY = new THREE.Vector3(0, 1, 0), rockQ = new THREE.Quaternion(), rockE = new THREE.Euler();
     const setInstance = (inst, s, i, tall, variant = 0) => {
-        const wx = s.gx * tile - half, wz = s.gy * tile - half;
-        const wy = (heightmap[s.idx] || 0) * hScale;
-        // Größe: Grundmaß des Levels, darum eine level-eigene Streuung.
-        // sizeV klein = gleichmäßige Steine, groß = von Kiesel bis Felsblock.
+        // nicht auf der Rastermitte, sondern in der Zelle versetzt; die Höhe dort wird zwischen den Kacheln gerechnet
+        const ox = (((s.hsh >>> 4) & 63) / 63 - 0.5) * 0.8, oz = (((s.hsh >>> 10) & 63) / 63 - 0.5) * 0.8;
+        const gdx = (heightmap[s.idx + 1] - heightmap[s.idx - 1]) * hScale / (2 * tile), gdz = (heightmap[s.idx + gridSize] - heightmap[s.idx - gridSize]) * hScale / (2 * tile);
+        const wx = (s.gx + ox) * tile - half, wz = (s.gy + oz) * tile - half;
+        const wy = (heightmap[s.idx] || 0) * hScale + (gdx * ox + gdz * oz) * tile;
+        // Größe: Grundmaß des Levels; viele kleine, wenige große (wie in echtem Blockschutt), Findlinge ein Vielfaches davon
         const rnd01 = ((s.hsh >>> 3) & 255) / 255;
-        // Etwas kompakter als zuvor — die Brocken sollen das Gelände
-        // texturieren, nicht dominieren.
-        let scl = sizeF * 0.78 * (1 - sizeV * 0.42 + rnd01 * sizeV * 1.05);
-        // Findlinge: ein Vielfaches der normalen Größe, selbst untereinander
-        // noch einmal deutlich unterschiedlich.
+        let scl = sizeF * 0.8 * (1 - sizeV * 0.45 + Math.pow(rnd01, 2.4) * sizeV * 1.7);
         if (s.giant) scl *= 1.9 + ((s.hsh >>> 11) & 15) / 11;
-        // Brocken sitzen teilweise IM Hang, nicht obenauf — sie wirken dadurch
-        // wie herausgewitterter Fels statt wie hingelegte Kugeln.
-        const sink = tall ? 0.7 : (0.02 + ((s.hsh >>> 19) & 7) / 60);
-        dummy.position.set(wx, wy + scl * sink, wz);
-        if (tall) dummy.scale.set(scl * 0.7, scl * (1.8 + (s.hsh % 4) * 0.35), scl * 0.7);
-        else {
-            // je Formvariante eigene Proportionen: Findling gedrungen,
-            // Trümmer schlanker, Platte flach und breit
-            // Proportionen bewusst moderater: kein Stein ist mehr extrem
-            // gestaucht oder gestreckt, das wirkte klobig.
-            const prop = variant === 2 ? [1.12, 0.62, 1.02]      // flach gelagert
-                       : variant === 3 ? [0.98, 1.06, 0.96]      // rundlich hoch
-                       : variant === 4 ? [0.86, 1.14, 0.88]      // leicht aufragend
-                       : variant === 1 ? [0.94, 0.92, 0.96]      // gedrungen
-                       : [1.0, 0.82 + (s.hsh % 4) * 0.06, 1.0];  // Findling
-            // zusätzlich je Stein UNGLEICH stauchen — nichts bleibt rund
-            const sx = 0.86 + ((s.hsh >>> 5) & 15) / 42;
-            const sy = 0.84 + ((s.hsh >>> 9) & 15) / 38;
-            const sz = 0.86 + ((s.hsh >>> 13) & 15) / 42;
-            dummy.scale.set(scl * prop[0] * sx, scl * prop[1] * sy, scl * prop[2] * sz);
-        }
-        // Drehung: um die Hochachse frei, seitlich aber MEIST nur leicht
-        // gekippt — ein Fels liegt normalerweise stabil. Nur jeder elfte
-        // Block liegt stark verkantet und ragt dadurch über.
-        const tilty = ((s.hsh >>> 20) % 11) === 0;
-        const tmax = tall ? 0.06 : (tilty ? 0.85 : 0.22);
-        dummy.rotation.set(
-            (((s.hsh >>> 2) & 63) / 63 - 0.5) * 2 * tmax,
-            ((s.hsh >>> 8) & 63) / 63 * Math.PI * 2,
-            (((s.hsh >>> 14) & 63) / 63 - 0.5) * 2 * tmax);
+        if (s.wet) scl = 0.26 + rnd01 * rnd01 * 0.4;
+        const wall = Math.max(0, Math.min(1, (Math.hypot(gdx, gdz) - 0.9) / 0.9));       // in der Wand hält kein loser Block: kleiner und tiefer im Fels
+        scl *= 1 - 0.4 * wall;
+        dummy.position.set(wx, wy - scl * (0.1 + 0.25 * wall), wz);
+        const k = (b) => 0.86 + ((s.hsh >>> b) & 15) / 42;
+        if (tall) dummy.scale.set(scl * 0.95, scl * (1.0 + (s.hsh % 4) * 0.16), scl * 0.95); else dummy.scale.set(scl * k(5), scl * k(9) * (variant === 2 ? 1.1 : 1), scl * k(13));
+        // liegt am Hang an (nicht ganz so steil wie er), frei gedreht; einzelne Blöcke liegen verkantet
+        const lay = tall ? 0.45 : 1, tm = tall ? 0.1 : ((s.hsh >>> 20) % 9) === 0 ? 0.45 : 0.12;
+        rockUp.set(-gdx * lay, 1, -gdz * lay).normalize();
+        dummy.quaternion.setFromUnitVectors(rockY, rockUp).multiply(rockQ.setFromEuler(rockE.set((((s.hsh >>> 2) & 63) / 63 - 0.5) * 2 * tm, ((s.hsh >>> 8) & 63) / 63 * Math.PI * 2, (((s.hsh >>> 14) & 63) / 63 - 0.5) * 2 * tm, 'YXZ')));
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
         // Farbe: einheitlicher Levelton, nur die Helligkeit streut.
@@ -997,143 +983,19 @@ export function buildRocks(world, gridSize, opts = {}) {
         rockColorFor(s.hsh, col);
         inst.setColorAt(i, col);
     };
-    /** Verzerrt eine Zacken-Geometrie leicht, damit sie nicht wie ein
-     *  perfekter Kegel aussieht. */
-    const jitterGeoSpike = (g2) => {
-        const a2 = g2.attributes.position.array;
-        let sd = 0x8c31;
-        const rr = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296 - 0.5; };
-        const seen2 = new Map();
-        for (let i = 0; i < a2.length; i += 3) {
-            const k = a2[i].toFixed(3)+'|'+a2[i+1].toFixed(3)+'|'+a2[i+2].toFixed(3);
-            let d = seen2.get(k);
-            if (!d) d = [rr()*0.16, rr()*0.10, rr()*0.16], seen2.set(k, d);
-            a2[i]+=d[0]; a2[i+1]+=d[1]; a2[i+2]+=d[2];
-        }
-        g2.computeVertexNormals();
-        return g2;
-    };
-    // ===== FELSBROCKEN IN DREI AUSPRÄGUNGEN =====
-    // Vorher teilten sich alle Steine EINE Geometrie und einen fast schwarzen
-    // Farbton — dadurch lagen überall identische dunkle Klumpen herum. Jetzt
-    // gibt es rundliche Findlinge, kantige Trümmer und flache Platten, alle
-    // deutlich heller und mit kräftiger Farbstreuung.
-    if (boulders.length) {
-        // Drei Grundformen, je nach Hash auf die Brocken verteilt
-        // Grundkörper sind zu regelmäßig — jede Form wird deshalb an ihren
-        // Eckpunkten VERZERRT. Dadurch bekommt jeder Stein eine eigene,
-        // unregelmäßige Silhouette statt einer sauberen Platonik.
-        // Verzerrung auf ZWEI Größenordnungen: eine grobe Welle formt die
-        // Gesamtgestalt (Beulen, Einbuchtungen), eine feine Körnung darüber
-        // bricht die Flächen auf. Dadurch wirken die Steine in sich
-        // detailliert statt wie klobige Kristalle.
-        const jitterGeo = (geo, amt, seedv) => {
-            const pos = geo.attributes.position, arr = pos.array;
-            let sd = seedv >>> 0;
-            const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296 - 0.5; };
-            const seenV = new Map();
-            for (let i = 0; i < arr.length; i += 3) {
-                const x = arr[i], y = arr[i+1], z = arr[i+2];
-                const key = x.toFixed(3) + '|' + y.toFixed(3) + '|' + z.toFixed(3);
-                let d = seenV.get(key);
-                if (!d) {
-                    // grobe Form: richtungsabhängige Welle (nicht rein zufällig,
-                    // sonst wird der Stein nur rau statt geformt)
-                    const lump = Math.sin(x * 2.7 + y * 1.9) * Math.cos(z * 2.3 - x * 1.4);
-                    const gx2 = lump * amt * 0.55;
-                    // feine Körnung obendrauf
-                    d = [gx2 + rnd() * amt * 0.5,
-                         gx2 * 0.7 + rnd() * amt * 0.42,
-                         gx2 * 0.85 + rnd() * amt * 0.5];
-                    seenV.set(key, d);
-                }
-                arr[i] += d[0]; arr[i+1] += d[1]; arr[i+2] += d[2];
-            }
-            pos.needsUpdate = true;
-            geo.computeVertexNormals();
-            // ===== MASERUNG =====
-            // InstancedMesh multipliziert die Geometrie-Vertexfarbe mit der
-            // Instanzfarbe. Eine Struktur direkt in der Geometrie gibt jedem
-            // Stein deshalb eine Bänderung und Fleckigkeit — sonst ist jeder
-            // Brocken in sich einfarbig und der Bestand wirkt monoton.
-            const p2 = pos.array;
-            const vcol = new Float32Array(p2.length);
-            for (let i = 0; i < p2.length; i += 3) {
-                const x = p2[i], y = p2[i+1], z = p2[i+2];
-                // Schichtbänder quer durch den Stein
-                const band = Math.sin(y * 6.2 + x * 1.7) * 0.5 + 0.5;
-                // unregelmäßige Flecken (Flechten, Verwitterung)
-                const blot = Math.sin(x * 9.1 + z * 7.3) * Math.cos(y * 8.4 - x * 5.2);
-                // feines Korn
-                const gr = ((((i * 2654435761) >>> 22) & 31) / 31 - 0.5);
-                // Sehr dezent: die Maserung modelliert die Oberfläche, darf
-                // den Stein aber nicht heller oder dunkler erscheinen lassen.
-                const f = 1 + (band - 0.5) * 0.055 + blot * 0.035 + gr * 0.025;
-                // Maserung NUR als Helligkeit — jeder Farbstich würde die
-                // Steine wieder unterschiedlich einfärben. Der Levelton bleibt
-                // dadurch über den gesamten Bestand identisch.
-                vcol[i] = f; vcol[i + 1] = f; vcol[i + 2] = f;
-            }
-            geo.setAttribute('color', new THREE.Float32BufferAttribute(vcol, 3));
-            return geo;
-        };
-        // FÜNF Grundformen statt drei — weniger Steine, dafür deutlich
-        // unterschiedlichere: Findling, Trümmer, Platte, Keil und Splitter.
-        // Detailstufe 1–2 statt 0: die Grundkörper haben dadurch ein
-        // Vielfaches an Flächen. Zusammen mit der Verzerrung entsteht eine
-        // verwitterte, kleinteilige Oberfläche statt scharfer Kristallkanten.
-        const geos = [
-            jitterGeo(new THREE.DodecahedronGeometry(0.72, 1).toNonIndexed(), 0.30, 0x51f3),
-            jitterGeo(new THREE.IcosahedronGeometry(0.68, 2).toNonIndexed(), 0.26, 0x9a27),
-            jitterGeo(new THREE.SphereGeometry(0.70, 9, 7).toNonIndexed(),   0.34, 0xc4b1),
-            jitterGeo(new THREE.IcosahedronGeometry(0.74, 1).toNonIndexed(), 0.36, 0x7e55),
-            jitterGeo(new THREE.OctahedronGeometry(0.80, 2).toNonIndexed(),  0.28, 0x2d9c)
-        ];
-        const NV = geos.length;
-        const buckets = Array.from({ length: NV }, () => []);
-        for (const b of boulders) buckets[(b.hsh >>> 7) % NV].push(b);
-        for (let bi = 0; bi < NV; bi++) {
-            const list = buckets[bi];
-            if (!list.length) continue;
-            const mat = new THREE.MeshStandardMaterial({
-                vertexColors: true, roughness: roughF, metalness: 0.04,
-                // KEIN flatShading mehr: mit den fein unterteilten Körpern
-                // ergäbe das lauter harte Kanten. Weich schattiert wirken die
-                // Steine verwittert und plastisch.
-                flatShading: false,
-                // Ein Hauch Eigenleuchten, damit die Schattenseiten nicht ins
-                // Schwarze absaufen — aber deutlich weniger als zuvor, sonst
-                // glühen die Steine von selbst.
-                emissive: 0x2e2a26, emissiveIntensity: 0.55
-            });
-            surface(mat, 'rock');
-            const inst = new THREE.InstancedMesh(geos[bi], mat, list.length);
-            inst.castShadow = true; inst.receiveShadow = true;
-            list.forEach((sp, i) => { sp._mesh = inst; sp._i = i; setInstance(inst, sp, i, false, bi); });
-            inst.instanceMatrix.needsUpdate = true;
-            if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-            group.add(inst);
-        }
-    }
-    // (keine Felswand-Blöcke mehr — siehe Kommentar bei der Platzierung)
-
-    // Felszacken/Zapfen (spitze Nadeln)
-    if (spikes.length) {
-        const geo = jitterGeoSpike(new THREE.ConeGeometry(0.5, 2.2, 9, 3).toNonIndexed());
-        // IDENTISCHE Materialwerte wie Brocken und Wände — vorher fehlte
-        // hier das Eigenleuchten, wodurch die Zacken deutlich dunkler
-        // wirkten als der übrige Fels.
-        const mat = new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: roughF, metalness: 0.04, flatShading: false,
-            emissive: 0x2e2a26, emissiveIntensity: 0.55
-        });
-        surface(mat, 'rock');
-        const inst = new THREE.InstancedMesh(geo, mat, spikes.length);
+    // Formen und Material: Rocks3D.js (gebrochene Blöcke mit Trümmern am Fuß, Schnee auf den flachen Seiten)
+    const rockLoad = { value: 0 }, mat = rockMaterial(roughF, opts.snowUniforms, rockLoad);
+    const addRocks = (geo, list, tall, variant) => {
+        if (!list.length) return;
+        const inst = new THREE.InstancedMesh(geo, mat, list.length);
         inst.castShadow = true; inst.receiveShadow = true;
-        spikes.forEach((s, i) => { s._mesh = inst; s._i = i; setInstance(inst, s, i, true); });
+        list.forEach((sp, i) => { sp._mesh = inst; sp._i = i; setInstance(inst, sp, i, tall, variant); });
         inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        inst.computeBoundingSphere();
         group.add(inst);
-    }
+    };
+    if (boulders.length) rockGeos().forEach((geo, bi, all) => addRocks(geo, boulders.filter((b) => (b.hsh >>> 7) % all.length === bi), false, bi));
+    if (spikes.length) addRocks(spireGeo(), spikes, true, 0);
 
     /**
      * FELSEN ENTLANG EINER TRASSE ENTFERNEN.
@@ -1163,36 +1025,14 @@ export function buildRocks(world, gridSize, opts = {}) {
             for (let n = 0; n < (sp._n || 1); n++) sp._mesh.setMatrixAt(sp._i + n, zeroM);
             sp._mesh.instanceMatrix.needsUpdate = true;
             sp._cleared = true;
-            landcover[sp.idx] = 0;         // Kachel wieder bebaubar
+            if (!sp.wet) landcover[sp.idx] = 0;         // Kachel wieder bebaubar
             touched = true;
         }
         return touched;
     };
 
-    // ===== SCHNEE AUF DEN FELSEN =====
-    // Bei Schneefall legt sich auch auf das Gestein etwas Weiß — aber nur
-    // leicht, damit der Fels erkennbar bleibt. Umgesetzt über `emissive`,
-    // weil das gleichmäßig auf alle Instanzfarben wirkt, ohne die
-    // Vertexfarben neu schreiben zu müssen.
-    const rockMats = [];
-    group.traverse(o => { if (o.material && o.material.vertexColors) rockMats.push(o.material); });
-    // ===== VERGÄNGLICHER SCHNEE AUF DEM FELS =====
-    // Bei Schneefall werden die Blöcke sichtbar überzuckert und verlieren
-    // ihren Gesteinston Richtung Weiß; bei Föhn taut alles wieder ab und der
-    // Levelton kommt zurück. Umgesetzt über `color` (multiplikativ) plus
-    // `emissive` — beides greift auf alle Instanzen zugleich.
-    group.userData.setSnow = (load) => {
-        const f = Math.max(0, Math.min(1, load));
-        for (const m of rockMats) {
-            // Grundton aufhellen: aus dunklem Gestein wird angeschneiter Fels
-            const w = 1 + f * 0.55;
-            m.color.setRGB(Math.min(1, w), Math.min(1, w * 1.01), Math.min(1, w * 1.04));
-            // Schattenseiten mitheben, sonst bleibt die Rückseite schwarz
-            m.emissive.setRGB(0.180 + f * 0.30, 0.165 + f * 0.33, 0.149 + f * 0.38);
-            m.emissiveIntensity = 0.55 + f * 0.55;
-        }
-    };
-    group.userData.setSnow(0);   // Ausgangszustand: aper
+    // Neuschnee aus dem Wetter: mehr Flächen werden weiß (der Shader entscheidet je Bildpunkt)
+    group.userData.setSnow = (load) => { rockLoad.value = Math.max(0, Math.min(1, load)); };
     return group;
 }
 

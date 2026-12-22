@@ -107,8 +107,8 @@ export function buildSurround(world, gridSize, opts = {}) {
         if (far && far.ocean) { const e = far.oceanEase((wx + half) / (tile * F), (wz + half) / (tile * F)); w *= sm01((0.55 - e) / 0.55); }
         return w;
     };
-    const lift = far ? makeRanges({ levelId: opts.levelId, seed: opts.seed, half, rim: half + REACH, start: START, top: Math.max(60, range * hScale), weight: rangeWeight }) : () => 0;
-    const heightUnits = (wx, wz, rad = 0) => baseUnits(wx, wz, rad) + lift(wx, wz) / hScale;
+    const lift = far ? makeRanges({ levelId: opts.levelId, seed: opts.seed, half, rim: half + REACH, start: START, top: Math.max(60, range * hScale), weight: rangeWeight, lo: minZ * hScale }) : () => 0;
+    const heightUnits = (wx, wz, rad = 0) => { const b = baseUnits(wx, wz, rad); return b + lift(wx, wz, b * hScale) / hScale; };
     // Baumgrenze in Höheneinheiten: auf den Ketten hört der Wald auf, an Steilwänden auch
     const treeTop = far ? far.treeLine * F * 1.15 : Infinity;
 

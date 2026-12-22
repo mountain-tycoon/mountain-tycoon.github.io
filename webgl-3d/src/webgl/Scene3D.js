@@ -2544,7 +2544,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     }
     // Felsen um mehrere Gipfel konzentrieren (nicht flächendeckend)
     const rockPeaks = findTopPeaks(heightmap, gridSize, 7, INS * 0.09);
-    const rocks = buildRocks(world, gridSize, { hScale, tile, rock: rockStyle, peaks: rockPeaks });
+    const rocks = buildRocks(world, gridSize, { hScale, tile, rock: rockStyle, peaks: rockPeaks, snowUniforms: snowU,
+        brookAt: (idx) => { const g = waterInfo.groupOf[(((idx / gridSize) | 0) + OFF) * OG + (idx % gridSize) + OFF]; return g >= 0 && !waterInfo.groups[g].lake && waterInfo.shore[(((idx / gridSize) | 0) + OFF) * OG + (idx % gridSize) + OFF] <= 2; } });
     if (rocks) scene.add(rocks);
     // ===== FELSEN ALS HINDERNIS FÜR DIE KAMERA =====
     // Oberkante der Felsblöcke je Rasterzelle. Die Kamera bleibt auch darüber,
@@ -4327,6 +4328,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (aoPass) aoPass.enabled = !!q.ao;
         raysOK = !!q.bloom;                                  // Sonnenstrahlen wie das Glühen ab Stufe 4
         skyTier = qTier;
+        if (water) water.userData.setReflect(qTier >= 3);    // Berge und Wald spiegeln sich im See
         SURF.uSurf.value = qTier <= 2 ? 0 : 1;              // Oberflächenmuster (Holz, Putz, Mauerwerk …)
         // Nadelfransen (discard je Bildpunkt) nur oben, Wiegen ab der Mitte. Jeder Wechsel übersetzt die Baum-Shader neu
         // und stockt selbst – die Automatik schaltet deshalb nur AB (höchstens einmal je Effekt und Sitzung), nie wieder an;

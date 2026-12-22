@@ -47,13 +47,17 @@ function makeNoise(seed) {
 /**
  * @param levelId Level, seed Startwert, half halbe Kantenlänge des Spielfelds, start Abstand zur Kante, ab dem es losgeht,
  * rim Reichweite des Netzes, top Höhe des Gebietsgipfels über dem Tal (alles in Welteinheiten), weight(wx, wz) 0…1 (Gewässer und Meer freihalten)
- * @returns (wx, wz) → zusätzliche Höhe in Welteinheiten
+ * lo Talhöhe
+ * @returns (wx, wz, Grundhöhe) → zusätzliche Höhe in Welteinheiten (auch negativ: Kuppen der Formel über der Obergrenze werden gekappt)
  */
-export function makeRanges({ levelId, seed = 7, half, start, top, weight, rim = 1e9 }) {
+export function makeRanges({ levelId, seed = 7, half, start, top, weight, rim = 1e9, lo = 0 }) {
     const st = STYLES[levelId] || STYLES.alpen, noise = makeNoise(seed), A = st.amp * top, f0 = 1 / st.len;
     // Vulkankegel: steht frei, schräg hinter dem Gebiet
     const ca = (seed % 628) / 100, cone = st.cone ? { x: Math.cos(ca) * half * 2.4, z: Math.sin(ca) * half * 2.4, r: half * 1.15, h: st.cone * top } : null;
-    return (wx, wz) => {
+    // „Das umliegende Gebirge darf nur vereinzelt massiver sein“ (Urteil des Nutzers): überall bleiben die Ketten unter dem eigenen Gipfel,
+    // nur an zwei Stellen rund um das Gebiet steht ein hoher Stock
+    const stocks = [0, 1].map((i) => { const a = ((seed * 0.37 + i * 2.5) % 6.283), r = half * (2.1 + i * 0.35); return { x: Math.cos(a) * r, z: Math.sin(a) * r, r: half * (0.75 - i * 0.12) }; });
+    return (wx, wz, y0) => {
         const d = Math.max(Math.abs(wx), Math.abs(wz)) - half;
         if (d <= start) return 0;
         // ganz außen laufen sie aus, bevor das Gelände in die Horizontfarbe übergeht (sonst stünden blasse Geisterberge vor dem Himmel)
@@ -73,11 +77,17 @@ export function makeRanges({ levelId, seed = 7, half, start, top, weight, rim = 
         }
         s /= 1.5;
         if (st.mesa) { const t = sm(0.3, 0.44, s) * 0.55 + sm(0.62, 0.72, s) * 0.3 + s * 0.3; s += (t - s) * st.mesa; }
-        // die Ketten sind nicht überall gleich hoch: weite Lücken und hohe Stöcke wechseln sich ab
-        const big = 0.62 + 0.75 * sm(-0.35, 0.4, noise(wx * f0 * 0.31 + 40, wz * f0 * 0.31 - 23));
+        let stock = 0; for (const q of stocks) stock = Math.max(stock, 1 - sm(0.25, 1, Math.hypot(wx - q.x, wz - q.z) / q.r));
+        const big = 0.4 + 0.24 * sm(-0.35, 0.4, noise(wx * f0 * 0.31 + 40, wz * f0 * 0.31 - 23)) + 0.6 * stock;
         let h = A * prof * big * s;
         if (cone) { const q = Math.hypot(wx - cone.x, wz - cone.z) / cone.r; if (q < 1) { const k = Math.pow(1 - q, 1.75) * cone.h * (1 + noise(wx * 0.02, wz * 0.02) * 0.1 * q); h = Math.max(h, Math.min(k, cone.h * 0.9)) + Math.min(h, k) * 0.25; } }
-        return h * w0;
+        // Obergrenze im Verhältnis zum eigenen Gipfel: fast überall darunter, nur die beiden Stöcke (und der Vulkan) dürfen darüber hinaus.
+        // Dafür sinken die breiten Hügel der Formel ab (die Höhe tragen die Grate); gestaucht wird nur die Spitze – alles
+        // weich zu stauchen ergab Dünen
+        const cq = cone ? Math.max(0, 1 - Math.hypot(wx - cone.x, wz - cone.z) / cone.r) : 0, ramp = sm(start, start + 220, d) * Math.min(1, w0 * 3);
+        const cap = top * (1 + Math.max(0.45 * stock, 0.65 * sm(0, 0.5, cq))), knee = cap * 0.78, sum = Math.max(0, y0 - lo) * (1 - 0.5 * ramp) + h * w0;
+        const out = sum > knee ? knee + (cap - knee) * (1 - Math.exp(-(sum - knee) / (cap - knee))) : sum;
+        return h * w0 + (out - h * w0 - Math.max(0, y0 - lo)) * ramp;
     };
 }
 
@@ -90,7 +100,7 @@ export function bakeRelief({ ext, n, base, lift }) {
     for (let y = 0; y < cn; y++) for (let x = 0; x < cn; x++) B[y * cn + x] = base((x * CS + 0.5) * step - ext, (y * CS + 0.5) * step - ext);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const fx = x / CS, fy = y / CS, x0 = fx | 0, y0 = fy | 0, u = fx - x0, v = fy - y0, i = y0 * cn + x0;
-        H[y * n + x] = (B[i] * (1 - u) + B[i + 1] * u) * (1 - v) + (B[i + cn] * (1 - u) + B[i + cn + 1] * u) * v + lift((x + 0.5) * step - ext, (y + 0.5) * step - ext);
+        H[y * n + x] = (B[i] * (1 - u) + B[i + 1] * u) * (1 - v) + (B[i + cn] * (1 - u) + B[i + cn + 1] * u) * v ; H[y * n + x] += lift((x + 0.5) * step - ext, (y + 0.5) * step - ext, H[y * n + x]);
     }
     // weite Umgebungshöhe (zwei Kastenfilter hintereinander): wer darunter liegt, liegt in einer Mulde
     const blur = (src, r) => {

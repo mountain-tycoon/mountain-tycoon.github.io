@@ -88,14 +88,14 @@ const BODY = {
     bark: `
         float f = sGrain(vec2(uv.x * 24.0, uv.y * 2.4)), c = sNoise(uv * vec2(5.0, 1.2));
         tone = (0.68 + 0.5 * f) * (0.9 + 0.2 * c); rough = 0.0; return f;`,
-    // Fels: Bankung, Bruchkanten zwischen Blöcken (Zellmuster), Korn
+    // Fels: Schichtung, Verwitterungsflecken, wenige lange Risse, Korn (das frühere Zellmuster sah auf Blöcken aus wie ein Fußball)
     rock: `
-        float st = sNoise(vec2(sP3.y * 3.6 + sNoise(sP3.xz * 0.7) * 2.2, 3.0));
-        vec2 ce = sCells(uv * vec2(1.3, 2.1) + sNoise(uv * 2.0) * 0.35);
-        float crack = smoothstep(0.0, 0.11, ce.x);
-        float g = sGrain(uv * 13.0);
-        tone = (0.86 + 0.18 * st) * (0.88 + 0.22 * ce.y) * mix(0.66, 1.0, crack) * (0.93 + 0.14 * g); rough = 0.05 * g;
-        return crack * 0.75 + ce.y * 0.1 + g * 0.15;`,
+        float bed = sNoise(vec2(sP3.y * 5.0 + sNoise(sP3.xz * 0.5) * 2.0 + sP3.x * 0.6, 3.0));
+        float big = sNoise(uv * 0.8 + 5.0), mid = sNoise(uv * 3.1), g = sGrain(uv * 24.0) * 0.5 + sGrain(uv.yx * 11.0 + sP3.y) * 0.5;
+        float j = 1.0 - abs(2.0 * sNoise(uv * vec2(1.5, 0.4) + 3.0) - 1.0);
+        float crack = 1.0 - pow(j, 26.0) * 0.8 * smoothstep(0.4, 0.7, big);
+        tone = (0.68 + 0.2 * bed + 0.24 * mid) * (0.86 + 0.24 * big) * mix(0.55, 1.0, crack) * (0.92 + 0.16 * g); rough = 0.05 * g;
+        return crack * 0.5 + bed * 0.2 + mid * 0.15 + g * 0.15;`,
     // ---- Metall (Bahnen): feuerverzinkt = Zinkblumen, jede Zelle spiegelt etwas anders
     galv: `
         vec2 ce = sCells(uv * 7.0 + sNoise(uv * 3.0) * 0.4); float g = sGrain(uv * 46.0), run = sNoise(vec2(uv.x * 6.0, uv.y * 0.5));
