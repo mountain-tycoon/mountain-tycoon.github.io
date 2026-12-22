@@ -1467,7 +1467,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   ab und wechselt direkt zur nächsten; in die Garage geht es erst, wenn nichts mehr zu tun ist. Gewalzt wird immer
   unter der Raupe (`groomAround`), auch auf Pisten, die sie nur kreuzt. Pisten sind für sie immer befahrbar
   (`catPassable` fragt zuerst `pisteCover`). Kommt sie nicht voran, überspringt sie den Wegpunkt.
-- Pistenraupen: drei Klassen – PB 300, PB 500, PB 600 Winde (`garage…`, `garage5_…`, `garage6_…`; `makeSnowcat`
+- Pistenraupen: drei Klassen – Pistenbär 300, 500, 600 Winde (erfundener Name, seit 22. Dez.; KEIN echter Markenname mehr) (`garage…`, `garage5_…`, `garage6_…`; `makeSnowcat`
   in `Vehicles3D.js`, Modell '300' | '500' | '600'). Aufbau (Nov. 2026 neu): Ketten außen als ausgezogener Seitenriss
   mit Stegen und Laufrädern, Kabine VORN mit schräger Panoramascheibe (dunkles Glashaus, Holme in Wagenfarbe),
   Motordeckel hinten, gewölbtes Schild am Schubrahmen, Fräse mit Finisher; alle Maße hängen an `w`, `l` und dem
@@ -1735,6 +1735,21 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Klasse wechseln sich neu und alt ab; beim Selbstfahren steht zu 30 % der Oldtimer bereit. Das Cockpit ist für beide dasselbe.
 - `makeRescueSled(old)`: neu keilförmig, alt mit runder Haube; Werkstatt fährt alt, Rettung im Wechsel. Fahrer = eigene Gruppe, alles je
   Material verschmolzen (rund 50 → 15 Netze). Kennfarben unverändert. Freigestellt ansehen: Module in der Dev-Seite laden.
+
+## Ferne Gebirge, Dörfer, Hubschrauber (22. Dez. 2026)
+- Wunsch des Nutzers: „Hintergrundlandschaft optimieren“. Hinter der Kante lagen nur weiche, gleich hohe Hügel (wie Dünen).
+- `FarRanges3D.js`: `makeRanges` setzt Gebirgsketten (Kammrauschen) auf die Landschaft AUF – Beginn `START` hinter dem Waldgürtel, nahe der Kante
+  niedrig, nach außen voll, ganz außen wieder aus (`rim`: sonst standen blasse Geisterberge vor dem Himmel). Charakter je Level-Id in `STYLES`
+  (Höhe `amp`, Abstand `len`, `soft` = rund, `mesa` = Wandstufen, `cone` = Vulkan) – ein neues Level dort eintragen. `terrainGen.js` und
+  Spielstände sind nicht betroffen; Gewässer und Meer bleiben frei (`rangeWeight` in `Surround3D.js`).
+- `bakeRelief`: Normale und Mulden der Ferne in EINER Textur (1024², Fingergeräte 512²); das Schnee-Material des Umlands (`SNOW_RANGES`) liest sie je
+  Bildpunkt – Grate und Rinnen sind scharf, obwohl das Netz grob ist. Feine Muster (Schichten, Streifen) in der Ferne durch große ersetzen, sonst
+  waagrechtes Flimmern. Ferner Wald hat klare Ränder statt verwaschener Flecken.
+- Umland wird jetzt ausgesondert, was nicht im Bild ist: vier Netze (je Kartenseite) über denselben Eckpunkten, Bäume in acht Sektoren.
+- Ferne Dörfer (`makeFarVillages`): bis zu neun, zwei Zeichenaufrufe, nachts Lichtpunkte (`setNight` über `nightLit`).
+- Hubschrauber (`Vehicles3D.js`): `makeRescueHeli(look)` mit `HELI_LOOKS` (`rescue`, `tour`) und `makeCargoHeli` neu aus `loft`/`kit` (27 bzw. 13 Netze),
+  verwischte Rotorscheibe (`rotorDisc`). Der alte Heli (`makeOldHeli`) für Heli-Skiing ist der Oldtimer; sein Ausleger war verkehrt herum verjüngt.
+- Ansehen ohne langes Warten (Software-Zeichner): `__mtCam.noRender(true)`, Kamera stellen, zwei Bilder zeichnen lassen, wieder anhalten.
 
 ## Veröffentlichen
 - Jeder Push auf `main` baut `webgl-3d` und veröffentlicht es über GitHub Actions auf GitHub Pages

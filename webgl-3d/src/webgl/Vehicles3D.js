@@ -4,7 +4,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { loft } from './Cars3D.js';
+import { loft, kit } from './Cars3D.js';
 export { makeCar, makeBus } from './Cars3D.js';        // Autos und Busse stehen in einer eigenen Datei
 
 // Fahrzeugmaterialien — exportiert, damit die Szene den metallischen
@@ -372,7 +372,7 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300', old = false) {
     }
 
     if (huge) {
-        // ===== SEILWINDE (PistenBully 600 W) =====
+        // ===== SEILWINDE (größte Klasse) =====
         // Trommel auf dem Motordeckel, Ausleger über die Kabine nach vorn, Seil läuft talwärts aus.
         const wy = top + hh + 0.34, wz = hz0 - hl * 0.1;
         add(new THREE.CylinderGeometry(0.26, 0.26, w * 0.4, 14), steel, 0, wy, wz, 0, 0, Math.PI / 2, true);
@@ -976,145 +976,85 @@ export function makeRescueSled(old = false) {
     return g;
 }
 
+/** Lackierungen der Hubschrauber: Grundfarbe, Bauch/Streifen, Zierfarbe, Kennung */
+const HELI_LOOKS = {
+    rescue: { body: 0xf5b60a, belly: 0xf1f5f9, trim: 0xdc2626, id: 'RETTUNG 1', cross: true },
+    tour:   { body: 0x1f56b8, belly: 0xf4f6f8, trim: 0x9ccbf2, id: 'RUNDFLUG' }
+};
+const heliMats = () => ({
+    paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.25, envMapIntensity: 0.5 }),
+    matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x1b3346, roughness: 0.07, metalness: 0.5, envMapIntensity: 0.9 })
+});
+/** Sammelkasten als Netze an eine Gruppe hängen (je Material eines). */
+const hangKit = (K, mats, par) => { for (const [k, g] of Object.entries(K.done())) { const m = new THREE.Mesh(g, mats[k]); m.castShadow = k !== 'glass'; par.add(m); } };
+/** Verwischte Rotorscheibe: wird mit der Drehzahl sichtbar */
+const rotorDisc = (r) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: 0x20262d, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; return m; };
+
 /**
- * Rettungshubschrauber der Klinik — gelb lackiert und schlank geschnitten.
+ * Rettungshubschrauber der Klinik (Dez. 2026 neu: Zelle aus Lofts, dunkle Vollsichtkanzel, Fenestron im Leitwerk) — `look`
+ * wählt die Lackierung (HELI_LOOKS: Rettung, Rundflug).
  * `userData.setRotor(v)` steuert die Drehzahl, `setWinch(l)` die Seillänge,
  * `userData.victim` ist der Geborgene an der Bergeschlinge.
  */
-export function makeRescueHeli() {
+export function makeRescueHeli(look = 'rescue') {
     const g = new THREE.Group();
     const S = 1.34;                       // Gesamtmaßstab: spürbar größer als vorher
     const body = new THREE.Group(); body.scale.setScalar(S); g.add(body);
 
-    const yellow = new THREE.MeshStandardMaterial({ color: 0xf5b60a, roughness: 0.36, metalness: 0.35, envMapIntensity: 0.5 });
-    const white  = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.2 });
-    const dark   = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.62, metalness: 0.5 });
-    const steel  = new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.34, metalness: 0.72 });
-    const trim   = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
-    const glassM = new THREE.MeshStandardMaterial({ color: 0x8fb0c6, roughness: 0.06,
-        metalness: 0.35, transparent: true, opacity: 0.52, side: THREE.DoubleSide });
-    glassM.userData.isWindow = true;
-
-    // ===== ZELLE =====
-    // Längs gestreckter Rumpf aus drei ineinandergreifenden Volumen:
-    // Bugkanzel, Kabinenmittelteil mit Schiebetür, konischer Heckübergang.
-    const hull = new THREE.Mesh(new THREE.SphereGeometry(0.55, 22, 16), yellow);
-    hull.scale.set(0.90, 0.86, 1.75); hull.position.y = 0.95; hull.castShadow = true; body.add(hull);
-    const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.15, 20), yellow);
-    mid.rotation.x = Math.PI / 2; mid.scale.set(1, 1, 0.92);
-    mid.position.set(0, 0.95, -0.28); mid.castShadow = true; body.add(mid);
-    const taper = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.15, 1.0, 16), yellow);
-    taper.rotation.x = Math.PI / 2; taper.position.set(0, 0.99, -1.25); body.add(taper);
-    // Bugkanzel: rundum verglast
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.47, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), glassM);
-    nose.rotation.x = Math.PI / 2.05; nose.scale.set(0.92, 1.25, 0.9);
-    nose.position.set(0, 0.95, 0.72); body.add(nose);
-    // Seitenfenster der Kabine
+    const L = HELI_LOOKS[look] || HELI_LOOKS.rescue, mats = heliMats(), K = kit(), DK = 0x1f262e, ST = 0x8b95a1;
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.62, metalness: 0.5 });
+    const steel = new THREE.MeshStandardMaterial({ color: ST, roughness: 0.34, metalness: 0.72 });
+    const trim = new THREE.MeshStandardMaterial({ color: L.trim, roughness: 0.45 });
+    // ===== ZELLE: Rumpf als Loft, unten in der Bauchfarbe, Kanzel dunkel verglast =====
+    K.put('paint', loft([[1.53, 0.12, 0.6, 0.8, 0.08], [1.41, 0.3, 0.5, 0.98, 0.16], [1.1, 0.44, 0.45, 1.24, 0.2], [0.7, 0.505, 0.42, 1.42, 0.2], [0, 0.525, 0.42, 1.46, 0.2], [-0.7, 0.505, 0.44, 1.45, 0.2], [-1.05, 0.38, 0.64, 1.41, 0.2], [-1.4, 0.2, 0.86, 1.3, 0.16]], 0.8), L.body);
+    K.put('paint', loft([[1.45, 0.24, 0.49, 0.62, 0.05], [1.1, 0.425, 0.41, 0.66, 0.1], [0.7, 0.5, 0.385, 0.68, 0.12], [-0.7, 0.5, 0.4, 0.7, 0.12], [-1.08, 0.34, 0.6, 0.84, 0.1]], 0.8), L.belly);
+    K.put('glass', loft([[0.7, 0.515, 0.86, 1.435, 0.2], [1.08, 0.455, 0.84, 1.265, 0.19], [1.34, 0.35, 0.79, 1.06, 0.13], [1.45, 0.24, 0.75, 0.93, 0.08]], 0.8), 0);
+    K.put('paint', loft([[0.68, 0.045, 1.4, 1.452, 0.02], [1.08, 0.04, 1.24, 1.285, 0.02], [1.34, 0.035, 1.03, 1.08, 0.02], [1.45, 0.03, 0.9, 0.95, 0.02]]), L.body);       // Mittelholm
     for (const sx of [-1, 1]) {
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.34), glassM);
-        win.position.set(sx * 0.462, 1.06, -0.2); win.rotation.y = sx * Math.PI / 2; body.add(win);
-        const win2 = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), glassM);
-        win2.position.set(sx * 0.462, 1.02, -0.85); win2.rotation.y = sx * Math.PI / 2; body.add(win2);
-        // Schiebetürrahmen und Griff
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.52, 0.78), steel);
-        frame.position.set(sx * 0.47, 1.0, -0.2); body.add(frame);
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.9), steel);
-        rail.position.set(sx * 0.48, 1.28, -0.2); body.add(rail);
+        for (const [z, d, h] of [[0.4, 0.42, 0.42], [-0.12, 0.46, 0.36], [-0.6, 0.34, 0.32]]) if (z > -0.5 || !L.cross) K.box('glass', 0, 0.014, h, d, sx * 0.524, 1.03, z);
+        for (const z of [0.66, 0.15, -0.4]) K.box('matte', DK, 0.012, 0.72, 0.01, sx * 0.524, 0.9, z);
+        K.box('matte', DK, 0.02, 0.025, 0.95, sx * 0.528, 0.815, -0.62); K.box('paint', ST, 0.02, 0.02, 0.1, sx * 0.532, 0.76, 0.08);
+        K.box('paint', L.trim, 0.014, 0.07, 1.75, sx * 0.522, 0.735, -0.05); K.box('paint', L.trim, 0.014, 0.05, 0.5, sx * 0.44, 0.79, -1.0, 0.22, sx * -0.42);      // Zierstreifen, hinten ansteigend
+        if (L.cross) { K.cyl('paint', 0xffffff, 0.15, 0.012, sx * 0.522, 1.03, -0.62, 0, 0, Math.PI / 2, 20); K.box('paint', L.trim, 0.012, 0.21, 0.07, sx * 0.525, 1.03, -0.62); K.box('paint', L.trim, 0.012, 0.07, 0.21, sx * 0.526, 1.03, -0.62); }
+        K.box('matte', DK, 0.05, 0.16, 0.05, sx * 0.17, 1.5, 0.36, 0.3);                                              // Lufteinlässe
+        K.cyl('matte', 0x4a5057, 0.075, 0.34, sx * 0.19, 1.52, -1.08, Math.PI / 2 + 0.35, 0, sx * 0.3, 12);            // Auspuffrohre
+        K.box('paint', L.body, 0.03, 0.26, 0.26, sx * 0.52, 1.2, -2.42, 0.2);                                        // Endscheiben
     }
-    // Rettungslackierung: Bauchband, Rückenband, rotes Kreuz
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.505, 0.505, 0.24, 20, 1, true), white);
-    belt.rotation.x = Math.PI / 2; belt.scale.set(1.002, 1.002, 0.93);
-    belt.position.set(0, 0.72, -0.28); body.add(belt);
-    for (const sx of [-1, 1]) {
-        const cr1 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.30, 0.09), trim);
-        cr1.position.set(sx * 0.475, 0.98, -0.62); body.add(cr1);
-        const cr2 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.09, 0.30), trim);
-        cr2.position.set(sx * 0.475, 0.98, -0.62); body.add(cr2);
+    K.put('paint', loft([[0.52, 0.18, 1.38, 1.5, 0.06], [0.24, 0.3, 1.38, 1.64, 0.1], [-0.7, 0.31, 1.38, 1.66, 0.1], [-1.15, 0.2, 1.3, 1.5, 0.08]]), L.body);                 // Triebwerksverkleidung
+    for (let k = 0; k < 4; k++) K.box('matte', DK, 0.4, 0.012, 0.03, 0, 1.655, -0.3 - k * 0.09);
+    // ===== AUSLEGER, LEITWERK, FENESTRON =====
+    K.put('paint', loft([[-1.2, 0.2, 0.9, 1.3, 0.15], [-1.7, 0.14, 0.97, 1.27, 0.11], [-2.75, 0.08, 1.03, 1.2, 0.07]], 0.8), L.body);
+    K.box('paint', L.belly, 1.04, 0.035, 0.26, 0, 1.13, -2.4); K.box('paint', L.trim, 0.3, 0.012, 0.12, 0, 1.285, -1.7);
+    { const f = new THREE.Shape([[2.5, 1.05], [2.86, 1.98], [3.2, 1.98], [3.36, 1.18], [3.14, 0.72], [2.86, 0.76]].map(q => new THREE.Vector2(...q))), hole = new THREE.Path(); hole.absarc(2.98, 1.2, 0.29, 0, Math.PI * 2, true); f.holes.push(hole);
+        const fg = new THREE.ExtrudeGeometry(f, { depth: 0.1, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1, curveSegments: 18 }); fg.rotateY(Math.PI / 2); K.put('paint', fg, L.body, -0.05); }
+    K.box('paint', L.trim, 0.15, 0.16, 0.34, 0, 1.87, -3.04); K.beam('matte', DK, [0, 0.74, -3.0], [0, 0.55, -3.16], 0.03);
+    const tail = new THREE.Group(), KT = kit();
+    for (let i = 0; i < 9; i++) KT.box('matte', DK, 0.27, 0.05, 0.02, Math.cos(i * 0.698) * 0.14, Math.sin(i * 0.698) * 0.14, 0, 0.5, 0, i * 0.698);
+    KT.cyl('paint', ST, 0.07, 0.08, 0, 0, 0, Math.PI / 2); hangKit(KT, mats, tail);
+    tail.rotation.y = Math.PI / 2; tail.position.set(0, 1.2, -2.98); body.add(tail);
+    // ===== ROTORKOPF: Mast, Taumelscheibe, fünf verjüngte Blätter =====
+    K.cyl('paint', ST, 0.08, 0.3, 0, 1.68, 0, 0, 0, 0, 12, 0.06);
+    const swash = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 16), steel); swash.position.y = 1.72; body.add(swash);
+    const rotor = new THREE.Group(), KR = kit();
+    KR.cyl('paint', ST, 0.15, 0.12, 0, 0, 0, 0, 0, 0, 14, 0.11); KR.cyl('paint', L.body, 0.1, 0.07, 0, 0.09, 0, 0, 0, 0, 14, 0.04);
+    for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2, at = (d, side = 0) => [Math.cos(a) * d + Math.sin(a) * side, -Math.sin(a) * d + Math.cos(a) * side];
+        const put = (bin, c, w, h, dd, dist, y, side = 0, rx = 0) => { const [x, z] = at(dist, side), g = new THREE.BoxGeometry(w, h, dd); g.rotateX(rx); KR.put(bin, g, c, x, y, z, 0, a, 0); };
+        put('paint', ST, 0.36, 0.07, 0.1, 0.26, 0.01); put('matte', DK, 0.24, 0.03, 0.03, 0.3, -0.06, 0.09); put('matte', DK, 1.5, 0.03, 0.2, 1.15, 0.02, 0, 0.06); put('matte', DK, 1.1, 0.026, 0.17, 2.4, 0.03, 0, 0.04); put('paint', L.trim, 0.2, 0.028, 0.17, 2.95, 0.035, 0, 0.04); put('paint', 0xf4f4f4, 0.1, 0.028, 0.17, 2.8, 0.034, 0, 0.04);
     }
-    // ===== HECKAUSLEGER MIT FENESTRON-LEITWERK =====
-    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.065, 2.5, 12), yellow);
-    boom.rotation.x = Math.PI / 2; boom.position.set(0, 1.02, -1.95); boom.castShadow = true; body.add(boom);
-    // Versteifungsrippen auf dem Ausleger
-    for (let k = 0; k < 4; k++) {
-        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.098 - k * 0.012, 0.016, 6, 14), steel);
-        rib.rotation.y = Math.PI / 2; rib.position.set(0, 1.02, -1.35 - k * 0.42); body.add(rib);
-    }
-    const finV = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.72, 0.42), yellow);
-    finV.position.set(0, 1.42, -2.95); finV.rotation.x = -0.12; body.add(finV);
-    const finLow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.26), yellow);
-    finLow.position.set(0, 0.80, -2.98); body.add(finLow);
-    const stab = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.05, 0.28), yellow);
-    stab.position.set(0, 1.10, -2.72); body.add(stab);
-    for (const sx of [-1, 1]) {                       // Endscheiben
-        const ep = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.24), yellow);
-        ep.position.set(sx * 0.5, 1.22, -2.72); body.add(ep);
-    }
-    // Fenestron: ummantelter Heckrotor in einem Ring
-    const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.075, 8, 22), yellow);
-    shroud.rotation.y = Math.PI / 2; shroud.position.set(0.05, 1.18, -2.92); body.add(shroud);
-    const tail = new THREE.Group();
-    for (let i = 0; i < 8; i++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.02, 0.075), dark);
-        b.rotation.z = (i / 8) * Math.PI * 2; tail.add(b);
-    }
-    tail.rotation.y = Math.PI / 2; tail.position.set(0.05, 1.18, -2.92); body.add(tail);
-
-    // ===== ROTORKOPF =====
-    // Sichtbarer Kopf mit Taumelscheibe, Blattgriffen und Steuerstangen —
-    // erst das macht den Heli von nahem interessant.
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.5, 10), steel);
-    mast.position.y = 1.52; body.add(mast);
-    const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), yellow);
-    cowl.scale.set(1, 0.5, 1.25); cowl.position.y = 1.40; body.add(cowl);
-    const swash = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16), steel);
-    swash.position.y = 1.62; body.add(swash);
-    const rotor = new THREE.Group();
-    const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.22, 12), steel);
-    rotor.add(hubBody);
-    const NBL = 5;                                   // fünfblättrig
-    for (let i = 0; i < NBL; i++) {
-        const an = (i / NBL) * Math.PI * 2;
-        const arm = new THREE.Group(); arm.rotation.y = an; rotor.add(arm);
-        // Blattgriff + Dämpfer
-        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.075, 0.11), steel);
-        grip.position.set(0.24, 0.02, 0); arm.add(grip);
-        const damp = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.26, 6), dark);
-        damp.rotation.z = Math.PI / 2; damp.position.set(0.3, -0.08, 0.09); arm.add(damp);
-        // Steuerstange zur Taumelscheibe
-        const pitch = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 5), steel);
-        pitch.position.set(0.22, -0.11, 0.07); arm.add(pitch);
-        // Blatt: leicht verjüngt, mit abgesetzter Blattspitze
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.032, 0.21), dark);
-        blade.position.set(1.68, 0.02, 0); arm.add(blade);
-        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.034, 0.2), trim);
-        tip.position.set(3.02, 0.02, 0); arm.add(tip);
-    }
+    hangKit(KR, mats, rotor);
+    const disc = rotorDisc(3.05); disc.position.y = 0.03; rotor.add(disc);
     rotor.position.y = 1.74; body.add(rotor);
-
-    // ===== KUFENLANDEGESTELL MIT QUERTRÄGERN =====
+    // ===== KUFEN =====
     for (const sx of [-1, 1]) {
-        const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.15, 10), steel);
-        skid.rotation.x = Math.PI / 2; skid.position.set(sx * 0.52, 0.14, 0.05); body.add(skid);
-        // aufgebogene Kufenspitze
-        const curveT = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.36, 8), steel);
-        curveT.position.set(sx * 0.52, 0.22, 1.18); curveT.rotation.x = 1.05; body.add(curveT);
-        // Trittbrett für den Bergretter
-        const step = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.9), dark);
-        step.position.set(sx * 0.56, 0.34, -0.15); body.add(step);
+        K.beam('paint', ST, [sx * 0.56, 0.12, -1.0], [sx * 0.56, 0.12, 1.05], 0.07); K.beam('paint', ST, [sx * 0.56, 0.12, 1.05], [sx * 0.55, 0.27, 1.32], 0.06);
+        K.box('matte', DK, 0.17, 0.03, 0.95, sx * 0.6, 0.3, 0.0);
+        for (const z of [-0.55, 0.62]) { K.beam('matte', 0x5d656d, [sx * 0.56, 0.13, z], [sx * 0.46, 0.38, z], 0.055); K.beam('matte', 0x5d656d, [sx * 0.46, 0.38, z], [0, 0.45, z], 0.055); }
     }
-    for (const sz of [-0.55, 0.62]) {                 // zwei Querträger als Bogen
-        const cross = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.045, 8, 18, Math.PI), steel);
-        cross.position.set(0, 0.14, sz); cross.rotation.y = Math.PI / 2; body.add(cross);
-    }
-
-    // ===== RETTUNGSWINDE =====
-    // Ausleger mit Umlenkrolle über der Schiebetür, darunter die Trosse.
-    const armW = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.075, 0.11), steel);
-    armW.position.set(0.72, 1.30, 0.25); body.add(armW);
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.26, 12), dark);
-    drum.rotation.z = Math.PI / 2; drum.position.set(0.5, 1.30, 0.25); body.add(drum);
-    const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12), steel);
-    pulley.rotation.z = Math.PI / 2; pulley.position.set(0.96, 1.27, 0.25); body.add(pulley);
+    // ===== RETTUNGSWINDE: Ausleger über der Schiebetür, darunter die Trosse =====
+    if (look === 'rescue') { K.box('paint', ST, 0.5, 0.075, 0.11, 0.74, 1.30, 0.25); K.cyl('matte', DK, 0.1, 0.22, 0.6, 1.36, 0.25, 0, 0, Math.PI / 2, 12); K.cyl('paint', ST, 0.075, 0.05, 0.96, 1.27, 0.25, 0, 0, Math.PI / 2, 12); }
+    hangKit(K, mats, body);
     // Die Winde hängt AUSSERHALB der Skalierung, damit Seillängen in echten
     // Weltmetern gerechnet werden können.
     const winch = new THREE.Group();
@@ -1138,7 +1078,7 @@ export function makeRescueHeli() {
     const lift2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.02), steel);
     lift2.position.y = 0.16; bag.add(lift2);
     bag.visible = false; winch.add(bag);
-    winch.position.set(0.96 * S, 1.27 * S, 0.25 * S); g.add(winch);
+    winch.position.set(0.96 * S, 1.27 * S, 0.25 * S); winch.visible = look === 'rescue'; g.add(winch);
 
     // ===== BELEUCHTUNG =====
     const search = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10),
@@ -1148,17 +1088,15 @@ export function makeRescueHeli() {
     searchHous.rotation.x = Math.PI / 2; searchHous.position.set(0, 0.5, 0.84); body.add(searchHous);
     const beaconTop = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10),
         new THREE.MeshStandardMaterial({ color: 0xff4444, emissive: 0xff2222, emissiveIntensity: 1.6 }));
-    beaconTop.position.set(0, 1.34, -1.05); body.add(beaconTop);
+    beaconTop.position.set(0, 1.62, -0.85); body.add(beaconTop);
     for (const [bx, bc] of [[-0.56, 0xef4444], [0.56, 0x22c55e]]) {
         const nav = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8),
             new THREE.MeshStandardMaterial({ color: bc, emissive: bc, emissiveIntensity: 2 }));
         nav.position.set(bx, 0.78, -0.1); body.add(nav);
     }
-    // Kennung am Heck
-    const idTex = makeCallsignTexture('RETTUNG 1');
-    const idP = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.22),
-        new THREE.MeshStandardMaterial({ map: idTex, transparent: true, side: THREE.DoubleSide }));
-    idP.position.set(0.12, 1.22, -1.9); idP.rotation.y = Math.PI / 2; body.add(idP);
+    // Kennung am Ausleger, auf beiden Seiten lesbar
+    const idM = new THREE.MeshStandardMaterial({ map: makeCallsignTexture(L.id, look === 'rescue' ? '#1f2937' : '#ffffff'), transparent: true });
+    for (const sx of [-1, 1]) { const idP = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.215), idM); idP.position.set(sx * 0.158, 1.125, -1.95); idP.rotation.y = sx * (Math.PI / 2 + 0.057); body.add(idP); }
 
     g.userData.victim = bag;      // Rückwärtskompatibel: hieß früher `victim`
     g.userData.bag = bag;
@@ -1233,7 +1171,7 @@ export function makeRescueHeli() {
     g.userData.setNight(0);
 
     g.userData.update = (t, dt = 0.016) => {
-        rotor.rotation.y += rotorSpeed * dt * 24;
+        rotor.rotation.y += rotorSpeed * dt * 24; disc.material.opacity = Math.max(0, rotorSpeed - 0.3) * 0.2; disc.visible = rotorSpeed > 0.32;
         tail.rotation.x += rotorSpeed * dt * 38;
         // Suchscheinwerfer schwenkt langsam, wie beim Absuchen des Hangs
         // Schwenk um die LAMPE (Drehpunkt der Gruppe), nicht um die Kegelmitte.
@@ -1259,12 +1197,12 @@ export function makeRescueHeli() {
 }
 
 /** Kennung als kleine Schrifttextur fürs Heck. */
-function makeCallsignTexture(text) {
+function makeCallsignTexture(text, color = '#1f2937') {
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 64;
     const c = cv.getContext('2d');
     c.clearRect(0, 0, 256, 64);
-    c.fillStyle = '#1f2937';
+    c.fillStyle = color;
     c.font = 'bold 38px Helvetica, Arial, sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(String(text), 128, 34);
@@ -1281,55 +1219,36 @@ function makeCallsignTexture(text) {
  */
 export function makeCargoHeli() {
     const g = new THREE.Group();
-    const orange = new THREE.MeshStandardMaterial({ color: 0xea6a15, roughness: 0.5, metalness: 0.2 });
+    const mats = heliMats(), K = kit(), OR = 0xe8641a, CR = 0xf3ead6, DK = 0x262d35, ST = 0x9aa3ad;
     const dark = new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: 0.6, metalness: 0.4 });
-    const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.4, metalness: 0.7 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x9fc3dc, roughness: 0.1,
-        metalness: 0.3, transparent: true, opacity: 0.6 });
-
-    // Wuchtiger Rumpf: Kastenform mit abgeschrägter Nase
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.35, 4.6), orange);
-    body.position.y = 1.5; body.castShadow = true; g.add(body);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 0.9), orange);
-    nose.position.set(0, 1.42, 2.6); nose.rotation.x = -0.18; g.add(nose);
-    // Cockpitverglasung
-    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.72, 1.1), glass);
-    cockpit.position.set(0, 1.62, 2.35); g.add(cockpit);
-    // Heckausleger mit hinterem Rotorturm (Tandem-Bauweise)
-    const boom = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 1.6), orange);
-    boom.position.set(0, 1.72, -2.6); g.add(boom);
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 1.0), orange);
-    pylon.position.set(0, 2.5, -3.0); pylon.rotation.x = 0.22; g.add(pylon);
-    // Warnstreifen
-    for (const sz of [1.2, -0.6]) {
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.53, 0.26, 0.5), dark);
-        stripe.position.set(0, 1.5, sz); g.add(stripe);
+    const metal = new THREE.MeshStandardMaterial({ color: ST, roughness: 0.4, metalness: 0.7 });
+    // Rumpf: langer runder Kasten mit gedrungener Nase, hinten die schräge Laderampe; oben die beiden Rotortürme
+    K.put('paint', loft([[3.05, 0.34, 0.95, 1.5, 0.22], [2.8, 0.6, 0.82, 1.85, 0.34], [2.3, 0.76, 0.78, 2.1, 0.36], [1.6, 0.8, 0.78, 2.2, 0.34], [-2.2, 0.8, 0.78, 2.2, 0.34], [-3.0, 0.72, 1.15, 2.2, 0.32], [-3.7, 0.5, 1.6, 2.15, 0.25]], 0.8), OR);
+    K.put('paint', loft([[2.86, 0.5, 0.78, 1.12, 0.12], [2.3, 0.775, 0.74, 1.2, 0.16], [-2.2, 0.815, 0.74, 1.2, 0.16], [-2.95, 0.72, 1.1, 1.42, 0.14]], 0.8), CR);
+    K.put('glass', loft([[2.3, 0.775, 1.5, 2.115, 0.35], [2.62, 0.7, 1.45, 1.98, 0.3], [2.86, 0.56, 1.36, 1.78, 0.2], [3.02, 0.38, 1.3, 1.56, 0.12]], 0.8), 0);
+    for (const x of [-0.26, 0.26]) for (const [a, b] of [[[2.3, 2.115], [2.62, 1.98]], [[2.62, 1.98], [2.86, 1.78]], [[2.86, 1.78], [3.02, 1.56]]]) K.beam('paint', OR, [x, a[1], a[0]], [x, b[1], b[0]], 0.05);
+    K.put('paint', loft([[1.85, 0.2, 2.1, 2.2, 0.05], [1.5, 0.34, 2.1, 2.42, 0.14], [0.7, 0.34, 2.1, 2.44, 0.14], [0.1, 0.22, 2.1, 2.24, 0.06]]), OR);
+    K.put('paint', loft([[-1.6, 0.16, 2.1, 2.3, 0.08], [-2.3, 0.3, 2.1, 2.95, 0.16], [-2.75, 0.36, 2.0, 3.2, 0.18], [-3.35, 0.34, 1.9, 3.22, 0.18], [-3.95, 0.16, 2.0, 2.95, 0.1]], 0.8), OR);
+    K.box('paint', CR, 0.7, 0.16, 0.9, 0, 2.86, -3.0);
+    for (const sx of [-1, 1]) {
+        for (let k = 0; k < 5; k++) { K.cyl('paint', DK, 0.17, 0.02, sx * 0.803, 1.66, 1.35 - k * 0.78, 0, 0, Math.PI / 2, 18); K.cyl('glass', 0, 0.14, 0.03, sx * 0.806, 1.66, 1.35 - k * 0.78, 0, 0, Math.PI / 2, 18); }
+        K.box('matte', DK, 0.014, 0.9, 0.012, sx * 0.808, 1.45, 1.75); K.box('matte', DK, 0.02, 0.06, 4.4, sx * 0.815, 1.24, -0.1);
+        K.cyl('matte', 0x5b636c, 0.24, 1.0, sx * 0.5, 2.62, -2.95, Math.PI / 2, 0, 0, 16, 0.2); K.cyl('matte', DK, 0.16, 0.06, sx * 0.5, 2.62, -2.43, Math.PI / 2, 0, 0, 14);         // Triebwerke am hinteren Turm
+        K.put('paint', loft([[1.5, 0.12, 0.72, 0.98, 0.1], [1.1, 0.2, 0.68, 1.1, 0.13], [-1.7, 0.2, 0.68, 1.1, 0.13], [-2.1, 0.12, 0.74, 1.0, 0.1]]), OR, sx * 0.86);                      // Tankwülste
+        for (const z of [1.25, -1.75]) { K.beam('paint', ST, [sx * 0.86, 0.75, z], [sx * 0.95, 0.36, z], 0.08); for (const o of [-0.08, 0.1]) K.cyl('matte', 0x15181c, 0.2, 0.12, sx * (0.95 + o), 0.3, z, 0, 0, Math.PI / 2, 16); K.cyl('paint', ST, 0.09, 0.3, sx * 0.97, 0.3, z, 0, 0, Math.PI / 2, 12); }
     }
-    // Zwei Rotormasten mit je vier Blättern (vorn und hinten)
+    K.box('matte', DK, 0.9, 0.02, 0.7, 0, 1.13, -2.75, -0.45);
+    // Zwei gegenläufige Dreiblattrotoren (vorn und hinten)
     const rotors = [];
-    for (const [rz, ry] of [[1.2, 2.35], [-3.0, 3.25]]) {
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.55, 8), metal);
-        mast.position.set(0, ry - 0.2, rz); g.add(mast);
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 10), dark);
-        hub.position.set(0, ry, rz); g.add(hub);
-        const rot = new THREE.Group();
-        rot.position.set(0, ry + 0.06, rz);
-        for (let b = 0; b < 4; b++) {
-            const blade = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.05, 0.34), dark);
-            blade.rotation.y = (b / 4) * Math.PI * 2;
-            rot.add(blade);
-        }
+    for (const [rz, ry] of [[1.2, 2.55], [-3.0, 3.36]]) {
+        K.cyl('paint', ST, 0.15, 0.3, 0, ry - 0.12, rz, 0, 0, 0, 12, 0.11);
+        const rot = new THREE.Group(), KR = kit(); rot.position.set(0, ry + 0.06, rz);
+        KR.cyl('matte', DK, 0.26, 0.12, 0, 0, 0, 0, 0, 0, 14, 0.18);
+        for (let b = 0; b < 3; b++) { const a = b / 3 * Math.PI * 2 + (rz > 0 ? 0 : 1.05), on = (bin, c, w, d, dist) => KR.box(bin, c, w, 0.045, d, Math.cos(a) * dist, 0.02, -Math.sin(a) * dist, 0, a, 0); on('paint', ST, 0.6, 0.13, 0.35); on('matte', DK, 2.0, 0.32, 1.6); on('paint', 0xf2c230, 0.24, 0.32, 2.7); }
+        hangKit(KR, mats, rot); const dc = rotorDisc(2.8); dc.material.opacity = 0.12; rot.add(dc);
         g.add(rot); rotors.push(rot);
     }
-    // Kufen auf kräftigen Streben
-    for (const sx of [-0.62, 0.62]) {
-        const skid = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 3.8), metal);
-        skid.position.set(sx, 0.42, -0.1); g.add(skid);
-        for (const sz of [1.1, -1.1]) {
-            const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0), metal);
-            strut.position.set(sx * 0.8, 0.92, sz); strut.rotation.z = sx > 0 ? -0.3 : 0.3; g.add(strut);
-        }
-    }
+    hangKit(K, mats, g);
     // Lasthaken mit Seil und Seiltrommel als Außenlast
     const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 5), metal);
     rope.position.set(0, -0.4, 0); g.add(rope);
@@ -1340,12 +1259,12 @@ export function makeCargoHeli() {
     // Blinkende Positionslichter
     const beaconMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff3b30, emissiveIntensity: 1.4 });
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), beaconMat);
-    beacon.position.set(0, 2.25, -1.0); g.add(beacon);
+    beacon.position.set(0, 2.27, -0.8); g.add(beacon);
 
     g.userData.rotors = rotors;
     g.userData.load = { rope, drum, rim: drumRim };
     g.userData.update = (t) => {
-        for (const r of rotors) r.rotation.y += 0.55;
+        rotors[0].rotation.y = t * 21; rotors[1].rotation.y = -t * 21;
         beaconMat.emissiveIntensity = (Math.sin(t * 6) > 0.4) ? 1.8 : 0.15;
     };
     return g;

@@ -1588,7 +1588,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const catCapacity = () => built.garage + built.garage2 * 2 + built.garage4 * 4
         + built.garage5_1 + built.garage5_2 * 2 + built.garage5_4 * 4
         + built.garage6_1 + built.garage6_2 * 2 + built.garage6_4 * 4;
-    /** Windenraupen (PistenBully 600): die größte Klasse. */
+    /** Windenraupen (Pistenbär 600): die größte Klasse. */
     const cat600Count = () => built.garage6_1 + built.garage6_2 * 2 + built.garage6_4 * 4;
     // Wie viele davon sind große 500er? (walzen breiter und schneller)
     const cat500Count = () => built.garage5_1 + built.garage5_2 * 2 + built.garage5_4 * 4;
@@ -1896,15 +1896,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             shop:       { icon: '🛍️', name: 'Sport-Shop',   desc: 'Ausrüstung & Souvenirs.' },
             imbiss:     { icon: '🌭', name: 'Imbiss',       desc: 'Schneller Snack an der Piste.' },
             busstop:    { icon: '🚌', name: 'Bushaltestelle', desc: 'Gäste reisen auch ohne Auto an.' },
-            garage:     { icon: '🚜', name: 'Garage (1× PB 300)', desc: 'Ohne Garage keine Pistenpräparierung!' },
-            garage2:    { icon: '🚜', name: 'Garage (2× PB 300)', desc: 'Zwei Pistenraupen präparieren doppelt so schnell.' },
-            garage4:    { icon: '🚜', name: 'Garage (4× PB 300)', desc: 'Große Halle für vier kompakte Pistenraupen.' },
-            garage5_1:  { icon: '🚜', name: 'Garage (1× PB 500)', desc: 'Halle für den großen PistenBully 500.' },
-            garage5_2:  { icon: '🚜', name: 'Garage (2× PB 500)', desc: 'Zwei große Maschinen — präparieren doppelt so breit.' },
-            garage5_4:  { icon: '🚜', name: 'Garage (4× PB 500)', desc: 'Flotte aus vier Flaggschiffen für große Gebiete.' },
-            garage6_1:  { icon: '🚜', name: 'Garage (1× PB 600 Winde)', desc: 'Halle für die Windenraupe: die größte Maschine, präpariert am breitesten und schnellsten.' },
-            garage6_2:  { icon: '🚜', name: 'Garage (2× PB 600 Winde)', desc: 'Zwei Windenraupen für steile, lange Abfahrten.' },
-            garage6_4:  { icon: '🚜', name: 'Garage (4× PB 600 Winde)', desc: 'Vier Windenraupen — die Flotte der ganz großen Gebiete.' },
+            garage:     { icon: '🚜', name: 'Garage (1× Pistenbär 300)', desc: 'Ohne Garage keine Pistenpräparierung!' },
+            garage2:    { icon: '🚜', name: 'Garage (2× Pistenbär 300)', desc: 'Zwei Pistenraupen präparieren doppelt so schnell.' },
+            garage4:    { icon: '🚜', name: 'Garage (4× Pistenbär 300)', desc: 'Große Halle für vier kompakte Pistenraupen.' },
+            garage5_1:  { icon: '🚜', name: 'Garage (1× Pistenbär 500)', desc: 'Halle für den großen Pistenbären 500.' },
+            garage5_2:  { icon: '🚜', name: 'Garage (2× Pistenbär 500)', desc: 'Zwei große Maschinen — präparieren doppelt so breit.' },
+            garage5_4:  { icon: '🚜', name: 'Garage (4× Pistenbär 500)', desc: 'Flotte aus vier Flaggschiffen für große Gebiete.' },
+            garage6_1:  { icon: '🚜', name: 'Garage (1× Pistenbär 600 Winde)', desc: 'Halle für die Windenraupe: die größte Maschine, präpariert am breitesten und schnellsten.' },
+            garage6_2:  { icon: '🚜', name: 'Garage (2× Pistenbär 600 Winde)', desc: 'Zwei Windenraupen für steile, lange Abfahrten.' },
+            garage6_4:  { icon: '🚜', name: 'Garage (4× Pistenbär 600 Winde)', desc: 'Vier Windenraupen — die Flotte der ganz großen Gebiete.' },
             funpark_s:  { icon: '🏂', name: 'Funpark (klein)', desc: 'Kicker und Rail für erste Sprünge.' },
             funpark_l:  { icon: '🏂', name: 'Funpark (groß)', desc: 'Big Air, Wallride, Halfpipe — Top-Laune!' },
             toilet:     { icon: '🚻', name: 'Toilettenhäuschen', desc: 'Erfüllt ein Grundbedürfnis — hebt die Laune.' },
@@ -2118,7 +2118,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         else if (t === 'funpark') { lines.push({ k: 'Attraktivität', v: '+12' }); }
         else if (t.startsWith('garage')) {
             const bays = /4$/.test(t) ? 4 : /2$/.test(t) ? 2 : 1;
-            lines.push({ k: 'Modell', v: t.startsWith('garage6') ? 'PistenBully 600 Winde' : t.startsWith('garage5') ? 'PistenBully 500' : 'PistenBully 300' });
+            lines.push({ k: 'Modell', v: t.startsWith('garage6') ? 'Pistenbär 600 Winde' : t.startsWith('garage5') ? 'Pistenbär 500' : 'Pistenbär 300' });
             lines.push({ k: 'Stellplätze', v: bays });
             lines.push({ k: 'Raupen gesamt', v: catCapacity() });
             lines.push({ k: 'Pistenzustand', v: Math.round(sim.groom) + '%' });
@@ -2728,7 +2728,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         waterDepth: outerWorld.waterDepth,
         forest: FOREST_MIX_TABLE[level?.id] || FOREST_MIX_TABLE.alpen,
         inBelt: forestBelt ? inForestBelt : null, beltEnd: BELT_END,
-        treeBudget: smallTouch ? 18000 : 28000
+        treeBudget: smallTouch ? 18000 : 28000,
+        levelId: level?.id, seed: level?.terrain?.seed || 7, reliefSize: smallTouch ? 512 : 1024        // Gebirgsketten in der Ferne (FarRanges3D.js)
     }) : null;
     if (surround) {
         scene.add(surround);
@@ -2890,6 +2891,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const liftHandles = []; // Lifte mit setOccupancy — für Sessel-Besetzung nach Auslastung
     // Anlagen mit Nachtbeleuchtung (Kabinenlicht + Mast-Blinklichter)
     const nightLit = [];
+    if (surround) nightLit.push(surround);          // Lichter der fernen Dörfer
     // Fahrzeuge mit eigener Nachtbeleuchtung (Pistenraupen, Rettungsheli,
     // Skidoo). `cats` lebt in einer inneren Funktion und ist im Renderloop
     // nicht sichtbar — deshalb tragen sich die Meshes hier zentral ein.
@@ -5150,7 +5152,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * der Heli auf dem Dach der Klinik, das Skidoo davor.
      */
     function parkRescueVehicles(t) {
-        syncFleet(heliFleet, 'hospital', makeRescueHeli);
+        syncFleet(heliFleet, 'hospital', () => makeRescueHeli());
         syncFleet(sledFleet, 'medical', () => makeRescueSled(sledFleet.length % 2 === 1));
         for (const h of heliFleet) {
             if (!h.station || h.busy) continue;
@@ -5178,7 +5180,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     /** Startet einen Einsatz für den ersten wartenden Verletzten. */
     function dispatchRescue() {
         if (!injured.length || playerRescue) return;       // der Spieler ist selbst mit Skidoo oder Heli unterwegs: er holt sie
-        syncFleet(heliFleet, 'hospital', makeRescueHeli);
+        syncFleet(heliFleet, 'hospital', () => makeRescueHeli());
         syncFleet(sledFleet, 'medical', () => makeRescueSled(sledFleet.length % 2 === 1));
         // Freie Fahrzeuge mit Station
         const freeH = heliFleet.filter(h => h.station && !h.busy);
@@ -8352,13 +8354,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     /** Rundflug-Heli: der Rettungsheli in Blau-Weiß, ohne Bergesack. */
     const makeTourHeli = () => {
-        const m = makeRescueHeli();
-        m.traverse(o => {
-            if (!o.isMesh || !o.material || !o.material.color) return;
-            const hex = o.material.color.getHex();
-            if (hex === 0xf5b60a) { o.material = o.material.clone(); o.material.color.setHex(0x1d4ed8); }
-            else if (hex === 0xdc2626) { o.material = o.material.clone(); o.material.color.setHex(0xf2f4f7); }
-        });
+        const m = makeRescueHeli('tour');
         if (m.userData.victim) m.userData.victim.visible = false;
         if (m.userData.setWinch) m.userData.setWinch(0.05);
         m.scale.setScalar(0.9);
@@ -8383,7 +8379,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         shop:       { cost: 52000,  r: 2.2, make: () => makeShop() },
         imbiss:     { cost: 26000,  r: 1.8, make: () => makeImbiss() },
         busstop:    { cost: 15000,  r: 1.8, make: () => makeBusStop() },
-        // Garagen für PistenBully 300 (kompakt) und 500 (groß)
+        // Garagen für Pistenbär 300 (kompakt) und 500 (groß)
         garage:      { cost: 32500,  r: 2.6, make: () => makeSnowcatGarage(1, '300') },
         garage2:     { cost: 58000,  r: 3.4, make: () => makeSnowcatGarage(2, '300') },
         garage4:     { cost: 104000, r: 4.8, make: () => makeSnowcatGarage(4, '300') },

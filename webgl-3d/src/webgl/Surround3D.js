@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { makeSnowMaterial, groundColor, groundNoise, groundPalette, SOFT_FOG } from './SnowSurface.js';
 import { waterBedColor } from './Water3D.js';
 import { treeCell, treeTier } from './TerrainMesh.js';
+import { makeRanges, bakeRelief, makeFarVillages } from './FarRanges3D.js';
 
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const isForest = (c) => c === 1 || c === 5 || c === 6;
@@ -31,7 +32,7 @@ const isForest = (c) => c === 1 || c === 5 || c === 6;
  *            reach              so weit reicht das Netz (Abstand von der Kartenmitte)
  */
 export function buildSurround(world, gridSize, opts = {}) {
-    const hScale = opts.hScale ?? 0.09;
+    const t0 = performance.now(), hScale = opts.hScale ?? 0.09;
     const tile = opts.tileSize ?? 1;
     const G = gridSize, L = G - 1;
     const span = L * tile, half = span / 2;
@@ -62,7 +63,7 @@ export function buildSurround(world, gridSize, opts = {}) {
     };
     const BLEND = 44;                                     // Übergang vom erzeugten Gebiet zur Formel (Rasterpunkte)
     /** rad: halbe Maschenweite an dieser Stelle – grobe Maschen tauchen an Gewässern unter den Spiegel. */
-    const heightUnits = (wx, wz, rad = 0) => {
+    const baseUnits = (wx, wz, rad = 0) => {
         const ox = (wx + half) / tile + OFF, oy = (wz + half) / tile + OFF;
         const dIn = Math.min(ox, oy, OG - 1 - ox, OG - 1 - oy);       // > 0: im erzeugten Gebiet
         if (dIn <= 0 || !Number.isFinite(dIn)) return far ? farH(wx, wz) : outerH(ox, oy);
@@ -83,6 +84,33 @@ export function buildSurround(world, gridSize, opts = {}) {
         const fh = farH(wx, wz);
         return fh + (h - fh) * sm01(dIn / BLEND);
     };
+
+    // ---- Gebirgsketten (FarRanges3D.js): auf die Landschaft aufgesetzt, ein Stück hinter der Kante beginnend ----
+    // Gewässer bleiben frei: grobes Raster „Abstand zum nächsten Wasser“ über dem erzeugten Gebiet, zum Meer hin auslaufend
+    const START = ((opts.beltEnd ?? 30) + 6) * tile, WC = 8, WN = Math.ceil(OG / WC) + 1, wetD = new Float32Array(WN * WN).fill(1e6);
+    for (let y = 0; y < OG; y++) for (let x = 0; x < OG; x++) if (OL[y * OG + x] === 2) wetD[((y / WC) | 0) * WN + ((x / WC) | 0)] = 0;
+    for (const back of [false, true]) for (let q = 0; q < WN * WN; q++) {
+        const i = back ? WN * WN - 1 - q : q, x = i % WN, y = (i / WN) | 0, s = back ? 1 : -1;
+        let v = wetD[i];
+        if (x + s >= 0 && x + s < WN) v = Math.min(v, wetD[i + s] + 1);
+        if (y + s >= 0 && y + s < WN) { v = Math.min(v, wetD[i + s * WN] + 1); if (x + s >= 0 && x + s < WN) v = Math.min(v, wetD[i + s * WN + s] + 1.414); if (x - s >= 0 && x - s < WN) v = Math.min(v, wetD[i + s * WN - s] + 1.414); }
+        wetD[i] = v;
+    }
+    const rangeWeight = (wx, wz) => {
+        const ox = (wx + half) / tile + OFF, oy = (wz + half) / tile + OFF, dIn = Math.min(ox, oy, OG - 1 - ox, OG - 1 - oy);
+        let w = 1;
+        if (dIn > 0) {
+            const fx = Math.max(0, ox / WC - 0.5), fy = Math.max(0, oy / WC - 0.5), x0 = Math.min(WN - 2, fx | 0), y0 = Math.min(WN - 2, fy | 0), u = Math.min(1, fx - x0), v = Math.min(1, fy - y0), i = y0 * WN + x0;
+            const dw = ((wetD[i] * (1 - u) + wetD[i + 1] * u) * (1 - v) + (wetD[i + WN] * (1 - u) + wetD[i + WN + 1] * u) * v) * WC * tile;
+            w = 1 - (1 - sm01((dw - 14) / 75)) * sm01(dIn / 60);
+        }
+        if (far && far.ocean) { const e = far.oceanEase((wx + half) / (tile * F), (wz + half) / (tile * F)); w *= sm01((0.55 - e) / 0.55); }
+        return w;
+    };
+    const lift = far ? makeRanges({ levelId: opts.levelId, seed: opts.seed, half, rim: half + REACH, start: START, top: Math.max(60, range * hScale), weight: rangeWeight }) : () => 0;
+    const heightUnits = (wx, wz, rad = 0) => baseUnits(wx, wz, rad) + lift(wx, wz) / hScale;
+    // Baumgrenze in Höheneinheiten: auf den Ketten hört der Wald auf, an Steilwänden auch
+    const treeTop = far ? far.treeLine * F * 1.15 : Infinity;
 
     // ---- Bodenbedeckung an beliebiger Stelle: Anteil Wald / Wasser und die Untergrundfarbe ----
     const _cov = { canopy: 0, r: 0, g: 0, b: 0 };
@@ -110,7 +138,7 @@ export function buildSurround(world, gridSize, opts = {}) {
             if (hUnits < seaH) { wet = 1; depth = 1.2; }
             else { const t = far.forestAt(px, py, hUnits / F); if (t) { wood = 1; if (t === 5) mixed = 1; } else if (far.glacierLine != null && hUnits / F > far.glacierLine * 1.1) ice = 1; }
         } else cnt = 1;
-        const canopy = wood / cnt;
+        const canopy = wood / cnt * (1 - sm01((hUnits / treeTop - 0.82) / 0.2));
         let c = ice / cnt > 0.5 ? groundColor(8, alt, n, pal) : groundColor(0, alt, n, pal);
         if (canopy > 0) { const fc = groundColor(mixed * 2 > wood ? 5 : 1, alt, n, pal); c = [c[0] + (fc[0] - c[0]) * canopy, c[1] + (fc[1] - c[1]) * canopy, c[2] + (fc[2] - c[2]) * canopy]; }
         if (wet > 0) { const wc = waterBedColor(depth / wet), k = wet / cnt; c = [c[0] + (wc[0] - c[0]) * k, c[1] + (wc[1] - c[1]) * k, c[2] + (wc[2] - c[2]) * k]; }
@@ -126,13 +154,13 @@ export function buildSurround(world, gridSize, opts = {}) {
     // Fächer die Lücke – nirgends bleibt ein Riss.
     // ============================================================
     const dist = [0];
-    while (dist[dist.length - 1] < REACH) { const d = dist[dist.length - 1]; dist.push(d + Math.max(1.5 * tile, (1.2 + d * 0.055))); }
+    while (dist[dist.length - 1] < REACH) { const d = dist[dist.length - 1]; dist.push(d + Math.max(1.5 * tile, (1.2 + Math.min(d, 150) * 0.055 + Math.max(0, d - 150) * 0.02))); }
     const R = dist.length;
     const step = new Array(R);
     for (let k = 0; k < R; k++) {
         const r = (k + 1 < R ? dist[k + 1] - dist[k] : dist[k] - dist[k - 1]) / tile;
         let s = 1;
-        while (s < 16 && s * 2 * (1 + dist[k] / half) <= r * 1.15) s *= 2;
+        while (s < 8 && s * 2 * (1 + dist[k] / half) <= r * 1.15) s *= 2;
         step[k] = k > 0 ? Math.min(Math.max(s, step[k - 1]), step[k - 1] * 2) : 1;
     }
     const perSide = step.map(s => Math.ceil(L / s));
@@ -258,11 +286,23 @@ export function buildSurround(world, gridSize, opts = {}) {
         }
     }
 
-    const mat = makeSnowMaterial(opts.snowUniforms, { bins: true });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = true;                 // Schatten laufen über die Kante weiter
-    mesh.frustumCulled = false;
-    group.add(mesh);
+    const EXT = half * 1.2 + REACH;
+    const relief = far ? bakeRelief({ ext: EXT, n: opts.reliefSize ?? 1024, base: (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < half - 12 ? 0 : baseUnits(x, z) * hScale), lift }) : null;
+    const mat = makeSnowMaterial(opts.snowUniforms, { bins: true, ranges: relief && { tex: relief, ext: EXT, half, start: START } });
+    // Vier Netze (je Kartenseite eines) über denselben Eckpunkten: was hinter der Kamera liegt, wird nicht gezeichnet
+    const sideIdx = [[], [], [], []];
+    for (let i = 0; i < index.length; i += 3) {
+        const x = P[index[i] * 3] + P[index[i + 1] * 3], z = P[index[i] * 3 + 2] + P[index[i + 1] * 3 + 2];
+        sideIdx[Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : (z > 0 ? 2 : 0)].push(index[i], index[i + 1], index[i + 2]);
+    }
+    const sideGeos = sideIdx.map((idx) => {
+        const g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+        for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
+        g.setIndex(idx); for (const i of idx) box.expandByPoint(v.fromArray(P, i * 3));
+        g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        const m = new THREE.Mesh(g, mat); m.receiveShadow = true;              // Schatten laufen über die Kante weiter
+        group.add(m); return g;
+    });
 
     // ---- Höhe auf dem gezeichneten Netz ----
     const lastD = dist[R - 1];
@@ -306,6 +346,7 @@ export function buildSurround(world, gridSize, opts = {}) {
     // ============================================================
     const fmix = opts.forest || { spruce: 0.6, fir: 0.3, broad: 0.1, hue: [0.21, 0.46, 0.30] };
     const BUDGET = opts.treeBudget ?? 30000;
+    const tooSteep = (x, z, y) => { const a = heightAt(x + 5, z), b = heightAt(x, z + 5); return a != null && b != null && Math.hypot(a - y, b - y) > 5.2; };
     const trees = [];      // { x, y, z, sc, kind (0 Nadel, 1 Laub), tone 0..1, fade 0..1 }
     const h01 = (a, b, salt) => { let n = (a * 374761393 + b * 668265263 + salt * 1274126177) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
     {
@@ -333,7 +374,7 @@ export function buildSurround(world, gridSize, opts = {}) {
             const jx = (h01(ox, oy, 1) - 0.5) * 0.7, jz = (h01(ox, oy, 2) - 0.5) * 0.7;
             const wx = (ox - OFF + jx) * tile - half, wz = (oy - OFF + jz) * tile - half;
             const y = heightAt(wx, wz);
-            if (y == null) continue;
+            if (y == null || y / hScale > treeTop * (0.86 + h01(ox, oy, 21) * 0.14) || tooSteep(wx, wz, y)) continue;
             const r = h01(ox, oy, 3);
             // Laubkronen nur in Kantennähe: stark vergrößert wirken die runden Kronen wie Bälle
             const kind = c === 6 || dEdge > 90 ? 0 : (r < fmix.spruce + fmix.fir ? 0 : 1);
@@ -353,7 +394,7 @@ export function buildSurround(world, gridSize, opts = {}) {
                 const ox = (wx + half) / tile + OFF, oy = (wz + half) / tile + OFF;
                 if (ox > 2 && oy > 2 && ox < OG - 3 && oy < OG - 3) continue;  // dort steht schon Bestand aus 1)
                 const y = heightAt(wx, wz);
-                if (y == null) continue;
+                if (y == null || tooSteep(wx, wz, y)) continue;
                 const t = far.forestAt((wx + half) / (tile * F), (wz + half) / (tile * F), (y / hScale) / F);
                 if (!t) continue;
                 trees.push({ x: wx, y, z: wz, sc: (1.6 + rnd() * 1.0) * (1 + 0.5 * dd / span), kind: 0,
@@ -409,9 +450,12 @@ export function buildSurround(world, gridSize, opts = {}) {
         const geos = [conifer, broad];
         const dummy = new THREE.Object3D(), col = new THREE.Color();
         const hue = fmix.hue;
-        lists.forEach((list, gi) => {
+        // je Baumart acht Sektoren rund um die Karte – was nicht im Bild liegt, fällt weg (vorher wurden immer alle gezeichnet)
+        const sect = lists.flatMap((l, gi) => { const b = Array.from({ length: 8 }, () => []); for (const t of l) b[Math.min(7, Math.floor((Math.atan2(t.z, t.x) / Math.PI + 1) * 4))].push(t); return b.map(q => [q, gi]); });
+        const mats = geos.map(() => makeMat());
+        sect.forEach(([list, gi]) => {
             if (!list.length) return;
-            const im = new THREE.InstancedMesh(geos[gi], makeMat(), list.length);
+            const im = new THREE.InstancedMesh(geos[gi], mats[gi], list.length);
             list.forEach((t, i) => {
                 dummy.position.set(t.x, t.y - 0.12 * t.sc, t.z);
                 dummy.rotation.set(0, t.tone * 6.283, 0);
@@ -428,19 +472,45 @@ export function buildSurround(world, gridSize, opts = {}) {
             });
             im.instanceMatrix.needsUpdate = true;
             if (im.instanceColor) im.instanceColor.needsUpdate = true;
-            im.frustumCulled = false;
+            im.computeBoundingSphere();
             group.add(im);
             treeMeshes.push(im);
         });
     }
 
+    // ---- Ferne Dörfer in den Tälern: flache, tiefe Stellen ohne Wald und Wasser ----
+    const houses = [];
+    if (far) {
+        let sd = ((opts.seed || 7) * 2654435761) >>> 0; const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+        const flat = (x, z, y, e, max) => { let m = 0; for (let k = 0; k < 4; k++) { const q = heightAt(x + Math.cos(k * 1.5708) * e, z + Math.sin(k * 1.5708) * e); if (q == null) return false; m = Math.max(m, Math.abs(q - y)); } return m < max; };
+        const cand = [];
+        for (let i = 0; i < 900; i++) {
+            const a = rnd() * 6.2832, rr = half * 1.12 + Math.pow(rnd(), 0.8) * half * 1.5, x = Math.cos(a) * rr * 1.1, z = Math.sin(a) * rr * 1.1, y = heightAt(x, z);
+            if (y == null || (far.ocean && y / hScale < seaH + 6) || rangeWeight(x, z) < 0.12 || !flat(x, z, y, 14, 4.5) || coverAt(x, z, y / hScale, 12).canopy > 0) continue;
+            cand.push({ x, z, y });
+        }
+        cand.sort((p, q) => p.y - q.y);
+        const towns = [];
+        for (const c of cand) { if (towns.length >= 9) break; if (towns.every(t => Math.hypot(t.x - c.x, t.z - c.z) > 190)) towns.push(c); }
+        for (const t of towns) {
+            const n = 10 + Math.floor(rnd() * 16), yaw = rnd() * 6.28, put = [];
+            for (let k = 0, tries = 0; k < n && tries < 90; tries++) {
+                const a = rnd() * 6.28, q = Math.sqrt(rnd()) * (9 + n * 0.7), x = t.x + Math.cos(a) * q, z = t.z + Math.sin(a) * q, y = heightAt(x, z);
+                if (y == null || !flat(x, z, y, 3, 1.6) || coverAt(x, z, y / hScale, 0).canopy > 0 || put.some(o => Math.hypot(o[0] - x, o[1] - z) < 4.6)) continue;
+                put.push([x, z]); houses.push({ x, y, z, yaw: yaw + (rnd() < 0.5 ? 0 : 1.57) + (rnd() - 0.5) * 0.5, s: 1.05 + rnd() * 0.6, church: k === 0 }); k++;
+            }
+            t.r = 9 + n * 0.7;
+        }
+    }
+    const villages = makeFarVillages(houses, SOFT_FOG); group.add(villages);
+
     group.userData = {
-        mesh, heightAt, edgeNormal,
+        heightAt, edgeNormal, villages, setNight: (dark) => villages.userData.setNight(dark),
         reach: half + REACH,
-        treeCount: trees.length,
+        treeCount: trees.length, ms: Math.round(performance.now() - t0),
         triangles: index.length / 3,
         setSnowLoad: (load) => { treeUniforms.uTreeSnow.value = Math.min(0.9, Math.max(0, load) * 1.25); },
-        dispose: () => { geo.dispose(); mat.dispose(); for (const m of treeMeshes) { m.geometry.dispose(); m.material.dispose(); } treeMeshes = []; }
+        dispose: () => { for (const g of sideGeos) g.dispose(); if (relief) relief.dispose(); if (villages.userData.dispose) villages.userData.dispose(); geo.dispose(); mat.dispose(); for (const m of treeMeshes) { m.geometry.dispose(); m.material.dispose(); } treeMeshes = []; }
     };
     return group;
 }

@@ -118,7 +118,7 @@ const ARTISTS = {
     frankreich: 'Les Trois Chalets', alpen: 'Tiroler Stubenklang', italien: 'Trio Tre Cime', norwegen: 'Fjellklang', rockies: 'Powder Creek Pickers',
     kanada: 'Maple Ridge Band', anden: 'Viento Alto', japan: 'Yuki no Oto',
 };
-const CREW = { hop: ['MC Murmeltier', 'DJ Almöhi', 'Gamsbart Crew', 'Sennerin Beats'], trap: ['Lil Lawine', 'Young Yeti', '808 Gletscher', 'Big Pistenbully'] };
+const CREW = { hop: ['MC Murmeltier', 'DJ Almöhi', 'Gamsbart Crew', 'Sennerin Beats'], trap: ['Lil Lawine', 'Young Yeti', '808 Gletscher', 'Big Pistenbär'] };
 const TITLES = {
     menu:  [['Erstes', 'Stilles', 'Weites', 'Blaues', 'Klares'], ['Licht', 'Tal', 'Morgenrot', 'Gipfelglück', 'Panorama']],
     build: [['Sonnen', 'Firn', 'Pulver', 'Alm', 'Gipfel', 'Tal', 'Wolken', 'Lärchen', 'Schnee'], ['terrasse', 'blick', 'traum', 'weg', 'stunde', 'ruhe', 'leuchten', 'wiese', 'zauber']],

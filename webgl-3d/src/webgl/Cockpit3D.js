@@ -302,7 +302,7 @@ export function makeCockpit() {
         const scr = canvasTex(320, 220, (c, w, h, s = { blade: true, tiller: true, lights: false, load: 0 }) => {
             c.fillStyle = '#071318'; c.fillRect(0, 0, w, h);
             c.fillStyle = '#123540'; c.fillRect(0, 0, w, 28);
-            c.fillStyle = '#9fe6f5'; c.font = 'bold 15px sans-serif'; c.fillText('PISTENBULLY · ARBEITSGERÄTE', 10, 19);
+            c.fillStyle = '#9fe6f5'; c.font = 'bold 15px sans-serif'; c.fillText('PISTENBÄR · ARBEITSGERÄTE', 10, 19);
             const row = (y, name, on, txtOn, txtOff) => {
                 c.fillStyle = on ? '#1f8f4c' : '#3a2a12'; c.fillRect(10, y, w - 20, 44);
                 c.fillStyle = '#e8eef6'; c.font = 'bold 18px sans-serif'; c.fillText(name, 20, y + 28);

@@ -2587,7 +2587,7 @@ export function createSkiRun(deps) {
             scene.add(m); scene.add(catTrail);
             drive = pk ? Object.assign(pk.d, { carry: null, alt: 0, vAlt: 0, base: pos.y, guide: null }) : kind === 'tour' ? { kind, mesh: m, name: 'Rundflug-Heli', vmax: 13, width: 1, acc: 0, done: 0, home: { x: catOffer.x, z: catOffer.z }, guide: null, alt: 0, vAlt: 0, base: pos.y, wps: null, wi: 0, rounds: 0 }
                 : kind === 'car' ? { kind, mesh: m, name: 'Auto', vmax: 13, width: 1, acc: 0, done: 0 } : kind === 'cat'
-                ? { kind, mesh: m, name: `PistenBully ${model}`, vmax: model === '600' ? 3.6 : model === '500' ? 4.0 : 4.4,
+                ? { kind, mesh: m, name: `Pistenbär ${model}`, vmax: model === '600' ? 3.6 : model === '500' ? 4.0 : 4.4,
                     width: model === '600' ? 3.4 : model === '500' ? 2.8 : 2.0, acc: 0, done: 0, load: 0, laid: 0, blade: true, tiller: true, lights: false }
                 : { kind, mesh: m, name: kind === 'heli' ? 'Rettungsheli' : 'Skidoo', vmax: kind === 'heli' ? 13 : 10, width: 1, acc: 0, done: 0, hill: 1,
                     home: { x: catOffer.x, z: catOffer.z }, carry: null, saved: 0, scan: 0, list: [], guide: null, alt: 0, vAlt: 0, base: pos.y, hover: 0 };

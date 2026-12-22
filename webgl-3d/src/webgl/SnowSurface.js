@@ -91,6 +91,12 @@ const FRAG_DECL = /* glsl */`
     float gHigh = 0.0;           // ausgesetzte Höhenlage (Windgangeln)
     float gIce = 0.0;            // Vereisung am Fels in der Höhe (glasig, glänzt)
     float gRockH = 0.0;          // Felsrelief aus der Nähe (für die Prägung in FRAG_NORMAL)
+    #ifdef SNOW_RANGES
+    uniform sampler2D uRelief;
+    uniform vec3 uReliefM;       // halbe Kantenlänge der Textur, halbe Kantenlänge des Spielfelds, Beginn hinter der Kante
+    float gRel = 0.0;            // 1 = die Normale kommt aus der Textur
+    #endif
+    vec3 gNw = vec3(0.0, 1.0, 0.0);
     float gRockK = 0.0;          // wie stark: nur nah, nur auf schneefreiem Fels
 
     ${NOISE_GLSL}
@@ -138,6 +144,17 @@ const FRAG_COLOR = /* glsl */`
         vec3 Nw = normalize(vSnowN);
         vec2 xz = vSnowPos.xz;
         float camDist = length(cameraPosition - vSnowPos);
+        float hollow = 0.0;                              // ferne Ketten: Mulden (+) und Grate (−)
+        #ifdef SNOW_RANGES
+        {
+            vec4 rt = texture2D(uRelief, xz / (2.0 * uReliefM.x) + 0.5);
+            vec2 rg = rt.xy * 2.0 - 1.0;
+            gRel = smoothstep(uReliefM.z, uReliefM.z + 60.0, max(abs(xz.x), abs(xz.y)) - uReliefM.y);
+            Nw = normalize(mix(Nw, vec3(rg.x, sqrt(max(0.02, 1.0 - dot(rg, rg))), rg.y), gRel));
+            hollow = (0.5 - rt.z) * 2.0 * gRel;
+        }
+        #endif
+        gNw = Nw;
         gSnowNear = (1.0 - smoothstep(70.0, 260.0, camDist)) * uDetail;
         float n1 = snFbm(xz * 0.021);                    // große Flecken
         float n2 = snNoise(xz * 0.17 + 11.0);            // mittlere
@@ -173,6 +190,14 @@ const FRAG_COLOR = /* glsl */`
         float sA = snNoise(vec2(xz.y * 0.9 + n1 * 2.0, hy * 0.18)) * 0.5 + snNoise(vec2(xz.y * 2.9, hy * 0.42 + 3.0)) * 0.3 + snNoise(vec2(xz.y * 7.0, hy * 1.1)) * 0.2;
         float sB = snNoise(vec2(xz.x * 0.9 + n1 * 2.0, hy * 0.18 + 9.0)) * 0.5 + snNoise(vec2(xz.x * 2.9, hy * 0.42 + 5.0)) * 0.3 + snNoise(vec2(xz.x * 7.0, hy * 1.1 + 2.0)) * 0.2;
         float streak = smoothstep(0.25, 0.75, mix(sB, sA, wx));
+        #ifdef SNOW_RANGES
+        // Weit weg sind die feinen Streifen kleiner als ein Bildpunkt (sie flimmern und mitteln sich weg): dort große Rinnen und Rippen
+        float farRock = smoothstep(160.0, 480.0, camDist);
+        if (farRock > 0.0) {
+            float big = mix(snNoise(vec2(xz.x * 0.11, hy * 0.035 + 9.0)) * 0.6 + snNoise(vec2(xz.x * 0.27, hy * 0.08)) * 0.4, snNoise(vec2(xz.y * 0.11, hy * 0.035)) * 0.6 + snNoise(vec2(xz.y * 0.27, hy * 0.08 + 4.0)) * 0.4, wx);
+            streak = mix(streak, smoothstep(0.28, 0.72, big - hollow * 0.2), farRock);
+        }
+        #endif
         float rockN = (n2 - 0.5) * 0.10 + (n3 - 0.5) * 0.07 * gSnowNear + (streak - 0.5) * 0.11;
         // Scharfe, fleckige Grenze statt weichem Verlauf (Dez. 2026): dünner Schnee auf Fels liegt in Flecken mit klarer Kante –
         // weich überblendet sah es aus wie verwischter Schmutz. Feines Rauschen entscheidet in der Übergangszone, die Kante ist
@@ -189,12 +214,25 @@ const FRAG_COLOR = /* glsl */`
         // dort stehen nur einzelne Bäume, die Kronen werden in den Boden gezeichnet.
         float canopy = min(vMark.y, 1.0);
         float farWood = clamp(vMark.y - 1.0, 0.0, 1.0);
+        #ifdef SNOW_RANGES
+        if (farWood > 0.001) {
+            // klar begrenzte Waldstücke statt verwaschener Flecken: Rauschen entscheidet am Rand, die Kante ist so weich wie nötig
+            float fwv = farWood + (n2 - 0.5) * 0.5 + (snNoise(xz * 0.06 + 3.0) - 0.5) * 0.6;
+            float fww = max(0.05, fwidth(fwv));
+            farWood = min(1.0, farWood * 2.5) * smoothstep(0.42 - fww, 0.42 + fww, fwv);
+            farWood *= 0.2 + 0.8 * smoothstep(70.0, 260.0, camDist);        // aus der Nähe (Flug am Rand) kein grüner Teppich zwischen den Bäumen
+        }
+        #endif
         cover *= 1.0 - canopy * 0.30 * (0.4 + 0.6 * n3);
         cover *= 1.0 - farWood * (0.50 + 0.25 * n2);
 
         // ---- Untergrund ----
         // Fels: gebändert (Schichten folgen der Höhe), fleckig, in Rinnen dunkler
         float strata = snNoise(vec2(vSnowPos.y * 0.62 + n1 * 3.0, dot(xz, vec2(0.045, 0.03))));
+        #ifdef SNOW_RANGES
+        // aus der Ferne sind die feinen Schichten kleiner als ein Bildpunkt (waagrechte Flimmerstreifen) – dort nur dicke Bänke
+        strata = mix(strata, snNoise(vec2(hy * 0.055 + n1 * 1.5, dot(xz, vec2(0.012, 0.009)))), smoothstep(90.0, 260.0, camDist));
+        #endif
         vec3 rock = uRockCol * (0.84 + 0.26 * strata) * (0.90 + 0.22 * n2);
         rock *= 0.74 + 0.4 * streak;                                     // Rinnen dunkel, Rippen hell
         rock *= 0.9 + 0.2 * snNoise(xz * 2.3 + vSnowPos.y) * gSnowNear;  // Körnung aus der Nähe
@@ -271,6 +309,7 @@ const FRAG_COLOR = /* glsl */`
         snow = mix(snow, snow * vec3(0.9, 0.91, 0.94), smoothstep(0.10, 0.19, steep + rockN) * (0.03 + 0.08 * n1) * (1.0 - uPowder * 0.6));
         // dünner Schnee am Rand der Decke ist grauer, der Grund scheint durch
         snow = mix(snow * vec3(0.90, 0.92, 0.95), snow, smoothstep(0.25, 0.85, cover));
+        snow *= mix(vec3(1.0), vec3(0.80, 0.88, 1.0), clamp(hollow, 0.0, 1.0) * 0.55);       // ferne Täler liegen im blauen Schatten
         // Anlagen: Pipe und Schanzen eisig, Deckkante blau (auch ohne Schnee sichtbar)
         float tint = vMark.x;
         snow = mix(snow, vec3(0.80, 0.89, 0.97), clamp(tint, 0.0, 1.0));
@@ -288,6 +327,9 @@ const FRAG_ROUGH = /* glsl */`
 `;
 // Nach <normal_fragment_maps>: die Normale um das Feinrelief der Schneeoberfläche kippen
 const FRAG_NORMAL = /* glsl */`
+    #ifdef SNOW_RANGES
+    if (gRel > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(gNw, 0.0)).xyz, gRel));
+    #endif
     {
         float k = gSnowCover * gSnowNear;
         if (k > 0.02) {
@@ -497,13 +539,16 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
 /**
  * Material für eine Schneefläche.
  * @param {object} uniforms  aus createSnowUniforms()
- * @param {{bins?: boolean}} [opts]  bins: Neuschnee aus den Höhenstufen (Umland) statt aus aSnow
+ * @param {{bins?: boolean}} [opts]  bins: Neuschnee aus den Höhenstufen (Umland) statt aus aSnow; ranges: { tex, ext, half, start } –
+ *        Normale und Mulden der fernen Gebirgsketten aus einer Textur (FarRanges3D.js)
  */
 export function makeSnowMaterial(uniforms, opts = {}) {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 });
     if (opts.bins) mat.defines = { ...(mat.defines || {}), SNOW_BINS: 1 };
+    if (opts.ranges) mat.defines.SNOW_RANGES = 1;
     mat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
+        if (opts.ranges) { shader.uniforms.uRelief = { value: opts.ranges.tex }; shader.uniforms.uReliefM = { value: new THREE.Vector3(opts.ranges.ext, opts.ranges.half, opts.ranges.start) }; }
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\n' + VERT_DECL)
             .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
@@ -516,7 +561,7 @@ export function makeSnowMaterial(uniforms, opts = {}) {
             .replace('#include <fog_fragment>', FRAG_FOG);
     };
     // eigener Schlüssel: Spielfeld- und Umland-Variante dürfen sich kein Programm teilen
-    mat.customProgramCacheKey = () => 'snow-surface-' + (opts.bins ? 'bins' : 'attr');
+    mat.customProgramCacheKey = () => 'snow-surface-' + (opts.bins ? 'bins' : 'attr') + (opts.ranges ? '-ranges' : '');
     return mat;
 }
 

@@ -257,7 +257,7 @@ export function makeOldHeli() {
     d.add(cyl(0.02, 0.02, 0.9, 5), 0x5d656d, 0, 1.45, -4.55, 0.5, 0, 0);          // Hecksporn
     g.add(d.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.7 })));
     // Heckausleger: genietete, sich verjüngende Röhre
-    const boom = cyl(0.11, 0.3, 3.5, 16); boom.rotateX(Math.PI / 2);
+    const boom = cyl(0.11, 0.3, 3.5, 16); boom.rotateX(-Math.PI / 2);        // hinten dünn (war verkehrt herum)
     add(boom, boomM, 0, 1.66, -2.9, -0.07, 0, 0);
     // Rotoren
     const bladeM = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.5, metalness: 0.4 });
