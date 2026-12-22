@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { surface } from './Surface3D.js';
-import { makeStation, makeTramHall } from './Station3D.js';
+import { makeStation, makeTramHall, makeMegaHall, makeMidHall, megaMasts } from './Station3D.js';
 import { CHAIRS, makeChairKit } from './Chairs3D.js';
 import { makeTowStation, makeTowKit, makeCarpet } from './Tow3D.js';
 import { makeCabin } from './Cabins3D.js';
@@ -1387,7 +1387,7 @@ export function makeLift(a, b, groundYs = null, opts = {}) {
         setOccupancy: () => {},                  // Quote wird nicht mehr benutzt
         carriers: gondolas,
         ropeAt: (t) => curve.getPoint(Math.max(0, Math.min(1, t))),   // Seilpunkt (Mittelstation)
-        ga: GA, surface: !!surface,
+        ga: GA, surface: !!surface, vw: opts.chair ? 0.37 * (opts.seats || 4) + 0.05 : opts.cabin8 ? 1.7 : 1.3, color: opts.cabinColor ?? null,
         // Weltposition eines Sitzplatzes: Fahrzeugmitte + seitlicher Versatz.
         // Die Maße kommen je Bauart aus `info` (Bügel, Sessel, Kabine).
         seatPos: (carrier, slot, out) => {
@@ -1588,7 +1588,7 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
     // Eine Pendelbahn überspannt große Distanzen mit SEHR WENIGEN Stützen —
     // oft nur einer oder zweien. Genau das macht ihre Silhouette aus.
     const nMast = Math.max(2, Math.round(len / 55));
-    const tramBeacons = [];
+    const tramBeacons = [], tramMasts = [];
     // Fachwerkturm: unten breit, nach oben verjüngt, Betonfüße je Eckstiel, Verbände in jedem Feld, Kopfbühne mit
     // Geländer, breites Joch mit einem langen Seilschuh je Fahrbahn, Steigleiter mit Rückenschutz. Alle Stützen
     // werden je Material zu einem Netz verschmolzen.
@@ -1620,6 +1620,7 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
             _o.position.set(top.x, groundY, top.z); _o.quaternion.identity(); _o.rotation.set(0, yaw, 0); _o.updateMatrix(); _f.copy(_o.matrix);
             const rT = JUMBO ? 0.8 : 0.62, rB = rT + Math.min(2.6, h * 0.14) + 0.35;       // halbe Breite oben / unten
             const hT = h - 0.5;                                                              // Oberkante des Turms
+            for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = new THREE.Vector3(cx * rB * 0.94, 0, cz * rB * 0.94).applyMatrix4(_f); tramMasts.push({ x: v.x, y: groundY, z: v.z, r: 0.4 }); }
             const half = (y) => rB + (rT - rB) * Math.min(1, y / hT);
             const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
             for (const [cx, cz] of C) {
@@ -1799,6 +1800,7 @@ export function makeAerialTram(a, b, groundYs = null, opts = {}) {
     attachNightLights(group, { beacons: tramBeacons });
     group.userData.update = update;
     return {
+        masts: tramMasts,
         group, update, setOccupancy: () => {}, carriers: cabins,
         seatPos: (carrier, slot, out) => {
             const inf = carrier.info;
@@ -3525,6 +3527,16 @@ export function makeRaceCourse() {
  * Fachwerk-Stützen mit Rollenbatterien läuft. Beide Stationen sind große
  * Hallen mit Glasfront, Umlenkscheibe, Vordach und Leuchtschriftzug.
  */
+/** Materialsatz der Stationen (Station3D.js) in der Bauart des Gebiets. */
+const stationMats = (accent) => ({ shell: LIFT.shell, frame: LIFT.frame, panel: LIFT.panel, rail: LIFT.rail, glass: ST_GLASS, conc: ST_CONC, stone: ST_PAVE, wood: M.wood, woodDark: M.woodDark, snow: M.snow, glow: M.winGlow, accent });
+/** Mittelstation einer Bahn aus `makeLift` (Bauart des Gebiets, Farbe der Bahn). */
+export function makeMidStation({ h = 8, ga = 0.7, slope = 0, color = null, cabinLook, vw = 1.6 } = {}) {
+    const accent = lookMat([color ?? (CABIN_LOOKS[cabinLook] || {}).pair?.[0] ?? 0x1d4ed8, 0.34, 0.35, 'paint', 0.5]);
+    const st = makeMidHall({ kind: LIFT.hall, h, ga, slope, vw, shine, mats: stationMats(accent) }), g = new THREE.Group(); g.add(st.group);
+    for (const q of st.signs) { const sg = new THREE.Group(); houseSign(sg, { x: 0, y: 0, z: 0, w: q.h * 5.6, h: q.h }, 'MITTELSTATION', '#f4f7fa', '#1b2632'); sg.position.set(0, q.y, q.z); sg.rotation.y = q.ry; g.add(sg); }
+    return g;
+}
+
 export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
     const group = new THREE.Group();
     const d3 = new THREE.Vector3().subVectors(b, a);
@@ -3542,8 +3554,7 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
     // schoben sich durch das Hallendach. Ab 300 m fiel es nicht auf, darunter
     // immer. Jetzt zählt eine feste Strecke in Metern, und der Anstieg
     // beginnt erst, wenn die Kabine die Halle verlassen hat.
-    const HALL_D = 8.4, HALL_W = 7.4;               // Grundriss der Stationshalle
-    const CLEAR_START = HALL_D / 2 + 2.6;           // bis hierhin bleibt das Seil flach
+    const CLEAR_START = 6.8;                        // bis hierhin bleibt das Seil flach (Halle reicht bis 5)
     const CLEAR_RAMP = 16;                          // danach über 16 m auf volle Höhe
     const lenTotal = Math.max(1, d3.length());
     const pts = [];
@@ -3559,62 +3570,21 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
     }
     const curve = new THREE.CatmullRomCurve3(pts);
 
-    // ---- Fachwerk-Stützen mit Rollenbatterie ----
+    // ---- Rohrmasten mit Rollenbatterien (Station3D.js) ----
     const nMasts = Math.max(2, Math.round(d3.length() / 13));
-    const megaBeacons = [];
+    const megaBeacons = [], masts = [];
     const mastF = [];                        // Stützen-Positionen 0..1 für den Mastschlag
     for (let m = 1; m <= nMasts; m++) {
         const f = m / (nMasts + 1);
         mastF.push(f);
         const top = curve.getPoint(f);
-        const gy = groundYs ? groundYs[Math.min(groundYs.length - 1, Math.round(f * (groundYs.length - 1)))] : 0;
-        const h = Math.max(2, top.y - gy);
-        // Vier Eckrohre + Diagonalen = echtes Gittermast-Bild
-        for (const [ox, oz] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
-            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, h, 6), M.metal);
-            const wo = perp.clone().multiplyScalar(ox).add(nd.clone().multiplyScalar(oz));
-            leg.position.set(top.x + wo.x, gy + h / 2, top.z + wo.z);
-            leg.castShadow = true; group.add(leg);
-        }
-        for (let lv = 1; lv * 2.2 < h; lv++) {
-            const ring = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.11, 1.25), M.metal);
-            ring.position.set(top.x, gy + lv * 2.2, top.z); ring.rotation.y = yaw; group.add(ring);
-            // Andreaskreuze zwischen den Etagen
-            for (const side of [0, 1]) {
-                const axis = side ? nd : perp;
-                for (const sgn of [1, -1]) {
-                    const ctr = axis.clone().multiplyScalar(0.5 * sgn);
-                    const dl = Math.hypot(1.0, 2.2);
-                    for (const dsg of [1, -1]) {
-                        const dg = new THREE.Mesh(new THREE.BoxGeometry(dl, 0.08, 0.08), M.metal);
-                        dg.position.set(top.x + ctr.x, gy + lv * 2.2 - 1.1, top.z + ctr.z);
-                        dg.rotation.y = side ? yaw + Math.PI / 2 : yaw;
-                        dg.rotation.z = dsg * Math.atan2(2.2, 1.0);
-                        group.add(dg);
-                    }
-                }
-            }
-        }
-        // Traverse mit Rollenbatterien je Fahrtrichtung
-        const cross = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.26, 0.34), M.metal);
-        cross.position.set(top.x, top.y + 0.25, top.z); cross.rotation.y = yaw; group.add(cross);
-        if (m % 2 === 0) {
-            const bc = makeBeacon(top.x, top.y + 0.62, top.z, (m * 0.29) % 1);
-            group.add(bc.mesh); megaBeacons.push(bc);
-        }
-        for (const sgn of [-1, 1]) {
-            const bat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 1.9), M.woodDark);
-            const wo = perp.clone().multiplyScalar(sgn * 1.9);
-            bat.position.set(top.x + wo.x, top.y + 0.02, top.z + wo.z); bat.rotation.y = yaw; group.add(bat);
-            for (let r = 0; r < 5; r++) {
-                const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.15, 10), M.metal);
-                const zo = nd.clone().multiplyScalar(-0.72 + r * 0.36);
-                roll.rotation.x = Math.PI / 2; roll.rotation.z = yaw;
-                roll.position.set(top.x + wo.x + zo.x, top.y - 0.06, top.z + wo.z + zo.z);
-                group.add(roll);
-            }
-        }
+        const gy = groundYs ? groundYs[Math.min(groundYs.length - 1, Math.round(f * (groundYs.length - 1)))] : a.y + (b.y - a.y) * f;
+        masts.push({ x: top.x, y: gy, z: top.z, h: Math.max(2, top.y - gy), r: 0.56 });
+        if (m % 2 === 0) { const bc = makeBeacon(top.x, top.y + 1.75, top.z, (m * 0.29) % 1); group.add(bc.mesh); megaBeacons.push(bc); }
     }
+    const accent = lookMat([opts.cabinColor ?? (CABIN_LOOKS[opts.cabinLook] || {}).pair?.[0] ?? 0x1d4ed8, 0.34, 0.35, 'paint', 0.5]);
+    const mats = stationMats(accent);
+    group.add(megaMasts(masts, { yaw, G: 1.9, n: LIFT.n, mats: { ...mats, dark: MAST_MATS.dark, deck: MAST_MATS.deck } }));
 
     // ---- Zwei Förderseile (Berg-/Talfahrt getrennt) ----
     const GAUGE = 1.9;
@@ -3625,122 +3595,26 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
         group.add(new THREE.Mesh(new THREE.TubeGeometry(shifted, N, 0.11, 8, false), ropeMat));
     }
 
-    // ---- Große Stationshallen ----
+    // ---- Große Stationshallen (Station3D.js) ----
+    const megaNeon = [];
     const mkHall = (base, isTop) => {
-        const hall = new THREE.Group();
-        const W = HALL_W, D = HALL_D, H = 3.95;   // Untersicht 4.45 > Seil 3.4 + Gehänge
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 1.4, 0.5, D + 1.6), M.stone);
-        floor.position.y = 0.25; floor.receiveShadow = true; hall.add(floor);
-        // Betonstützen + Glasfassade
-        for (const ox of [-W / 2, W / 2]) for (const oz of [-D / 2, 0, D / 2]) {
-            const col = new THREE.Mesh(new THREE.BoxGeometry(0.4, H, 0.4), M.stone);
-            col.position.set(ox, 0.5 + H / 2, oz); col.castShadow = true; hall.add(col);
-        }
-        const glassMat = new THREE.MeshStandardMaterial({ color: 0x8fb4cc, roughness: 0.15,
-            metalness: 0.35, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
-        for (const ox of [-W / 2 + 0.05, W / 2 - 0.05]) {
-            const wall = new THREE.Mesh(new THREE.PlaneGeometry(D, H * 0.82), glassMat);
-            wall.position.set(ox, 0.5 + H * 0.5, 0); wall.rotation.y = Math.PI / 2; hall.add(wall);
-        }
-        // ===== BETONDACH MIT UMLAUFENDEM STAHLGELÄNDER =====
-        // Höhe so gewählt, dass die Untersicht sicher über Seil (3.4),
-        // Gehänge und Kabinenoberkante liegt — die Kabinen fahren unten
-        // durch die Halle, nie mehr durch das Dach.
-        {
-            const RW2 = W + 2.0, RD = D + 2.4;
-            const UND = 0.5 + H;                        // Untersicht des Daches
-            const conc = new THREE.MeshStandardMaterial({ color: 0xc3cad2, roughness: 0.85, metalness: 0.05 });
-            const slab = new THREE.Mesh(new THREE.BoxGeometry(RW2, 0.36, RD), conc);
-            slab.position.y = UND + 0.18; slab.castShadow = true; slab.receiveShadow = true; hall.add(slab);
-            // Unterzüge quer — gliedern die Untersicht
-            for (let k = 0; k < 6; k++) {
-                const ub = new THREE.Mesh(new THREE.BoxGeometry(RW2 * 0.96, 0.26, 0.34), conc);
-                ub.position.set(0, UND - 0.13, -RD * 0.38 + k * (RD * 0.76 / 5)); hall.add(ub);
-            }
-            // Kragkonsolen an den Längsseiten
-            for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) {
-                const cons = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.24, 0.3), conc);
-                cons.position.set(sx * (W / 2 + 0.5), UND - 0.42, -RD * 0.34 + k * (RD * 0.68 / 4));
-                cons.rotation.z = sx * 0.24; hall.add(cons);
-            }
-            // Stahlgeländer auf der Attika: Handlauf, Knieholm, Pfosten
-            const TOPY = UND + 0.36;
-            const mkRun = (x0, z0, x1, z1) => {
-                const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
-                const ang = Math.atan2(dx, dz);
-                for (const hy of [0.5, 0.98]) {
-                    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, L, 8), M.metal);
-                    bar.rotation.set(Math.PI / 2, ang, 0);
-                    bar.position.set((x0 + x1) / 2, TOPY + hy, (z0 + z1) / 2); hall.add(bar);
-                }
-                const nP = Math.max(2, Math.round(L / 1.15));
-                for (let k = 0; k <= nP; k++) {
-                    const u = k / nP;
-                    const po = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 1.0, 8), M.metal);
-                    po.position.set(x0 + dx * u, TOPY + 0.5, z0 + dz * u); hall.add(po);
-                }
-            };
-            mkRun(-RW2 / 2, -RD / 2,  RW2 / 2, -RD / 2);
-            mkRun(-RW2 / 2,  RD / 2,  RW2 / 2,  RD / 2);
-            mkRun(-RW2 / 2, -RD / 2, -RW2 / 2,  RD / 2);
-            mkRun( RW2 / 2, -RD / 2,  RW2 / 2,  RD / 2);
-            // Technik auf dem Dach: Lüfteraggregat und Kabelpritsche
-            const tech = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 1.4),
-                new THREE.MeshStandardMaterial({ color: 0x6b747f, roughness: 0.6, metalness: 0.4 }));
-            tech.position.set(W * 0.22, TOPY + 0.35, isTop ? RD * 0.24 : -RD * 0.24); hall.add(tech);
-            for (let k = 0; k < 4; k++) {
-                const gr = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.04, 0.05), M.metal);
-                gr.position.set(W * 0.22, TOPY + 0.18 + k * 0.12, isTop ? RD * 0.24 - 0.7 : -RD * 0.24 + 0.7);
-                hall.add(gr);
-            }
-            const tray = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, RD * 0.7), M.metal);
-            tray.position.set(-W * 0.3, TOPY + 0.16, 0); hall.add(tray);
-            // Schnee auf der Attika
-            const cap = new THREE.Mesh(new THREE.BoxGeometry(RW2 * 0.98, 0.09, RD * 0.98), M.snow);
-            cap.position.y = TOPY + 0.05; hall.add(cap);
-        }
-        // Neon-Werbebanner an der Hallenflanke
+        const hall = new THREE.Group(), st = makeMegaHall({ kind: LIFT.hall, CW: 2.6, G: GAUGE, RY: 3.4, shine, mats });
+        hall.add(st.group);
+        for (const q of st.signs) { const sg = new THREE.Group(); houseSign(sg, { x: 0, y: 0, z: 0, w: q.h * 5.2, h: q.h }, isTop ? 'BERGSTATION' : 'TALSTATION', '#f4f7fa', '#1b2632'); sg.position.set(0, q.y, q.z); sg.rotation.y = q.ry; hall.add(sg); }
         if (opts.neonAd) {
-            const nb = makeNeonBanner(opts.neonAd.text, {
-                color: opts.neonAd.color, color2: opts.neonAd.color2,
-                width: Math.min(6.4, D * 0.78), height: 1.2 });
-            nb.position.set(-(W / 2 + 1.25), 0.5 + H * 0.6, 0);
-            nb.rotation.y = -Math.PI / 2;
-            hall.add(nb);
+            const nb = makeNeonBanner(opts.neonAd.text, { color: opts.neonAd.color, color2: opts.neonAd.color2, width: st.ad.w, height: st.ad.h });
+            nb.position.set(st.ad.x, st.ad.y, st.ad.z); nb.rotation.y = -Math.PI / 2; hall.add(nb);
             if (nb.userData.update) megaNeon.push(nb.userData.update);
         }
-        // Fahnenmasten an den vier Hallenecken
-        hall.userData.flagPoles = [];
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-            const fp = makeFlagPole(2.8, { country: _levelCountry, w: 1.15, h: 0.72 });
-            fp.position.set(sx * (W / 2 + 0.7), 0.5 + H * 0.62, sz * (D / 2 - 0.3));
-            hall.add(fp); hall.userData.flagPoles.push(fp);
-        }
-        // Große Umlenkscheibe im Inneren
-        const sheave = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 0.42, 28), M.metal);
-        sheave.position.set(0, 3.4, isTop ? -D * 0.22 : D * 0.22);
-        hall.add(sheave);
-        hall.userData.sheave = sheave;
-        // Antriebsmotor daneben
-        const motor = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 2.0),
-            new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
-        motor.position.set(W * 0.28, 0.5 + 0.6, isTop ? D * 0.2 : -D * 0.2); hall.add(motor);
-        // Perron mit Geländer und Drehkreuzen
-        for (const sx of [-1, 1]) {
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, D * 0.7), M.metal);
-            rail.position.set(sx * W * 0.3, 1.5, isTop ? D * 0.15 : -D * 0.15); hall.add(rail);
-        }
-        for (let g2 = 0; g2 < 3; g2++) {
-            const gate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.14), M.metal);
-            gate.position.set(-1.4 + g2 * 1.4, 1.0, (isTop ? 1 : -1) * (D / 2 - 0.7)); hall.add(gate);
-        }
-        // Leuchtschriftzug über dem Eingang
-        // ebenfalls ohne Beschriftung
-        hall.position.copy(base); hall.rotation.y = yaw;
+        for (const p of st.flags) { const fp = makeFlagPole(3.4, { country: _levelCountry, w: 1.05, h: 0.66 }); fp.position.set(...p); hall.add(fp); }
+        // Umlenkrad mit Speichen
+        const wheel = new THREE.Group(), rim = new THREE.Mesh(new THREE.TorusGeometry(GAUGE, 0.13, 8, 40).rotateX(Math.PI / 2), MAST_MATS.dark), sp = [];
+        for (let k = 0; k < 4; k++) sp.push(new THREE.BoxGeometry(GAUGE * 2 - 0.1, 0.12, 0.2).rotateY(k * Math.PI / 4)); sp.push(new THREE.CylinderGeometry(0.42, 0.42, 0.24, 16));
+        wheel.add(rim, new THREE.Mesh(mergeGeometries(sp), accent)); wheel.position.y = 3.4; hall.add(wheel); hall.userData.sheave = wheel;
+        hall.position.copy(base); hall.rotation.y = yaw + (isTop ? Math.PI : 0);
         group.add(hall);
         return hall;
     };
-    const megaNeon = [];
     const hallA = mkHall(a, false);
     const hallB = mkHall(b, true);
 
@@ -3839,7 +3713,7 @@ export function makeMegaGondola(a, b, groundYs = null, opts = {}) {
     attachNightLights(group, { beacons: megaBeacons });
     group.userData.update = update;
     return {
-        group, update, setOccupancy: () => {}, carriers,
+        group, masts, update, setOccupancy: () => {}, carriers,
         seatPos: (carrier, slot, out) => {
             const inf = carrier.info;
             if (inf.ring) {

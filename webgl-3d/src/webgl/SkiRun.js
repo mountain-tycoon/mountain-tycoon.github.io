@@ -1163,7 +1163,12 @@ export function createSkiRun(deps) {
         if (hit) {
             const into = -(dx * hit.nx + dz * hit.nz) * v;                // Tempo auf das Hindernis zu
             nx += hit.nx * hit.depth; nz += hit.nz * hit.depth;           // herausschieben
-            if (into > CRASH_V && crashT <= 0) {
+            if (hit.kind === 'net') {                                     // Fangnetz: es gibt nach und hält auf, ohne Sturz
+                if (into > 2.2 && bumpT <= 0) { bumpT = 1.4; burstDust(26); sound.thump(0.35); camKick = Math.max(camKick, 0.35); if (into > 5) say('Ins Fangnetz – nichts passiert', 2.2); }
+                const tx = dx + hit.nx * (dx * -hit.nx + dz * -hit.nz), tz = dz + hit.nz * (dx * -hit.nx + dz * -hit.nz);
+                if (Math.hypot(tx, tz) > 0.2) th = Math.atan2(tx, tz);
+                v = Math.max(0, v - Math.max(0, into) * 0.85);
+            } else if (into > CRASH_V + (hit.kind === 'pad' ? 3.5 : 0) && crashT <= 0) {
                 { const v0 = v; crashT = 1.7; v *= 0.12; wipe(v0, hit.nx, hit.nz); } burstDust(60); sound.thump(1); camKick = 1;
                 say(HIT_FALL[hit.kind] || 'Gestürzt', 2.6);
             } else if (into > 0) {
@@ -1368,8 +1373,8 @@ export function createSkiRun(deps) {
      * Fahrzeug gegen Baum oder Stütze: prallt zurück (ein Teil des Tempos, umgekehrt), es kracht und die Kamera ruckt.
      * Liefert true, wenn in diesem Bild nicht weitergefahren wird.
      */
-    const HIT_FALL = { tree: 'Baum erwischt – gestürzt', mast: 'Liftstütze – gestürzt', guest: 'Zusammenstoß – gestürzt', cat: 'Pistenraupe – gestürzt' };
-    const HIT_RAM = { tree: 'Baum gerammt', mast: 'Liftstütze gerammt', guest: 'Vorsicht – Gast im Weg', cat: 'Pistenraupe gerammt' };
+    const HIT_FALL = { tree: 'Baum erwischt – gestürzt', mast: 'Liftstütze – gestürzt', pad: 'Stütze erwischt – das Polster hat geholfen', guest: 'Zusammenstoß – gestürzt', cat: 'Pistenraupe – gestürzt' };
+    const HIT_RAM = { tree: 'Baum gerammt', mast: 'Liftstütze gerammt', pad: 'Ins Stützenpolster gefahren', net: 'Ins Fangnetz gefahren', guest: 'Vorsicht – Gast im Weg', cat: 'Pistenraupe gerammt' };
     const hitN = { x: 0, z: 0, kind: '' };
     // Abwurf vom Skidoo: ab THROW_V gegen Baum, Stütze, Haus oder Fels – oder nach einer zu harten Landung – fliegt der
     // Fahrer in hohem Bogen ab (derselbe Sturz wie auf Ski, `tumble`), der Schlitten überschlägt sich und bleibt liegen.
@@ -2685,6 +2690,14 @@ export function createSkiRun(deps) {
         /** nur zum Prüfen: Sturz auslösen (mindestens mit Tempo `v0`) */
         __crash: (v0 = 9) => { const u = Math.max(v, v0); crashT = 1.7; v *= 0.12; return wipe(u); },
         __throw: (v0 = 9) => { if (drive && drive.kind === 'sled') throwRider(v0, 'wall', -Math.sin(th), -Math.cos(th)); return !!wrecks.length; },
+        say: (t, s) => say(t, s),
+        shake: (k) => { camKick = Math.max(camKick, k); },
+        /** Von der Lawine erfasst: Sturz in Laufrichtung der Front. `false`, wenn die Figur gerade nicht erreichbar ist (Lift, Flug …). */
+        swept: (dx, dz, v0) => {
+            if (ride || rest || glide || hill || tumble.active || (drive && drive.alt > 0.5)) return false;
+            if (drive) { v = 0; camKick = 1; say('Die Lawine hat dich erwischt!', 3); return true; }
+            th = Math.atan2(dx, dz); crashT = 2.6; burstDust(90); sound.thump(1); camKick = 1; wipe(v0); v *= 0.1; say('Von der Lawine erfasst!', 3); return true;
+        },
         __mesh: () => mesh,
         __tumble: () => ({ active: tumble.active, dist: tumble.dist, hits: tumble.hits, y: tumble.pos.y }),
         __mesh: () => mesh,

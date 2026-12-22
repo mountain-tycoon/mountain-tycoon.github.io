@@ -1950,3 +1950,20 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   `makeTowKit` (Federtrommel, Holzbügel bzw. Teller; Seillänge stellt weiter `update`), `makeCarpet` (EIN Band entlang des Bodens, läuft über den
   Texturversatz, Laufrost mit Handseil; 105 → 8 Netze).
 - Seilbahnen roden jetzt den Bauplatz beider Stationen (`constructLift`) – vorher standen Bäume in der Halle.
+
+## Großkabinenbahn, Mittelstation, Fangnetze, Stützenpolster, Lawine (22. Dez. 2026)
+- Wunsch des Nutzers: Station der Großkabinenbahn und Mittelstation neu, „ab und an Sicherheitsnetze an den Pisten“, Polster (mit Werbung) an Liftstützen auf der
+  Piste, Lawine besser. Gilt vor den älteren Absätzen zu `mkHall`/Fachwerkstützen der Großbahn, `makeMidStation` in `Extras3D.js` und zur Lawine
+  (`puffs`, `A.debris`).
+- **Gebäude** (`Station3D.js`): `makeMegaHall` (Glashalle, Zugang mit Vordach und Drehsperren, Leitstand als Turm), `megaMasts` (Rohrmasten, ein Netz je
+  Material; `K.frame` im Baukasten = Lage des Mastes), `makeMidHall` (Bahnsteig in drei Terrassen, die der Seilneigung folgen, verglaster Treppenturm). Die
+  Szene ruft `makeMidStation` aus `Buildings3D.js` (Bauart des Gebiets, Bahnfarbe). Großbahn und Pendelbahn melden jetzt `masts` (Hindernisse, `r` = Radius).
+- **Fangnetze und Polster** (`PisteGuards3D.js`, `rebuildGuards`, `guardsDirty` in der Szene): entstehen VON SELBST, nichts wird gespeichert. Netze an
+  Kurvenaußenseiten, Steilstücken und Abbrüchen, höchstens rund ein Viertel der Strecke (`planNets`); nicht an Bahnstationen, Einmündungen, Straßen,
+  Gebäuden, Loipen und Rennstrecken. Alles im Gebiet zusammen drei Netze. Wer etwas baut, das Pisten verändert, setzt `guardsDirty = 0.6`.
+  Beim Fahren (`solidHit`, Arten `net` und `pad`): Netz fängt ohne Sturz auf, am Polster stürzt man erst mit mehr Tempo. Prüfen: `__mtCam.guards()`.
+- **Lawine** (`Avalanche3D.js`, `createAvalancheFx`): 2,4 s vorher „Wumm“ und Anrisskante, dann Staubwolke (EIN Instanz-Netz, rechnet der Shader), Schollen
+  rollen mit der Front an ihren endgültigen Platz, darunter wächst ein Schneewall (sinkt beim Räumen ein). Bäume in der Bahn fallen, wenn die Front sie
+  erreicht. Die Bahn endet jetzt kurz unterhalb der Piste. Der Spieler wird erfasst (`skiRun.swept`) oder fährt davon (+500 Punkte). Ton:
+  `showSound.avalanche` in `FireworkSound.js`. Schollen klein, halb rund und hell halten – groß und kantig sahen sie wie Fels aus. Schrittkosten
+  gemessen: höchstens 6 ms, meist unter 1 ms. Prüfen: `__mtCam.avalanche()`, `avaStep(t, dt)`, `avaObj()`.

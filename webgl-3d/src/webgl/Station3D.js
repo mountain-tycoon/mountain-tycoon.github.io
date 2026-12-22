@@ -21,6 +21,7 @@ function toolbox(up) {
         const q = geo.index ? geo.toNonIndexed() : geo; q.deleteAttribute('uv'); q.deleteAttribute('color');
         o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.updateMatrix(); q.applyMatrix4(o.matrix);
         if (K.bend) { const p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + up(p.getZ(i))); q.computeVertexNormals(); }
+        if (K.frame) q.applyMatrix4(K.frame);
         if (!bins.has(mat)) bins.set(mat, []); bins.get(mat).push(q);
     };
     const box = (mat, w, h, d, x, y, z, rx, ry, rz) => put(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz);
@@ -273,4 +274,154 @@ export function makeTramHall({ kind = 'arch', CW, CD, gauge, floor: F, RY, ropeY
     K.done(g, M);
     return { group: g, sheaves, R, signs: [{ x: 0, y: signY + up(zf), z: zf + (kind === 'wing' ? 0.79 : kind === 'flat' ? 0.53 : kind === 'gable' ? 0.62 : 0.04), ry: 0, h: kind === 'wing' ? 0.2 : 0.4 }, { x: ex, y: G + eh + 0.62, z: wz - 0.12, ry: Math.PI, h: 0.38 }],
         flags: [[R + 0.2, 0.2, zb - 1.7], [R + 1.1, 0.2, zb - 1.7]], ad: { x: -(R + 0.12), y: G + (top - G) * 0.52, z: zc, w: Math.min(6.2, L * 0.8) } };
+}
+
+/**
+ * HALLE DER GROSSKABINENBAHN (Dez. 2026). Lokal: Ursprung am Boden, z = 0 über dem Umlenkrad, +z zur Strecke. `RY` = Seilhöhe (in der Halle
+ * waagrecht), `G` = halber Seilabstand, `F` = Bahnsteighöhe. Hinten der verglaste Zugang mit Vordach, seitlich ein Leitstand als Turm.
+ */
+export function makeMegaHall({ kind = 'arch', CW, G, RY, F = 0.5, mats: M, shine }) {
+    if (!CLEAR.userData.env) shine(CLEAR, 1.0);
+    const g = new THREE.Group(), wood = kind === 'gable', post = wood ? M.wood : M.frame, wall = wood ? M.wood : M.panel;
+    const R = G + CW / 2 + 0.95, zb = -5.4, zf = 5.0, zc = (zb + zf) / 2, L = zf - zb, y0 = RY + 0.95, up = () => 0;
+    const K = toolbox(up), { put, box, long, rod } = K;
+    const signY = roofOn(K, g, { kind, R, L, zb, zf, zc, y0, fy: 0.42, up, M });
+    // ----- Sockel und Bahnsteig -----
+    box(M.stone, R * 2 + 1.5, 2.6, L + 1.5, 0, F - 1.34, zc); box(M.conc, R * 2 + 1.6, 0.1, L + 1.6, 0, F - 0.05, zc); box(M.stone, R * 2 + 1.2, 0.04, L + 1.2, 0, F, zc);
+    for (const s of [-1, 1]) { for (const e of [-1, 1]) box(YELLOW, 0.07, 0.012, zf + 1.2, s * G + e * (CW / 2 + 0.16), F + 0.03, (zf - 1.2) / 2); }
+    for (let i = 0; i < 4; i++) box(M.accent, 0.5, 0.012, 0.1, -(G - CW / 2 - 0.42), F + 0.03, -1 + i * 0.7);
+    // ----- Seitenwände: Brüstung, Glas, Pfosten -----
+    const n = 5, gTop = y0 - 0.05, gBot = F + 0.75;
+    for (const s of [-1, 1]) {
+        box(wall, 0.16, gBot - F, L - 0.2, s * R, (gBot + F) / 2, zc); box(M.accent, 0.2, 0.12, L - 0.2, s * R, gBot + 0.02, zc);
+        box(CLEAR, 0.04, gTop - gBot, L - 0.3, s * R, (gTop + gBot) / 2, zc); box(post, 0.09, 0.08, L - 0.2, s * R, gBot + (gTop - gBot) * 0.55, zc);
+        for (let i = 0; i <= n; i++) {
+            const z = zb + 0.2 + (L - 0.4) * i / n; box(post, wood ? 0.26 : 0.2, y0 - F, wood ? 0.26 : 0.2, s * R, (y0 + F) / 2, z);
+            rod(post, [s * R, y0 - 0.95, z], [s * (R - 0.95), y0 - 0.03, z], 0.12);
+        }
+    }
+    for (let i = 0; i <= n; i++) box(post, R * 2, 0.2, 0.18, 0, y0 - 0.02, zb + 0.2 + (L - 0.4) * i / n);
+    // ----- Fördertechnik: Reifenförderer über beiden Spuren, Antrieb über dem Rad -----
+    for (const s of [-1, 1]) {
+        long(M.frame, 0.16, 0.16, zf + 1.3, s * (G + 0.34), RY + 0.46, (zf - 1.3) / 2);
+        for (let i = 0, m = Math.round((zf + 1) / 0.46); i < m; i++) put(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), TYRE, s * G, RY + 0.36, -1 + i * 0.46, 0, 0, Math.PI / 2);
+        for (const z of [-0.8, 1.6, 4.2]) rod(M.frame, [s * (G + 0.34), RY + 0.5, z], [s * (G + 0.34), y0, z], 0.08);
+    }
+    put(new THREE.CylinderGeometry(0.55, 0.62, 0.4, 18), M.accent, 0, RY + 0.5, 0); box(M.accent, 0.9, 0.5, 0.9, 0, RY + 0.52, -0.95);
+    put(new THREE.CylinderGeometry(0.33, 0.33, 1.2, 14), TYRE, 0, RY + 0.52, -2.0, Math.PI / 2); box(M.frame, 1.3, 0.12, 3.4, 0, RY + 0.24, -1.1);
+    // Mittelpfeiler unter dem Rad mit Bedienpult, Sitzbank rundum
+    put(new THREE.CylinderGeometry(0.3, 0.42, RY - F, 14), M.conc, 0, (RY + F) / 2, 0); put(new THREE.CylinderGeometry(0.44, 0.44, 0.3, 14), M.accent, 0, F + 1.0, 0);
+    // ----- Zugang hinten: Glasfront mit Portal, Vordach, Drehsperren -----
+    const pw = 3.2, ez = zb + 0.12;
+    for (const s of [-1, 1]) {
+        const w = R - pw / 2, x = s * (pw / 2 + w / 2);
+        box(wall, w, 0.75, 0.16, x, F + 0.375, ez); box(M.glow, w - 0.2, 1.5, 0.06, x, F + 1.65, ez); box(CLEAR, w, y0 - F - 2.5, 0.04, x, (y0 + F + 2.5) / 2, ez); box(M.accent, w, 0.12, 0.2, x, F + 0.78, ez);
+        for (let i = 0; i <= 2; i++) box(post, 0.1, y0 - F, 0.12, s * (pw / 2 + w * i / 2), (y0 + F) / 2, ez - 0.02); box(post, w, 0.1, 0.12, x, F + 2.45, ez);
+        box(post, 0.14, 2.5, 0.14, s * (pw / 2 + 0.15), F + 1.25, ez - 1.5);
+    }
+    box(CLEAR, pw, y0 - F - 2.75, 0.04, 0, (y0 + F + 2.75) / 2, ez);
+    box(M.shell, pw + 1.0, 0.16, 1.9, 0, F + 2.62, ez - 0.9); box(M.accent, pw + 1.04, 0.2, 0.06, 0, F + 2.62, ez - 1.86); box(M.snow, pw + 0.9, 0.12, 1.76, 0, F + 2.76, ez - 0.9); box(M.glow, pw - 0.4, 0.03, 0.3, 0, F + 2.53, ez - 0.9);
+    for (const x of [-1.4, -0.7, 0, 0.7, 1.4]) { box(M.panel, 0.15, 0.95, 0.5, x, F + 0.475, ez + 0.5); box(M.accent, 0.16, 0.12, 0.3, x, F + 0.9, ez + 0.4); if (x < 1.4) box(CLEAR, 0.24, 0.6, 0.03, x + 0.26, F + 0.55, ez + 0.5); }
+    // Stufen vor dem Eingang
+    for (let i = 0; i < 3; i++) box(M.conc, pw + 1.2, 0.5, 0.42, 0, F - 0.42 - i * 0.16, zb - 0.95 - i * 0.38);
+    // ----- Leitstand: Turm mit verglaster Kanzel -----
+    const tx = R + 1.25, tz = zf - 1.5, tw = 1.9, ty = RY + 0.25;
+    box(M.stone, tw + 0.4, 2.4, tw + 0.6, tx, F - 1.2, tz); box(wood ? M.wood : M.conc, tw - 0.3, ty - F, tw - 0.1, tx, (ty + F) / 2, tz);
+    for (const e of [-1, 1]) box(M.accent, 0.07, ty - F - 0.3, 0.07, tx + tw / 2 - 0.14, (ty + F) / 2, tz + e * 0.6);
+    put(loft([[tz - 1.15, tw / 2 + 0.12, ty, ty + 0.62, 0.08], [tz + 1.35, tw / 2 + 0.12, ty, ty + 0.62, 0.08]]), wall, tx); box(M.accent, tw + 0.28, 0.1, 2.54, tx, ty + 0.62, tz + 0.1);
+    box(M.glow, tw + 0.1, 0.92, 2.3, tx, ty + 1.1, tz + 0.1); for (const a of [-1, 1]) for (const b of [-1.05, -0.35, 0.35, 1.25]) box(post, 0.07, 0.95, 0.07, tx + a * (tw / 2 + 0.06), ty + 1.1, tz + b); for (const a of [-0.3, 0.3]) box(post, 0.06, 0.95, 0.06, tx + a, ty + 1.1, tz + 1.27);
+    box(M.frame, tw + 0.7, 0.14, 2.95, tx, ty + 1.64, tz + 0.1); box(M.snow, tw + 0.55, 0.16, 2.8, tx, ty + 1.78, tz + 0.1);
+    box(M.woodDark, 0.7, 1.5, 0.06, tx, F + 0.75, tz - tw / 2 - 0.0); box(M.glow, 0.36, 0.5, 0.04, tx, F + 1.1, tz - tw / 2 - 0.04);
+    rod(M.rail, [tx + 0.5, ty + 1.7, tz - 0.8], [tx + 0.5, ty + 3.5, tz - 0.8], 0.05); for (let i = 0; i < 3; i++) rod(M.rail, [tx + 0.2 + i * 0.06, ty + 2.8 + i * 0.22, tz - 0.8], [tx + 0.8 - i * 0.06, ty + 2.8 + i * 0.22, tz - 0.8], 0.03);
+    // ----- Ausstattung: Leitgitter, Bänke, Skiständer, Bildschirm -----
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const z = -4.2 + i * 0.75; rod(M.rail, [s * 0.75, F + 0.9, z], [s * (R - 0.9), F + 0.9, z], 0.05); for (const x of [0.75, (R - 0.15) / 2 + 0.2, R - 0.9]) rod(M.rail, [s * x, F, z], [s * x, F + 0.9, z], 0.05); }
+    box(M.wood, 0.1, 0.07, 2.2, -(R + 0.42), F + 0.72, -1.2); for (let i = 0; i < 9; i++) box([M.accent, RED, YELLOW][i % 3], 0.03, 1.15, 0.07, -(R + 0.36), F + 0.58, -2.15 + i * 0.24, 0, 0, -0.1);
+    box(M.glass, 1.5, 0.75, 0.09, 0, RY - 0.35, -3.1); box(M.glow, 1.36, 0.62, 0.02, 0, RY - 0.35, -3.16);
+    K.done(g, M);
+    return { group: g, R, signs: [{ y: signY, z: zf + (kind === 'wing' ? 0.79 : kind === 'flat' ? 0.53 : kind === 'gable' ? 0.62 : 0.04), ry: 0, h: kind === 'wing' ? 0.22 : 0.42 }, { y: F + 2.62, z: ez - 1.91, ry: Math.PI, h: 0.26 }],
+        flags: [[-(R + 1.0), F, zb - 0.9], [R + 1.0, F, zb - 0.9]], ad: { x: -(R + 0.16), y: (gTop + gBot) / 2 + 0.1, z: zc + 0.6, w: 5.4, h: 1.1 } };
+}
+
+/** Rohrmasten der Großkabinenbahn: ein Netz je Material. `list` = [{ x, y (Boden), z, h (Seil über Boden) }], `yaw` = Fahrtrichtung. */
+export function megaMasts(list, { yaw, G, n = 14, mats: M }) {
+    const g = new THREE.Group(), K = toolbox(() => 0), { put, box, rod } = K, H = Math.PI / 2;
+    list.forEach((m, i) => {
+        K.frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(m.x, m.y, m.z);
+        const h = m.h, yk = h + 0.75, cyl = (r0, r1, l, k = 12) => new THREE.CylinderGeometry(r0, r1, l, k), sm = n >= 10 ? 16 : n;
+        put(cyl(0.95, 1.05, 3.4, 8), M.conc, 0, -1.3, 0); put(cyl(0.68, 0.68, 0.1, 16), M.dark, 0, 0.44, 0); for (let b = 0; b < 8; b++) put(cyl(0.04, 0.04, 0.16, 6), M.dark, Math.cos(b * H / 2) * 0.6, 0.52, Math.sin(b * H / 2) * 0.6);
+        put(new THREE.CylinderGeometry(0.32, 0.52, yk - 0.4, sm, 1, false, Math.PI / sm), M.frame, 0, 0.4 + (yk - 0.4) / 2, 0); put(cyl(0.535, 0.545, 0.55, sm), M.accent, 0, 1.75, 0);
+        for (let y = 4; y < h - 2; y += 3.6) put(cyl(0.47, 0.47, 0.1, sm), M.dark, 0, y, 0);
+        // Joch mit Schrägstreben, darüber die Montagegalgen
+        box(M.frame, G * 2 + 1.5, 0.34, 0.5, 0, yk, 0); box(M.snow, G * 2 + 1.3, 0.08, 0.44, 0, yk + 0.2, 0);
+        for (const s of [-1, 1]) {
+            rod(M.frame, [s * 0.25, yk - 1.0, 0], [s * (G - 0.1), yk - 0.1, 0], 0.17);
+            rod(M.frame, [s * G, yk, -0.95], [s * G, yk + 0.85, -0.95], 0.08); rod(M.frame, [s * G, yk, 0.95], [s * G, yk + 0.85, 0.95], 0.08); rod(M.frame, [s * G, yk + 0.85, -1.05], [s * G, yk + 0.85, 1.05], 0.09); rod(M.frame, [s * G, yk, -1.0], [s * G, yk, 1.0], 0.12);
+            // Rollenbatterie: Wippe mit acht Rollen unter dem Seil
+            for (const e of [-0.12, 0.12]) box(M.dark, 0.05, 0.14, 2.7, s * G + e, h + 0.04, 0); for (const z of [-0.65, 0.65]) rod(M.frame, [s * G, h + 0.1, z], [s * G, yk, z * 0.6], 0.1);
+            for (let r = 0; r < 8; r++) put(cyl(0.16, 0.16, 0.13, 14), TYRE, s * G, h - 0.02, -1.19 + r * 0.34, 0, 0, H);
+            // Laufsteg außen mit Geländer
+            const wx = s * (G + 0.85); box(M.deck, 0.55, 0.06, 3.0, wx, h + 0.22, 0); for (const y of [0.55, 1.0]) rod(M.rail, [wx + s * 0.25, h + 0.22 + y, -1.45], [wx + s * 0.25, h + 0.22 + y, 1.45], 0.035); for (const z of [-1.45, -0.5, 0.5, 1.45]) rod(M.rail, [wx + s * 0.25, h + 0.22, z], [wx + s * 0.25, h + 1.22, z], 0.035); rod(M.frame, [wx, yk, 0], [wx, h + 0.22, 0], 0.09);
+        }
+        // Steigleiter mit Rückenschutz, Nummerntafel
+        const lz = (y) => -(0.52 - 0.2 * y / yk) - 0.16; for (const e of [-0.17, 0.17]) rod(M.rail, [e, 1.0, lz(1)], [e, yk + 0.6, lz(yk)], 0.035); for (let y = 1.2; y < yk; y += 0.42) rod(M.rail, [-0.17, y, lz(y)], [0.17, y, lz(y)], 0.022);
+        for (let y = 3; y < yk; y += 1.1) { rod(M.rail, [-0.24, y, lz(y) - 0.34], [0.24, y, lz(y) - 0.34], 0.022); for (const e of [-1, 1]) rod(M.rail, [e * 0.17, y, lz(y)], [e * 0.24, y, lz(y) - 0.34], 0.022); }
+        box(M.panel, 0.62, 0.5, 0.05, 0, 2.7, 0.53); box(M.accent, 0.62, 0.1, 0.06, 0, 2.9, 0.53); for (let k = 0; k <= i % 4; k++) box(M.dark, 0.05, 0.22, 0.06, -0.2 + k * 0.12, 2.64, 0.535);
+    });
+    K.frame = null; K.done(g, M); return g;
+}
+
+/**
+ * MITTELSTATION (Dez. 2026 neu): Bahnsteig in drei Terrassen, die der Seilneigung folgen, auf Betonscheiben; Dach des Gebiets, Glasbrüstung,
+ * verglaster Treppenturm zum Boden. Lokal: Ursprung am Boden unter dem Seil, +z bergwärts. `h` = Seilhöhe, `slope` = Seilneigung,
+ * `vw` = Fahrzeugbreite, `drop` = wie tief das Fahrzeug unter dem Seil hängt.
+ */
+export function makeMidHall({ kind = 'arch', h, ga, slope, vw = 1.6, drop = 2.35, mats: M, shine }) {
+    if (!CLEAR.userData.env) shine(CLEAR, 1.0);
+    const g = new THREE.Group(), wood = kind === 'gable', post = wood ? M.wood : M.frame, wall = wood ? M.wood : M.panel;
+    const R = ga + vw / 2 + 1.05, L = 7.2, zb = -L / 2, zf = L / 2, up = (z) => slope * z, y0 = h + 0.62 + Math.abs(slope) * 0.25;
+    const K = toolbox(up), { box, rod } = K;
+    const signY = roofOn(K, g, { kind, R, L, zb, zf, zc: 0, y0, fy: 0.5, up, M });
+    const T = 3, tl = L / T, dk = Array.from({ length: T }, (_, i) => Math.max(0.35, h - drop + slope * (zb + (i + 0.5) * tl) - Math.abs(slope) * tl / 2));
+    for (let i = 0; i < T; i++) {
+        const z = zb + (i + 0.5) * tl, y = dk[i], z0 = z - tl / 2;
+        box(M.conc, R * 2 + 0.7, 0.3, tl, 0, y - 0.15, z); box(M.stone, R * 2 + 0.5, 0.04, tl - 0.04, 0, y + 0.005, z); box(M.accent, R * 2 + 0.74, 0.11, tl, 0, y - 0.12, z);
+        for (const s of [-1, 1]) {
+            for (const e of [-1, 1]) if (e > 0 || ga > vw / 2 + 0.2) box(YELLOW, 0.06, 0.012, tl, s * ga + s * e * (vw / 2 + 0.1), y + 0.032, z);
+            // Glasbrüstung; auf der Turmseite (+x) bleibt der mittlere Abschnitt offen
+            if (s < 0 || i !== 1) { const x = s * (R + 0.26); box(CLEAR, 0.03, 0.78, tl - 0.12, x, y + 0.5, z); box(M.rail, 0.07, 0.06, tl, x, y + 0.98, z); for (const e of [-0.5, 0, 0.5]) box(M.rail, 0.06, 0.95, 0.06, x, y + 0.48, z + e * (tl - 0.08)); }
+        }
+        // Stufen zwischen den Terrassen
+        if (i) { const d = y - dk[i - 1], m = Math.max(1, Math.round(Math.abs(d) / 0.17)); if (Math.abs(d) > 0.05) for (let k = 1; k < m; k++) for (const s of [-1, 1]) box(M.conc, 0.75, 0.14, 0.3, s * (R - 0.25), dk[i - 1] + d * k / m - 0.07, z0 + (d > 0 ? -(m - k) : k) * 0.27); }
+    }
+    // Tragwerk: Betonscheiben mit Voute, längs verbunden; bei hohem Seil Andreaskreuze
+    for (const z of [zb + 0.9, zf - 0.9]) {
+        const yd = dk[z < 0 ? 0 : T - 1] - 0.3;
+        for (const s of [-1, 1]) { rod(M.conc, [s * (R * 0.62), -4, z], [s * (R * 0.62), yd, z], 0.5); rod(M.conc, [s * (R * 0.62), yd - 1.2, z], [s * (R + 0.1), yd - 0.08, z], 0.3); }
+        box(M.conc, R * 1.7, 0.45, 0.55, 0, yd - 0.15, z);
+        if (yd > 4) for (const s of [-1, 1]) rod(M.frame, [-s * R * 0.62, 0.8, z], [s * R * 0.62, yd - 0.6, z], 0.1);
+    }
+    if (dk[0] > 4) for (const s of [-1, 1]) rod(M.frame, [s * R * 0.62, dk[0] - 1, zb + 0.9], [s * R * 0.62, dk[0] - 1 + slope * (L - 1.8), zf - 0.9], 0.16);
+    // Dachstützen
+    for (const s of [-1, 1]) for (const z of [zb + 0.35, zf - 0.35]) {
+        const yd = dk[z < 0 ? 0 : T - 1], yt = y0 + up(z) - 0.04, x = s * R;
+        box(post, 0.22, yt - yd, 0.22, x, (yt + yd) / 2, z); for (const e of [-1, 1]) rod(post, [x, yt - 0.8, z], [x, yt + slope * e * 0.7, z + e * 0.7], 0.11); box(M.accent, 0.26, 0.14, 0.26, x, yd + 0.7, z);
+    }
+    for (const z of [zb + 0.35, 0, zf - 0.35]) box(post, R * 2, 0.17, 0.17, 0, y0 + up(z) - 0.02, z);
+    // Treppenturm: Glaskörper mit Läufen, oben Dienstraum mit Fensterband
+    const tw = 2.0, td = 2.3, tx = R + 0.3 + tw / 2, ym = dk[1], ht = ym + 2.35;
+    box(M.stone, tw + 0.5, 4.6, td + 0.5, tx, -2.0, 0); box(M.conc, tw + 0.56, 0.08, td + 0.56, tx, 0.32, 0);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) box(post, 0.14, ht - 0.3, 0.14, tx + a * tw / 2, (ht + 0.3) / 2, b * td / 2);
+    if (ym > 1.2) {
+        for (const b of [-1, 1]) box(CLEAR, tw - 0.1, ym - 0.5, 0.03, tx, (ym + 0.3) / 2, b * td / 2); box(CLEAR, 0.03, ym - 0.5, td - 0.1, tx + tw / 2, (ym + 0.3) / 2, 0);
+        const fl = Math.max(1, Math.round((ym - 0.35) / 1.5)), fh = (ym - 0.35) / fl;
+        for (let f = 0; f < fl; f++) { const d = f % 2 ? 1 : -1, y = 0.35 + f * fh; rod(M.frame, [tx + d * 0.45, y, -d * (td / 2 - 0.3)], [tx + d * 0.45, y + fh, d * (td / 2 - 0.3)], 0.1); for (let k = 0; k < 6; k++) box(M.conc, 0.8, 0.05, 0.3, tx + d * 0.45, y + fh * (k + 0.5) / 6, -d * (td / 2 - 0.3) + d * (td - 0.6) * (k + 0.5) / 6); box(M.frame, tw, 0.09, 0.09, tx, y + fh, td / 2); box(M.frame, 0.09, 0.09, td, tx + tw / 2, y + fh, 0); }
+    }
+    box(M.conc, tw + 0.2, 0.16, td + 0.2, tx, ym - 0.08, 0); box(wall, tw, 0.8, td, tx + 0.02, ym + 0.4, 0); box(M.glow, tw + 0.02, 0.8, td - 0.3, tx + 0.02, ym + 1.25, 0); box(M.glow, tw - 0.3, 0.8, td + 0.02, tx + 0.02, ym + 1.25, 0); box(M.accent, tw + 0.05, 0.1, td + 0.05, tx + 0.02, ym + 0.82, 0); box(wall, tw, 0.62, td, tx + 0.02, ym + 1.95, 0);
+    if (wood) { const rf = buildRoof(tw + 0.6, td + 0.5, 0.55); rf.children.forEach((m) => { const q = new THREE.Mesh(m.geometry.clone().translate(tx, ht - 0.06, 0), m.material); q.castShadow = m.castShadow; g.add(q); }); }
+    else { box(M.frame, tw + 0.4, 0.12, td + 0.4, tx, ht, 0); box(M.snow, tw + 0.3, 0.15, td + 0.3, tx, ht + 0.12, 0); }
+    // Bank, Skiständer, Wegweiser am Fuß
+    box(M.wood, 0.34, 0.06, 1.5, -(R - 0.02), dk[1] + 0.45, 0); for (const e of [-0.55, 0.55]) box(M.woodDark, 0.28, 0.42, 0.07, -(R - 0.02), dk[1] + 0.21, e);
+    for (let i = 0; i < 5; i++) box([M.accent, RED, YELLOW][i % 3], 0.05, 1.05, 0.03, R - 0.1, dk[2] + 0.52, zf - 1.9 + i * 0.2, 0.12);
+    K.done(g, M);
+    return { group: g, signs: [-1, 1].map((s) => { const z = s * (L / 2 + (kind === 'wing' ? 0.79 : kind === 'flat' ? 0.53 : kind === 'gable' ? 0.62 : 0.04)); return { y: signY + up(z), z, ry: s < 0 ? Math.PI : 0, h: kind === 'wing' ? 0.16 : 0.3 }; }), flag: [-(R + 0.2), dk[2], zf - 0.1] };
 }

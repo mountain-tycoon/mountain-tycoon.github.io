@@ -9,7 +9,7 @@ import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TAB
 import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS, makeIceLook } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
-import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makeChairlift8, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
+import { MATS, makeChalet, makeHotel, makeRestaurant, makeTicketOffice, makeLift, makeChairlift, makeChairlift2, makeChairlift6, makeChairlift8, makePlatterLift, makeMagicCarpet, makeSurfaceLift, makeAerialTram, makeAerialTramXL, makeGondola8, makeGondola4, makeMegaGondola, makeMidStation, makeVillage, makeParking, makeParkingGarage, makeSnowCannon, makeFunpark, makeSummitCross, makeBench, makeSignpost, makeTextSprite, makeFloodlight, findTopPeaks, makeSkiSchool, makeSkiRental, makeShop, makeImbiss, makeBusStop, makeSnowcatGarage, makeToilet, makeRunDressing, makeHalfpipeShell,
     makeHotelClass, HOTEL_BEDS, makeChaletClass, makeGastro, makeMedicalStation, makeHospital, makeWorkshop,
     makeReservoir, makeBigReservoir, makeKicker, makeHalfpipe, makeRaceCourse, makeApresSkiBar, makePartyTent, makeDisco, makeSkyBar, makeMegaHotel, makeSauna, makeThermalBath,
     setLevelCountry, setWindGust, bakeBuilding, setLiftLook, setLiftEnv, setLiftDay, setCarrierView } from './Buildings3D.js';
@@ -30,6 +30,8 @@ import { makeSkiJump, HILL } from './SkiJump3D.js';
 import { makeGliderLaunch, LAUNCH_R } from './Paraglider3D.js';
 import { createAirTraffic } from './AirTraffic3D.js';
 import { createFireworkSound } from './FireworkSound.js';
+import { createAvalancheFx, avaFront, AVA_WARN } from './Avalanche3D.js';
+import { buildGuards } from './PisteGuards3D.js';
 import { createNightShow } from './NightShow3D.js';
 import { makeAirport } from './Airport3D.js';
 import { makeRailway } from './Rail3D.js';
@@ -42,7 +44,7 @@ import { surface, SURF } from './Surface3D.js';
 import { HAZE, makeSnowPlumes } from './Atmo3D.js';
 import { makeMist } from './Mist3D.js';
 import { makeBuildSite } from './Construction3D.js';
-import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki, makeSkiBridge, makeSkiTunnel, makeMidStation, BRIDGE, TUNNEL, bridgeDip } from './Extras3D.js';
+import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki, makeSkiBridge, makeSkiTunnel, BRIDGE, TUNNEL, bridgeDip } from './Extras3D.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -5539,9 +5541,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     //  hinterlässt einen Lawinenkegel. Getroffene Pistenabschnitte sind verschüttet (Zustand 0, die Raupen müssen
     //  räumen), eine getroffene Bahn steht (Pannen-Ablauf), wer gerade dort fährt, kann verschüttet werden.
     // =====================================================================
-    let avalanche = null;              // { pts, t, cloud, debris, hit }
+    let avalanche = null;              // { pts, t (negativ = Riss, noch kein Abgang), fx (Avalanche3D.js), lumps, hit }
     let avaPlan = null;
-    const AVA = { dur: 8, width: 5 };
+    const AVA = { dur: 9, width: 5 };
     let avaSaved = 0;                 // so oft hat eine Verbauung eine Lawine verhindert
     const AVA_GUARD_R = 30;           // Schutzradius in Kacheln (rund 100 m)
     const avaGuarded = (pts) => {
@@ -5573,7 +5575,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 return out;
             };
             const up = walk(rt.path[k].gx, rt.path[k].gy, 22, 1), top = up[up.length - 1];
-            const pts = walk(top.gx, top.gy, 60, -1);
+            // die Bahn endet ein gutes Stück unterhalb der Piste: dort liegt der Kegel, also auch auf der Piste
+            const pts = walk(top.gx, top.gy, Math.min(60, Math.round(up.length * 1.55) + 8), -1);
             if (up.length < 8 || pts.length < 22) continue;
             if (avaGuarded(pts)) { avaSaved++; continue; }
             if (yAtSmooth(pts[0].gx, pts[0].gy) - yAtSmooth(pts[pts.length - 1].gx, pts[pts.length - 1].gy) < 6) continue;
@@ -5581,19 +5584,58 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         return null;
     };
-    const nearPath = (pts, gx, gy, r) => { const r2 = r * r; for (const q of pts) { const dx = q.gx - gx, dy = q.gy - gy; if (dx * dx + dy * dy < r2) return true; } return false; };
-    const startAvalanche = (pts) => {
-        const cloud = new THREE.Group(), puffs = [];
-        const geo = new THREE.SphereGeometry(1, 8, 6);
-        for (let i = 0; i < 16; i++) {
-            const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xcfd8e2, transparent: true, opacity: 0.7, depthWrite: false }));
-            cloud.add(m); puffs.push({ m, lag: Math.random() * 9, side: (Math.random() - 0.5) * 2, up: 0.6 + Math.random() * 2.2, s: 1.6 + Math.random() * 2.6, ph: Math.random() * 6 });
+    // =====================================================================
+    //  FANGNETZE UND STÜTZENPOLSTER (PisteGuards3D.js): entstehen von selbst und werden neu gelegt, sobald sich Pisten, Bahnen,
+    //  Gebäude oder das Gelände ändern (`guardsDirty` = Sekunden bis zum Neubau).
+    // =====================================================================
+    let guards = null;
+    var guardsDirty = 1;
+    const rebuildGuards = () => {
+        if (guards) { scene.remove(guards.group); guards.group.userData.dispose(); guards = null; }
+        const list = guestRoutes.filter(r => r.kind === 'piste' && !r.rodel && r.path && r.path.length > 1), ids = new Map();
+        guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length > 1 && r.bed).forEach((r, i) => ids.set(r, i + 1));
+        const ends = []; for (const r of guestRoutes) if (r.kind === 'lift') ends.push(r.top, r.bottom); else if (r.path) ends.push(r.path[0], r.path[r.path.length - 1]);
+        const ava = avalanche && avalanche.hit ? avalanche.pts : null, courses = placedBuildings.filter(b => b.rec && COURSES[b.type]).map(b => worldToGrid(b.rec.x, b.rec.z));
+        const blocked = (gx, gy, rt) => {
+            const x = Math.round(gx), y = Math.round(gy); if (x < 3 || y < 3 || x > gridSize - 4 || y > gridSize - 4) return true;
+            const o = occAt(x, y); if (o === OCC_BUILD || o === OCC_ROAD || world.landcover[y * gridSize + x] === 2) return true;
+            if (!rt) return false;
+            if (pisteCover) { const a = pisteCover.o1[y * gridSize + x], b = pisteCover.o2[y * gridSize + x], id = ids.get(rt); if ((a && a !== id) || (b && b !== id)) return true; }
+            for (const q of ends) if (Math.abs(q.gx - gx) < 8 && Math.abs(q.gy - gy) < 8) return true;
+            for (const q of courses) if (Math.hypot(q.gx - gx, q.gy - gy) < 48) return true;      // Rennstrecken haben eigene Zäune
+            if (loipen.at(gx, gy)) return true;
+            return !!(ava && nearPath(ava, gx, gy, AVA.width + 1));
+        };
+        const masts = [];
+        for (const r of guestRoutes) {
+            const ms = r.kind === 'lift' && r.model && r.model.masts; if (!ms) continue;
+            const dx = r.top.gx - r.bottom.gx, dy = r.top.gy - r.bottom.gy, l = Math.hypot(dx, dy) || 1;
+            for (const m of ms) {
+                m.pad = false; const g = worldToGrid(m.x, m.z), on = list.some(p => { for (let i = 0; i < p.path.length - 1; i++) { const a = p.path[i], b = p.path[i + 1], ex = b.gx - a.gx, ey = b.gy - a.gy, f = Math.max(0, Math.min(1, ((g.gx - a.gx) * ex + (g.gy - a.gy) * ey) / (ex * ex + ey * ey || 1))); if (Math.hypot(g.gx - a.gx - ex * f, g.gy - a.gy - ey * f) < (p.snowW || 3) + 1.1) return true; } return false; });
+                if (on) { m.pad = true; masts.push({ x: m.x, y: surfaceAt(m.x, m.z), z: m.z, r: m.r || 0.42, leg: m.r === 0.4, dx: dx / l, dz: dy / l }); }
+            }
         }
-        scene.add(cloud);
-        avalanche = { pts, t: 0, cloud, puffs, geo, debris: null, hit: false };
+        guards = buildGuards({ list: list.map(r => Object.assign(r, { w: r.snowW || PISTE_WIDTHS[r.width] || 3 })), masts, tile, blocked, H: yAtSmooth, toWorld: (gx, gy) => worldPosSmooth(gx, gy), groundAt: surfaceAt });
+        scene.add(guards.group);
+    };
+    const nearPath = (pts, gx, gy, r) => { const r2 = r * r; for (const q of pts) { const dx = q.gx - gx, dy = q.gy - gy; if (dx * dx + dy * dy < r2) return true; } return false; };
+    const _aw = new THREE.Vector3();
+    const startAvalanche = (pts) => {
+        clearAvalanche();
+        const fx = createAvalancheFx({ pts, width: AVA.width, dur: AVA.dur, tile, at: (gx, gy) => worldPosSmooth(gx, gy), dust: [0.15, 0.3, 0.5, 0.7, 0.85, 1, 1][qTier] ?? 0.7, look: (m, key) => matchSnowLook(m, snowU, key) });
+        scene.add(fx.group);
+        // Bäume in der Bahn: einmal suchen, umgelegt werden sie, wenn die Front sie erreicht
+        const trees = [], n = pts.length - 1;
+        for (const sp of forest?.userData?.spots || []) {
+            if (sp.cut) continue; let bd = AVA.width * 0.85, bi = -1;
+            for (let k = 0; k <= n; k++) { const d = Math.hypot(sp.gx - pts[k].gx, sp.gy - pts[k].gy); if (d < bd) { bd = d; bi = k; } }
+            if (bi >= 0) trees.push([bi / n, sp]);
+        }
+        trees.sort((a, b) => a[0] - b[0]);
+        avalanche = { pts, t: -AVA_WARN, fx, trees, ti: 0, lumps: null, hit: false, buried: 0, near: false, caught: false, snd: null, gt: 0 };
     };
     const avalancheDamage = (A) => {
-        const pts = A.pts; let beds = 0, liftHit = null, buried = 0;
+        const pts = A.pts; let beds = 0, liftHit = null;
         for (const bed of pisteBeds) {
             if (!bed.groom || !bed.grid) continue;
             const grid = bed.grid, gi = bed.gIdx, last = bed.groom.length - 1; let any = false;
@@ -5605,86 +5647,59 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const n = Math.max(4, Math.round(Math.hypot(L.top.gx - L.bottom.gx, L.top.gy - L.bottom.gy) / 3));
             for (let i = 0; i <= n; i++) { const f = i / n; if (nearPath(pts, L.bottom.gx + (L.top.gx - L.bottom.gx) * f, L.bottom.gy + (L.top.gy - L.bottom.gy) * f, AVA.width + 1.5)) { liftHit = L; break; } }
         }
-        for (const g of guestPool) {
-            if (buried >= 2 || g.state !== 'piste' || g.hurt || !g.mesh || !g.mesh.visible) continue;
-            const gg = worldToGrid(g.mesh.position.x, g.mesh.position.z);
-            if (nearPath(pts, gg.gx, gg.gy, AVA.width)) { startFall(g, gg); buried++; }
-        }
         if (liftHit && !breakdown) startBreakdown(liftHit, 'avalanche');
         sim.satisfaction = Math.max(10, sim.satisfaction - 3);
-        A.result = { beds, lift: liftHit ? (liftHit.name || 'Bahn') : '', buried };
-        // Lawinenkegel: Schollen und Brocken aus gepresstem Schnee, zum Auslauf hin breiter und höher gestapelt.
-        // Jeder Brocken ist eine Instanz; die Raupen räumen sie weg, sobald sie darüberfahren (`clearDebris`).
-        const lumps = [];
-        for (let i = 2; i < pts.length; i++) {
-            const a = pts[i - 1], b = pts[Math.min(pts.length - 1, i + 1)];
-            let tx = b.gx - a.gx, ty = b.gy - a.gy; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-            const f = i / (pts.length - 1), w = AVA.width * (0.35 + 0.75 * f), n = 3 + Math.round(f * 6);
-            for (let k = 0; k < n; k++) {
-                const r1 = ((i * 73 + k * 151) % 97) / 97, r2 = ((i * 31 + k * 57) % 89) / 89, r3 = ((i * 17 + k * 211) % 83) / 83;
-                const side = (r1 * 2 - 1) * w, along = (r2 - 0.5) * 1.4;
-                lumps.push({ gx: pts[i].gx - ty * side + tx * along, gy: pts[i].gy + tx * side + ty * along,
-                             s: (0.7 + r3 * 1.1) * (0.8 + f * 0.9) * (1 - Math.abs(side) / (w * 1.6)), ry: r1 * 6.28, rx: (r2 - 0.5) * 0.9, rz: (r3 - 0.5) * 0.9, on: true });
-            }
-        }
-        // weiß und leicht selbstleuchtend, mit weicheren Kanten: grau und scharfkantig sahen die Brocken wie Fels aus
-        const lg = new THREE.IcosahedronGeometry(1, 1);
-        const lm = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 1, flatShading: true, emissive: 0xaebccd, emissiveIntensity: 0.42 });
-        const inst = new THREE.InstancedMesh(lg, lm, lumps.length);
-        const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3();
-        lumps.forEach((q, i) => {
-            const wp = worldPosSmooth(q.gx, q.gy);
-            E.set(q.rx, q.ry, q.rz); Q.setFromEuler(E); S.set(q.s * 1.7, q.s * 0.6, q.s * 1.4);
-            M.compose(new THREE.Vector3(wp.x, wp.y + q.s * 0.18, wp.z), Q, S); inst.setMatrixAt(i, M);
-        });
-        inst.castShadow = true; inst.receiveShadow = true; inst.frustumCulled = false;
-        A.debris = inst; A.lumps = lumps; scene.add(inst);
+        A.result = { beds, lift: liftHit ? (liftHit.name || 'Bahn') : '', buried: A.buried };
+        // Der Lawinenkegel liegt schon (Avalanche3D.js); ab jetzt zählt er und die Raupen räumen ihn (`clearDebris`)
+        A.lumps = A.fx.lumps; for (const q of A.lumps) q.piste = !!pisteRouteAt(q.gx, q.gy);
+        guardsDirty = 0.1;                          // Fangnetze in der Bahn sind mitgerissen
     };
     /** Raupe (selbst gefahren oder allein unterwegs) räumt die Lawinenbrocken in ihrer Breite weg. */
-    const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
     const clearDebris = (gx, gy, rad) => {
         const A = avalanche; if (!A || !A.lumps) return 0;
-        let n = 0; const r2 = (rad + 0.6) * (rad + 0.6);
-        A.lumps.forEach((q, i) => {
-            if (!q.on) return;
-            const dx = q.gx - gx, dy = q.gy - gy;
-            if (dx * dx + dy * dy > r2) return;
-            q.on = false; A.debris.setMatrixAt(i, ZERO_M); n++;
-        });
-        if (n) { A.debris.instanceMatrix.needsUpdate = true; A.left = A.lumps.reduce((m, q) => m + (q.on ? 1 : 0), 0); }
+        const n = A.fx.clear(gx, gy, rad + 0.6);
+        if (n) A.left = A.lumps.reduce((m, q) => m + (q.on ? 1 : 0), 0);
         return n;
     };
     /** Wie viele Brocken liegen noch AUF einer Piste? Nur die zählen fürs Räumen – der Rest darf im Gelände liegen bleiben. */
     const pisteDebrisLeft = () => {
         const A = avalanche; if (!A || !A.lumps) return 0;
         let n = 0;
-        for (const q of A.lumps) if (q.on && pisteRouteAt(q.gx, q.gy)) n++;
+        for (const q of A.lumps) if (q.on && q.piste) n++;
         return n;
     };
     const clearAvalanche = () => {
         const A = avalanche; if (!A) return;
-        if (A.cloud) { scene.remove(A.cloud); A.geo.dispose(); for (const q of A.puffs) q.m.material.dispose(); }
-        if (A.debris) { scene.remove(A.debris); A.debris.geometry.dispose(); A.debris.material.dispose(); A.debris.dispose?.(); }
+        scene.remove(A.fx.group); A.fx.dispose(); if (A.snd) A.snd.stop(); guardsDirty = 0.1;
         avalanche = null;
     };
     function updateAvalanche(t, dt) {
         const A = avalanche; if (!A || dt <= 0) return;
-        A.t += dt;
-        const n = A.pts.length - 1, front = Math.min(1, A.t / AVA.dur) * n;
-        if (A.cloud) {
-            const fade = A.t > AVA.dur ? Math.max(0, 1 - (A.t - AVA.dur) / 5) : 1;
-            for (const q of A.puffs) {
-                const fi = Math.max(0, Math.min(n, front - q.lag)), i0 = Math.floor(fi), i1 = Math.min(n, i0 + 1), f = fi - i0;
-                const a = A.pts[i0], b = A.pts[i1];
-                const tx = b.gx - a.gx, ty = b.gy - a.gy, tl = Math.hypot(tx, ty) || 1;
-                const wp = worldPosSmooth(a.gx + (b.gx - a.gx) * f - ty / tl * q.side * AVA.width * 0.7, a.gy + (b.gy - a.gy) * f + tx / tl * q.side * AVA.width * 0.7);
-                q.m.position.set(wp.x, wp.y + q.up + Math.sin(t * 3 + q.ph) * 0.5, wp.z);
-                q.m.scale.setScalar(q.s * (1 + Math.min(2.2, A.t * 0.25)) * (0.9 + 0.2 * Math.sin(t * 2.2 + q.ph)));
-                q.m.material.opacity = 0.5 * fade * (front - q.lag > 0 ? 1 : 0) * (0.35 + 0.65 * dayNow);
+        const t0 = A.t; A.t += dt;
+        const n = A.pts.length - 1, f = avaFront(A.t / AVA.dur), run = A.t > 0 && A.t < AVA.dur;
+        A.fx.step(A.t, dt, { day: dayNow, sun: sun.position, wind: _aw.set(wind.x || 0, 0, wind.z || 0).multiplyScalar(0.4) });
+        // Ton: „Wumm“ beim Reißen, dann Grollen, das mit der Front läuft
+        const q = A.pts[Math.round(f * n)], wq = worldPosSmooth(q.gx, q.gy), dist = camera.position.distanceTo(wq);
+        if (!A.snd && A.t < AVA.dur * 0.5) A.snd = showSound.avalanche(dist, AVA_WARN, AVA.dur) || { set() {}, stop() {} };
+        if (A.snd) { const v = run ? Math.min(1, A.t * 0.8) * Math.min(1, (AVA.dur + 1.5 - A.t) * 0.4) : A.t > 0 ? Math.max(0, 1 - (A.t - AVA.dur) / 2.5) * 0.5 : 0.05; A.snd.set(v, dist); if (A.t > AVA.dur + 3) { A.snd.stop(); A.snd = { set() {}, stop() {} }; } }
+        if (run || (t0 < AVA.dur && A.t >= AVA.dur)) {
+            while (A.ti < A.trees.length && A.trees[A.ti][0] <= f + 0.01) { const sp = A.trees[A.ti++][1]; if (!sp.cut) cutTree(sp); }
+            // Gäste unter der Front (viermal je Sekunde)
+            if ((A.gt -= dt) <= 0) { A.gt = 0.25; for (const g of guestPool) {
+                if (A.buried >= 2) break; if (g.state !== 'piste' || g.hurt || !g.mesh || !g.mesh.visible) continue;
+                const gg = worldToGrid(g.mesh.position.x, g.mesh.position.z); if (Math.hypot(gg.gx - q.gx, gg.gy - q.gy) < AVA.width * 0.9) { startFall(g, gg); A.buried++; }
+            } }
+            // der Spieler: wer in der Bahn ist, wird erfasst – oder fährt ihr davon
+            if (skiRun && skiRun.active()) {
+                const w = skiRun.where(), pg = worldToGrid(w.x, w.z), d = Math.hypot(pg.gx - q.gx, pg.gy - q.gy), dir = A.fx.pathAt(f);
+                const ahead = (pg.gx - q.gx) * dir.tx + (pg.gy - q.gy) * dir.ty, side = Math.abs(-(pg.gx - q.gx) * dir.ty + (pg.gy - q.gy) * dir.tx);
+                if (side < AVA.width && ahead > 1 && ahead < 26) A.near = true;
+                if (!A.caught && side < AVA.width * 0.95 && ahead < 1.2 && ahead > -5 && f > 0.03) { if (skiRun.swept(dir.tx, dir.ty, 9 + 5 * (1 - f))) A.caught = true; }
+                if (d < 45) skiRun.shake(0.5 * (1 - d / 45));
             }
-            if (fade <= 0) { scene.remove(A.cloud); A.geo.dispose(); for (const q of A.puffs) q.m.material.dispose(); A.cloud = null; }
         }
-        if (!A.hit && A.t >= AVA.dur * 0.7) {
+        if (t0 < AVA.dur && A.t >= AVA.dur && A.near && !A.caught && skiRun.active()) { skiRun.addScore(500); skiRun.say('Der Lawine davongefahren! +500', 4); }
+        if (!A.hit && A.t >= AVA.dur * 0.97) {
             A.hit = true; avalancheDamage(A);
             const r = A.result, parts = [];
             if (r.beds) parts.push(r.beds === 1 ? 'eine Piste ist verschüttet' : `${r.beds} Pisten sind verschüttet`);
@@ -5894,7 +5909,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         avalanche: {
             name: 'Lawine', secs: 170, goal: 'Räumen: Lawinenkegel auf den Pisten wegwalzen, alle Bahnen laufen',
             ok() { avaPlan = planAvalanche(); return !!avaPlan; },
-            start() { startAvalanche(avaPlan); evSay('warn', 'Lawine! Oberhalb der Piste hat sich ein Schneebrett gelöst – Achtung im Hang!', 'piste'); },
+            start() { avaPlan = avaPlan || planAvalanche(); if (!avaPlan) { ev.left = 0; return; } startAvalanche(avaPlan); avaPlan = null; evSay('warn', 'Wumm – da reißt ein Schneebrett an! Lawine oberhalb der Piste, sofort raus aus dem Hang!', 'piste'); },
             tick() { if (avalanche && avalanche.hit && avalanche.t > AVA.dur + 6 && pisteDebrisLeft() === 0 && !breakdown) ev.left = Math.min(ev.left, 0.5); },
             end() { const ok = pisteDebrisLeft() === 0 && !breakdown;
                 clearAvalanche();
@@ -8201,7 +8216,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -8260,6 +8275,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateRescues(t, dt);
         updateBreakdowns(t, dt);
         updateAvalanche(t, dt);
+        if (guardsDirty > 0 && !replaying && (guardsDirty -= dt) <= 0) { guardsDirty = 0; rebuildGuards(); }
         updateAir(t, dt);
         updateShow(dt);
         if (cine) cineStep(dt); else if (!(skiRun && skiRun.active())) orbit.step();     // Kamerafahrt bzw. laufender Kameraflug
@@ -8750,6 +8766,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return a !== 0 && (a !== selfId || b !== 0) ? 1 : 0;
     };
     const refreshPisteJoins = () => {
+        guardsDirty = 0.6;
         const N = gridSize, o1 = new Int16Array(N * N), o2 = new Int16Array(N * N);
         const list = guestRoutes.filter(r => r.kind === 'piste' && r.path && r.path.length > 1 && r.bed);
         list.forEach((r, ri) => {
@@ -8960,9 +8977,33 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     const segmentValid = (a, b) => !segmentWhy(a, b);
     // Wald entlang der Pisten-Wegpunkte roden (Baum-Instanzen verstecken)
+    /** Einen einzelnen Baum entfernen (Krone, Stamm, Schneehaube). */
+    function cutTree(sp) {
+        const dummy = forest.userData.dummy || new THREE.Object3D();
+        dummy.position.set(0, -9999, 0); dummy.scale.set(0.001, 0.001, 0.001); dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        // Baum in der richtigen Instanz-Gruppe entfernen (+ Stamm bei Laubbäumen)
+        const meshes = forest.userData.meshes || [forest];
+        const target = meshes[sp.meshIdx ?? 0] || forest;
+        target.setMatrixAt(sp.index, dummy.matrix);
+        target.instanceMatrix.needsUpdate = true;
+        if (sp.meshIdx === 2 && forest.userData.trunks) {
+            forest.userData.trunks.setMatrixAt(sp.index, dummy.matrix);
+            forest.userData.trunks.instanceMatrix.needsUpdate = true;
+        }
+        // Die Schneehaube gehört zum Baum — ohne diesen Schritt bleibt
+        // nach der Rodung eine weiße Haube in der Luft hängen.
+        if (sp.snowIdx != null && forest.userData.snowInsts) {
+            const si5 = forest.userData.snowInsts[sp.snowMesh ?? sp.meshIdx];
+            if (si5) {
+                si5.setMatrixAt(sp.snowIdx, dummy.matrix);
+                si5.instanceMatrix.needsUpdate = true;
+            }
+        }
+        sp.cut = true;
+    }
     const clearForestAlongPath = (pts) => {
         if (!forest || !forest.userData.spots) return;
-        const dummy = forest.userData.dummy || new THREE.Object3D();
         const rad = 2.6;
         let changed = false;
         for (const sp of forest.userData.spots) {
@@ -8979,27 +9020,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 }
             }
             if (near) {
-                dummy.position.set(0, -9999, 0); dummy.scale.set(0.001, 0.001, 0.001); dummy.rotation.set(0, 0, 0);
-                dummy.updateMatrix();
-                // Baum in der richtigen Instanz-Gruppe entfernen (+ Stamm bei Laubbäumen)
-                const meshes = forest.userData.meshes || [forest];
-                const target = meshes[sp.meshIdx ?? 0] || forest;
-                target.setMatrixAt(sp.index, dummy.matrix);
-                target.instanceMatrix.needsUpdate = true;
-                if (sp.meshIdx === 2 && forest.userData.trunks) {
-                    forest.userData.trunks.setMatrixAt(sp.index, dummy.matrix);
-                    forest.userData.trunks.instanceMatrix.needsUpdate = true;
-                }
-                // Die Schneehaube gehört zum Baum — ohne diesen Schritt bleibt
-                // nach der Rodung eine weiße Haube in der Luft hängen.
-                if (sp.snowIdx != null && forest.userData.snowInsts) {
-                    const si5 = forest.userData.snowInsts[sp.snowMesh ?? sp.meshIdx];
-                    if (si5) {
-                        si5.setMatrixAt(sp.snowIdx, dummy.matrix);
-                        si5.instanceMatrix.needsUpdate = true;
-                    }
-                }
-                sp.cut = true; changed = true;
+                cutTree(sp); changed = true;
             }
         }
         if (changed) forest.instanceMatrix.needsUpdate = true;
@@ -9036,6 +9057,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
 
     const flattenUnderBuilding = (cgx, cgy, radius, targetY) => {
+        guardsDirty = 0.6;
         const pos = terrain?.geometry?.attributes?.position;
         if (!pos) return;
         const targetH = targetY / hScale;                       // Weltkoordinate -> Heightmap
@@ -10526,7 +10548,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const p = rt.model.ropeAt(f), p0 = rt.model.ropeAt(f - 0.02), p1 = rt.model.ropeAt(f + 0.02);
         const gy0 = surfaceAt(p.x, p.z);
         const run = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
-        const m = makeMidStation({ h: p.y - gy0, ga: rt.model.ga || 0.7, slope: (p1.y - p0.y) / run, color: rt.liftColor != null ? rt.liftColor : 0xd9381e });
+        const m = makeMidStation({ h: p.y - gy0, ga: rt.model.ga || 0.7, slope: (p1.y - p0.y) / run, color: rt.model.color, cabinLook: level.id, vw: rt.model.vw || 1.6 });
         m.position.set(p.x, gy0, p.z); m.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
         scene.add(m);
         const g = worldToGrid(p.x, p.z);
@@ -10556,6 +10578,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * im Gelände bleiben. Eine Bahn mit Panne wird erst repariert.
      */
     const removeLift = (rt, refund = true) => {
+        guardsDirty = 0.6;
         const ri = guestRoutes.indexOf(rt);
         if (ri < 0 || rt.kind !== 'lift' || !rt.rm) return false;
         if (rt.broken) { if (onToast && !replaying) onToast('Die Bahn hat eine Panne – erst reparieren lassen'); return false; }
@@ -10924,6 +10947,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * Eigene Funktion, damit auch ein geladener Spielstand Lifte nachbauen kann.
      */
     const constructLift = (start, pt, cost) => {
+        guardsDirty = 0.6;
         const grE = worldToGrid(pt.x, pt.z);
         const samples = liftSamples(start.gx, start.gy, grE.gx, grE.gy);
         const a = new THREE.Vector3(start.pt.x, start.pt.y, start.pt.z);
@@ -11579,6 +11603,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     /** Gebäude mit Index in placedBuildings abreißen (auch ohne Maus, für Tests). */
     const demolishIndex = (best) => {
+        guardsDirty = 0.6;
         const b = placedBuildings[best];
         if (!b) return false;
         scene.remove(b.mesh);
@@ -11814,6 +11839,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return null;
     };
     const terraform = (kind, cgx, cgy) => {
+        guardsDirty = 0.6;
         const T = TERRA[kind], pos = terrain?.geometry?.attributes?.position;
         if (!T || !pos) return false;
         const inner = T.r, outer = T.r * 1.9;
@@ -12107,7 +12133,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (const rt of guestRoutes) {
             const ms = rt.kind === 'lift' && rt.model && rt.model.masts;
             if (!ms) continue;
-            for (const m of ms) if (Math.abs(m.x - x) < r + 1 && Math.abs(m.z - z) < r + 1) take(m.x, m.z, 0.42, 'mast');
+            for (const m of ms) if (Math.abs(m.x - x) < r + 1 && Math.abs(m.z - z) < r + 1) take(m.x, m.z, (m.r || 0.42) + (m.pad ? 0.28 : 0), m.pad ? 'pad' : 'mast');
+        }
+        // Fangnetze: nächster Punkt des Netzzugs
+        if (!noTrees && guards) for (const q of guards.nets) {
+            if (x < q.x0 - 1 || x > q.x1 + 1 || z < q.z0 - 1 || z > q.z1 + 1) continue;
+            for (let i = 0; i + 1 < q.pts.length; i++) { const [ax, az] = q.pts[i], [bx, bz] = q.pts[i + 1], ex = bx - ax, ez = bz - az, f = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); take(ax + ex * f, az + ez * f, 0.14, 'net'); }
         }
         // Gäste, die am Boden stehen oder fahren (wer im Lift sitzt, hängt weit über dem Boden)
         if (!noPeople) for (const g of clickableGuests) {

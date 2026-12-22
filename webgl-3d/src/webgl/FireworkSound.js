@@ -103,6 +103,18 @@ export function createFireworkSound() {
             if (!kit) kit = renderKit(ctx);
             playShell(ctx, bus, kit, s);
         },
+        /** Lawine: „Wumm“ beim Reißen, dann Grollen. Liefert `set(stärke, abstand)` und `stop()`. */
+        avalanche(dist) {
+            if (!ctx || ctx.state !== 'running' || document.hidden || !skiSoundWanted()) return null;
+            if (!kit) kit = renderKit(ctx);
+            playShell(ctx, bus, { ...kit, launch: kit.boom[2], boom: [kit.boom[2]] }, { up: 0.5, dist: dist * 0.6, pan: 0, big: 1, vol: 1.1 });
+            const sr = ctx.sampleRate, b = ctx.createBuffer(1, sr * 4, sr), d = b.getChannelData(0); let l = 0, m = 0;
+            for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = (l + 0.02 * w) / 1.02; m += (w - m) * 0.12; d[i] = l * 3.2 + m * 0.22 * (0.6 + 0.4 * Math.sin(i / sr * Math.PI * 2 * 3.5) * Math.sin(i / sr * Math.PI * 2 * 0.75)); }
+            for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[d.length - 4000 + i] * (1 - k); }
+            const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; src.loopEnd = 4 - 4000 / sr; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120; const g = ctx.createGain(); g.gain.value = 0;
+            src.connect(lp); lp.connect(g); g.connect(bus); src.start();
+            return { set(v, r) { const n = 1 / (1 + Math.pow(r / 80, 1.3)), t = ctx.currentTime; g.gain.setTargetAtTime(skiSoundWanted() ? 0.75 * v * n : 0, t, 0.12); lp.frequency.setTargetAtTime(110 + 1500 * v * Math.exp(-r / 120), t, 0.15); }, stop() { try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); src.stop(ctx.currentTime + 1); src.onended = () => g.disconnect(); } catch { /* schon aus */ } } };
+        },
         /** Klangstücke vorab rechnen (rund 30 ms) – beim Start der Abfahrt, nicht erst bei der ersten Rakete. */
         warm() { if (ctx && !kit) kit = renderKit(ctx); },
         dispose() { off(); if (ctx) { try { ctx.close(); } catch { /* schon zu */ } } ctx = null; }
