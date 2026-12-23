@@ -33,7 +33,7 @@ import { createFireworkSound } from './FireworkSound.js';
 import { createAvalancheFx, avaFront, AVA_WARN } from './Avalanche3D.js';
 import { buildGuards } from './PisteGuards3D.js';
 import { createAvaSearch, rescueLamps } from './AvaSearch3D.js';
-import { createSledCare, createHeliCare, dressRider } from './Rescue3D.js';
+import { createSledCare, createHeliCare, createHandover, dressRider } from './Rescue3D.js';
 import { createNightShow } from './NightShow3D.js';
 import { makeAirport } from './Airport3D.js';
 import { makeRailway } from './Rail3D.js';
@@ -5121,6 +5121,35 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let downwash = null;
     const rescueGround = (x, z) => skiSurfaceAt(x, z);      // Boden für die Retter – samt Schneewall einer Lawine
 
+    /** Stellplatz, Tür und Blickrichtung einer Station bzw. Klinik in Weltkoordinaten (das Modell nennt sie lokal, siehe Medic3D.js). */
+    function medicSpots(b) {
+        const u = b.mesh && b.mesh.userData; if (!u || !u.door) return null;
+        const yaw = b.mesh.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), w = (q) => ({ x: b.rec.x + q.x * c + q.z * s, z: b.rec.z - q.x * s + q.z * c });
+        const D = (q) => ({ ...w(q), in: w(q.in) }), p = u.park && w(u.park);
+        return { yaw, door: D(u.door), padDoor: u.padDoor ? D(u.padDoor) : null, park: p ? { gx: (p.x + half) / tile, gy: (p.z + half) / tile, yaw: yaw + u.park.yaw } : null };
+    }
+    /** Zwei Schritte vor der Tür (dort steht, wer auf dem Dach aussteigt). */
+    const outAt = (b) => { const D = medicSpots(b).door, l = Math.hypot(D.x - D.in.x, D.z - D.in.z) || 1; return { x: D.x + (D.x - D.in.x) / l * 2, z: D.z + (D.z - D.in.z) / l * 2 }; };
+    /** Landeplatz unter dem Punkt: { y, on } – `on` = hier kann der Heli aufsetzen, sonst steht dort das Klinikgebäude. */
+    function padAt(x, z) {
+        for (const b of placedBuildings) {
+            const u = b.type === 'hospital' && b.mesh && b.mesh.userData; if (!u || !u.helipadY) continue;
+            const d = Math.hypot(x - b.rec.x, z - b.rec.z); if (d < 5) return { y: b.mesh.position.y + u.helipadY * (b.mesh.scale.y || 1), on: d < 2.1, out: outAt(b) };
+        }
+        return null;
+    }
+    let playerHome = null;     // Station, deren Fahrzeug gerade der Spieler hat – dort steht solange keines
+    const outWithPlayer = (st) => !!playerHome && Math.abs(st.b.rec.x - playerHome.x) + Math.abs(st.b.rec.z - playerHome.z) < 0.1;
+    const handovers = [];      // laufende Übergaben an den Türen (Trage kommt heraus, Patient geht hinein)
+    /** Patient an einer Station übergeben. from = { x, z } Fahrzeug, pad = auf dem Landeplatz, y = Höhe dort. */
+    function handover(b, at, look, pad, mate, onDone) {
+        const sp = medicSpots(b); if (!sp) { if (onDone) onDone(); return; }
+        const y = pad ? b.mesh.position.y + b.mesh.userData.helipadY : 0;
+        handovers.push({ b, onDone, act: createHandover({ scene, groundAt: pad ? () => y : rescueGround, door: pad ? sp.padDoor : sp.door, at, look, mate, open: () => b.mesh.userData.openDoor(pad ? 'pad' : 'main') }) });
+    }
+    /** Liegeplatz neben der Winde, auf der Seite des Aufzugsturms. */
+    const padSpot = (st) => { const a = (st.yaw || 0) + Math.PI * 0.25, w = st.b.rec; return { x: w.x + Math.cos(a) * 1.25, z: w.z - Math.sin(a) * 1.25 }; };
+
     /** Gitterposition und Fußpunkt des nächstgelegenen Gebäudes eines Typs. */
     /** ALLE Stationen eines Typs mit Position — je Station ein Fahrzeug. */
     function allBuildingPos(type) {
@@ -5133,7 +5162,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 gy: (b.rec.z + half) / tile,
                 baseY: b.mesh ? b.mesh.position.y : null,
                 // Höhe des Landeplatzes am Modell (skaliert mit der Bauphase)
-                padY: b.mesh ? (b.mesh.userData.helipadY || 0) * (b.mesh.scale.y || 1) : 0
+                padY: b.mesh ? (b.mesh.userData.helipadY || 0) * (b.mesh.scale.y || 1) : 0,
+                ...medicSpots(b)
             });
         }
         return out;
@@ -5166,17 +5196,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * Fahrzeuge stehen einsatzbereit an ihrer Station, sobald diese gebaut ist —
      * der Heli auf dem Dach der Klinik, das Skidoo davor.
      */
-    const _sledQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI * 0.15);
+    const _sledQ = new THREE.Quaternion(), _sledUp = new THREE.Vector3(0, 1, 0);
+    const sledPark = (st) => st.park || { gx: st.gx, gy: st.gy + SLED_PARK_OFF, yaw: Math.PI * 0.15 };
     function parkRescueVehicles(t) {
         syncFleet(heliFleet, 'hospital', () => makeRescueHeli());
         syncFleet(sledFleet, 'medical', () => dressRider(makeRescueSled(sledFleet.length % 2 === 1)));
         for (const h of heliFleet) {
             if (!h.station || h.busy) continue;
+            if (outWithPlayer(h.station)) { h.mesh.visible = false; continue; }
             const hp = h.station, wp = worldPosSmooth(hp.gx, hp.gy);
             const baseY = hp.baseY ?? wp.y;
             h.mesh.visible = true;
             h.mesh.position.set(wp.x, baseY + (hp.padY || HELIPAD_Y), wp.z);
-            h.mesh.rotation.set(0, Math.PI * 0.25, 0);
+            h.mesh.rotation.set(0, (hp.yaw || 0) + Math.PI * 0.25, 0);
             h.mesh.userData.setRotor(0);
             h.mesh.userData.setWinch(0.05);
             h.mesh.userData.victim.visible = false;
@@ -5184,7 +5216,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         for (const sd of sledFleet) {
             if (!sd.station || sd.busy) continue;
-            const mp = sd.station, wp = worldPosSmooth(mp.gx, mp.gy + SLED_PARK_OFF);
+            if (outWithPlayer(sd.station)) { sd.mesh.visible = false; continue; }
+            if (sd.mesh.userData.setRider) sd.mesh.userData.setRider(false);      // in Bereitschaft sitzt niemand drauf
+            const mp = sledPark(sd.station), wp = worldPosSmooth(mp.gx, mp.gy); _sledQ.setFromAxisAngle(_sledUp, mp.yaw);
             sd.mesh.visible = true;
             const p = sd.mesh.position, near = Math.hypot(p.x - wp.x, p.z - wp.z) < 2.5 ? 0.06 : 1;      // nach dem Einsatz rollt es an seinen Platz
             p.set(p.x + (wp.x - p.x) * near, wp.y + 0.05, p.z + (wp.z - p.z) * near);
@@ -5243,6 +5277,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function updateRescues(t, dt) {
         rescueLamps(1 - dayNow);
         parkRescueVehicles(t);            // Fahrzeuge stehen sichtbar bereit
+        for (let i = handovers.length - 1; i >= 0; i--) { const H = handovers[i], gone = !placedBuildings.includes(H.b); if (gone || H.act.step(dt, t)) { H.act.dispose(); handovers.splice(i, 1); if (H.onDone) H.onDone(); } }
+        // Blaulicht, solange ein Einsatz läuft; der Hund ist weg, solange nach einer Lawine gesucht wird
+        for (const b of placedBuildings) { const u = (b.type === 'medical' || b.type === 'hospital') && b.mesh && b.mesh.userData; if (!u || !u.door) continue; u.alarm = rescues.some(R => R.from.b === b); if (u.dog) u.dog.visible = !avaSearch.active(); }
         sim.rescAcc = (sim.rescAcc || 0) + dt;
         if (sim.rescAcc > 1.5) { sim.rescAcc = 0; dispatchRescue(); }
         for (let i = rescues.length - 1; i >= 0; i--) {
@@ -5265,7 +5302,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 // Zucken um Häuser und Bäume. Zeitlimit nur als Notbremse.
                 if (!R._veh) {
                     R._veh = { mesh: sledMesh, _target: null, _hdg: null };
-                    const sp = worldPosSmooth(A.gx, A.gy); sledMesh.position.set(sp.x, sp.y, sp.z);
+                    if (sledMesh.userData.setRider) sledMesh.userData.setRider(true);
+                    if (!A.park) { const sp = worldPosSmooth(A.gx, A.gy); sledMesh.position.set(sp.x, sp.y, sp.z); }      // sonst fährt es vom Stellplatz los
+                    else R._veh._hdg = A.park.yaw;
                     if (!sledMesh.userData.foot) sledMesh.userData.foot = { w: 0.3, l: 0.55 };
                 }
                 if (!R.care) R.care = createSledCare({ scene, groundAt: rescueGround, sled: sledMesh });
@@ -5275,11 +5314,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     continue;
                 }
                 if (R.phase === 'unload') {                  // an der Station: der Patient wird hineingetragen
+                    if (A.door && R.care.phase() === 'bring') A.b.mesh.userData.openDoor('main');
                     if (R.care.step(dt, t)) { R.care.dispose(); R.veh.busy = false; finishRescue(R.g); rescues.splice(i, 1); }
                     continue;
                 }
                 // Halt ein paar Schritte vor dem Verletzten bzw. auf dem Stellplatz der Station
-                const park = { gx: A.gx, gy: A.gy + SLED_PARK_OFF }, to = out ? B : park, near = out ? 2.7 : 0.9;
+                const park = sledPark(A), to = out ? B : park, near = out ? 2.7 : 0.9;
                 const tw = out ? R.g.mesh.position : worldPosSmooth(park.gx, park.gy), p = sledMesh.position;
                 const left = Math.hypot(tw.x - p.x, tw.z - p.z);
                 R._veh._target = to;
@@ -5294,7 +5334,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (arrived) {
                     R.t = 0;
                     if (out) { R.phase = 'care'; R.care.begin(R.g); }
-                    else { const st = worldPosSmooth(A.gx, A.gy); R.phase = 'unload'; R.care.unload(st.x, st.z); }
+                    else { const st = A.door ? A.door.in : worldPosSmooth(A.gx, A.gy); R.phase = 'unload'; R.care.unload(st.x, st.z); }
                 }
                 continue;
             }
@@ -5339,7 +5379,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 pz = wpA.z + (wpB.z - wpA.z) * e;
                 const startY = (A.baseY ?? wpA.y) + (A.padY || HELIPAD_Y);
                 py = startY + (wpA.y + CRUISE - startY) * climb + (wpB.y - wpA.y) * e;
-                if (R.t > 1.4) heliMesh.rotation.y = Math.atan2(wpB.x - wpA.x, wpB.z - wpA.z);
+                if (R.t > 1.4) { const d = Math.atan2(wpB.x - wpA.x, wpB.z - wpA.z) - ry; heliMesh.rotation.y = ry + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 2.4); }
                 heliMesh.rotation.z = -0.16 * climb;
                 // Über Grate steigen statt hindurch: die Reststrecke wird
                 // abgetastet, `py` nie unter die freie Höhe gedrückt.
@@ -5383,14 +5423,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     py = Math.max(py, top + 6.5 * (1 - land));
                 }
-                { const d = Math.atan2(wpA.x - wpB.x, wpA.z - wpB.z) - ry; heliMesh.rotation.y = ry + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 1.8); }
+                { const d = (land > 0 && A.b ? (A.yaw || 0) + Math.PI * 0.25 : Math.atan2(wpA.x - wpB.x, wpA.z - wpB.z)) - ry;      // zum Aufsetzen dreht er sich auf den Platz
+                   heliMesh.rotation.y = ry + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * (land > 0 ? 3 : 1.8)); }
                 heliMesh.rotation.z = -0.16 * Math.min(1, f * 3) * (1 - land);
                 wash = Math.max(0, 0.7 - f * 1.4);
                 rotor = 1 - land * 0.85;
                 if (f >= 1) {
                     heliMesh.userData.bag.visible = false; R.care.dispose();
                     if (downwash) downwash.visible = false;
-                    R.veh.busy = false;                  // gelandet, wieder frei
+                    const V = R.veh, cols = R.g.mesh.userData.cols; heliMesh.userData.setRotor(0); heliMesh.userData.setWinch(0.05);
+                    heliMesh.position.set(wpA.x, (A.baseY ?? wpA.y) + (A.padY || HELIPAD_Y), wpA.z); heliMesh.rotation.z = 0;
+                    if (placedBuildings.includes(A.b)) handover(A.b, padSpot(A), cols, true, true, () => { V.busy = false; }); else V.busy = false;      // frei, sobald der Patient drinnen ist
                     finishRescue(R.g);
                     rescues.splice(i, 1);
                     continue;   // ab jetzt parkt parkRescueVehicles() den Heli wieder
@@ -12270,10 +12313,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         rescue: {
             stations: () => placedBuildings.filter(b => b.type === 'medical' || b.type === 'hospital')
                 .map(b => ({ x: b.rec.x, z: b.rec.z, kind: b.type === 'hospital' ? 'heli' : 'sled' })),
+            padAt,
             make: (kind) => (kind === 'heli' ? makeRescueHeli() : dressRider(makeRescueSled())),
             settle: (mesh, dx, dz) => settleCat(mesh, { dx, dy: dz }),
             night: () => 1 - dayNow,
-            active: (v) => { playerRescue = !!v; },
+            active: (v, home) => { playerRescue = !!v; playerHome = v && home ? home : null; },
             waiting: () => injured.filter(g => g.state === 'down' && !g.carried && g.mesh).map(g => ({ g, x: g.mesh.position.x, z: g.mesh.position.z })),
             pickup: (g) => {
                 const i = injured.indexOf(g);
@@ -12285,7 +12329,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             care: (kind, m, g) => { const o = { scene, groundAt: rescueGround, pace: 1.8 }; if (kind === 'heli') return createHeliCare({ ...o, heli: m, guest: g }); const c = createSledCare({ ...o, sled: m, men: 1 }); c.begin(g); return c; },
             loaded: (g) => { g.care = 0; g.carried = true; g.mesh.visible = false; },
             /** Abgeliefert: der Gast erholt sich, es gibt eine Prämie. */
-            deliver: (g) => {
+            deliver: (g, home, m) => {
+                // die Übergabe läuft für sich: das Personal kommt heraus, der Spieler kann schon wieder losfahren
+                const b = home && placedBuildings.find(q => q.rec.x === home.x && q.rec.z === home.z), hp = b && b.type === 'hospital', pd = hp && padAt(m.position.x, m.position.z), on = !!(pd && pd.on);
+                if (b && m && b.mesh.userData.door) {
+                    const ry = m.rotation.y, D = medicSpots(b)[on ? 'padDoor' : 'door'], s = (D.x - m.position.x) * Math.cos(ry) - (D.z - m.position.z) * Math.sin(ry) >= 0 ? 1 : -1, q = on ? 1.2 : hp ? 1.5 : 0.95, l = hp ? 0 : -1.2;
+                    const at = { x: m.position.x + Math.cos(ry) * s * q + Math.sin(ry) * l, z: m.position.z - Math.sin(ry) * s * q + Math.cos(ry) * l };
+                    if ((at.x - D.x) * (D.x - D.in.x) + (at.z - D.z) * (D.z - D.in.z) > 0.1) handover(b, at, g.mesh.userData.cols, on, hp);      // hinter dem Haus: ohne Szene
+                }
                 finishRescue(g);
                 money += 350; sim.revenue += 350; sim.dayRevenue += 350; if (onMoney) onMoney(money);
                 sim.satisfaction = Math.min(100, sim.satisfaction + 1.5);

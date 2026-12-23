@@ -437,3 +437,4 @@ export function buildRoof(w, d, h) {
     const K = houseKit(5), over = 0.2, dd = Math.max(0.6, d - over * 2); roof(K, Math.max(0.6, w - over * 1.7), dd, 0.02, { small: w < 2.2, over, hip: Math.min(H.L.hip, 0.35), pitch: Math.atan2(h * (H.L.pitch > 0.7 ? 1.25 : 1), d / 2) });
     return K.done();
 }
+export { MX, windowAt, bench, board, chimney, glassBox, lantern };       // Bauteile für weitere Gebäude (Medic3D.js)

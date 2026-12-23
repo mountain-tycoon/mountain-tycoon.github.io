@@ -1995,3 +1995,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Selbst retten** (`stepRescue`, `d.care` in `SkiRun.js`): dieselbe Szene, 1,8-mal so schnell, allein; das Fahrzeug steht solange, die Kamera geht seitlich heran. Aussteigen,
   Abwurf und Fahrtende laufen alle über `dropCarry` – der Gast liegt dann wieder da und wartet.
 - Ereignis „Massensturz“ hat dafür 160 statt 110 s. Prüfen: `__mtCam.rescueStep(dt, t)`, `ski().__put(x, z)` (versetzt Figur bzw. Fahrzeug).
+
+## Sanitätsstation und Klinik (23. Dez. 2026)
+- Wunsch des Nutzers: beide auf den Stand der Bergrettung bringen. `Medic3D.js` (`buildMedical`, `buildClinic`), im Gebietsstil über `houseKit`/`block`; Schilder, Rauch und Fahne
+  ergänzt `finishMedic` in `Buildings3D.js`. Rund 27 bzw. 35 Netze, 6.000 bzw. 12.500 Dreiecke. Gilt vor den älteren Absätzen zu beiden Gebäuden.
+- **Schnittstelle** in `userData` (lokale Koordinaten): `door`, `park` (Stellplatz des Skidoos), `helipadY`, `padDoor`, `openDoor('main' | 'pad')` (jedes Bild rufen, solange sie offen sein
+  soll), `alarm` (Blaulicht), `dog`, `setNight`. Die Szene rechnet sie mit `medicSpots(b)` in Weltkoordinaten um – nie wieder feste Abstände zur Gebäudemitte, die Gebäude sind drehbar.
+- **Übergabe** (`createHandover` in `Rescue3D.js`, Liste `handovers` in der Szene): zwei vom Klinikpersonal (`makeRescuer(9…)`) holen den Patienten mit der Fahrtrage (`makeGurney`). Auf dem Dach nach
+  jedem Heli-Einsatz (der Heli ist erst danach wieder frei) und überall, wo der Spieler abliefert. Das Skidoo im Dienst trägt weiter selbst hinein.
+- **Dachlandeplatz beim Selbstfliegen** (`padAt`, `d.onPad` in `stepHeli`): über der Klinik zählt die Höhe ab Landeplatz, beim Ein- und Ausfliegen bleibt die absolute Höhe stetig; aufsetzen geht dort
+  nur auf dem Platz. Eingestiegen wird auf dem Dach, wer dort aussteigt, steht unten vor der Tür. Abgeliefert wird erst gelandet.
+- Hat der Spieler das Fahrzeug einer Station (`playerHome`), steht dort keines; stellt er es an der Station ab, geht es in Bereitschaft zurück. Der Hund an der Hütte fehlt, solange eine Lawinensuche läuft.

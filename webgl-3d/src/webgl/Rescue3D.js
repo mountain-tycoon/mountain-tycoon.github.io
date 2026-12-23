@@ -8,7 +8,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { makeRescuer } from './AvaSearch3D.js';
-import { makePatient, makeFoil, makeSplint, makeCrossedSkis } from './Akja3D.js';
+import { makePatient, makeGurney, makeFoil, makeSplint, makeCrossedSkis } from './Akja3D.js';
 
 const SIZE = 1.2, _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _v = new THREE.Vector3();
 const turn = (a, b, k) => { const d = b - a; return a + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, k); };
@@ -208,5 +208,47 @@ export function createHeliCare(o) {
             out.winch = L; return out;
         },
         phase: () => ph, dispose: S.dispose
+    };
+}
+
+/**
+ * Übergabe an der Station: zwei vom Klinikpersonal kommen mit der Trage aus der Tür, nehmen den Patienten auf und bringen ihn hinein.
+ * o: scene · groundAt · door { x, z, in: { x, z } } · at { x, z } (hier liegt er) · look (Farben des Gastes) · open() hält die Tür auf ·
+ * mate = der Retter vom Heli steigt mit aus. `step(dt, t)` → true, wenn alle drinnen sind (dann `dispose`).
+ */
+export function createHandover(o) {
+    const S = stage({ ...o, first: 9 }, 2), D = o.door, at = o.at, trolley = makeGurney(), mate = o.mate ? { mesh: makeRescuer(1), x: at.x + 0.1, z: at.z + 0.1, y: 0, h: 0, amp: 0, gait: 0 } : null;
+    trolley.scale.setScalar(1.05); o.scene.add(trolley); S.pat.userData.setLook(o.look);
+    const dx0 = D.x - at.x, dz0 = D.z - at.z, L = Math.hypot(dx0, dz0) || 1, ux = dx0 / L, uz = dz0 / L;       // vom Patienten zur Tür
+    // Die Trage hält neben ihm, damit niemand über ihn fährt; sie steht immer längs zum Weg
+    const stop = { x: at.x + ux * 0.25 - uz * 0.5, z: at.z + uz * 0.25 + ux * 0.5 }, a = Math.atan2(-ux, -uz);
+    let ph = 'out', T = 0, c = { x: D.in.x, z: D.in.z };
+    if (mate) { mate.mesh.scale.setScalar(SIZE); o.scene.add(mate.mesh); mate.y = o.groundAt(mate.x, mate.z); }
+    const crew = (dt, t, act) => S.men.forEach((m, i) => {
+        const d = i ? -0.8 : 0.8, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d, v = Math.hypot(x - m.x, z - m.z) / Math.max(dt, 1e-3);
+        m.x = x; m.z = z; m.amp += (Math.min(1, v * 0.8) - m.amp) * Math.min(1, dt * 8); m.gait += Math.min(2.2, v) * dt * 6;
+        m.h = turn(m.h, act ? a + (i ? 0 : Math.PI) : ph === 'out' ? a + (i ? 0 : Math.PI) * (T < 0.1 ? 1 : 0) : a + Math.PI, dt * 7);
+        S.show(m, act || (i === (ph === 'out' ? 0 : 1) ? 'front' : 'carry'), t, dt);
+    });
+    // an der Tür gehen die Figuren einzeln hinein: wer jenseits der Schwelle ist, ist drinnen
+    const inside = (x, z) => (x - D.x) * (D.in.x - D.x) + (z - D.z) * (D.in.z - D.z) > 0.55 * ((D.in.x - D.x) ** 2 + (D.in.z - D.z) ** 2);
+    const roll = (x, z, dt) => { const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz), st = Math.min(d, 1.7 * dt); if (d > 1e-3) { c.x += dx / d * st; c.z += dz / d * st; } return d - st; };
+    for (const [i, m] of S.men.entries()) { const d = i ? -0.8 : 0.8; S.put(m, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, a); }
+    return {
+        step(dt, t) {
+            T += dt; let k = 0;
+            if (ph === 'out') { if (roll(stop.x, stop.z, dt) < 0.02) { ph = 'lift'; T = 0; } }
+            else if (ph === 'lift') { k = ez((T - 0.5) / 1.0); if (T > 1.7) { ph = 'in'; T = 0; } }
+            else { k = 1; if ((roll(D.in.x + ux * 0.9, D.in.z + uz * 0.9, dt) < 0.03 && T > 1) || T > 14) return true; }
+            const near = Math.hypot(c.x - D.x, c.z - D.z) < 1.9; if (near) o.open?.();
+            crew(dt, t, ph === 'lift' && T < 1.2 ? 'lift' : '');
+            trolley.position.set(c.x, o.groundAt(c.x, c.z), c.z); trolley.rotation.set(0, a, 0); trolley.visible = !inside(c.x, c.z);
+            // Patient: erst am Boden, dann auf der Trage
+            const px = at.x + (c.x - at.x) * k, pz = at.z + (c.z - at.z) * k; S.lay(px, pz, a, 0.03 + 0.35 * k + Math.sin(k * Math.PI) * 0.12); S.pat.visible = trolley.visible;
+            for (const m of S.men) m.mesh.visible = !inside(m.x, m.z);
+            if (mate) { const m = mate, w = ph === 'in' ? { x: c.x + uz * 0.62, z: c.z - ux * 0.62 } : { x: at.x + uz * 0.55, z: at.z - ux * 0.55 }; S.walk(m, w.x, w.z, 1.7, dt); if (ph !== 'in') S.face(m, at.x, at.z, dt); S.show(m, ph === 'in' ? '' : 'kneel', t, dt); m.mesh.visible = !inside(m.x, m.z); }
+            return false;
+        },
+        phase: () => ph, dispose() { S.dispose(); trolley.removeFromParent(); mate?.mesh.removeFromParent(); }
     };
 }

@@ -76,21 +76,23 @@ export const rescueLamps = (dark) => { if (lampM) lampM.opacity = dark * 0.85; }
 export function makeRescuer(i = 0) {
     mats();
     const g = new THREE.Group(), up = new THREE.Group(); up.position.y = 0.36; g.add(up);
-    const red = 0xcb2128, yel = 0xf3c01c, dk = 0x22272e, lite = 0xe9eee2, skin = [0xe3b08c, 0xc98d66, 0xf0c5a4][i % 3], hel = [0xf5f6f7, 0xd9262c, 0xf3c01c][i % 3];
-    part('rb' + i % 3, (K) => {
+    const med = i >= 9, red = med ? 0x2b8c86 : 0xcb2128, yel = med ? 0xf1f4f5 : 0xf3c01c, dk = 0x22272e, lite = 0xe9eee2, skin = [0xe3b08c, 0xc98d66, 0xf0c5a4][i % 3], hel = [0xf5f6f7, 0xd9262c, 0xf3c01c][i % 3];
+    part((med ? 'mb' : 'rb') + i % 3, (K) => {
         const P = (geo, col, x, y, z, rx, ry, rz) => K.put('m', geo, col, x, y, z, rx, ry, rz);
         P(G.torso, red, 0, 0, 0); P(G.hem, dk, 0, -0.035, 0); P(G.collar, yel, 0, 0.262, 0);
         P(new THREE.CylinderGeometry(0.1, 0.121, 0.07, 14, 1, true).scale(1, 1, 0.8), yel, 0, 0.215, 0);
         for (const y of [0.06, 0.13]) P(new THREE.CylinderGeometry(0.108 + (y > 0.1 ? 0.004 : -0.012), 0.103 + (y > 0.1 ? 0.004 : -0.012), 0.016, 14, 1, true).scale(1, 1, 0.8), lite, 0, y, 0);
-        P(G.neck, skin, 0, 0.24, 0); P(G.head, skin, 0, 0.305, 0.005); P(G.helmet, hel, 0, 0.308, -0.004); P(G.visor, hel, 0, 0.326, 0.01); P(G.strap, dk, 0, 0.32, 0);
+        P(G.neck, skin, 0, 0.24, 0); P(G.head, skin, 0, 0.305, 0.005);
+        if (med) { P(G.helmet, [0x3a2a1c, 0x8a5a30, 0x1d1a18][i % 3], 0, 0.303, -0.008); return; }      // Klinikpersonal: Kasack statt Helm und Rucksack (ab Nummer 9)
+        P(G.helmet, hel, 0, 0.308, -0.004); P(G.visor, hel, 0, 0.326, 0.01); P(G.strap, dk, 0, 0.32, 0);
         P(new THREE.BoxGeometry(0.03, 0.022, 0.018), 0xfff4d0, 0, 0.345, 0.086);
         P(new THREE.BoxGeometry(0.16, 0.21, 0.085), dk, 0, 0.12, -0.12); P(G.packTop, red, 0, 0.235, -0.12); P(new THREE.BoxGeometry(0.1, 0.02, 0.088), lite, 0, 0.11, -0.121);
     }, up);
-    const legs = [-1, 1].map(s => part('rl', (K) => { K.put('m', G.leg, 0x2a3038); K.put('m', G.bootTop, 0x15181c, 0, -0.27, 0.005); K.put('m', G.boot, 0x15181c, 0, -0.31, 0.025); K.box('m', 0xf3c01c, 0.1, 0.014, 0.1, 0, -0.2, 0); }, g, s * 0.058, 0.38, 0));
-    const arms = [-1, 1].map(s => part('ra' + s, (K) => { const l = s * 0.07, x = Math.sin(l); K.put('m', G.arm, red, x * 0.14, -0.14, 0.01, -0.06, 0, l); K.put('m', G.cuff, yel, x * 0.2, -0.2, 0.014, -0.06, 0, l); K.put('m', G.glove, dk, x * 0.3, -0.297, 0.025); }, up, s * 0.142, 0.2, 0));
+    const legs = [-1, 1].map(s => part(med ? 'ml' : 'rl', (K) => { K.put('m', G.leg, med ? 0x2b8c86 : 0x2a3038); K.put('m', G.bootTop, 0x15181c, 0, -0.27, 0.005); K.put('m', G.boot, 0x15181c, 0, -0.31, 0.025); K.box('m', 0xf3c01c, 0.1, 0.014, 0.1, 0, -0.2, 0); }, g, s * 0.058, 0.38, 0));
+    const arms = [-1, 1].map(s => part((med ? 'ma' : 'ra') + s, (K) => { const l = s * 0.07, x = Math.sin(l); K.put('m', G.arm, red, x * 0.14, -0.14, 0.01, -0.06, 0, l); K.put('m', G.cuff, yel, x * 0.2, -0.2, 0.014, -0.06, 0, l); K.put('m', G.glove, dk, x * 0.3, -0.297, 0.025); }, up, s * 0.142, 0.2, 0));
     const probe = part('rp', (K) => { K.cyl('m', 0xe8edf2, 0.007, 1.25, 0, 0, 0, 0, 0, 0, 5); for (let n = 0; n < 5; n++) K.cyl('m', 0xd9262c, 0.0085, 0.06, 0, -0.5 + n * 0.24, 0, 0, 0, 0, 5); }, up, 0, 0.12, 0.27);
     const shovel = part('rs', (K) => { K.cyl('m', 0x30363d, 0.011, 0.5, 0, 0, 0, 0, 0, 0, 6); K.box('m', 0x30363d, 0.1, 0.02, 0.02, 0, 0.25, 0); K.box('m', 0xf08a1c, 0.15, 0.19, 0.014, 0, -0.32, 0.01, -0.12); }, up, 0, -0.02, 0.3);
-    const lamp = new THREE.Sprite(lampM); lamp.scale.setScalar(0.5); lamp.position.set(0, 0.345, 0.12); up.add(lamp);
+    const lamp = new THREE.Sprite(lampM); lamp.scale.setScalar(0.5); lamp.position.set(0, 0.345, 0.12); if (!med) up.add(lamp);
     probe.visible = shovel.visible = false; g.scale.setScalar(1.3); g.userData.lamp = lamp;
     /** gait/amp = Schritt, act = '' | 'probe' | 'shovel' | 'cheer', t = Zeit */
     g.userData.pose = ({ gait = 0, amp = 0, act = '', t = 0 }) => {

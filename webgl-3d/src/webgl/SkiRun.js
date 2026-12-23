@@ -1378,8 +1378,8 @@ export function createSkiRun(deps) {
         if (d.care && d.carry) d.care.step(dt, performance.now() / 1000);      // der Retter hängt auf dem Heimflug mit am Seil
         if (d.carry) {
             goal = d.home;
-            if (slow && (d.kind !== 'heli' || d.alt < 4) && Math.hypot(d.home.x - pos.x, d.home.z - pos.z) < (d.kind === 'heli' ? 10 : 8)) {
-                R.deliver(d.carry); d.carry = null; d.saved++; score += 150;
+            if (slow && (d.kind !== 'heli' || d.alt < (d.onPad ? 0.4 : 1.6)) && Math.hypot(d.home.x - pos.x, d.home.z - pos.z) < (d.kind === 'heli' ? 10 : 8)) {
+                R.deliver(d.carry, d.home, d.mesh); d.carry = null; d.saved++; score += 150;
                 if (d.mesh.userData.patient) d.mesh.userData.patient.visible = false;
                 if (d.mesh.userData.victim) { d.mesh.userData.victim.visible = false; d.mesh.userData.setWinch(0.05); }
                 if (d.care) { d.care.dispose(); d.care = d.careR = null; }
@@ -1649,9 +1649,11 @@ export function createSkiRun(deps) {
         const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
         steerS += (steer - steerS) * ease(3, dt);
         th -= steerS * 1.25 * dt;
-        const ground = Math.max(solidAt(pos.x, pos.z), surfaceAt(pos.x, pos.z));
-        // landen: überall im Freien – und an der eigenen Klinik (dort ist Baufläche, aber der Landeplatz)
-        const blk = blockedAt(pos.x, pos.z), canLand = !blk || (blk === 'building' && Math.hypot(d.home.x - pos.x, d.home.z - pos.z) < 13);
+        const pad = deps.rescue.padAt(pos.x, pos.z), ground = pad ? pad.y : Math.max(solidAt(pos.x, pos.z), surfaceAt(pos.x, pos.z));
+        // Über der Klinik zählt die Höhe ab Landeplatz: beim Ein- und Ausfliegen bleibt die Maschine, wo sie ist
+        if (!!pad !== !!d.onPad) { d.onPad = !!pad; d.alt = Math.max(0, d.base + d.alt - ground); d.base = ground; }
+        // landen: überall im Freien – und auf dem Landeplatz (daneben, über dem Dach, nicht) bzw. nah an der eigenen Klinik
+        const blk = blockedAt(pos.x, pos.z), canLand = pad ? pad.on : !blk || (blk === 'building' && Math.hypot(d.home.x - pos.x, d.home.z - pos.z) < 13);
         const onGround = d.alt < 0.25;
         // Vortrieb: vorwärts mit Gas, mit „bremsen" erst anhalten, dann langsam rückwärts; am Boden steht er
         const want = onGround && !inp.up && !inp.tuck ? 0 : inp.tuck && !inp.brake ? d.vmax : inp.brake ? (v > 0.4 ? 0 : -3) : 0;
@@ -1684,7 +1686,7 @@ export function createSkiRun(deps) {
         // Hinweis des Leitsystems: nah am Ziel, aber zu hoch oder zu schnell
         if (d.kind === 'heli' && d.guide && d.guide.m < 60 && hintT <= 0) {
             if (!d.carry && d.alt > HELI.pickAlt) say('Über dem Verletzten: tiefer gehen' + (deps.touch?.() ? ' (▼)' : ' (F)'), 1.6);
-            else if (d.carry && d.alt > 4) say('Über der Station: landen' + (deps.touch?.() ? ' (▼)' : ' (F)'), 1.6);
+            else if (d.carry && d.alt > (d.onPad ? 0.4 : 1.6)) say(d.onPad ? 'Auf dem Dach landen: Mitte des Landeplatzes, dann sinken' : 'Über der Station: landen' + (deps.touch?.() ? ' (▼)' : ' (F)'), 1.6);
             else if (Math.abs(v) >= 2.6) say('Langsamer – fast da', 1.2);
         }
         if (d.alt < 3 && hasSnowAt(toG(pos.x), toG(pos.z))) burstDust(2);
@@ -2602,8 +2604,11 @@ export function createSkiRun(deps) {
                 dropCarry(d);
                 if (isResc(d.kind)) deps.rescue.active(false);
                 if (d.kind === 'tour') deps.tour.active(false);
-                setCockpit(null); parkVehicle(d); drive = null; if (beacon) beacon.visible = false;
+                const roofed = isHeli(d.kind) && deps.rescue.padAt(pos.x, pos.z), back = isResc(d.kind) && d.home && (roofed || (d.kind !== 'heli' && Math.hypot(d.home.x - pos.x, d.home.z - pos.z) < 5));
+                setCockpit(null); if (back) d.mesh.removeFromParent(); else parkVehicle(d);      // an der Station abgestellt: dort steht es wieder in Bereitschaft
+                drive = null; if (beacon) beacon.visible = false;
                 mesh.visible = true;
+                if (roofed) spot = roofed.out;      // auf dem Klinikdach gelandet: unten vor der Tür weiter
                 if (spot) { pos.x = spot.x; pos.z = spot.z; }
                 pos.y = surfaceAt(pos.x, pos.z); lastGround = pos.y; v = 0; steerS = 0; camTh = th;
                 say(d.kind === 'tour' ? (d.rounds > 0 ? `Ausgestiegen – ${d.rounds} ${d.rounds === 1 ? 'Rundflug' : 'Rundflüge'} geflogen` : 'Ausgestiegen') : d.kind === 'car' ? 'Ausgestiegen' : d.kind === 'cat' ? (d.done > 0 ? 'Ausgestiegen – die Piste ist frisch gewalzt' : 'Ausgestiegen')
@@ -2623,7 +2628,11 @@ export function createSkiRun(deps) {
                     width: model === '600' ? 3.4 : model === '500' ? 2.8 : 2.0, acc: 0, done: 0, load: 0, laid: 0, blade: true, tiller: true, lights: false }
                 : { kind, mesh: m, name: kind === 'heli' ? 'Rettungsheli' : 'Skidoo', vmax: kind === 'heli' ? 13 : 10, width: 1, acc: 0, done: 0, hill: 1,
                     home: { x: catOffer.x, z: catOffer.z }, carry: null, saved: 0, scan: 0, list: [], guide: null, alt: 0, vAlt: 0, base: pos.y, hover: 0 };
-            if (isResc(kind)) deps.rescue.active(true);
+            if (kind === 'heli' && !pk) {            // der Heli steht auf dem Dach der Klinik: dort geht es los
+                const h = drive.home, pd = deps.rescue.padAt(h.x, h.z);
+                if (pd) { pos.x = h.x; pos.z = h.z; pos.y = drive.base = lastGround = pd.y; drive.onPad = true; }
+            }
+            if (isResc(kind)) deps.rescue.active(true, drive.home);
             if (kind === 'tour') deps.tour.active(true);
             v = 0; vy = 0; air = false; jump = null; race = null; crashT = 0; steerS = 0; deepS = 0;
             walking = false; striding = false; skating = false; autoSk = false; ice = false;

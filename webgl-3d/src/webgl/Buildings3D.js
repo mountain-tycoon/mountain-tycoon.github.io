@@ -10,6 +10,7 @@ import { makeStation, makeTramHall, makeMegaHall, makeMidHall, megaMasts } from 
 import { CHAIRS, makeChairKit } from './Chairs3D.js';
 import { makeTowStation, makeTowKit, makeCarpet } from './Tow3D.js';
 import { makeCabin } from './Cabins3D.js';
+import { buildMedical, buildClinic } from './Medic3D.js';
 import { setHouseLook, houseLook, setHouseDay, buildChalet, buildHotel, buildGasthaus, buildRoof } from './Houses3D.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -2471,82 +2472,18 @@ export function makeFunpark(size = 'medium') {
     return g;
 }
 
-/** Krankenstation (2D: medical_station) — weißes Häuschen mit rotem Kreuz. */
-export function makeMedicalStation() {
-    const g = new THREE.Group();
-    const white = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
-    const red = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.28, 2.2), M.stone);
-    sock.position.y = 0.14; sock.receiveShadow = true; g.add(sock);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 2.0), white);
-    body.position.y = 0.28 + 0.75; body.castShadow = body.receiveShadow = true; g.add(body);
-    const rp = makePrismRoof(3.0, 2.4, 0.6); rp.position.y = 1.78; g.add(rp);
-    // Rotes Kreuz an der Fassade
-    for (const [sx, sy, sz] of [[1.0, 0.16, 0.05], [0.16, 1.0, 0.05]]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), red);
-        bar.position.set(0, 1.25, 1.03); g.add(bar);
-    }
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 0.06), M.woodDark);
-    door.position.set(-0.7, 0.78, 1.02); g.add(door);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.05), M.winGlow);
-    win.position.set(0.8, 1.0, 1.02); g.add(win);
-    // Roter Streifen ums Haus, Fenster an den Seiten und hinten, Vordach, Lampe, Rampe
-    const band = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.12, 2.04), red); band.position.y = 0.5; g.add(band);
-    const frame = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
-    for (const [x, z, ry] of [[1.31, -0.4, Math.PI / 2], [1.31, 0.45, Math.PI / 2], [-1.31, -0.4, Math.PI / 2], [-1.31, 0.45, Math.PI / 2], [-0.6, -1.01, 0], [0.6, -1.01, 0]]) {
-        const fr = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.04), frame); fr.position.set(x, 1.15, z); fr.rotation.y = ry; g.add(fr);
-        const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.4, 0.06), M.winGlow); w2.position.set(x, 1.15, z); w2.rotation.y = ry; g.add(w2);
-    }
-    const can = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.5), red); can.position.set(-0.7, 1.38, 1.25); can.rotation.x = 0.2; g.add(can);
-    const cs = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.07, 0.46), M.snow); cs.position.set(-0.7, 1.44, 1.25); cs.rotation.x = 0.2; g.add(cs);
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.8), M.stone); ramp.position.set(-0.7, 0.14, 1.45); ramp.rotation.x = 0.3; g.add(ramp);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), M.winGlow); lamp.position.set(-0.7, 1.6, 1.06); g.add(lamp);
+/** Schilder, Rauch und Fahne an eine Station bzw. Klinik hängen (Modelle: Medic3D.js). */
+function finishMedic(h, text, text2) {
+    const g = h.group, own = g.userData.update;
+    houseSign(g, h.sign, text, '#ffffff', '#93101b'); if (h.sign2) houseSign(g, h.sign2, text2, '#ffffff', '#93101b');
+    for (const [x, y, z] of h.flags || []) { const f = makeFlagPole(2.2, { country: _levelCountry, w: 0.6, h: 0.38 }); f.position.set(x, y, z); g.add(f); }
+    if (h.smoke) { const sm = makeChimneySmoke(...h.smoke); g.add(sm.pts); g.userData.update = (t, dt) => { sm.update(t, dt); own(t); }; }
+    g.userData.footprintY = h.top;
     return g;
 }
-/** Krankenhaus (2D: hospital) — großer Klinikbau mit Hubschrauber-Landeplatz. */
-export function makeHospital() {
-    const g = new THREE.Group();
-    const white = new THREE.MeshStandardMaterial({ color: 0xeef2f7, roughness: 0.65 });
-    const red = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.4, 4.4), M.stone);
-    sock.position.y = 0.2; sock.receiveShadow = true; g.add(sock);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.4, 4.0), white);
-    body.position.y = 0.4 + 1.7; body.castShadow = body.receiveShadow = true; g.add(body);
-    addWindows(g, 5.6, 4.0, 3.4, 0.4);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.2, 4.3), M.metal);
-    roof.position.y = 3.9; roof.castShadow = true; g.add(roof);
-    // Helipad auf dem Dach
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.08, 20),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
-    pad.position.y = 4.04; g.add(pad);
-    // Landeplatz-Höhe am Modell hinterlegen: der Rettungshelikopter parkt
-    // exakt hier, ohne dass die Szene den Wert raten muss.
-    g.userData.helipadY = 4.09;
-    for (const [sx, sy] of [[0.9, 0.14], [0.14, 0.9]]) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.02, sy), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-        m.position.y = 4.09; g.add(m);
-    }
-    // großes rotes Kreuz an der Front
-    for (const [sx, sy] of [[1.4, 0.3], [0.3, 1.4]]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.08), red);
-        bar.position.set(-1.6, 2.6, 2.04); g.add(bar);
-    }
-    // ===== AUSSTATTUNG: Eingang mit Glasfront und Vordach, Notaufnahme mit Rampe, Flügelbau, Dachtechnik, Landeplatz-Rand =====
-    dbox(g, DET.glassDk, 1.7, 1.3, 0.06, 1.2, 1.05, 2.03); for (const x of [0.4, 1.2, 2.0]) dbox(g, DET.dk, 0.05, 1.3, 0.08, x, 1.05, 2.04);
-    dbox(g, DET.dk, 2.3, 0.1, 1.3, 1.2, 1.8, 2.6, 0, 0, 0, true); dbox(g, M.snow, 2.2, 0.08, 1.2, 1.2, 1.89, 2.6);
-    for (const x of [0.2, 2.2]) dbox(g, M.metal, 0.08, 1.4, 0.08, x, 1.1, 3.15);
-    dbox(g, red, 2.3, 0.2, 0.05, 1.2, 1.72, 3.26); dbox(g, DET.conc, 2.6, 0.12, 1.6, 1.2, 0.34, 2.8); dbox(g, DET.conc, 2.6, 0.12, 0.9, 1.2, 0.2, 3.9, 0.3);
-    // Flügelbau links (Bettenhaus, ein Geschoss niedriger) mit Fensterbändern
-    dbox(g, white, 2.4, 2.3, 3.2, -4.0, 0.4 + 1.15, -0.2, 0, 0, 0, true); dbox(g, M.stone, 2.6, 0.4, 3.4, -4.0, 0.2, -0.2);
-    dbox(g, M.metal, 2.6, 0.16, 3.4, -4.0, 2.78, -0.2); dbox(g, M.snow, 2.4, 0.1, 3.2, -4.0, 2.9, -0.2);
-    for (const y of [1.2, 2.1]) { dbox(g, DET.glassDk, 2.0, 0.45, 0.05, -4.0, y, 1.42); dbox(g, DET.glassDk, 0.05, 0.45, 2.6, -5.22, y, -0.2); }
-    // Dach: Schneerand, Landeplatz-Beleuchtung, Windsack-Mast, Lüftung
-    for (const sz of [-1, 1]) dbox(g, M.snow, 5.7, 0.1, 0.5, 0, 4.05, sz * 1.85);
-    for (let i = 0; i < 8; i++) { const a2 = i / 8 * Math.PI * 2; const l = dbox(g, DET.warn, 0.1, 0.06, 0.1, Math.cos(a2) * 1.5, 4.1, Math.sin(a2) * 1.5); l.userData.keep = false; }
-    dbox(g, M.metal, 0.05, 1.3, 0.05, 2.5, 4.65, -1.7); dbox(g, DET.warn, 0.4, 0.14, 0.14, 2.7, 5.2, -1.7);
-    dbox(g, M.metal, 0.9, 0.5, 0.7, -2.2, 4.25, -1.5); dbox(g, DET.dk, 0.7, 0.06, 0.5, -2.2, 4.53, -1.5);
-    return g;
-}
+/** Sanitätsstation der Bergrettung und Klinik mit Landeplatz. */
+export function makeMedicalStation() { return finishMedic(buildMedical(++_houseN), 'BERGRETTUNG'); }
+export function makeHospital() { return finishMedic(buildClinic(++_houseN), 'KLINIK', 'NOTAUFNAHME'); }
 /** Werkstatt (2D: workshop) — Halle mit Werkzeugbank und Rolltor. */
 export function makeWorkshop() {
     const g = new THREE.Group();

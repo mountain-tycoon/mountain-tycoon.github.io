@@ -98,3 +98,19 @@ export function makeAkja() {
     g.userData.patient = patient;
     return g;
 }
+
+/** Fahrtrage der Klinik: Gestell mit vier Rollen und Matratze, Liegefläche bei y = 0,36. */
+export function makeGurney() {
+    mats();
+    return mesh(once('gurney', () => {
+        const K = kit(), ST = 0xb4bcc4;
+        K.box('m', 0xe9edf0, 0.34, 0.05, 1.06, 0, 0.335, 0); K.box('m', 0x2b8c86, 0.35, 0.02, 0.5, 0, 0.355, 0.24); K.box('m', 0xf7f8f9, 0.24, 0.04, 0.16, 0, 0.37, -0.4);
+        for (const s of [-1, 1]) {
+            K.box('m', ST, 0.02, 0.02, 1.14, s * 0.18, 0.3, 0); K.box('m', ST, 0.018, 0.018, 0.6, s * 0.2, 0.45, 0); for (const z of [-0.28, 0.28]) K.box('m', ST, 0.016, 0.15, 0.016, s * 0.2, 0.38, z);
+            K.beam('m', ST, [s * 0.16, 0.3, -0.42], [s * 0.16, 0.06, 0.38], 0.02); K.beam('m', ST, [s * 0.16, 0.3, 0.42], [s * 0.16, 0.06, -0.38], 0.02);
+            for (const z of [-0.4, 0.4]) K.cyl('m', 0x20262d, 0.045, 0.03, s * 0.16, 0.045, z, 0, 0, Math.PI / 2, 10);
+        }
+        for (const z of [-0.58, 0.58]) K.box('m', ST, 0.36, 0.02, 0.02, 0, 0.42, z);
+        return K.done().m;
+    }), mat);
+}
