@@ -744,7 +744,7 @@ export function createSkiRun(deps) {
             load: drive && drive.kind === 'cat' ? Math.round(drive.load * 100) : null,
             catCtl: drive && drive.kind === 'cat' ? { blade: drive.blade !== false, tiller: drive.tiller !== false, lights: !!drive.lights } : null,
             lvs: lvs && !drive && !ride ? { m: lvs.m, arrow: lvs.arrow, dig: lvs.dig > 0 ? Math.min(99, Math.round(lvs.dig * 100)) : 0 } : null,
-            rescue: drive && isResc(drive.kind) ? { waiting: (drive.list || []).length, carry: !!drive.carry, saved: drive.saved, guide: drive.guide } : null,
+            rescue: drive && isResc(drive.kind) ? { waiting: (drive.list || []).length, carry: !!drive.carry, care: !!drive.care, saved: drive.saved, guide: drive.guide } : null,
             range: !ride && !rest && !shoot && !!rangeOffer && !bia,
             biaOffer: !ride && !rest && !shoot && !drive && !glide && !bia && !!rangeOffer && !!rangeOffer.bia,
             bia: bia ? { ph: bia.ph, lap: bia.lap, laps: BIA_LAPS, pens: bia.pens, miss: bia.miss } : null,
@@ -1352,29 +1352,46 @@ export function createSkiRun(deps) {
         if (!spent && spentAcc >= 1) { spent = true; say('Erschöpft – Kraft raus und den Puls herunterkommen lassen', 3.5); }
         if (spent && pulse < 128) { spent = false; spentAcc = 0; }
     };
+    const NO_INPUT = {};
+    /** Der Verletzte kommt vom Fahrzeug – ausgestiegen, abgeworfen oder Fahrt beendet: er liegt wieder da und wartet. */
+    const dropCarry = (d) => {
+        const g = d.careG || d.carry, u = d.mesh.userData; if (!g) return;
+        if (d.care) d.care.dispose();
+        d.care = d.careG = d.careR = d.carry = null; if (u.patient) u.patient.visible = false;
+        if (u.victim) { u.victim.visible = false; u.setWinch(0.05); }
+        deps.rescue.drop(g);
+    };
     /** Rettung: Verletzte in der Nähe aufnehmen, an der eigenen Station abliefern. */
     const stepRescue = (dt) => {
         const d = drive, R = deps.rescue, slow = Math.abs(v) < 2.6;
         d.scan -= dt;
         if (d.scan <= 0) { d.scan = 0.4; d.list = R.waiting(); }
         let goal = null;
+        if (d.care && !d.carry) {
+            // Versorgung läuft: Fahrzeug steht, am Ende liegt der Verletzte auf dem Akja bzw. hängt im Bergesack
+            const q = d.care.step(dt, performance.now() / 1000); if (d.kind === 'heli') { d.careR = q; d.mesh.userData.setWinch(q.winch); }
+            d.guide = null; stepBeacon(null, false, 0);
+            if (d.kind === 'heli' ? !q.done : !q) return;
+            d.carry = d.careG; d.careG = null; d.scan = 0; R.loaded(d.carry); if (d.kind !== 'heli') { d.care.dispose(); d.care = null; }
+            say('Verletzter an Bord – zurück zur Station', 3.5); sound.thump(0.2);
+        }
+        if (d.care && d.carry) d.care.step(dt, performance.now() / 1000);      // der Retter hängt auf dem Heimflug mit am Seil
         if (d.carry) {
             goal = d.home;
             if (slow && (d.kind !== 'heli' || d.alt < 4) && Math.hypot(d.home.x - pos.x, d.home.z - pos.z) < (d.kind === 'heli' ? 10 : 8)) {
                 R.deliver(d.carry); d.carry = null; d.saved++; score += 150;
                 if (d.mesh.userData.patient) d.mesh.userData.patient.visible = false;
                 if (d.mesh.userData.victim) { d.mesh.userData.victim.visible = false; d.mesh.userData.setWinch(0.05); }
+                if (d.care) { d.care.dispose(); d.care = d.careR = null; }
                 say('Abgeliefert – gut gemacht! +350 € · +150 Punkte', 3.5); sound.thump(0.3); d.scan = 0;
             }
         } else {
             let bd = Infinity;
             for (const q of d.list || []) { const dd = Math.hypot(q.x - pos.x, q.z - pos.z); if (dd < bd) { bd = dd; goal = q; } }
             if (goal && slow && (d.kind !== 'heli' || d.alt < HELI.pickAlt) && bd < (d.kind === 'heli' ? 5.5 : 3.2) && R.pickup(goal.g)) {
-                d.carry = goal.g; d.scan = 0;
-                if (d.mesh.userData.patient) d.mesh.userData.patient.visible = true;
-                if (d.mesh.userData.victim) { d.mesh.userData.victim.visible = true; d.mesh.userData.setWinch(Math.max(0.3, d.alt * 0.5)); }
-                say('Verletzter an Bord – zurück zur Station', 3.5);
-                goal = d.home;
+                d.careG = goal.g; d.careAt = { x: goal.x, z: goal.z }; d.careYaw = undefined; d.care = R.care(d.kind, d.mesh, goal.g); v = 0;
+                say(d.kind === 'heli' ? 'Position halten – der Retter geht ans Seil' : 'Du versorgst den Verletzten', 4);
+                goal = null;
             }
         }
         // Wegweiser fürs HUD: Entfernung und Richtung zum Ziel, relativ zur Fahrtrichtung
@@ -1408,7 +1425,7 @@ export function createSkiRun(deps) {
         const vx = Math.sin(th) * v0, vz = Math.cos(th) * v0;
         let wx = vx * 0.4, wz = vz * 0.4;                                  // der Schlitten: prallt ab und rutscht aus
         if (nx !== undefined) { const vn = wx * nx + wz * nz; if (vn < 0) { wx -= 1.7 * vn * nx; wz -= 1.7 * vn * nz; } }
-        if (d.carry) deps.rescue.drop(d.carry);
+        dropCarry(d);
         deps.rescue.active(false);
         setCockpit(null); if (beacon) beacon.visible = false;
         const u = d.mesh.userData;
@@ -1486,6 +1503,7 @@ export function createSkiRun(deps) {
     };
     const stepCat = (dt, inp, t) => {
         const d = drive, sled = d.kind === 'sled';
+        if (d.care) { inp = NO_INPUT; v = 0; }                              // steht, solange der Verletzte versorgt wird
         // Skidoo am Hang: bergauf zäher, bergab schneller (Steigung in Fahrtrichtung, rückwärts entsprechend umgekehrt)
         let hill = 1;
         if (sled) {
@@ -1622,7 +1640,12 @@ export function createSkiRun(deps) {
     };
     const HELI = { climb: 7, maxAlt: 70, pickAlt: 9 };
     const stepHeli = (dt, inp, t) => {
-        const d = drive, ud = d.mesh.userData;
+        const d = drive, ud = d.mesh.userData, hold = d.care && !d.carry;
+        if (hold) {
+            // Windenbergung: der Pilot hält die Maschine so, dass das Seil über der Stelle hängt
+            const s = d.care.spot(), q = ud.winchAt, k = ease(1.8, dt), ox = Math.cos(th) * q.x + Math.sin(th) * q.z, oz = -Math.sin(th) * q.x + Math.cos(th) * q.z;
+            inp = NO_INPUT; v = 0; d.vAlt = 0; pos.x += (s.x - ox - pos.x) * k; pos.z += (s.z - oz - pos.z) * k; d.alt += (5.5 + (d.careR ? d.careR.up : 0) - d.alt) * k;
+        }
         const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
         steerS += (steer - steerS) * ease(3, dt);
         th -= steerS * 1.25 * dt;
@@ -2209,7 +2232,7 @@ export function createSkiRun(deps) {
     };
     const stepCamera = (dt) => {
         camT += dt;
-        const [fB, fU] = CAM_F[camMode], first = camMode === 'ich';
+        const caring = !!(drive && drive.care && !drive.carry), [fB, fU] = CAM_F[camMode], first = camMode === 'ich' && !caring;
         setCockpit(drive && first ? drive : null);
         if (!drive && !(ride && ride.car && ride.inside)) mesh.visible = !(first && !ride && !rest && !shoot && !glide) && !drive;
         if (ride && ride.car) {
@@ -2228,6 +2251,17 @@ export function createSkiRun(deps) {
                 camera.lookAt(camLook);
             }
             camPos.copy(camera.position); camTh = th;
+            return;
+        }
+        if (caring) {
+            // Versorgung: die Kamera geht seitlich heran, damit man Retter und Verletzten sieht (beim Heli mit Seil und Maschine)
+            const h = drive.kind === 'heli', q = drive.careAt, k = ease(1.8, dt), dx = pos.x - q.x, dz = pos.z - q.z;
+            drive.careYaw ??= h ? th + 2.2 : Math.atan2(dx, dz) + (Math.sin(camTh - Math.atan2(dx, dz)) > 0 ? -1.9 : 1.9); drive.careYaw += dt * 0.05;
+            const low = drive.careZoom = (drive.careZoom || 0) + ((h && drive.careR && drive.careR.up > 0.2 ? 1 : 0) - (drive.careZoom || 0)) * ease(1.5, dt);      // Retter am Boden: näher heran
+            const fx = h ? q.x : q.x + dx * 0.4, fz = h ? q.z : q.z + dz * 0.4, r = h ? 11 - low * 6 : 4.6, cx = fx + Math.sin(drive.careYaw) * r, cz = fz + Math.cos(drive.careYaw) * r, y = surfaceAt(fx, fz);
+            camPos.lerp(_a.set(cx, Math.max(y + (h ? 2.6 - low * 0.4 : 2.2), solidAt(cx, cz) + 1.3), cz), k); camLook.lerp(_a.set(fx, y + (h ? 2.9 - low * 2.3 : 0.35), fz), ease(3, dt));
+            camera.position.copy(camPos); camera.lookAt(camLook); camTh = th;
+            if (Math.abs(fov0 - camera.fov) > 0.05) { camera.fov += (fov0 - camera.fov) * ease(3, dt); camera.updateProjectionMatrix(); }
             return;
         }
         if (drive) {
@@ -2495,7 +2529,7 @@ export function createSkiRun(deps) {
             comp = null; kickS = 0;
             endShoot();
             if (drive) {
-                if (drive.carry) deps.rescue.drop(drive.carry);
+                dropCarry(drive);
                 if (isResc(drive.kind)) deps.rescue.active(false);
                 if (drive.kind === 'tour') deps.tour.active(false);
                 if (isHeli(drive.kind) && drive.alt > 0.6) scene.remove(drive.mesh); else parkVehicle(drive);
@@ -2565,7 +2599,7 @@ export function createSkiRun(deps) {
                 let spot = null;
                 for (const sd of [1, -1]) { const q = { x: pos.x + rx * sd * 2.6, z: pos.z + rz * sd * 2.6 }; if (!blockedAt(q.x, q.z)) { spot = q; break; } }
                 const d = drive;
-                if (d.carry) { deps.rescue.drop(d.carry); }
+                dropCarry(d);
                 if (isResc(d.kind)) deps.rescue.active(false);
                 if (d.kind === 'tour') deps.tour.active(false);
                 setCockpit(null); parkVehicle(d); drive = null; if (beacon) beacon.visible = false;
@@ -2725,6 +2759,7 @@ export function createSkiRun(deps) {
         __mesh: () => mesh,
         __comp: () => comp && { clip: comp.rp && comp.rp.clips.map(e => [e.kind, +e.t.toFixed(2), e.txt]), ri: comp.rp && comp.rp.i, ph: comp.ph, t: +comp.t.toFixed(2), n: comp.n, v: +v.toFixed(2), res: comp.res },
         __hill: () => hill && { ph: hill.ph, z: +hill.z.toFixed(2), y: +hill.y.toFixed(2), v: +v.toFixed(2), pop: hill.pop, aero: +hill.aero.toFixed(2), roll: +hill.roll.toFixed(2), fall: hill.fall },
+        __put: (x, z) => { pos.x = x; pos.z = z; pos.y = surfaceAt(x, z); v = 0; if (drive) drive.base = pos.y; },      // Prüfen: samt Fahrzeug versetzen
         __state: () => ({ punch, wild: wildS, stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, rough: roughS, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,

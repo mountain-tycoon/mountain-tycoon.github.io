@@ -32,7 +32,8 @@ import { createAirTraffic } from './AirTraffic3D.js';
 import { createFireworkSound } from './FireworkSound.js';
 import { createAvalancheFx, avaFront, AVA_WARN } from './Avalanche3D.js';
 import { buildGuards } from './PisteGuards3D.js';
-import { createAvaSearch } from './AvaSearch3D.js';
+import { createAvaSearch, rescueLamps } from './AvaSearch3D.js';
+import { createSledCare, createHeliCare, dressRider } from './Rescue3D.js';
 import { createNightShow } from './NightShow3D.js';
 import { makeAirport } from './Airport3D.js';
 import { makeRailway } from './Rail3D.js';
@@ -5118,6 +5119,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         p.needsUpdate = true;
     }
     let downwash = null;
+    const rescueGround = (x, z) => skiSurfaceAt(x, z);      // Boden für die Retter – samt Schneewall einer Lawine
 
     /** Gitterposition und Fußpunkt des nächstgelegenen Gebäudes eines Typs. */
     /** ALLE Stationen eines Typs mit Position — je Station ein Fahrzeug. */
@@ -5164,9 +5166,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * Fahrzeuge stehen einsatzbereit an ihrer Station, sobald diese gebaut ist —
      * der Heli auf dem Dach der Klinik, das Skidoo davor.
      */
+    const _sledQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI * 0.15);
     function parkRescueVehicles(t) {
         syncFleet(heliFleet, 'hospital', () => makeRescueHeli());
-        syncFleet(sledFleet, 'medical', () => makeRescueSled(sledFleet.length % 2 === 1));
+        syncFleet(sledFleet, 'medical', () => dressRider(makeRescueSled(sledFleet.length % 2 === 1)));
         for (const h of heliFleet) {
             if (!h.station || h.busy) continue;
             const hp = h.station, wp = worldPosSmooth(hp.gx, hp.gy);
@@ -5183,8 +5186,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (!sd.station || sd.busy) continue;
             const mp = sd.station, wp = worldPosSmooth(mp.gx, mp.gy + SLED_PARK_OFF);
             sd.mesh.visible = true;
-            sd.mesh.position.set(wp.x, wp.y + 0.05, wp.z);
-            sd.mesh.rotation.y = Math.PI * 0.15;
+            const p = sd.mesh.position, near = Math.hypot(p.x - wp.x, p.z - wp.z) < 2.5 ? 0.06 : 1;      // nach dem Einsatz rollt es an seinen Platz
+            p.set(p.x + (wp.x - p.x) * near, wp.y + 0.05, p.z + (wp.z - p.z) * near);
+            sd.mesh.quaternion.slerp(_sledQ, near);
             sd.mesh.userData.patient.visible = false;
             if (sd.mesh.userData.update) sd.mesh.userData.update(t);
         }
@@ -5194,7 +5198,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     function dispatchRescue() {
         if (!injured.length || playerRescue) return;       // der Spieler ist selbst mit Skidoo oder Heli unterwegs: er holt sie
         syncFleet(heliFleet, 'hospital', () => makeRescueHeli());
-        syncFleet(sledFleet, 'medical', () => makeRescueSled(sledFleet.length % 2 === 1));
+        syncFleet(sledFleet, 'medical', () => dressRider(makeRescueSled(sledFleet.length % 2 === 1)));
         // Freie Fahrzeuge mit Station
         const freeH = heliFleet.filter(h => h.station && !h.busy);
         const freeS = sledFleet.filter(x => x.station && !x.busy);
@@ -5237,6 +5241,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
 
     /** Einsätze fortschreiben. */
     function updateRescues(t, dt) {
+        rescueLamps(1 - dayNow);
         parkRescueVehicles(t);            // Fahrzeuge stehen sichtbar bereit
         sim.rescAcc = (sim.rescAcc || 0) + dt;
         if (sim.rescAcc > 1.5) { sim.rescAcc = 0; dispatchRescue(); }
@@ -5263,26 +5268,33 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     const sp = worldPosSmooth(A.gx, A.gy); sledMesh.position.set(sp.x, sp.y, sp.z);
                     if (!sledMesh.userData.foot) sledMesh.userData.foot = { w: 0.3, l: 0.55 };
                 }
-                R._veh._target = out ? B : A;
-                let arrived = false;
-                if (typeof sledDrive === 'function') arrived = sledDrive(R._veh, dt);
-                settleCat(sledMesh, R._veh._dir, 0.55 / tile, 0.3 / tile);
+                if (!R.care) R.care = createSledCare({ scene, groundAt: rescueGround, sled: sledMesh });
                 if (sledMesh.userData.update) sledMesh.userData.update(t);
-                const f = arrived || R.t > dur * 2.5 ? 1 : 0;
-                if (f >= 1) {
-                    if (out) {
-                        R.phase = 'back'; R.t = 0;
-                        // Der Gast liegt jetzt auf dem Schlitten — sein eigenes
-                        // Mesh bleibt bis zum Einsatzende aus (der Gäste-Updater
-                        // schaltet sonst jedes Bild wieder auf sichtbar).
-                        R.g.carried = true; R.g.mesh.visible = false;
-                        sledMesh.userData.patient.visible = true;
-                    } else {
-                        sledMesh.userData.patient.visible = false;
-                        R.veh.busy = false;              // zurück an der Station
-                        finishRescue(R.g);
-                        rescues.splice(i, 1);
-                    }
+                if (R.phase === 'care') {                    // am Unfallort: absteigen, versorgen, auf den Akja legen
+                    if (R.care.step(dt, t)) { R.phase = 'back'; R.t = 0; R.g.carried = true; R.g.mesh.visible = false; R._veh._route = null; }
+                    continue;
+                }
+                if (R.phase === 'unload') {                  // an der Station: der Patient wird hineingetragen
+                    if (R.care.step(dt, t)) { R.care.dispose(); R.veh.busy = false; finishRescue(R.g); rescues.splice(i, 1); }
+                    continue;
+                }
+                // Halt ein paar Schritte vor dem Verletzten bzw. auf dem Stellplatz der Station
+                const park = { gx: A.gx, gy: A.gy + SLED_PARK_OFF }, to = out ? B : park, near = out ? 2.7 : 0.9;
+                const tw = out ? R.g.mesh.position : worldPosSmooth(park.gx, park.gy), p = sledMesh.position;
+                const left = Math.hypot(tw.x - p.x, tw.z - p.z);
+                R._veh._target = to;
+                let arrived = left < near;
+                if (!arrived && R.t < dur * 2.5) arrived = typeof sledDrive === 'function' && !!sledDrive(R._veh, dt);
+                else if (!arrived) {                         // Notbremse: kommt es nicht durch, geht es geradewegs hin
+                    const h = Math.atan2(tw.x - p.x, tw.z - p.z), st = Math.min(left, 6 * dt); p.x += Math.sin(h) * st; p.z += Math.cos(h) * st;
+                    R._veh._hdg = h; R._veh._dir = { dx: Math.sin(h), dy: Math.cos(h) };
+                }
+                settleCat(sledMesh, R._veh._dir, 0.55 / tile, 0.3 / tile);
+                R.care.attach(t);
+                if (arrived) {
+                    R.t = 0;
+                    if (out) { R.phase = 'care'; R.care.begin(R.g); }
+                    else { const st = worldPosSmooth(A.gx, A.gy); R.phase = 'unload'; R.care.unload(st.x, st.z); }
                 }
                 continue;
             }
@@ -5291,6 +5303,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const wpA = worldPosSmooth(A.gx, A.gy);
             const CRUISE = 14;
             let px, py, pz, rotor = 1, wash = 0, winch = 0.05;
+            // Die Winde sitzt seitlich am Rumpf: über der Stelle steht nicht der Heli, sondern sein Seil
+            const ry = heliMesh.rotation.y, wq = heliMesh.userData.winchAt, wox = Math.cos(ry) * wq.x + Math.sin(ry) * wq.z, woz = -Math.sin(ry) * wq.x + Math.cos(ry) * wq.z;
             /**
              * ===== HINDERNISFREIE FLUGHÖHE =====
              * Der Heli flog bisher auf einer GERADEN zwischen zwei Punkten.
@@ -5333,31 +5347,24 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (f >= 1) { R.phase = 'down'; R.t = 0; }
             } else if (R.phase === 'down') {
                 const f = Math.min(1, R.t / 3.5);
-                px = wpB.x; pz = wpB.z;
+                if (!R.care) R.care = createHeliCare({ scene, groundAt: rescueGround, heli: heliMesh, guest: R.g, onBag: () => { R.g.carried = true; } });
+                const sp = R.care.spot(), e = f * f * (3 - 2 * f);
+                px = wpB.x + (sp.x - wox - wpB.x) * e; pz = wpB.z + (sp.z - woz - wpB.z) * e;
                 py = Math.max(wpB.y + 5.5, wpB.y + CRUISE - (CRUISE - 5.5) * f);
                 heliMesh.rotation.z = -0.16 * (1 - f);
                 wash = f * 0.85;
                 if (f >= 1) { R.phase = 'winch'; R.t = 0; }
             } else if (R.phase === 'winch') {
-                const f = Math.min(1, R.t / 4.5);
-                px = wpB.x; pz = wpB.z; py = wpB.y + 5.5;
-                wash = 1;
-                winch = f < 0.45 ? 0.1 + (f / 0.45) * 4.6
-                      : f < 0.6 ? 4.7
-                      : 4.7 - ((f - 0.6) / 0.4) * 4.6;
-                if (f > 0.5 && !R.picked) {
-                    R.picked = true;
-                    // Der Verletzte verschwindet NICHT — er wird sichtbar in
-                    // den Bergesack gelegt und mit der Trosse hochgezogen.
-                    heliMesh.userData.bag.visible = true;
-                    R.g.carried = true;            // Updater lässt ihn los; der Heli zeichnet ihn an der Trosse
-                }
-                if (f >= 1) { R.phase = 'home'; R.t = 0; }
+                // Retter ans Seil, versorgen, Bergesack einhängen, gemeinsam hinauf (Rescue3D.js)
+                const q = R.res || (R.res = R.care.step(0, t)), sp = R.care.spot(), k = Math.min(1, dt * 1.6), p = heliMesh.position;
+                px = p.x + (sp.x - wox - p.x) * k; pz = p.z + (sp.z - woz - p.z) * k; py = p.y + (wpB.y + 5.5 + q.up - p.y) * Math.min(1, dt * 3);
+                wash = q.wash; winch = q.winch;
+                if (q.done) { R.phase = 'home'; R.t = 0; R.hx = px; R.hz = pz; }
             } else {
                 const f = Math.min(1, R.t / 8);
                 const e = f * f * (3 - 2 * f);
-                px = wpB.x + (wpA.x - wpB.x) * e;
-                pz = wpB.z + (wpA.z - wpB.z) * e;
+                px = R.hx + (wpA.x - R.hx) * e;
+                pz = R.hz + (wpA.z - R.hz) * e; winch = 0.55;
                 const padY = (A.baseY ?? wpA.y) + (A.padY || HELIPAD_Y);
                 const cruiseY = wpB.y + 5.5 + (CRUISE - 5.5) * Math.sin(Math.min(1, f * 2) * Math.PI / 2)
                      + (wpA.y - wpB.y) * e;
@@ -5376,12 +5383,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     }
                     py = Math.max(py, top + 6.5 * (1 - land));
                 }
-                heliMesh.rotation.y = Math.atan2(wpA.x - wpB.x, wpA.z - wpB.z);
+                { const d = Math.atan2(wpA.x - wpB.x, wpA.z - wpB.z) - ry; heliMesh.rotation.y = ry + Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 1.8); }
                 heliMesh.rotation.z = -0.16 * Math.min(1, f * 3) * (1 - land);
                 wash = Math.max(0, 0.7 - f * 1.4);
                 rotor = 1 - land * 0.85;
                 if (f >= 1) {
-                    heliMesh.userData.bag.visible = false;
+                    heliMesh.userData.bag.visible = false; R.care.dispose();
                     if (downwash) downwash.visible = false;
                     R.veh.busy = false;                  // gelandet, wieder frei
                     finishRescue(R.g);
@@ -5393,22 +5400,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             heliMesh.userData.setRotor(rotor);
             heliMesh.userData.setWinch(winch);
             if (heliMesh.userData.update) heliMesh.userData.update(t, dt);
-            // ===== VERLETZTER HÄNGT WIRKLICH AN DER TROSSE =====
-            // Sobald er eingehängt ist, folgt seine Figur der Bergeschlinge:
-            // erst wird sie mit hochgewunden, dann fliegt sie unter dem Heli
-            // zur Station mit — genau wie beim Skidoo, wo er auf dem
-            // Akja liegt.
-            if (R.picked) {
-                heliMesh.updateMatrixWorld(true);
-                heliMesh.userData.getSlingPos(_slingV);
-                R.g.mesh.visible = true;
-                R.g.mesh.position.set(_slingV.x, _slingV.y - 0.30, _slingV.z);
-                // liegend im Sack, quer zur Flugrichtung, leichtes Pendeln
-                R.g.mesh.rotation.set(-Math.PI / 2, heliMesh.rotation.y,
-                                      Math.sin(t * 1.9) * 0.10);
-                if (R.g.mark) R.g.mark.visible = false;
-                if (R.g.sad) R.g.sad.visible = false;
-            }
+            // Retter und Bergesack hängen am Seil: erst jetzt gestellt, damit sie genau unter dem Haken sitzen
+            if (R.care && (R.phase === 'winch' || R.phase === 'home')) R.res = R.care.step(dt, t);
             if (downwash) updateDownwash(downwash, wpB.x, wpB.y + 0.15, wpB.z, wash, t);
         }
     }
@@ -5747,7 +5740,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // ===== LAWINENSUCHE (AvaSearch3D.js): Bergretter und Suchhunde holen die Verschütteten aus dem Kegel =====
     // Mit Sanitätsstation oder Klinik kommen drei Retter mit zwei Hunden von dort, sonst die Bergwacht aus dem Ort (ein Hund, später).
     const avaSearch = createAvaSearch({
-        scene, half, groundAt: (x, z) => surfaceAt(x, z), makeSled: () => makeRescueSled(false),
+        scene, half, groundAt: (x, z) => surfaceAt(x, z), makeSled: () => dressRider(makeRescueSled(false)),
         drive: (v, dt, sp) => (searchDrive ? searchDrive(v, dt, sp) : false), settle: (m, dx, dz) => settleCat(m, { dx, dy: dz }, 0.55, 0.3),
         free: (x, z) => { const ix = Math.round(x + half), iy = Math.round(z + half); return ix > 4 && iy > 4 && ix < gridSize - 5 && iy < gridSize - 5 && world.landcover[iy * gridSize + ix] !== 2 && world.landcover[iy * gridSize + ix] !== 3 && occAt(ix, iy) !== OCC_BUILD && !solidHit(x, z, 1.4); },
         bark: (x, y, z) => showSound.bark(camera.position.distanceTo(_shV.set(x, y, z)), 0.9 + Math.random() * 0.12),
@@ -5941,7 +5934,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 evSay(ok ? 'good' : 'tip', ok ? 'Sturm überstanden und die Pisten stehen da wie geleckt. 6.000 € Prämie vom Tourismusverband – und draußen liegt jetzt Tiefschnee.' : 'Der Sturm ist vorbei, die Pisten sehen wüst aus. Immerhin: abseits liegt jetzt Tiefschnee.', 'piste'); }
         },
         accident: {
-            name: 'Massensturz', secs: 110, goal: 'Alle Verletzten versorgen, bevor die Zeit abläuft',
+            name: 'Massensturz', secs: 160, goal: 'Alle Verletzten versorgen, bevor die Zeit abläuft',
             ok() { return guestPool.filter(g => g.state === 'piste' && !g.hurt && g.mesh && g.mesh.visible).length >= 3; },
             start() { const list = guestPool.filter(g => g.state === 'piste' && !g.hurt && g.mesh && g.mesh.visible).slice(0, 3);
                 for (const g of list) startFall(g, worldToGrid(g.mesh.position.x, g.mesh.position.z));
@@ -6211,7 +6204,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     }
     /** Geborgener Gast: erholt sich und startet wieder unten. */
     function finishRescue(g) {
-        g.carried = false; g.buried = false; g.selfT = 0;
+        g.carried = false; g.buried = false; g.selfT = 0; g.care = 0;
         g.hurt = false;
         g.hurtT = 0;
         g.state = null; g.prog = 0; g.route = null;
@@ -6643,7 +6636,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return true;
     };
     const _seatV = new THREE.Vector3();
-    const _slingV = new THREE.Vector3();
     const updateGuests = (t, dt) => {
         const lifts = guestRoutes.filter(r => r.kind === 'lift');
         const pistes = guestRoutes.filter(r => r.kind === 'piste');
@@ -6892,6 +6884,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Selten, aber sichtbar: der Gast liegt und wartet auf Rettung.
             if (g.state === 'down') {
                 if (g.buried) { g.mesh.visible = false; if (g.mark) g.mark.visible = false; g.stuck = 0; g.lastProg = -1; continue; }      // liegt noch unter dem Lawinenschnee
+                if (g.care) { g.prog += dt; g.stuck = 0; g.lastProg = -1; if (g.mark) g.mark.visible = false; if (g.care === 2) g.mesh.visible = false; continue; }      // Retter sind da: Figur stellt Rescue3D.js
                 if (g.selfT > 0 && !g.carried && (g.selfT -= dt) <= 0) { if (rescues.some(r => r.g === g)) g.selfT = 5; else { takeAlong(g); continue; } }
                 g.prog += dt;
                 g.hurtT = (g.hurtT || 0) + dt;
@@ -12152,7 +12145,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const yShell = pipeWorldY(pp.rn.strip, pp.along, pp.across) + 0.05;
         return base + (yShell - base) * Math.max(0, k);
     };
-    if (typeof window !== 'undefined' && window.__mtCam) window.__mtCam.skiSurface = skiSurfaceAt;      // Prüfen: Fahrfläche (Halfpipe, Park)
+    if (typeof window !== 'undefined' && window.__mtCam) window.__mtCam.skiSurface = skiSurfaceAt, window.__mtCam.rescueStep = (dt, t) => updateRescues(t, dt);      // Prüfen: Fahrfläche (Halfpipe, Park)
     const HUT_NAMES = { restaurant: 'Restaurant', imbiss: 'Imbiss', huette: 'Hütte', bergrest: 'Bergrestaurant', panorama: 'Panoramarestaurant', sterne: 'Sternerestaurant', apres: 'Après-Ski-Bar', skybar: 'Skybar' };
     // ===== KOLLISIONSMODELL (Selbstfahren) =====
     // Feste Hindernisse als Kreise: jeder Baumstamm (Standort aus dem Wald, gerodete zählen nicht) und jede
@@ -12277,7 +12270,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         rescue: {
             stations: () => placedBuildings.filter(b => b.type === 'medical' || b.type === 'hospital')
                 .map(b => ({ x: b.rec.x, z: b.rec.z, kind: b.type === 'hospital' ? 'heli' : 'sled' })),
-            make: (kind) => (kind === 'heli' ? makeRescueHeli() : makeRescueSled()),
+            make: (kind) => (kind === 'heli' ? makeRescueHeli() : dressRider(makeRescueSled())),
             settle: (mesh, dx, dz) => settleCat(mesh, { dx, dy: dz }),
             night: () => 1 - dayNow,
             active: (v) => { playerRescue = !!v; },
@@ -12285,10 +12278,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             pickup: (g) => {
                 const i = injured.indexOf(g);
                 if (i < 0 || g.state !== 'down') return false;
-                injured.splice(i, 1); g.carried = true; g.mesh.visible = false;
-                if (g.mark) g.mark.visible = false;
+                injured.splice(i, 1); if (g.mark) g.mark.visible = false;
                 return true;
             },
+            /** Versorgung am Unfallort (Rescue3D.js) – beim Selbstfahren zügiger; `loaded`, wenn er an Bord ist. */
+            care: (kind, m, g) => { const o = { scene, groundAt: rescueGround, pace: 1.8 }; if (kind === 'heli') return createHeliCare({ ...o, heli: m, guest: g }); const c = createSledCare({ ...o, sled: m, men: 1 }); c.begin(g); return c; },
+            loaded: (g) => { g.care = 0; g.carried = true; g.mesh.visible = false; },
             /** Abgeliefert: der Gast erholt sich, es gibt eine Prämie. */
             deliver: (g) => {
                 finishRescue(g);
@@ -12297,7 +12292,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 sim.aRescue = (sim.aRescue || 0) + 1;
             },
             /** Fahrt abgebrochen: der Verletzte liegt wieder dort, wo er lag, und wartet. */
-            drop: (g) => { g.carried = false; g.mesh.visible = true; if (g.state === 'down' && !injured.includes(g)) injured.push(g); }
+            drop: (g) => { g.carried = false; g.care = 0; g.mesh.visible = true; if (g.state === 'down' && !injured.includes(g)) injured.push(g); }
         },
         // Lawinen-Suchgerät: Verschüttete orten und selbst ausgraben
         search: { list: () => avaSearch.buried(), dig: (v) => avaSearch.free(v) },

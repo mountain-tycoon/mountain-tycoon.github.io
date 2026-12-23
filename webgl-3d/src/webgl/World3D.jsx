@@ -857,7 +857,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                         )}
                         {ski.rescue && (
                             <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 10, color: ski.rescue.carry ? '#86efac' : ski.rescue.waiting ? '#fcd34d' : '#9aa0a8', fontVariantNumeric: 'tabular-nums' }}>
-                                {ski.rescue.carry ? 'Verletzter an Bord · Station' : ski.rescue.waiting ? `${ski.rescue.waiting} ${ski.rescue.waiting === 1 ? 'Verletzter wartet' : 'Verletzte warten'}` : 'kein Notfall'}
+                                {ski.rescue.carry ? 'Verletzter an Bord · Station' : ski.rescue.care ? 'Verletzter wird versorgt' : ski.rescue.waiting ? `${ski.rescue.waiting} ${ski.rescue.waiting === 1 ? 'Verletzter wartet' : 'Verletzte warten'}` : 'kein Notfall'}
                                 {ski.rescue.guide ? ` ${ski.rescue.guide.arrow} ${ski.rescue.guide.m} m` : ''}
                             </span>
                         )}

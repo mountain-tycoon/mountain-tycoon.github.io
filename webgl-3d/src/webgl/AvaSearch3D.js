@@ -69,6 +69,9 @@ export function makeSearchDog(i = 0) {
     return g;
 }
 
+/** Stirnlampen aller Retter: 0 = Tag … 1 = Nacht. */
+export const rescueLamps = (dark) => { if (lampM) lampM.opacity = dark * 0.85; };
+
 /** Bergretter in Rot-Gelb mit Helm, Stirnlampe, Rucksack, Sonde und Schaufel. */
 export function makeRescuer(i = 0) {
     mats();
@@ -91,6 +94,7 @@ export function makeRescuer(i = 0) {
     probe.visible = shovel.visible = false; g.scale.setScalar(1.3); g.userData.lamp = lamp;
     /** gait/amp = Schritt, act = '' | 'probe' | 'shovel' | 'cheer', t = Zeit */
     g.userData.pose = ({ gait = 0, amp = 0, act = '', t = 0 }) => {
+        let dy = 0;
         legs[0].rotation.x = Math.sin(gait) * 0.6 * amp; legs[1].rotation.x = -legs[0].rotation.x;
         probe.visible = act === 'probe'; shovel.visible = act === 'shovel'; up.position.y = 0.36; up.rotation.set(0.08 + 0.1 * amp, 0, 0);
         if (act === 'probe') { const d = Math.pow(Math.max(0, Math.sin(t * 2.6)), 2); probe.position.y = 0.2 - d * 0.42; up.rotation.x = 0.1 + d * 0.22; for (const a of arms) a.rotation.set(-1.35 + d * 0.6, 0, 0); arms[0].rotation.z = 0.42; arms[1].rotation.z = -0.42; }
@@ -98,8 +102,17 @@ export function makeRescuer(i = 0) {
             const c = (t * 0.85) % 1, dn = c < 0.45 ? c / 0.45 : 1 - (c - 0.45) / 0.55, tw = c > 0.45 ? Math.sin((c - 0.45) / 0.55 * Math.PI) : 0;
             up.rotation.set(0.45 + dn * 0.4, tw * 0.9, 0); shovel.rotation.x = 0.35 - dn * 0.7; shovel.position.y = 0.02 - dn * 0.1; legs[0].rotation.x = -0.3; legs[1].rotation.x = 0.2; up.position.y = 0.34;
             arms[0].rotation.set(-1.1 - dn * 0.2, 0, 0.4); arms[1].rotation.set(-0.85 - dn * 0.2, 0, -0.4);
-        } else if (act === 'cheer') { arms[0].rotation.set(0, 0, -2.6 - Math.sin(t * 9) * 0.25); arms[1].rotation.set(0, 0, 0.1); }
+        } else if (act === 'kneel') {      // ein Knie im Schnee, beide Hände arbeiten
+            const w = Math.sin(t * 3.4), w2 = Math.sin(t * 2.3 + 1); dy = 0.19; legs[0].rotation.x = -1.02; legs[1].rotation.x = 1.12;
+            up.rotation.set(0.52 + w2 * 0.07, w2 * 0.12, 0); arms[0].rotation.set(-1.0 + w * 0.2, 0, 0.32); arms[1].rotation.set(-1.0 - w * 0.2, 0, -0.32);
+        } else if (act === 'lift') { dy = 0.1; legs[0].rotation.x = -0.6; legs[1].rotation.x = 0.55; up.rotation.x = 0.85; arms[0].rotation.set(-0.95, 0, 0.1); arms[1].rotation.set(-0.95, 0, -0.1); }
+        else if (act === 'carry') { up.rotation.x = 0.14; arms[0].rotation.set(-0.62, 0, 0); arms[1].rotation.set(-0.62, 0, 0); }
+        else if (act === 'front') { up.rotation.x = 0.16; arms[0].rotation.set(0.42, 0, 0); arms[1].rotation.set(0.42, 0, 0); }
+        else if (act === 'hold') { const w = Math.sin(t * 5) * 0.02; dy = 0.02; up.rotation.x = 0.2 + w; arms[0].rotation.set(-1.0, 0, 0.05); arms[1].rotation.set(-1.0, 0, -0.05); }      // steht hinten auf dem Akja
+        else if (act === 'hang') { up.rotation.x = -0.12; legs[0].rotation.x = -0.35 + Math.sin(t * 1.7) * 0.08; legs[1].rotation.x = -0.15; arms[0].rotation.set(-2.7, 0, -0.18); arms[1].rotation.set(-0.7, 0, 0.1); }
+        else if (act === 'cheer') { arms[0].rotation.set(0, 0, -2.6 - Math.sin(t * 9) * 0.25); arms[1].rotation.set(0, 0, 0.1); }
         else { arms[0].rotation.set(-Math.sin(gait) * 0.5 * amp, 0, 0); arms[1].rotation.set(Math.sin(gait) * 0.5 * amp, 0, 0); }
+        up.position.y -= dy; legs[0].position.y = legs[1].position.y = 0.38 - dy;
     };
     return g;
 }

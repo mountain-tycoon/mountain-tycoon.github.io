@@ -1982,3 +1982,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Ereignis: 215 s, geschafft nur, wenn alle gefunden sind; 7.000 € plus 1.500 € je Gerettetem. `ev.goal` überschreibt den Zieltext laufend.
 - `fx.topAt(gx, gy)` = Höhe des Schneewalls; wer auf dem Kegel läuft oder fährt, braucht sie (`skiSurfaceAt` tut es). Schollen jetzt kleiner – große verdeckten die Leute.
 - Bellen: `showSound.bark` in `FireworkSound.js`. Prüfen: `__mtCam.avalanche()`, `avaSearch().state()`, `avaSearch().update(dt, t, dunkel)`.
+
+## Bergrettung am Unfallort (23. Dez. 2026)
+- Wunsch des Nutzers: Retter steigen ab, versorgen den Verletzten und legen ihn auf den Akja (vorher verschwand er einfach auf dem Schlitten). Gilt vor den älteren
+  Absätzen zu Rettung und Winde. `Rescue3D.js` (Ablauf), `Akja3D.js` (Akja, Patient in Matratze und Goldfolie, Schiene, gekreuzte Ski), Retter aus `AvaSearch3D.js`
+  (neue Haltungen `kneel`, `lift`, `carry`, `front`, `hold`, `hang`).
+- **Skidoo** (`createSledCare`, Phasen in `updateRescues`: `out` → `care` → `back` → `unload`): hält 2,7 Einheiten VOR dem Verletzten, zu zweit (einer fährt, einer steht hinten
+  auf dem Akja). Gekreuzte Ski, Untersuchen, Schiene, Folie, zum Akja tragen, festgurten; an der Station wird er hineingetragen. Der Akja hängt gelenkig (`trail`).
+- **Heli** (`createHeliCare`): Retter am Seil herab, der Heli steigt solange etwas, dann Bergesack einhängen und gemeinsam hinauf. Das SEIL steht über der Stelle, nicht der
+  Rumpf (`userData.winchAt`). `step` erst NACH dem Stellen des Helis rufen, sonst hängt die Figur ein Bild hinterher.
+- **`g.care`**: 1 = Figur des Gastes stellt `Rescue3D.js`, 2 = er steckt in der Matratze (Figur aus). Solange zählt `hurtT` nicht weiter. `finishRescue` und `drop` setzen es zurück.
+- **Selbst retten** (`stepRescue`, `d.care` in `SkiRun.js`): dieselbe Szene, 1,8-mal so schnell, allein; das Fahrzeug steht solange, die Kamera geht seitlich heran. Aussteigen,
+  Abwurf und Fahrtende laufen alle über `dropCarry` – der Gast liegt dann wieder da und wartet.
+- Ereignis „Massensturz“ hat dafür 160 statt 110 s. Prüfen: `__mtCam.rescueStep(dt, t)`, `ski().__put(x, z)` (versetzt Figur bzw. Fahrzeug).

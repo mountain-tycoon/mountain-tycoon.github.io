@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loft, kit } from './Cars3D.js';
+import { makeAkja, makePatient } from './Akja3D.js';
 export { makeCar, makeBus } from './Cars3D.js';        // Autos und Busse stehen in einer eigenen Datei
 
 // Fahrzeugmaterialien — exportiert, damit die Szene den metallischen
@@ -950,20 +951,9 @@ export function makeRescueSled(old = false) {
     g.userData.setRider = (on) => { rider.visible = on; };
     const beacon = add(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x2563eb, emissiveIntensity: 2 }), 0, 0.76, -0.68);
     // Akja am Heck: flache Wanne, der Patient wird sichtbar geschaltet
-    const akja = new THREE.Group();
-    const tub = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.7, 3, 10), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
-    tub.rotation.x = Math.PI / 2; tub.scale.set(1.05, 1, 0.45); tub.position.y = 0.13; akja.add(tub);
-    for (const sx of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 1.0), dark);
-        rail.position.set(sx * 0.22, 0.2, 0); akja.add(rail);
-    }
-    const draw = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5), steel);
-    draw.rotation.x = Math.PI / 2; draw.position.set(0, 0.2, 0.72); akja.add(draw);
-    const patient = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.5, 3, 8),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 }));
-    patient.rotation.x = Math.PI / 2; patient.position.y = 0.26; patient.visible = false; akja.add(patient);
+    const akja = makeAkja();
     akja.position.set(0, 0, -1.3); g.add(akja);
-    g.userData.patient = patient;
+    g.userData.patient = akja.userData.patient; g.userData.akja = akja;
     let bob = 0;
     /** Schräglage (rad, + = nach rechts), Nicken (rad, + = Nase hoch) und Tempoanteil 0…1 fürs Rütteln. */
     // Vorzeichen: der Schlitten schaut nach +z, seine rechte Seite liegt bei −x – eine positive Drehung um z kippt die
@@ -1066,19 +1056,14 @@ export function makeRescueHeli(look = 'rescue') {
     const sling = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 6, 16), trim);
     sling.rotation.x = Math.PI / 2; winch.add(sling);
     // Bergesack: darin liegt der Verletzte sichtbar quer unter dem Heli
-    const bag = new THREE.Group();
-    const shellB = new THREE.Mesh(new THREE.CapsuleGeometry
-        ? new THREE.CapsuleGeometry(0.17, 0.9, 6, 12)
-        : new THREE.CylinderGeometry(0.17, 0.17, 1.1, 12), trim);
-    shellB.rotation.z = Math.PI / 2; bag.add(shellB);
-    for (const bz of [-0.32, 0, 0.32]) {              // Gurte
-        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.016, 5, 12), dark);
-        strap.rotation.y = Math.PI / 2; strap.position.x = bz; bag.add(strap);
+    const bag = new THREE.Group(), inBag = makePatient(); inBag.rotation.y = Math.PI / 2; inBag.position.y = -0.1; bag.add(inBag);
+    for (const [x, z] of [[-0.3, -0.13], [-0.3, 0.13], [0.3, -0.13], [0.3, 0.13]]) {      // vier Gurte zum Haken
+        const l = Math.hypot(x, 0.26, z), st = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, l, 4), dark);
+        st.position.set(x / 2, 0.12, z / 2); st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-x, 0.26, -z).normalize()); bag.add(st);
     }
-    const lift2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.02), steel);
-    lift2.position.y = 0.16; bag.add(lift2);
+    bag.userData.setLook = inBag.userData.setLook;
     bag.visible = false; winch.add(bag);
-    winch.position.set(0.96 * S, 1.27 * S, 0.25 * S); winch.visible = look === 'rescue'; g.add(winch);
+    winch.position.set(0.96 * S, 1.27 * S, 0.25 * S); winch.visible = look === 'rescue'; g.add(winch); g.userData.winchAt = { x: winch.position.x, z: winch.position.z };
 
     // ===== BELEUCHTUNG =====
     const search = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10),
