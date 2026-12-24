@@ -3,7 +3,7 @@
 // Minuten einen Zug. Auf jeden Zug antwortest du mit einer von zwei oder drei Möglichkeiten (Frist `ASK_SECS`, sonst gilt
 // die letzte – die bequemste und meist schlechteste). `pow` ist die Zugkraft seines Resorts (0…100); aus ihr und deinem
 // Angebot ergibt sich dein Anteil an den Gästen im Tal (`share`), und der hebt oder senkt deinen Zustrom (`guestF`).
-import { RIVAL_STORY, RIVAL_END, TAUNT } from '../constants/rival.js';
+import { RIVAL_STORY, RIVAL_SITE, RIVAL_END, TAUNT } from '../constants/rival.js';
 
 export const ASK_SECS = 75;
 const FIRST_ASK = 55, GAP = [105, 165], DUEL_COOL = 120, GONE_AT = 8;
@@ -21,9 +21,9 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
     const R = rec && typeof rec === 'object' ? rec : {};
     // über alle Gebiete: gewonnene und verlorene Duelle, Fairness, Zahl der Antworten
     const all = { w: R.w | 0, l: R.l | 0, ehre: R.ehre | 0, n: R.n | 0 };
-    const s = { met: 0, pow: 22 + idx * 3, w: 0, l: 0, streak: 0, wait: 18, cool: 0, gone: 0, hot: 0, day: null, log: [], eff: [], used: [], moves: 0 };
+    const s = { met: 0, pow: 22 + idx * 3, w: 0, l: 0, streak: 0, wait: 18, cool: 0, gone: 0, hot: 0, day: null, log: [], eff: [], used: [], moves: 0, bau: 0, prog: 0, tell: -1 };
     let ask = null, share = 0.5, said = '', out = null, outN = 0;
-    const target = () => Math.min(82, 34 + idx * 4 + Math.min(14, s.moves));
+    const target = () => Math.min(82, 34 + idx * 4 + Math.min(14, s.bau * 1.5));      // je mehr er drüben gebaut hat, desto stärker zieht er
     const hit = (d) => { s.pow = clamp(s.pow + d, 0, 100); };
     const note = (t) => { s.log.unshift(t); s.log.length = Math.min(4, s.log.length); };
     /** Wirkung auf Zeit: `g` Zustrom, `p` Einnahmen je Skipass, `w` Verschleiß der Pisten – jeweils als Faktor, Dauer in Tagen. */
@@ -31,6 +31,16 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
     const mul = (k) => s.eff.reduce((m, e) => m * (e[k] ?? 1), 1);
     const say = (tone, text, face = 'smug') => { said = text; env.say(tone, text, face); };
     const fair = (d) => { all.ehre += d; };
+
+    /** Sein eigenes Gebiet wächst mit den Spieltagen; ist er schwach, ruht der Bau und die Hälfte seiner Bahnen steht. */
+    const WEAK = 16;
+    const build = (dd) => {
+        if (!s.met || s.gone || s.bau >= RIVAL_SITE.length || s.pow < WEAK) return;
+        s.prog += dd * (0.2 + s.pow / 240) * (s.bau ? 1 : 2);
+        if (s.prog < 1) return;
+        s.prog = 0; if (RIVAL_SITE[s.bau].say) s.tell = s.bau;
+        s.bau++; env.changed();
+    };
 
     // ===== SEINE ZÜGE =====
     // Jede Antwort: label, sub (was sie kostet oder riskiert), cost, run() → Folge als Satz. Die LETZTE gilt, wenn die Frist abläuft.
@@ -137,7 +147,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         tick(dt, { day = 0, quiet = false } = {}) {
             if (s.day == null) s.day = day;
             const dd = Math.max(0, day - s.day); s.day = day;
-            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); }
+            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); build(Math.min(dd, 3)); }
             const mine = 14 + env.attract() * 0.8 + env.reput() * 24, his = s.gone ? 4 : 12 + s.pow * 0.9;
             share += (mine / (mine + his) - share) * Math.min(1, dt * 0.2);
             s.cool = Math.max(0, s.cool - dt);
@@ -146,6 +156,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
             if (s.gone) return;
             if (!last && s.pow <= GONE_AT && s.moves > 8) { leave('Zu! Alles zu! Das Licht im Turm ist aus, die goldenen Overalls sind verkauft. Bist du jetzt zufrieden?'); return; }
             s.wait -= dt;
+            if (s.tell >= 0 && s.wait > 12) { say('warn', RIVAL_SITE[s.tell].say); s.tell = -1; env.changed(); }
             if (s.wait > 0) return;
             if (!s.met) { s.met = 1; s.wait = FIRST_ASK; say('warn', story.hello); env.changed(); return; }
             if ((s.hot || s.moves === 0 && s.w + s.l === 0 || s.moves % 3 === 0 && s.used[s.used.length - 1] !== 'duel') && env.canDuel() && s.cool <= 0) { s.used.push('duel'); askDuel(); if (!s.moves) s.moves = 1; } else nextMove();
@@ -170,17 +181,22 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         view: () => (story && s.met ? {
             resort: story.resort, share: Math.round(share * 100), pow: Math.round(s.pow), gone: !!s.gone, w: s.w, l: s.l, tw: all.w, tl: all.l, said,
             cool: Math.ceil(s.cool), can: !ask && s.cool <= 0 && env.canDuel(), stake: E(6000), log: s.log.slice(0, 3),
+            site: { n: s.bau, all: RIVAL_SITE.length, done: RIVAL_SITE.slice(0, s.bau).map(e => e.what), next: s.gone || s.bau >= RIVAL_SITE.length ? '' : RIVAL_SITE[s.bau].what, prog: Math.round(s.prog * 20) * 5, weak: s.pow < WEAK },
             out, eff: s.eff.map(e => ({ txt: e.txt, left: Math.max(1, Math.ceil(e.left)), good: e.g > 1 })),
             ask: ask ? { id: ask.id, kind: ask.kind, title: ask.title, text: ask.text, left: Math.ceil(ask.left), secs: ask.secs,
                 opts: ask.opts.map(o => ({ label: o.label, sub: o.sub || '', cost: o.cost || 0, no: !!o.cost && env.money() < o.cost })) } : null
         } : null),
         /** Größe seines Turms gegenüber: 0 = dunkel und verlassen, 1…4. */
         stage: () => (s.gone ? 0 : s.pow < 25 ? 1 : s.pow < 45 ? 2 : s.pow < 65 ? 3 : 4),
+        /** Zustand seines Gebiets für die Szene: fertige Teile, Baufortschritt des nächsten, Betrieb 0 (zu) … 1. */
+        site: () => ({ n: s.bau, prog: s.pow < WEAK || s.gone ? 0 : s.prog, busy: s.gone ? 0 : clamp(0.25 + s.pow / 75, 0.25, 1), weak: s.pow < WEAK, gone: !!s.gone }),
         plane: () => (ask && ask.plane) || (s.eff.some(e => e.txt === 'Protzmanns Rabattschlacht') ? MOVES.dump.plane : ''),
         save: () => ({ ...s, day: null, rec: { ...all } }),
         load(d) {
             if (!d || typeof d !== 'object') return;
-            for (const k of ['met', 'pow', 'w', 'l', 'streak', 'wait', 'gone', 'hot', 'moves']) if (Number.isFinite(d[k])) s[k] = d[k];
+            for (const k of ['met', 'pow', 'w', 'l', 'streak', 'wait', 'gone', 'hot', 'moves', 'bau', 'prog', 'tell']) if (Number.isFinite(d[k])) s[k] = d[k];
+            if (s.met && !Number.isFinite(d.bau)) s.bau = Math.min(5, 1 + s.moves);                    // Stand aus der Zeit vor seinem Gebiet
+            s.bau = clamp(s.bau | 0, 0, RIVAL_SITE.length); if (!RIVAL_SITE[s.tell]?.say) s.tell = -1;
             if (Array.isArray(d.log)) s.log = d.log.filter(x => typeof x === 'string').slice(0, 4);
             if (Array.isArray(d.used)) s.used = d.used.slice(-8);
             if (Array.isArray(d.eff)) s.eff = d.eff.filter(e => e && typeof e.txt === 'string' && e.left > 0);

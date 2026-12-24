@@ -22,6 +22,7 @@ import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
 import { createRival } from '../engine/rivalGame.js';
 import { makeRivalTower, rivalSpot } from './Rival3D.js';
+import { createRivalResort } from './RivalResort3D.js';
 import { RIVAL_STORY } from '../constants/rival.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
@@ -1681,7 +1682,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Falk Protzmann (Regeln in engine/rivalGame.js, Texte in constants/rival.js, Turm in Rival3D.js, Duell in Duel3D.js + SkiRun.js).
     // Er zieht Gäste ab (`guestF` im Zustrom), macht Züge, auf die der Spieler im HUD antwortet, und fährt gegen ihn. Nur in der Kampagne.
     const RIV_KEY = (() => { try { const u = localStorage.getItem('mt.user'); return u ? 'mt.rival:' + u : 'mt.rival'; } catch { return 'mt.rival'; } })();
-    let onRival = null, rivShown = '', rivTower = null, rivTried = false;
+    let onRival = null, rivShown = '', rivTower = null, rivTried = false, rivSite = null;
     const rivalGame = createRival({
         levelId: level && !level.isSandbox ? level.id : '', idx: Number.isFinite(level?.index) ? level.index : 0, last: level?.id === 'japan',
         rec: (() => { try { return JSON.parse(localStorage.getItem(RIV_KEY) || 'null'); } catch { return null; } })(),
@@ -1726,9 +1727,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const v = villages.find(q => q.main) || villages[0], hw = v ? worldPosSmooth(v.gx, v.gy) : { x: 0, z: 0 }, O = world.outer;
             const wet = (x, z) => { if (!O || !O.landcover) return false; const n = O.gridSize || Math.round(Math.sqrt(O.landcover.length)), gx = Math.round((x + half) / tile + (O.offset || 0)), gy = Math.round((z + half) / tile + (O.offset || 0)); return gx >= 0 && gy >= 0 && gx < n && gy < n && O.landcover[gy * n + gx] === 2; };
             const at = rivalSpot({ half, heightAt: surround.userData.heightAt, inner: surfaceAt, home: hw, water: wet });
-            if (at) { rivTower = makeRivalTower(RIVAL_STORY[level.id].resort); rivTower.position.set(at.x, at.y, at.z); rivTower.rotation.y = at.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = at; scene.add(rivTower); nightLit.push(rivTower); }
+            if (at) { rivTower = makeRivalTower(RIVAL_STORY[level.id].resort); rivTower.position.set(at.x, at.y, at.z); rivTower.rotation.y = at.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = at; scene.add(rivTower); nightLit.push(rivTower);
+                // sein Skigebiet rund um den Turm; Bäume weichen im Umland und im Waldgürtel hinter der Kante
+                const cut = (hit) => { surround.userData.cutTrees(hit); if (forestBelt) for (const sp of forestBelt.userData.spots) if (!sp.cut) { const q = forestBelt.userData.posOf(sp.gx, sp.gy); if (hit(q[0], q[2])) cutTree(sp, forestBelt); } };
+                cut((x, z) => Math.hypot(x - at.x, z - at.z) < 17);
+                rivSite = createRivalResort({ at, half, heightAt: surround.userData.heightAt, home: { x: hw.x, y: surfaceAt(hw.x, hw.z), z: hw.z }, water: wet, tower: rivTower, pisteMat, liftOpts, cut, dress: applyGlassEnv });
+                scene.add(rivSite); nightLit.push(rivSite);
+            }
         }
-        if (rivTower) rivTower.userData.setStage(rivalGame.stage());
+        if (rivTower) { rivTower.userData.setStage(rivalGame.stage()); rivSite.userData.sync(rivalGame.site()); }
         rivalTell();
     }
     // ===== ANGEBOT UND NACHFRAGE =====
@@ -7845,6 +7852,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     from: { ...L.b, az: az + Math.PI - 0.5, pol: 1.3, dist: Math.max(50, len * 0.6) }, to: { ...L.b, az: az + Math.PI + 0.1, pol: 1.36, dist: Math.max(40, len * 0.45) } },
             ] };
         },
+        /** Blick hinüber zum Gebiet des Rivalen (Knopf im Feld „Protzmann" der Insel). */
+        rival: () => {
+            if (!rivTower || !rivSite) return null;
+            const T = rivTower.position, L = rivSite.userData.plan.lifts, w = rivalGame.view(), s = w.site, home = { x: 0, z: 0, az: 0, pol: 1.3, dist: 90 };
+            const d = Math.hypot(T.x, T.z) || 1, ix = -T.x / d, iz = -T.z / d, V = (x, y, z) => ({ x, y, z });
+            const shots = [{ secs: 6.5, text: w.resort, sub: w.gone ? 'Geschlossen.' : 'Gipfelgold AG', from: home, to: home,
+                eye: [V(T.x + ix * 62 - iz * 40, T.y + 20, T.z + iz * 62 + ix * 40), V(T.x + ix * 58 + iz * 26, T.y + 26, T.z + iz * 58 - ix * 26)], look: [V(T.x, T.y + 15, T.z), V(T.x, T.y + 13, T.z)] }];
+            L.slice(0, rivSite.userData.info().lifts).slice(-2).forEach((l, i) => { const ux = (l.b.x - l.a.x) / l.len, uz = (l.b.z - l.a.z) / l.len, sg = (ix * -uz + iz * ux) > 0 ? 1 : -1, sx = -uz * sg, sz = ux * sg, m = (l.a.y + l.b.y) / 2;
+                shots.push({ secs: 6.5, text: i ? 'Und er baut weiter.' : 'Sein Gebiet', sub: s.next && i ? `Als Nächstes: ${s.next}` : '', from: home, to: home,
+                    eye: [V(l.a.x - ux * 14 + sx * 24, l.a.y + 12, l.a.z - uz * 14 + sz * 24), V(l.a.x + ux * l.len * 0.35 + sx * 40, m + 14, l.a.z + uz * l.len * 0.35 + sz * 40)], look: [V(l.a.x + ux * 14, l.a.y + 5, l.a.z + uz * 14), V(l.a.x + ux * l.len * 0.6, m + 4, l.a.z + uz * l.len * 0.6)] }); });
+            for (const q of shots) { const y = rivSite.userData.clearY(q.eye[0], q.eye[1]); for (const e of q.eye) e.y = Math.max(e.y, y); }
+            return { tape: 'chromgipfel', shots };
+        },
         /** Gebiet geschafft: am Ort vorbei, dann der Blick hinauf zum Gipfel. */
         victory: (c) => ({ tape: 'jodeltape', shots: [
             { secs: 7, text: 'Geschafft.',
@@ -7913,6 +7933,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const sh = c.shots[c.i], u = c.t / sh.secs, e = u * (0.35 + 0.65 * u * (3 - 2 * u)), a = sh.from, b = sh.to;      // ruhige Fahrt, zum Ende leicht auslaufend
         const k = Math.min(1, e);
         orbit.setState({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, az: a.az + (b.az - a.az) * k, pol: a.pol + (b.pol - a.pol) * k, dist: a.dist + (b.dist - a.dist) * k });
+        if (sh.eye) {                                            // freie Kamera, auch jenseits der Kartenkante (Gebiet des Rivalen)
+            const [p, q] = sh.eye, [m, n] = sh.look, x = p.x + (q.x - p.x) * k, z = p.z + (q.z - p.z) * k;
+            camera.position.set(x, Math.max(p.y + (q.y - p.y) * k, surfaceAt(x, z) + 3.5), z);
+            camera.lookAt(m.x + (n.x - m.x) * k, m.y + (n.y - m.y) * k, m.z + (n.z - m.z) * k);
+        }
         if (sh.boss && bossFig) {
             // Nahaufnahme: die Kamera steht direkt vor der Figur (näher, als die Orbit-Steuerung es zulässt). Der Blick zielt
             // auf Hüfthöhe, damit die Figur über der Sprecherkarte steht.
@@ -8265,7 +8290,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             perf: () => PERF, treeFx: setTreeFx, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            rival: () => rivalGame, rivalTower: () => rivTower, rivalTick: (dt) => rivalTick(dt), startDuel: (n = 1000) => startDuel(n),
+            rival: () => rivalGame, rivalTower: () => rivTower, rivalSite: () => rivSite, rivalTick: (dt) => rivalTick(dt), startDuel: (n = 1000) => startDuel(n),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaSearch: () => avaSearch, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
@@ -8330,7 +8355,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (guardsDirty > 0 && !replaying && (guardsDirty -= dt) <= 0) { guardsDirty = 0; rebuildGuards(); }
         updateAir(t, dt);
         updateShow(dt);
-        if (rivTower) rivTower.userData.update(t);
+        if (rivTower) { rivTower.userData.update(t); rivSite.userData.update(t); }
         if (cine) cineStep(dt); else if (!(skiRun && skiRun.active())) orbit.step();     // Kamerafahrt bzw. laufender Kameraflug
         updateFog();           // Dunst an Kartengröße und Zoom anpassen
         updateConstructions(dt);
@@ -9030,23 +9055,23 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const segmentValid = (a, b) => !segmentWhy(a, b);
     // Wald entlang der Pisten-Wegpunkte roden (Baum-Instanzen verstecken)
     /** Einen einzelnen Baum entfernen (Krone, Stamm, Schneehaube). */
-    function cutTree(sp) {
-        const dummy = forest.userData.dummy || new THREE.Object3D();
+    function cutTree(sp, wood = forest) {
+        const dummy = wood.userData.dummy || new THREE.Object3D();
         dummy.position.set(0, -9999, 0); dummy.scale.set(0.001, 0.001, 0.001); dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         // Baum in der richtigen Instanz-Gruppe entfernen (+ Stamm bei Laubbäumen)
-        const meshes = forest.userData.meshes || [forest];
-        const target = meshes[sp.meshIdx ?? 0] || forest;
+        const meshes = wood.userData.meshes || [wood];
+        const target = meshes[sp.meshIdx ?? 0] || wood;
         target.setMatrixAt(sp.index, dummy.matrix);
         target.instanceMatrix.needsUpdate = true;
-        if (sp.meshIdx === 2 && forest.userData.trunks) {
-            forest.userData.trunks.setMatrixAt(sp.index, dummy.matrix);
-            forest.userData.trunks.instanceMatrix.needsUpdate = true;
+        if (sp.meshIdx === 2 && wood.userData.trunks) {
+            wood.userData.trunks.setMatrixAt(sp.index, dummy.matrix);
+            wood.userData.trunks.instanceMatrix.needsUpdate = true;
         }
         // Die Schneehaube gehört zum Baum — ohne diesen Schritt bleibt
         // nach der Rodung eine weiße Haube in der Luft hängen.
-        if (sp.snowIdx != null && forest.userData.snowInsts) {
-            const si5 = forest.userData.snowInsts[sp.snowMesh ?? sp.meshIdx];
+        if (sp.snowIdx != null && wood.userData.snowInsts) {
+            const si5 = wood.userData.snowInsts[sp.snowMesh ?? sp.meshIdx];
             if (si5) {
                 si5.setMatrixAt(sp.snowIdx, dummy.matrix);
                 si5.instanceMatrix.needsUpdate = true;

@@ -2039,3 +2039,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   wächst je Gebiet (`skill()`); gemessen: sauberer Dauerschuss gewinnt mit 1,4…7 s, vorsichtig gefahren wird es knapp. Einsatz, Ruf und Zugkraft regelt `duelDone`.
 - HUD (`RivalPanel.jsx`): `RivalCard` (beim Bauen nur eine kleine Pille), `RivalInfo` (Punkt in der Insel), `DuelHud`. Sein Zug steht NUR auf der Karte, nicht zusätzlich im Funk.
 - Prüfen: `__mtCam.rival()`, `rivalTick(1)` in Schleife, `startDuel()`, `ski().__duel()`, `rivalTower()`.
+
+## Das Skigebiet des Rivalen (24. Dez. 2026)
+- Frage des Nutzers: „baut er auch wirklich selber ein Skigebiet?“ – bis dahin wuchs nur der Turm. `RivalResort3D.js` (`planResort`, `createRivalResort`) baut rund um den Turm im UMLAND
+  zehn Teile nacheinander (`RIVAL_SITE` in `constants/rival.js`: drei Bahnen, vier Pisten, Chalets, Grandhotel, Flutlicht mit Raupe). Reine Kulisse: keine Routen, kein Bauplatz, nicht im Pistenplan.
+- Regeln in `rivalGame.js`: `s.bau` (fertige Teile), `s.prog` (nächstes Teil), rund drei Spieltage je Teil, abhängig von `pow`; unter `WEAK` ruht der Bau und jede zweite Bahn steht, nach der Aufgabe steht alles.
+  Je mehr er gebaut hat, desto höher sein Ziel für `pow`. Gespeichert werden nur diese Zahlen; Trassen entstehen aus Gelände und Turm jedes Mal gleich. Wer `rivalSpot`/`planResort` ändert, versetzt sein Gebiet in alten Ständen.
+- `rivalSpot` bevorzugt jetzt Plätze mit richtigem Hang (`hang`). In allen 11 Levels geprüft: drei Bahnen, vier Pisten, 25…73 Einheiten Höhenunterschied. Zu schlechte Trassen (`bad` ≥ 30) fallen weg.
+- Darstellung: Bahnmodelle und Baustelle (Kran) wie beim Spieler, Pistenband mit `pisteMat`, eine neue Piste wächst über `drawRange` von oben herunter; Gäste = EINE Schar (`makeFigureSwarm` aus `Lod3D.js`), Zahl nach
+  `busy`. Gemessen: 0,2 ms je Bild, rund 170 Zeichenaufrufe, wenn man hinschaut. Je Sekundentakt höchstens zwei Teile nachbauen (`sync`).
+- Bäume im Umland fällen: `surround.userData.cutTrees(hit)` und `cutTree(sp, forestBelt)` für den Waldgürtel.
+- Kamerafahrt `CINE.rival` (Knopf „Sein Gebiet ansehen“ im Feld der Insel): Einstellungen mit `eye`/`look` stellen die Kamera frei, auch jenseits der Kartenkante – die Orbit-Steuerung bleibt an der Kante hängen.
+- Prüfen: `Object.assign(__mtCam.rival().state, { met: 1, bau: 6, prog: 0.5, pow: 50 })`, dann einige `rivalTick(0.01)`; `rivalSite().userData.info()`, `cineAt('rival', nr, 0…1)`.

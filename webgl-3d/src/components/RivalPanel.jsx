@@ -66,20 +66,28 @@ export function RivalCard({ rival, compact, bottom, hidden, busy, onOpen, onAnsw
 }
 
 /** Feld in der Insel. */
-export function RivalInfo({ rival: r, onDuel }) {
+export function RivalInfo({ rival: r, onDuel, onLook }) {
+    const s = r.site;
     return (
         <>
             <style>{CSS}</style>
             <div style={{ display: 'flex', gap: 11, alignItems: 'center', textAlign: 'left' }}>
                 <Face face={r.gone || r.share > 60 ? 'angry' : 'smug'} size={54} />
-                <div style={{ minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 800 }}>{RIVAL.name}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.gone ? `${r.resort} ist geschlossen` : `${r.resort}, der goldene Turm gegenüber`}</div></div>
+                <div style={{ minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 800 }}>{RIVAL.name}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.gone ? `${r.resort} ist geschlossen` : `${r.resort}, das Skigebiet gegenüber`}</div></div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, margin: '12px 0 5px' }}><span>Du {r.share} %</span><span style={{ opacity: 0.55, fontWeight: 500 }}>Gäste im Tal</span><span style={{ color: GOLD }}>{RIVAL.short} {100 - r.share} %</span></div>
             <div style={{ height: 7, borderRadius: 4, background: GOLD, overflow: 'hidden' }}><div style={{ width: r.share + '%', height: '100%', background: '#7dd3fc', borderRight: '2px solid #000', transition: 'width .5s' }} /></div>
             <div style={{ display: 'flex', fontSize: 12.5, padding: '9px 0 2px' }}><span style={{ flex: 1, textAlign: 'left', opacity: 0.6 }}>Duelle hier{r.tw + r.tl > r.w + r.l ? ` · insgesamt ${r.tw} : ${r.tl}` : ''}</span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{r.w} : {r.l}</b></div>
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', marginTop: 7, paddingTop: 7, fontSize: 12.5, textAlign: 'left' }}>
+                <div style={{ display: 'flex' }}><span style={{ flex: 1, opacity: 0.6 }}>Sein Skigebiet</span><b>{s.n} von {s.all} Ausbauten</b></div>
+                {s.n > 0 && <div style={{ fontSize: 12, lineHeight: 1.4, opacity: 0.7, padding: '2px 0' }}>Zuletzt: {s.done[s.n - 1]}</div>}
+                {s.weak && !r.gone ? <div style={{ color: '#86efac', padding: '2px 0' }}>Ihm fehlt das Geld: Der Bau ruht.</div>
+                    : s.next && <><div style={{ padding: '2px 0 4px' }}>Baut gerade: {s.next}</div><div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}><div style={{ width: s.prog + '%', height: '100%', background: GOLD, transition: 'width 1s linear' }} /></div></>}
+            </div>
             {r.eff.map((e, i) => <div key={i} style={{ display: 'flex', fontSize: 12.5, padding: '2px 0', color: e.good ? '#86efac' : '#fca5a5' }}><span style={{ flex: 1, textAlign: 'left' }}>{e.txt}</span><span>noch {e.left} {e.left === 1 ? 'Tag' : 'Tage'}</span></div>)}
             {r.log.length > 0 && <div style={{ fontSize: 12, lineHeight: 1.4, opacity: 0.7, textAlign: 'left', borderTop: '1px solid rgba(255,255,255,0.12)', marginTop: 7, paddingTop: 7 }}>{r.log[0]}</div>}
-            {!r.gone && <button className="mt-isl-btn" disabled={!r.can} onClick={onDuel} style={{ width: '100%', marginTop: 11, ...(r.can ? { background: GOLD, color: '#111' } : { opacity: 0.5, cursor: 'default' }) }}>
+            <button className="mt-isl-btn" onClick={onLook} style={{ width: '100%', marginTop: 11 }}>Sein Gebiet ansehen</button>
+            {!r.gone && <button className="mt-isl-btn" disabled={!r.can} onClick={onDuel} style={{ width: '100%', marginTop: 7, ...(r.can ? { background: GOLD, color: '#111' } : { opacity: 0.5, cursor: 'default' }) }}>
                 {r.can ? `Duell fordern · ${eur(r.stake)}` : r.ask ? 'Erst seine Frage beantworten' : r.cool > 0 ? `Er verschnauft noch ${r.cool} s` : 'Dafür brauchst du eine längere Piste'}
             </button>}
         </>

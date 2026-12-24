@@ -509,6 +509,12 @@ export function buildSurround(world, gridSize, opts = {}) {
         reach: half + REACH,
         treeCount: trees.length, ms: Math.round(performance.now() - t0),
         triangles: index.length / 3,
+        /** Bäume fällen, für die `hit(x, z)` gilt (Gebiet des Rivalen). */
+        cutTrees: (hit) => {
+            let n = 0;
+            for (const im of treeMeshes) { const e = im.instanceMatrix.array; let ch = false; for (let i = 0; i < im.count; i++) { const o = i * 16; if (e[o + 5] && hit(e[o + 12], e[o + 14])) { e.fill(0, o, o + 12); e[o + 13] = -9999; ch = true; n++; } } if (ch) im.instanceMatrix.needsUpdate = true; }
+            return n;
+        },
         setSnowLoad: (load) => { treeUniforms.uTreeSnow.value = Math.min(0.9, Math.max(0, load) * 1.25); },
         dispose: () => { for (const g of sideGeos) g.dispose(); if (relief) relief.dispose(); if (villages.userData.dispose) villages.userData.dispose(); geo.dispose(); mat.dispose(); for (const m of treeMeshes) { m.geometry.dispose(); m.material.dispose(); } treeMeshes = []; }
     };

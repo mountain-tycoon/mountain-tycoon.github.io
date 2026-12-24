@@ -1,7 +1,7 @@
 // Prüft die Regeln des Rivalen ohne Spiel: spielt jedes Gebiet mit verschiedenen Spielweisen durch (Aufruf in webgl-3d/:
 // node tools/rivaltest.mjs). Achtet auf fehlende Texte, ungültige Zahlen, jede Antwort jedes Zuges und die Balance.
 import { createRival } from '../src/engine/rivalGame.js';
-import { RIVAL_STORY } from '../src/constants/rival.js';
+import { RIVAL_STORY, RIVAL_SITE } from '../src/constants/rival.js';
 let bad = 0; const fail = (t) => { bad++; console.log('FEHLER', t); };
 const seen = new Map();
 const mk = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -23,8 +23,9 @@ const run = (id, idx, style, seed) => {
             if (!r.ok) g.answer(a.opts.length - 1); else if (r.duel) { duels++; g.duelDone({ won: rnd() < (style === 'stark' ? 0.75 : 0.4), stake: r.duel.stake, gap: 1.2 }); } else okText(r.text, a.id + i);
         }
     }
+    { const q = g.site(), w = g.view().site; if (!(q.n >= 0 && q.n <= RIVAL_SITE.length && q.prog >= 0 && q.prog < 1 && w.done.length === q.n)) fail('Gebiet ' + JSON.stringify(q)); }
     const v = g.view(); const st = g.state.gone; g.levelWon();
-    return { id, style, erste: first, zuege: asks, duelle: duels, anteil: v.share, kraft: v.pow, weg: st, geld: Math.round((W.money - pays) / 1000) + 'k', ruf: +W.rep.toFixed(2), pannen: W.broke, zustrom: fMin.toFixed(2) + '…' + fMax.toFixed(2) };
+    return { id, style, erste: first, zuege: asks, duelle: duels, anteil: v.share, kraft: v.pow, gebaut: v.site.n, weg: st, geld: Math.round((W.money - pays) / 1000) + 'k', ruf: +W.rep.toFixed(2), pannen: W.broke, zustrom: fMin.toFixed(2) + '…' + fMax.toFixed(2) };
 };
 const rows = [];
 ids.forEach((id, i) => { for (const st of ['stark', 'zufall', 'faul']) rows.push(run(id, i, st, 77 + i)); });

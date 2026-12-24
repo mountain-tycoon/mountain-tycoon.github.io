@@ -39,6 +39,19 @@ export const RIVAL_STORY = {
         hello: 'Du hast gedacht, ich komme nicht? Falk Protzmann kommt immer! Einer von uns eröffnet die Winterspiele. Der andere trägt die Koffer.',
         win: '' }
 };
+// Was er drüben nacheinander baut (Aussehen und Trassen: `RivalResort3D.js`). `what` = steht im Feld der Insel, `say` = sein Funkspruch
+export const RIVAL_SITE = [
+    { id: 'lift', what: 'Sesselbahn „Goldesel“', say: 'Bitte einmal nach drüben schauen: Meine erste Bahn läuft! Beheizte Sessel. Goldene, versteht sich.' },
+    { id: 'piste', what: 'Piste „Sonnenkönig“' },
+    { id: 'haus', what: 'Goldene Chalets', say: 'Meine Chalets sind fertig. Aus jedem Fenster sieht man deinen Berg. Als Warnung.' },
+    { id: 'piste', what: 'Piste „Ego-Trip“' },
+    { id: 'lift', what: 'Kabinenbahn „Protz-Express“', say: 'Kabinenbahn! Ledersitze! Champagnerhalter! Was hat deine? Eine Tür?' },
+    { id: 'hotel', what: 'Grandhotel „Zum Goldenen Falk“', say: 'Mein Grandhotel ist eröffnet. Die Betten sind so weich, dass wir schon zwei Gäste nicht mehr finden.' },
+    { id: 'piste', what: 'Piste „Goldgrube“' },
+    { id: 'licht', what: 'Flutlicht und goldene Raupe', say: 'Ab heute wird bei mir auch nachts gefahren. Schlaf gut.' },
+    { id: 'lift', what: 'Sesselbahn „Gipfel der Bescheidenheit“', say: 'Dritte Bahn! Ich habe sie „Gipfel der Bescheidenheit“ genannt. Weil ich so bescheiden bin.' },
+    { id: 'piste', what: 'Piste „Tausend Taler“' }
+];
 // Schluss der Kampagne: je nachdem, wie du ihn unterwegs behandelt hast (`ehre`)
 export const RIVAL_END = {
     fair: 'Weißt du, du hättest mich zehnmal plattmachen können. Hast du nicht. Dein Großonkel und ich haben früher zusammen Lifte geschmiert, wusstest du das? Er wäre stolz. Ich trage dir die Koffer. Ein Mal.',

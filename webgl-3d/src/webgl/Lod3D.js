@@ -35,11 +35,8 @@ const figureGeo = () => mergeGeometries([
     part(new THREE.BoxGeometry(0.07, 0.022, 0.95).translate(0.06, 0.015, 0.05), 3, 0.2)
 ], false);
 
-export function createLod(scene, camera, { guests }) {
-    const st = { load: 0, fix: null, on: true, small: 0, hidden: 0, far: 0, fps: 60 };
-    let list = [], at = 0, scanT = 0, ema = 1 / 60, relax = 0;
-    const v = new THREE.Vector3(), cp = new THREE.Vector3();
-    const CAP = 560;                 // Gäste-Vorrat bis 500 (Scene3D: gCap)
+/** Schar schlichter Figuren in EINEM Netz: Farben je Figur über `setColorAt` (Jacke), `iPants`, `iHead`. */
+export function makeFigureSwarm(CAP) {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
     mat.onBeforeCompile = (sh) => {
         sh.vertexShader = 'attribute float aPart;\nattribute vec3 iPants;\nattribute vec3 iHead;\n' + sh.vertexShader.replace('#include <color_vertex>',
@@ -56,6 +53,15 @@ export function createLod(scene, camera, { guests }) {
     inst.count = 0; inst.frustumCulled = false; inst.castShadow = true;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     inst.setColorAt(0, new THREE.Color(0xffffff));
+    return { inst, aPants, aHead };
+}
+
+export function createLod(scene, camera, { guests }) {
+    const st = { load: 0, fix: null, on: true, small: 0, hidden: 0, far: 0, fps: 60 };
+    let list = [], at = 0, scanT = 0, ema = 1 / 60, relax = 0;
+    const v = new THREE.Vector3(), cp = new THREE.Vector3();
+    const CAP = 560;                 // Gäste-Vorrat bis 500 (Scene3D: gCap)
+    const { inst, aPants, aHead } = makeFigureSwarm(CAP);
     scene.add(inst);
 
     // Suche nach Kleinteilen: geht die Szene in Scheiben ab (`SCAN_N` Knoten je Bild) und tauscht die Liste erst am Ende.

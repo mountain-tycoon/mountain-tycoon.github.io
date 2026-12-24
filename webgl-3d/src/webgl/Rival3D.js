@@ -48,7 +48,7 @@ export function makeRivalTower(name) {
         beams[0].position.y = beams[1].position.y = 4 + big;
     };
     g.userData = {
-        noLod: true,
+        noLod: true, mats: { body, win },                      // Gold und Fenster teilt sich sein Gebiet (RivalResort3D.js)
         setStage: (n) => { if (n !== stage) { stage = n; build(n); g.userData.setNight(dark); } },
         stage: () => stage,
         setNight: (d) => { dark = d; uGlow.value = 0.34 * (1 - d) + (stage > 0 ? 0.1 * d : 0); win.emissiveIntensity = stage > 0 ? 0.06 + d * 1.1 : 0; beamMat.opacity = d * 0.05; for (const b of beams) b.visible = stage >= 2 && d > 0.3; signMat.color.setScalar(stage > 0 ? 1 : 1 - 0.7 * d); },
@@ -73,7 +73,10 @@ export function rivalSpot({ half, heightAt, inner, home, water }) {
         if (bad) continue;
         const d = Math.hypot(x - home.x, z - home.z); let hid = 0;
         for (let q = 1; q < 24; q++) { const t = q / 24, px = home.x + (x - home.x) * t, pz = home.z + (z - home.z) * t, h = Math.abs(px) < half && Math.abs(pz) < half ? inner(px, pz) : heightAt(px, pz); if (h != null) hid = Math.max(hid, h - (hy + (y + 20 - hy) * t)); }
-        const s = -d * 0.12 - rough * 2.6 - hid * 2.2 + Math.min(40, y - hy) * 0.5;
+        // Hang zum Skifahren: wie hoch steigt es im Umkreis an – sein Gebiet (RivalResort3D.js) braucht einen Berg, möglichst einen, der herüberschaut
+        let hang = 0; const hl = d || 1;
+        for (let q = 0; q < 12; q++) for (const r of [60, 105]) { const ux = Math.cos(q / 12 * 6.2832), uz = Math.sin(q / 12 * 6.2832), px = x + ux * r, pz = z + uz * r; if (Math.max(Math.abs(px), Math.abs(pz)) < half + 6) continue; const h = heightAt(px, pz); if (h != null && !water(px, pz, h)) hang = Math.max(hang, Math.min((h - y), r * 0.45) * (0.75 + 0.25 * (ux * (x - home.x) + uz * (z - home.z)) / hl)); }
+        const s = Math.min(34, hang) * 1.1 - d * 0.12 - rough * 2.6 - hid * 2.2 + Math.min(40, y - hy) * 0.5;
         if (s > bs) { bs = s; best = { x, y: y - Math.min(4, rough * 0.3), z, yaw: Math.atan2(home.x - x, home.z - z), hid, rough, d }; }
     }
     return best;

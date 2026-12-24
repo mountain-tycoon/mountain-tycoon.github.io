@@ -1952,7 +1952,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
                         more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
