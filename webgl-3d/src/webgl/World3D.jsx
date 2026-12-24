@@ -1,3 +1,5 @@
+import { RivalCard, DuelHud } from '../components/RivalPanel.jsx';
+import { RIVAL } from '../constants/rival.js';
 import { skiSoundWanted } from './SkiSound.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { buildLevelWorld } from '../engine/utils';
@@ -400,7 +402,8 @@ const RADIO_TEAMS = {
     anden:         { boss: 'Diego', rescue: 'Camila', piste: 'Mateo', tech: 'Pablo' },
     japan:         { boss: 'Kenji', rescue: 'Yuki', piste: 'Haru', tech: 'Aiko' }
 };
-const radioPerson = (level, who) => {
+const radioPerson = (level, who, face) => {
+    if (who === 'rival') return { name: RIVAL.name, icon: 'rival_' + (face || 'smug'), role: RIVAL.role };
     const id = RADIO_TEAMS[level?.id] ? level.id : 'mittelgebirge', team = RADIO_TEAMS[id], role = team[who] ? who : 'boss';
     return { name: team[role], icon: `radio_${id}_${role}`, role: RADIO_ROLES[role] };
 };
@@ -800,13 +803,13 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
         <>
             <div style={{ position: 'fixed', zIndex: 21, top: `calc(${compact ? 8 : 14}px + ${SAFE_T})`, left: `calc(${compact ? 8 : 14}px + ${SAFE_L})` }}>
                 <button onClick={onStop} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 6 }} title="Zurück zum Bauen (Esc)">
-                    <Ico name="back" size={12} /> Beenden
+                    <Ico name="back" size={12} /> {compact ? 'Ende' : 'Beenden'}
                 </button>
             </div>
             <div style={{ position: 'fixed', zIndex: 21, top: `calc(${compact ? 8 : 14}px + ${SAFE_T})`, right: `calc(${compact ? 8 : 14}px + ${SAFE_R})` }}>
                 {ski.cam && !ski.shooting && (
                     <button onClick={onCam} style={{ ...btn, marginRight: 6 }} title="Kameraperspektive wechseln (Taste C)">
-                        Kamera · {ski.cam}
+                        {compact ? 'Kamera' : `Kamera · ${ski.cam}`}
                     </button>
                 )}
                 <button onClick={() => music.setOn(!music.on())} style={{ ...btn, marginRight: 6, opacity: musicOn ? 1 : 0.6 }} title="Musik ein- oder ausschalten">
@@ -828,7 +831,7 @@ const SkiHud = ({ ski, touch, compact, onStop, onLift, onHut, onSound, onCam, on
                 </>
             )}
             {!ski.cabin && (
-                <div style={{ position: 'fixed', zIndex: 20, top: `calc(${compact ? (aim || showPulse || ski.flying || ski.driving || ski.powder > 0 ? 54 : 8) : 14}px + ${SAFE_T})`, left: 0, right: 0,
+                <div style={{ position: 'fixed', zIndex: 20, top: `calc(${compact ? 54 : 14}px + ${SAFE_T})`, left: 0, right: 0,
                               display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
                     {/* am Handy rutscht die breitere Anzeige (Puls, Scheiben) unter die beiden Knöpfe */}
                     <div style={{ ...chip, color: '#e8eef6', display: 'flex', alignItems: 'baseline', gap: 6 }}>
@@ -1246,6 +1249,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
     const radioAt = useRef(0);
+    const [rival, setRival] = useState(null);           // der Rivale: Zustand aus engine/rivalGame.js (`view`)
     const [toast, setToast] = useState('');
     // Funk, Teil zwei: ist länger nichts gemeldet worden, erinnert die Leitung an das nächste offene Ziel –
     // bevorzugt eines, das schon in Reichweite ist – und meldet sich, wenn eines geschafft ist.
@@ -1304,6 +1308,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnBuildHint?.((h) => setBuildHint(h || ''));
         api.setOnEvent?.((e) => setGameEvent(e));
         api.setOnComp?.((c) => setComp(c));
+        api.setOnRival?.((r) => setRival(r));
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
         api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c && c.i === 0 && c.tape) music.play(c.tape); });
@@ -1322,6 +1327,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 setWon(prev => {
                     if (!prev) { setTimeout(() => music.stinger('win'), 200); setTimeout(() => apiRef.current?.playCine?.('victory'), 1600); apiRef.current?.celebrate?.(); }
                     if (!prev && level?.story?.outro && !level.isSandbox) setTimeout(() => { radioAt.current = Date.now(); setRadioMsg({ tone: 'good', who: 'boss', text: level.story.outro }); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 16000); }, 22000);
+                    if (!prev && !level?.isSandbox) setTimeout(() => apiRef.current?.rivalLevelWon?.(), 40000);          // danach gibt der Rivale hier auf
                     if (!prev && level?.id && !level.isSandbox) {
                         const before = loadProgress().completed.length;
                         markLevelCompleted(level.id);
@@ -1946,16 +1952,21 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
                         more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
                         pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }
                             : compact ? { top: `calc(8px + ${SAFE_T})`, left: `calc(54px + ${SAFE_L})`, right: `calc(58px + ${SAFE_R})` }
                             : { top: 12, left: 120, right: 110 }}
-                        radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who), canJump: !!radioMsg.at && !skiing,
+                        radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who, radioMsg.face), canJump: !!radioMsg.at && !skiing,
                                             onJump: () => apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z),
-                                            onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />
+                                            onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />}
+            <RivalCard rival={rival} compact={compact} bottom={compact ? aboveBar : 24} onAnswer={(i) => apiRef.current?.rivalAnswer?.(i)}
+                       busy={!!pendingAct || !!active} onOpen={clearTool}
+                       hidden={skiing || picking || !!cine || (won && !wonDismissed) || (compact && (!!openCat || !!selInfo))} />
+            {skiing && ski.duel && <DuelHud duel={ski.duel} touch={touch} compact={compact} top={`calc(${compact ? 104 : 64}px + ${SAFE_T})`} bottom={`calc(14px + ${SAFE_B})`}
+                                            onAgain={() => apiRef.current?.rivalDuel?.(true)} onEnd={() => apiRef.current?.rivalDuelEnd?.()} onHome={stopSki} />}
             <div style={{ position: 'fixed', left: 0, right: 0, bottom: skiing ? `calc(96px + ${SAFE_B})` : compact ? aboveBar : 20, zIndex: 13, boxSizing: 'border-box',
                           padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})`,
                           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, pointerEvents: 'none' }}>

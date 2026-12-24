@@ -2024,3 +2024,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Nachleuchten über das ganze Bild verteilt. Jetzt `sUnit` und Abfragen vor dem Teilen (auch Felsprägung). Eigene Shader: nie `normalize` auf Ableitungen ohne Schutz.
   In Shader-Texten (Template-Strings) keine Backticks in Kommentaren.
 - Prüfen: `__mtCam.puffs()` (Zähler), `__mtCam.plume(0…1)` (feste Stärke, `null` = nach Wind), `breakLift()` für den Pannenrauch.
+
+## Der Rivale (24. Dez. 2026)
+- Wunsch des Nutzers: mehr Bindung an das Spiel; Tagesaufgaben, Serien und Währung überzeugten ihn nicht – gewählt hat er den Gegenspieler. Falk Protzmann, Gipfelgold AG,
+  baut in jedem Gebiet gegenüber sein goldenes Resort, zieht Gäste ab, stichelt und fordert zum Duell. Nur in der Kampagne (Sandbox: keine `RIVAL_STORY`).
+- `constants/rival.js` = Name, Begrüßung, Abgang je Level-Id (`RIVAL_STORY` – ein neues Level dort eintragen), Schluss in Hokkaidō fair oder hart (nach `ehre`), Sprüche (`TAUNT`).
+- `engine/rivalGame.js` (`createRival`) = ALLE Regeln, ohne three.js und React: Zugkraft gegen dein Angebot → `share`, Zustrom `guestF()` (0,7…1,4), neun Züge plus Duell, jeder mit
+  zwei bis drei Antworten und Folgen über Tage (`eff`). Frist 75 s; ruht bei Ereignis, Kamerafahrt, Lawine und beim Selbstfahren (`quiet`). Bei Ablauf gilt die letzte Antwort.
+  Ein neuer Zug = ein Eintrag; danach `node tools/rivaltest.mjs` (Spielverlauf, Antworten, Grenzen des Zustroms).
+- Szene (Block „DER RIVALE“): `env` verbindet die Regeln mit Geld, Ruf, Laune, Pisten, Pannen (`startBreakdown(L, 'rival')`); getaktet in `eventTick`. Spielstand: Feld `rival`. Die Bilanz über alle
+  Gebiete (`rec`) liegt je Konto in `localStorage['mt.rival…']` UND in jedem Stand (der mit dem größeren `n` gilt) – kein neuer Worker nötig.
+- Turm (`Rival3D.js`): steht im Umland (`rivalSpot`), wächst in vier Stufen mit seiner Zugkraft, Stufe 0 = dunkel, „zu verkaufen“. Ohne eigene Werbekampagne fliegt sein Banner.
+- Duell (`Duel3D.js`, `duelStep` in `SkiRun.js`): auf der längsten Piste, Start sofort, wer zuerst unten ist. Gäste sind solange keine Hindernisse. Er fährt nach Strecke, Gefälle und Kurven, sein Können
+  wächst je Gebiet (`skill()`); gemessen: sauberer Dauerschuss gewinnt mit 1,4…7 s, vorsichtig gefahren wird es knapp. Einsatz, Ruf und Zugkraft regelt `duelDone`.
+- HUD (`RivalPanel.jsx`): `RivalCard` (beim Bauen nur eine kleine Pille), `RivalInfo` (Punkt in der Insel), `DuelHud`. Sein Zug steht NUR auf der Karte, nicht zusätzlich im Funk.
+- Prüfen: `__mtCam.rival()`, `rivalTick(1)` in Schleife, `startDuel()`, `ski().__duel()`, `rivalTower()`.

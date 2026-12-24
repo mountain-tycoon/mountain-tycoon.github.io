@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { music } from '../webgl/Music.js';
 import { albumOf, coverURL } from '../webgl/Albums.js';
+import { RivalInfo } from './RivalPanel.jsx';
 
 // „Läuft gerade" als kleine Insel am oberen Rand: im Ruhezustand eine schmale schwarze Pille (Cover und tanzende
 // Balken), bei jedem neuen Titel klappt sie kurz auf (Titel, Interpret), angetippt zeigt sie die Bedienung
@@ -148,7 +149,7 @@ const grade = (x) => (x >= 75 ? '#4ade80' : x >= 55 ? '#a3e635' : x >= 35 ? '#fb
  * `stats` fehlt beim Selbstfahren – dann bleiben Ereignis, Funk und Musik.
  * `radio` = { msg, person: { name, role, icon }, canJump, onJump, onClose }, `event` = { name, goal, left }.
  */
-export function GameIsland({ pos, radio, event, comp, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
+export function GameIsland({ pos, radio, event, comp, rival, onDuel, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
     const Ico = icons;                                  // die Strichsymbole des HUD
     const { track: tr, mode, m } = useIsland();
     const [sel, setSel] = useState(null);
@@ -159,7 +160,7 @@ export function GameIsland({ pos, radio, event, comp, compact, stats, money, fmt
         const close = (e) => { if (!e.target.closest?.('.mt-island')) setSel(null); };
         window.addEventListener('pointerdown', close); return () => window.removeEventListener('pointerdown', close);
     }, [sel]);
-    const view = radio ? 'radio' : sel === 'more' && !more ? null : sel === 'event' && !event ? null : sel === 'comp' && !comp ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
+    const view = radio ? 'radio' : sel === 'more' && !more ? null : sel === 'event' && !event ? null : sel === 'comp' && !comp ? null : sel === 'rival' && !rival ? null : sel === 'money' || sel === 'crowd' || sel === 'weather' ? (stats ? sel : null) : sel || (mode === 'peek' ? 'peek' : null);
     const evT = event ? `${Math.floor(event.left / 60)}:${String(event.left % 60).padStart(2, '0')}` : '';
     const tone = radio ? (radio.msg.tone === 'warn' ? '#fcd34d' : radio.msg.tone === 'good' ? '#86efac' : '#9aa0a8') : '';
     const down = (e) => { if (!radio || e.target.closest('button')) return; drag.current = { x: e.clientX, id: e.pointerId, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ältere Browser */ } };
@@ -197,6 +198,12 @@ export function GameIsland({ pos, radio, event, comp, compact, stats, money, fmt
                             <Ico name="users" size={13} style={{ opacity: 0.8 }} /><span>{st.currentGuests ?? 0}</span>
                             <span style={{ width: 7, height: 7, borderRadius: 4, background: grade(mood) }} />
                             {alerts > 0 && <span style={{ background: '#f87171', color: '#000', borderRadius: 999, fontSize: 10.5, fontWeight: 800, padding: '1px 6px' }}>{alerts}</span>}
+                        </Seg>
+                    )}
+                    {rival && (
+                        <Seg k="rival" view={view} pick={pick} title="Dein Rivale: dein Anteil an den Gästen im Tal">
+                            <img src={`${import.meta.env.BASE_URL || '/'}icons/rival_${rival.gone || rival.share > 60 ? 'angry' : 'smug'}.png`} alt="Rivale" width={20} height={20} style={{ borderRadius: 6, display: 'block', boxShadow: compact && !rival.gone ? `0 0 0 2px ${rival.share >= 50 ? '#7dd3fc' : '#fca5a5'}` : 'none' }} />
+                            {!rival.gone && !compact && <span style={{ color: rival.share >= 50 ? '#7dd3fc' : '#fca5a5' }}>{rival.share} %</span>}
                         </Seg>
                     )}
                     {stats && (
@@ -335,6 +342,7 @@ export function GameIsland({ pos, radio, event, comp, compact, stats, money, fmt
                                 ))}
                             </>
                         )}
+                        {view === 'rival' && <RivalInfo rival={rival} onDuel={() => { setSel(null); onDuel(); }} />}
                         {view === 'event' && (
                             <>
                                 <Head>Ereignis</Head>

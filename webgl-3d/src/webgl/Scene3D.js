@@ -20,6 +20,9 @@ import { makeClouds, makeSkyDome, makeMoon, makeCloudLayer, makeLightShafts } fr
 import { SunRaysPass } from './SunRays.js';
 import { planVillageAccess, findPath, smoothPath } from './AccessPlanner.js';
 import { createSkiRun } from './SkiRun.js';
+import { createRival } from '../engine/rivalGame.js';
+import { makeRivalTower, rivalSpot } from './Rival3D.js';
+import { RIVAL_STORY } from '../constants/rival.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
@@ -1674,6 +1677,60 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const fade = Math.min(1, eco.ad.daysLeft / 8);
         return 1 + pk.boost * (0.55 + 0.45 * fade);
     };
+    // ===== DER RIVALE =====
+    // Falk Protzmann (Regeln in engine/rivalGame.js, Texte in constants/rival.js, Turm in Rival3D.js, Duell in Duel3D.js + SkiRun.js).
+    // Er zieht Gäste ab (`guestF` im Zustrom), macht Züge, auf die der Spieler im HUD antwortet, und fährt gegen ihn. Nur in der Kampagne.
+    const RIV_KEY = (() => { try { const u = localStorage.getItem('mt.user'); return u ? 'mt.rival:' + u : 'mt.rival'; } catch { return 'mt.rival'; } })();
+    let onRival = null, rivShown = '', rivTower = null, rivTried = false;
+    const rivalGame = createRival({
+        levelId: level && !level.isSandbox ? level.id : '', idx: Number.isFinite(level?.index) ? level.index : 0, last: level?.id === 'japan',
+        rec: (() => { try { return JSON.parse(localStorage.getItem(RIV_KEY) || 'null'); } catch { return null; } })(),
+        env: {
+            money: () => money, pay: (n) => { money += n; if (onMoney) onMoney(money); },
+            attract: () => sim.attract || 0, reput: () => sim.reput || 0, laune: () => sim.satisfaction,
+            addReput: (d) => { sim.reput = Math.max(0, Math.min(1, (sim.reput || 0) + d)); },
+            addMood: (d) => { sim.satisfaction = Math.max(20, Math.min(100, sim.satisfaction + d)); },
+            addGroom: (d) => { for (const bed of pisteBeds) if (bed.groom && !bed.noWear) for (let k = 0; k < bed.groom.length; k++) bed.groom[k] = Math.max(0, Math.min(1, bed.groom[k] + d)); },
+            breakLift: () => { if (breakdown) return ''; const l = guestRoutes.filter(r => r.kind === 'lift' && r.model && !r.broken); const L = l[Math.floor(Math.random() * l.length)]; if (!L) return ''; startBreakdown(L, 'rival'); return L.name || 'Bahn'; },
+            running: () => sim.active >= 8 && guestRoutes.some(r => r.kind === 'lift') && guestRoutes.some(r => r.kind === 'piste'),
+            canDuel: () => !!duelRoute(),
+            say: (tone, text, face) => { radio.wait = Math.max(radio.wait, 16); if (onRadio) onRadio({ id: 'rival', tone, text, who: 'rival', face }); },
+            changed: () => { rivalTell(); try { localStorage.setItem(RIV_KEY, JSON.stringify(rivalGame.rec)); } catch { /* privater Modus */ } if (onSaveChange && !replaying) onSaveChange(); }
+        }
+    });
+    const rivalTell = () => { if (!onRival) return; const w = rivalGame.view(), k = JSON.stringify(w); if (k !== rivShown) { rivShown = k; onRival(w); } };
+    /** Die längste Piste (ohne Rodelbahnen) als Duellstrecke, höchstens rund 360 Einheiten; `null` = keine lang genug. */
+    function duelRoute() {
+        let best = null, bl = 34;
+        for (const r of guestRoutes) if (r.kind === 'piste' && !r.rodel && r.path && r.path.length > 12) { let n = 0; for (let i = 1; i < r.path.length; i++) n += Math.hypot(r.path[i].gx - r.path[i - 1].gx, r.path[i].gy - r.path[i - 1].gy); if (n * tile > bl) { bl = n * tile; best = r; } }
+        return best;
+    }
+    function startDuel(stake) {
+        const r = duelRoute(); if (!r) return false;
+        const pts = []; let n = 0;
+        for (let i = 1; i < r.path.length - 1 && n < 360; i++) { const p = worldPosSmooth(r.path[i].gx, r.path[i].gy), a = pts[pts.length - 1]; if (a) n += Math.hypot(p.x - a.x, p.z - a.z); pts.push({ x: p.x, z: p.z }); }
+        if (!skiRun.active()) {
+            clearTools(); let why = 'x';
+            for (let i = 4; i < Math.min(pts.length - 4, 26) && why; i += 3) why = skiRun.start(pts[i].x, pts[i].z, { th: Math.atan2(pts[i + 2].x - pts[i].x, pts[i + 2].z - pts[i].z), drop: 0.05 });
+            if (why) return false;
+            skiPick = false; orbit.setEnabled(false);
+        }
+        const ok = skiRun.startDuel({ pts, stake, skill: rivalGame.skill(), name: r.name || 'Deine längste Piste' });
+        if (!ok) stopSki();
+        return ok;
+    }
+    function rivalTick(dt) {
+        rivalGame.tick(dt, { day: sim.dayNo || 0, quiet: !!ev || !!cine || !!avalanche || replaying || !!(skiRun && skiRun.active()) });
+        if (rivalGame.state.met && !rivTried && surround) {
+            rivTried = true;
+            const v = villages.find(q => q.main) || villages[0], hw = v ? worldPosSmooth(v.gx, v.gy) : { x: 0, z: 0 }, O = world.outer;
+            const wet = (x, z) => { if (!O || !O.landcover) return false; const n = O.gridSize || Math.round(Math.sqrt(O.landcover.length)), gx = Math.round((x + half) / tile + (O.offset || 0)), gy = Math.round((z + half) / tile + (O.offset || 0)); return gx >= 0 && gy >= 0 && gx < n && gy < n && O.landcover[gy * n + gx] === 2; };
+            const at = rivalSpot({ half, heightAt: surround.userData.heightAt, inner: surfaceAt, home: hw, water: wet });
+            if (at) { rivTower = makeRivalTower(RIVAL_STORY[level.id].resort); rivTower.position.set(at.x, at.y, at.z); rivTower.rotation.y = at.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = at; scene.add(rivTower); nightLit.push(rivTower); }
+        }
+        if (rivTower) rivTower.userData.setStage(rivalGame.stage());
+        rivalTell();
+    }
     // ===== ANGEBOT UND NACHFRAGE =====
     // Was ein Skipass wert ist, hängt am Gebiet: `fairPass()` wächst mit Angebot und Pistenzustand (72…136 % des
     // Grundpreises). Die Nachfrage folgt dem Verhältnis Preis / angemessener Preis als steile S-Kurve: bis etwa zum
@@ -2202,7 +2259,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // harte Grenze: ohne Lifte und Betten nützt die beste Kampagne nichts.
         // (Ferienansturm: ein laufendes Ereignis hebt Zustrom und Obergrenze)
         const targetActive = hasCore
-            ? Math.min(capacity * eventBoost, attract * 3 * passArrive() * adBoost() * reputF * eventBoost) : 0;
+            ? Math.min(capacity * eventBoost, attract * 3 * passArrive() * adBoost() * reputF * eventBoost) * rivalGame.guestF() : 0;
         // Gäste kommen/gehen (glatt annähern)
         const prev = sim.active;
         sim.active += (targetActive - sim.active) * Math.min(1, dt * 0.25);
@@ -2210,7 +2267,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Neu angekommene zahlen Skipass (einmalig)
         const arrived = Math.max(0, sim.active - prev);
         if (arrived > 0.01) {
-            const rev = arrived * skiPassPrice() * passBuyShare() * Math.min(2.0, 1 + totalHotels() * 0.12);
+            const rev = arrived * skiPassPrice() * rivalGame.passF() * passBuyShare() * Math.min(2.0, 1 + totalHotels() * 0.12);
             sim.revenue += rev; sim.dayRevenue += rev; money += rev; sim.served += arrived;
             if (onMoney) onMoney(money);
         }
@@ -2296,7 +2353,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Verschleiß bewusst TRÄGE: eine frisch gewalzte Piste soll lange gut
         // aussehen und erst gegen Nachmittag zerfahren wirken. Die Testwerte
         // von vorher waren rund viermal so schnell.
-        const bedWear = dt * (0.0006 + Math.min(0.0045, sim.active * 0.00009));    // Nov. 2026 nochmals halbiert: der Zustand fiel schneller, als die Raupen walzen konnten
+        const bedWear = rivalGame.wearF() * dt * (0.0006 + Math.min(0.0045, sim.active * 0.00009));    // Nov. 2026 nochmals halbiert: der Zustand fiel schneller, als die Raupen walzen konnten
         let bedSum = 0, bedN = 0;
         for (const bed of pisteBeds) {
             if (!bed.groom || bed.noWear) continue;      // Loipen verspuren nicht (keine Raupe fährt sie ab)
@@ -5400,7 +5457,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         L.broken = true;
         breakdown = { L, smoke, t: 0, phase: 'wait', from: null, veh: null, fixT: 0 };
         sim.breakdowns = (sim.breakdowns || 0) + 1;
-        if (cause === 'avalanche') breakSay('warn', built.workshop > 0 ? `Die Lawine hat die ${L.name || 'Bahn'} erwischt, sie steht! Ich fahre mit dem Skidoo hin.` : `Die Lawine hat die ${L.name || 'Bahn'} erwischt, sie steht! Ohne eigene Werkstatt dauert die Reparatur – und kostet ${BREAK.extCost.toLocaleString('de-DE')} €.`);
+        if (cause === 'rival') { /* Protzmann war's: die Karte des Rivalen sagt schon Bescheid */ }
+        else if (cause === 'avalanche') breakSay('warn', built.workshop > 0 ? `Die Lawine hat die ${L.name || 'Bahn'} erwischt, sie steht! Ich fahre mit dem Skidoo hin.` : `Die Lawine hat die ${L.name || 'Bahn'} erwischt, sie steht! Ohne eigene Werkstatt dauert die Reparatur – und kostet ${BREAK.extCost.toLocaleString('de-DE')} €.`);
         else if (built.workshop > 0) breakSay('warn', `Die ${L.name || 'Bahn'} steht, an der Talstation raucht der Antrieb! Ich bin mit dem Skidoo unterwegs.`);
         else breakSay('warn', `Die ${L.name || 'Bahn'} steht, an der Talstation raucht der Antrieb! Ohne eigene Werkstatt muss der Kundendienst aus dem Tal kommen – das dauert und kostet ${BREAK.extCost.toLocaleString('de-DE')} €.`);
     };
@@ -5771,7 +5829,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             heliSki.update(t, dt, heliState);
         }
         const v = villages.find(q => q.main) || villages[0];
-        airState.adText = eco.ad && eco.ad.daysLeft > 0 ? `SKI ${(v && v.name) || 'ALPIN'} – JETZT!`.toUpperCase() : '';
+        airState.adText = eco.ad && eco.ad.daysLeft > 0 ? `SKI ${(v && v.name) || 'ALPIN'} – JETZT!`.toUpperCase() : rivalGame.plane();
         airState.launches = placedBuildings.filter(b => b.type === 'paraglide').map(b => ({ x: b.rec.x, z: b.rec.z }));
         if (v) { const wp = worldPosSmooth(v.gx, v.gy); airState.land.x = wp.x; airState.land.z = wp.z; }
         airState.day = dayNow > 0.45; airState.guests = sim.active; airState.storm = (weather.fall || 0) > 0.6;
@@ -6109,7 +6167,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     }
     function eventTick(dt) {
         if (replaying) return;
-        compTick();
+        compTick(); rivalTick(dt);
         if (ev) {
             ev.left -= dt;
             if (ev.def.tick) ev.def.tick(dt);
@@ -6121,6 +6179,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         evWait -= dt;
         if (evWait > 0) return;
+        if (rivalGame.ask) { evWait = 8; return; }                 // erst die Antwort an den Rivalen, dann das nächste Ereignis
         const lifts = guestRoutes.some(r => r.kind === 'lift'), pistes = guestRoutes.some(r => r.kind === 'piste');
         if (!lifts || !pistes || sim.active < 15) { evWait = 30; return; }      // erst wenn das Gebiet läuft
         const keys = Object.keys(EVENTS).filter(k => k !== lastEvent && (!EVENTS[k].ok || EVENTS[k].ok()));
@@ -8206,6 +8265,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             perf: () => PERF, treeFx: setTreeFx, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
+            rival: () => rivalGame, rivalTower: () => rivTower, rivalTick: (dt) => rivalTick(dt), startDuel: (n = 1000) => startDuel(n),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
             walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaSearch: () => avaSearch, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
@@ -8270,6 +8330,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (guardsDirty > 0 && !replaying && (guardsDirty -= dt) <= 0) { guardsDirty = 0; rebuildGuards(); }
         updateAir(t, dt);
         updateShow(dt);
+        if (rivTower) rivTower.userData.update(t);
         if (cine) cineStep(dt); else if (!(skiRun && skiRun.active())) orbit.step();     // Kamerafahrt bzw. laufender Kameraflug
         updateFog();           // Dunst an Kartengröße und Zoom anpassen
         updateConstructions(dt);
@@ -12186,6 +12247,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             else if (disc === 'jump') compJoin(r.m >= r.k * 1.08 ? 3 : r.m >= r.k ? 2 : r.m >= r.k * 0.88 ? 1 : 0);
             else compJoin(r.rank || 0);
         },
+        /** Duell mit dem Rivalen entschieden: Einsatz, Ruf und Zugkraft; liefert seinen Spruch. */
+        duelDone: (r) => { if (r.won) { sim.satisfaction = Math.min(100, sim.satisfaction + 3); show.party = true; } return rivalGame.duelDone(r); },
         wind: () => wind,
         powder: () => weather.powder ?? 0.45,
         // Pistenraupe zum Selbstfahren: die größte Klasse, für die eine Garage steht
@@ -12460,6 +12523,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             v: 1, st: START_EMPTY ? 1 : 0, land: 3, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
             money: Math.round(money), played: Math.round(playSeconds),
             sim: simOut,
+            rival: rivalGame.save(),
             eco: { skiPass: eco.skiPass, ad: { id: eco.ad.id, daysLeft: eco.ad.daysLeft } },
             lots: parkingLots.filter(l => l.price != null).map(l => ({ x: +l.gx.toFixed(1), y: +l.gy.toFixed(1), p: l.price })),
             // Kurzfassung für die Anzeige im Menü: was der Spieler selbst gebaut hat
@@ -12570,6 +12634,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         money = Number.isFinite(data.money) ? data.money : ((level && level.startingMoney) || 2000000);
         playSeconds = Number.isFinite(data.played) ? data.played : 0;
         for (const k of SIM_KEYS) if (data.sim && Number.isFinite(data.sim[k])) sim[k] = data.sim[k];
+        rivalGame.load(data.rival);
         if (data.eco) {
             eco.skiPass = Number.isFinite(data.eco.skiPass) ? data.eco.skiPass : null;
             const ad = data.eco.ad;
@@ -12654,6 +12719,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         celebrate(){ show.party = true; },
         setOnEvent(cb){ onEvent = cb; },
         setOnComp(cb){ onComp = cb; compShown = ''; },
+        // ----- Der Rivale: Anzeige, Antwort auf seinen Zug, Herausforderung, Duell -----
+        setOnRival(cb){ onRival = cb; rivShown = ''; },
+        rivalAnswer(i) { const r = rivalGame.answer(i); if (r && r.duel && !startDuel(r.duel.stake)) { rivalGame.duelOff(); if (onToast) onToast('Am Start ist kein Platz für zwei – das Duell fällt aus.'); } return r; },
+        rivalDuel(again) { const c = rivalGame.challenge(!!again); if (!c) return false; return startDuel(c.stake); },
+        rivalDuelEnd(){ return skiRun.endDuel(); },
+        rivalLevelWon(){ return rivalGame.levelWon(); },
         // Bildqualität: fix = -1 regelt sich selbst, sonst feste Stufe 0…Q_MAX.
         /** Stimmung für die Musik: Tageslicht 0…1 und Schneefall 0…1. */
         getMood(){ return { day: dayNow, fall: weather.fall || 0 }; },

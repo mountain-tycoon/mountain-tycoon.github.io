@@ -8,6 +8,8 @@
 // Tempo, Kurvenradius und Bremsweg hier ausgerichtet.
 // ============================================================
 import * as THREE from 'three';
+import { makeDuelTrack, createDuelRival } from './Duel3D.js';
+import { TAUNT } from '../constants/rival.js';
 import { HILL, inrunY, inrunSlope, landY, jumpMeters } from './SkiJump3D.js';
 import { makePlayerSkier, PLAYER_SCALE } from './SkiFigure.js';
 import { selectionKey, composeOutfit, getSkiType, getWax, addWaxWear } from './SkiOutfits.js';
@@ -473,7 +475,7 @@ export function createSkiRun(deps) {
             + (best === undefined ? '' : isBest ? ' · neue Bestzeit!' : ` · Bestzeit ${fmtS(best)}`), 5.5);
         sound.thump(rank ? 0.3 : 0.5);
         // auch wer ohne Starthaus in die Strecke gefahren ist, schwingt im Ziel ab und bekommt die Ergebnistafel
-        if (!comp && curRun && curRun.course) comp = { q: curRun, ph: 'run', t: 9, n: 0, label: curRun.label || 'Rennen', react: 0, res: null, wait: false };
+        if (!comp && !duel && curRun && curRun.course) comp = { q: curRun, ph: 'run', t: 9, n: 0, label: curRun.label || 'Rennen', react: 0, res: null, wait: false };
         if (comp && comp.ph === 'run') {
             // Platzierung im Feld: 29 andere, die Schnellsten knapp unter der Goldzeit, die Letzten gut 70 % darüber
             let F = fields.get(R.key);
@@ -491,6 +493,63 @@ export function createSkiRun(deps) {
             comp.ph = 'brake'; comp.t = 0; emitT = 0;
         }
         race = null; if (ghostMesh) ghostMesh.visible = false;
+    };
+    // ---------- DUELL gegen den Rivalen: Startuhr, Fahrt die eigene Piste hinunter, Ergebnis ----------
+    // Phasen `count` → `ready` → `run` → `brake` → `show`. Strecke und Gegner stehen in Duel3D.js, Einsatz und Folgen in der Szene.
+    let duel = null;
+    const DUEL_S0 = 6, DUEL_END = 3, DUEL_OFF = 16;
+    const rnd1 = (a) => a[Math.floor(Math.random() * a.length)];
+    const endDuel = () => { if (!duel) return; duel.riv.dispose(); duel = null; emitT = 0; };
+    const beginDuel = (o) => {
+        const track = makeDuelTrack(o.pts, surfaceAt);
+        let s0 = DUEL_S0; const q = {};
+        for (; s0 < Math.min(26, track.len * 0.3); s0 += 3) { track.at(s0, q); if (!blockedAt(q.x - Math.cos(q.ang) * 1.3, q.z + Math.sin(q.ang) * 1.3)) break; }
+        track.at(s0, q);
+        endDuel(); comp = null; race = null;
+        sport = 'alpin'; sportT = 0; dress(sport); mesh.userData.setCarry(false);
+        place(q.x - Math.cos(q.ang) * 1.3, q.z + Math.sin(q.ang) * 1.3, q.ang); crashT = 0; jump = null; kickS = 0; striding = false; skating = false; autoSk = false;
+        duel = { ...o, track, s0, s: s0, d: 0, riv: createDuelRival({ scene, surfaceAt, track, skill: o.skill, scale: PLAYER_SCALE, s0, side: 1 }), ph: 'count', t: 0, n: 0, rt: 0, off: 0, ahead: 0, sayT: 3, wait: true, res: null, taunt: rnd1(TAUNT.start) };
+        hintT = 0; emitT = 0; trGap = true;
+        return true;
+    };
+    const duelEnd = (won) => {
+        const d = duel, R = d.riv.state, left = Math.max(0, d.track.len - DUEL_END - (won ? R.s : d.s));
+        const gap = clamp(left / Math.max(9, won ? R.v : v), 0.05, 9.9);             // Abstand im Ziel, geschätzt aus dem Weg, der dem Zweiten noch fehlt
+        const line = deps.duelDone ? deps.duelDone({ won, gap, stake: d.stake }) : '';
+        d.res = { won, t: d.rt, gap, line, stake: d.stake, quit: !!d.quit }; d.riv.cheer(!won); d.ph = 'brake'; d.t = 0; emitT = 0;
+        if (won) score += 300;
+        sound.thump(won ? 0.3 : 0.6);
+    };
+    /** Je Bild vor dem Fahren; gibt die Eingabe zurück, die das Fahrmodell bekommt. */
+    const duelStep = (dt, inp) => {
+        const d = duel; d.t += dt;
+        if (d.ph === 'count') {
+            const n = d.t < 1 ? 0 : 3 - Math.floor(d.t - 1);
+            if (n !== d.n && n > 0) { d.n = n; sound.beep(800, 0.13); emitT = 0; }
+            d.riv.step(dt, d.s, false); v = 0;
+            if (d.t >= 4) { d.ph = 'ready'; d.t = 0; d.n = 0; d.wait = !!inp.tuck; sound.beep(1200, 0.6); emitT = 0; }
+            return NO_IN;
+        }
+        if (d.ph === 'ready' || d.ph === 'run') {
+            d.rt += dt; d.riv.step(dt, d.s, true);
+            if (d.ph === 'ready') {
+                if (!inp.tuck) d.wait = false;
+                if (!inp.tuck || (d.wait && d.t < 0.4)) { v = 0; if (d.riv.state.done) { d.quit = true; duelEnd(false); } return NO_IN; }
+                d.ph = 'run'; d.t = 0; kickS = 1; v = 2.6; emitT = 0; sound.thump(0.3);
+            }
+            const q = d.track.locate(pos.x, pos.z, d.s); d.s = Math.max(d.s, q.s); d.d = q.d;
+            const ah = d.s - d.riv.state.s; d.sayT -= dt;
+            if (d.sayT <= 0 && Math.abs(ah) > 1.5 && Math.sign(ah) !== d.ahead) { if (d.ahead) { say('Protzmann: „' + rnd1(ah > 0 ? TAUNT.passed : TAUNT.pass) + '“', 2.6); d.sayT = 5; } d.ahead = Math.sign(ah); }
+            // weit neben der Piste: erst Hinweis, dann verloren
+            d.off = q.d > DUEL_OFF ? d.off + dt : 0;
+            if (d.off > 0 && d.off - dt <= 0) say('Zurück auf die Piste, sonst gehört das Duell ihm!', 3);
+            if (d.off > 7) { d.quit = true; duelEnd(false); return NO_IN; }
+            if (d.s >= d.track.len - DUEL_END) duelEnd(true); else if (d.riv.state.done) { d.beat = d.beat || d.rt; if (d.rt - d.beat > 0.05) duelEnd(false); }
+            return inp;
+        }
+        d.riv.step(dt, d.s, true);
+        if (d.ph === 'brake') { if (d.t > 1.2 && (v < 0.6 || d.t > 5)) { d.ph = 'show'; d.t = 0; emitT = 0; } return { ...NO_IN, brake: v > 0.4 }; }
+        return { ...NO_IN };
     };
     // ---------- WERTUNGSLAUF: Starthaus, Countdown, Stockschub, Abbremsen, Kamerakreis mit Ergebnis ----------
     // Erfundene Namen für das Feld (keine echten Rennläufer)
@@ -692,25 +751,27 @@ export function createSkiRun(deps) {
             cabin: !!(ride && ride.inside),
             look: !!(ride && ride.car),
             waiting: !!(ride && ride.car === null && ride.model),
-            lift: !ride && !rest && offer ? liftLabel(offer) : null,
-            hut: !ride && !rest && hutOffer ? hutOffer.name : null,
+            lift: !duel && !ride && !rest && offer ? liftLabel(offer) : null,
+            hut: !duel && !ride && !rest && hutOffer ? hutOffer.name : null,
             resting: rest ? rest.name : null,
             pulse: Math.round(pulse),
             nordic: nordic && !ride && !rest,
             ice: ice && !ride && !rest,
             power: autoSk && !ride && !rest ? power : null,
             spent,
-            launch: !ride && !rest && !shoot && !glide && !hill && !!launchOffer,
-            hillOffer: !ride && !rest && !shoot && !glide && !hill && !drive && !!jumpOffer,
+            launch: !duel && !ride && !rest && !shoot && !glide && !hill && !!launchOffer,
+            hillOffer: !duel && !ride && !rest && !shoot && !glide && !hill && !drive && !!jumpOffer,
             jumping: hill ? { ph: hill.ph, best: jumpBest } : null,
-            raceOffer: !comp && !race && !ride && !rest && !shoot && !glide && !hill && !drive ? (curRun && curRun.course ? curRun.label : nearStart()) : null,
+            duel: duel ? { ph: duel.ph, n: duel.n, name: duel.name, stake: duel.stake, taunt: duel.taunt, me: clamp((duel.s - duel.s0) / (duel.track.len - DUEL_END - duel.s0), 0, 1), him: clamp((duel.riv.state.s - duel.s0) / (duel.track.len - DUEL_END - duel.s0), 0, 1),
+                gap: Math.round((duel.s - duel.riv.state.s) * M_U), t: duel.rt, res: duel.ph === 'show' ? duel.res : null } : null,
+            raceOffer: !duel && !comp && !race && !ride && !rest && !shoot && !glide && !hill && !drive ? (curRun && curRun.course ? curRun.label : nearStart()) : null,
             comp: comp ? { ph: comp.ph, n: comp.n, label: comp.label, res: comp.ph === 'show' ? comp.res : null, more: comp.t > 1.2,
                 clip: comp.ph === 'replay' && comp.rp && comp.rp.i >= 0 && comp.rp.clips[comp.rp.i] ? { i: comp.rp.i + 1, of: comp.rp.clips.length, txt: comp.rp.clips[comp.rp.i].txt } : null } : null,
             flying: glide ? { alt: Math.max(0, Math.round(glide.alt * 3.3)),
                 wind: glide.wind ? { kmh: Math.round(glide.wind.ws * KMH), gust: glide.wind.gust,
                     from: Math.abs(glide.wind.tail) > Math.abs(glide.wind.side) ? (glide.wind.tail > 0 ? 'Rückenwind' : 'Gegenwind') : (glide.wind.side > 0 ? 'Wind von links' : 'Wind von rechts') } : null } : null,
             powder: !ride && !rest && !shoot && !glide && !drive && deepS > 0.15 ? Math.round(deepS * 12) * 5 : 0,
-            cat: !ride && !rest && !shoot && !glide && !drive && catOffer ? catOffer.kind : null,
+            cat: !duel && !ride && !rest && !shoot && !glide && !drive && catOffer ? catOffer.kind : null,
             driving: drive ? drive.name : null,
             tour: drive && drive.kind === 'tour' ? { i: Math.min(drive.wi || 0, (drive.wps || []).length), n: (drive.wps || []).length, rounds: drive.rounds || 0, guide: drive.guide } : null,
             heli: drive && isHeli(drive.kind) ? { alt: Math.round(drive.alt * 3.3), low: drive.alt < HELI.pickAlt } : null,
@@ -718,8 +779,8 @@ export function createSkiRun(deps) {
             catCtl: drive && drive.kind === 'cat' ? { blade: drive.blade !== false, tiller: drive.tiller !== false, lights: !!drive.lights } : null,
             lvs: lvs && !drive && !ride ? { m: lvs.m, arrow: lvs.arrow, dig: lvs.dig > 0 ? Math.min(99, Math.round(lvs.dig * 100)) : 0 } : null,
             rescue: drive && isResc(drive.kind) ? { waiting: (drive.list || []).length, carry: !!drive.carry, care: !!drive.care, saved: drive.saved, guide: drive.guide } : null,
-            range: !ride && !rest && !shoot && !!rangeOffer && !bia,
-            biaOffer: !ride && !rest && !shoot && !drive && !glide && !bia && !!rangeOffer && !!rangeOffer.bia,
+            range: !duel && !ride && !rest && !shoot && !!rangeOffer && !bia,
+            biaOffer: !duel && !ride && !rest && !shoot && !drive && !glide && !bia && !!rangeOffer && !!rangeOffer.bia,
             bia: bia ? { ph: bia.ph, lap: bia.lap, laps: BIA_LAPS, pens: bia.pens, miss: bia.miss } : null,
             shooting: shoot ? { left: shoot.shots, hits: shoot.hits, done: shoot.done > 0, ring: shoot.ring / (camera.fov * Math.PI / 180), marks: shoot.sh.targets.map(m => !!m.userData.hit) } : null,
             timer: race ? fmtS(race.t + race.pen) : bia ? fmtS(bia.t) : null,
@@ -1152,7 +1213,7 @@ export function createSkiRun(deps) {
             }
         }
         // Baum oder Liftstütze: mit wenig Tempo gleitet man daran ab, mit viel gibt es einen Sturz
-        const hit = !board && deps.solidHit ? deps.solidHit(nx, nz, 0.24, false, v < 1.6) : null;   // im Schritttempo schiebt man sich an Leuten vorbei
+        const hit = !board && deps.solidHit ? deps.solidHit(nx, nz, 0.24, false, v < 1.6 || !!duel) : null;   // im Schritttempo schiebt man sich an Leuten vorbei
         if (hit) {
             const into = -(dx * hit.nx + dz * hit.nz) * v;                // Tempo auf das Hindernis zu
             nx += hit.nx * hit.depth; nz += hit.nz * hit.depth;           // herausschieben
@@ -1227,7 +1288,7 @@ export function createSkiRun(deps) {
         const q = runAt(pos.x, pos.z, !!(race || comp), race ? race.key : comp ? comp.q.rn : null);
         curRun = q;
         if (q && q.type === 'racecourse') {
-            if (!race && !comp && q.along < -q.hl + 3 && v > 2) {
+            if (!race && !comp && !duel && q.along < -q.hl + 3 && v > 2) {
                 beginRace(q);
                 say(race.gates.length ? `${q.label || 'Riesentorlauf'} – ${race.gates.length} Tore, außen herum · die Zeit läuft` : 'Riesentorlauf – die Zeit läuft', 3);
                 sound.thump(0.25);
@@ -2502,7 +2563,8 @@ export function createSkiRun(deps) {
         /** Beenden; liefert den Ort, an dem die Fahrt endete (für die Übersichtskamera). */
         stop() {
             if (!on) return null;
-            comp = null; kickS = 0;
+            if (duel && duel.ph !== 'brake' && duel.ph !== 'show') { duel.quit = true; duelEnd(false); }      // wer mittendrin aufhört, hat verloren
+            endDuel(); comp = null; kickS = 0;
             endShoot();
             if (drive) {
                 dropCarry(drive);
@@ -2644,9 +2706,13 @@ export function createSkiRun(deps) {
             emitT = 0;
             return true;
         },
+        /** Duell: `o` = { pts, skill, stake, name }. */
+        startDuel(o) { if (!on || ride || rest || shoot || glide || hill || drive) return false; if (tumble.active) return false; return beginDuel(o); },
+        endDuel() { if (duel && duel.ph === 'show') { endDuel(); return true; } return false; },
+        __duel: () => duel && { ph: duel.ph, s: duel.s, len: duel.track.len, rs: duel.riv.state.s, rv: duel.riv.state.v, v, d: duel.d, t: duel.rt, res: duel.res, fig: duel.riv.fig, at: (s) => duel.track.at(s) },
         /** Wertungslauf: auf einer Wettkampfstrecke ins Starthaus (auch „noch einmal“ aus dem Ergebnis). */
         startRace() {
-            if (!on || ride || rest || shoot || glide || hill || drive || tumble.active) return false;
+            if (!on || duel || ride || rest || shoot || glide || hill || drive || tumble.active) return false;
             if (comp) return comp.ph === 'show' ? beginComp(comp.q) : false;
             return beginComp(runAt(pos.x, pos.z, true));
         },
@@ -2697,7 +2763,8 @@ export function createSkiRun(deps) {
             else if (drive) (isHeli(drive.kind) ? stepHeli : drive.kind === 'car' ? stepCar : stepCat)(dt, readInput(), t);
             else if (glide) stepGlide(dt, readInput());
             else if (hill) stepHill(dt, readInput());
-            else if (ride) stepRide(dt); else s = stepSki(dt, comp ? compStep(dt, readInput()) : readInput());
+            else if (ride) stepRide(dt); else s = stepSki(dt, duel ? duelStep(dt, readInput()) : comp ? compStep(dt, readInput()) : readInput());
+            if (duel && (rest || shoot || drive || glide || hill || ride)) endDuel();
             if (comp && (rest || shoot || drive || glide || hill || ride)) comp = null;
             if (wrecks.length) stepWrecks(dt);
             const inM = drive ? readInput() : null;

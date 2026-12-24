@@ -71,8 +71,9 @@ const makePilot = (color) => {
 
 export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) {
     // ---------- Werbeflugzeug ----------
-    let plane = null, planeText = '', planeWait = 25 + Math.random() * 30, leg = null;
+    let plane = null, lastAd = '', planeText = '', planeWait = 25 + Math.random() * 30, leg = null;
     const stepPlane = (t, dt, st) => {
+        if (st.adText !== lastAd) { lastAd = st.adText; if (lastAd) planeWait = Math.min(planeWait, 3); }       // neue Werbung fliegt gleich los
         if (!st.adText) { if (plane && !leg) { scene.remove(plane); plane.userData.dispose(); plane = null; } if (!leg) return; }
         if (!leg) {
             planeWait -= dt;

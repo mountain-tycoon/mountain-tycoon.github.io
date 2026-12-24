@@ -1,0 +1,191 @@
+// Der Rivale als Gegenspieler – reine Regeln ohne Grafik, damit `tools/rivaltest.mjs` sie im Schnelldurchlauf prüfen kann.
+// Ablauf: sobald dein Betrieb läuft, meldet er sich per Funk, fordert dich zum ersten Duell und macht danach alle paar
+// Minuten einen Zug. Auf jeden Zug antwortest du mit einer von zwei oder drei Möglichkeiten (Frist `ASK_SECS`, sonst gilt
+// die letzte – die bequemste und meist schlechteste). `pow` ist die Zugkraft seines Resorts (0…100); aus ihr und deinem
+// Angebot ergibt sich dein Anteil an den Gästen im Tal (`share`), und der hebt oder senkt deinen Zustrom (`guestF`).
+import { RIVAL_STORY, RIVAL_END, TAUNT } from '../constants/rival.js';
+
+export const ASK_SECS = 75;
+const FIRST_ASK = 55, GAP = [105, 165], DUEL_COOL = 120, GONE_AT = 8;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const eur = (n) => Math.round(n).toLocaleString('de-DE') + ' €';
+
+/**
+ * @param o.env  Zugriff auf das Gebiet: money(), pay(±n), attract(), reput(), addReput(d), addMood(d), addGroom(d),
+ *               breakLift() → Name | '', running(), canDuel(), laune(), say(ton, text, miene), changed()
+ */
+export function createRival({ levelId = '', idx = 0, last = false, rec = null, env, rnd = Math.random }) {
+    const story = RIVAL_STORY[levelId];
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const E = (k) => Math.round(k * (1 + idx * 0.3) / 500) * 500;                   // Beträge wachsen mit dem Gebiet
+    const R = rec && typeof rec === 'object' ? rec : {};
+    // über alle Gebiete: gewonnene und verlorene Duelle, Fairness, Zahl der Antworten
+    const all = { w: R.w | 0, l: R.l | 0, ehre: R.ehre | 0, n: R.n | 0 };
+    const s = { met: 0, pow: 22 + idx * 3, w: 0, l: 0, streak: 0, wait: 18, cool: 0, gone: 0, hot: 0, day: null, log: [], eff: [], used: [], moves: 0 };
+    let ask = null, share = 0.5, said = '', out = null, outN = 0;
+    const target = () => Math.min(82, 34 + idx * 4 + Math.min(14, s.moves));
+    const hit = (d) => { s.pow = clamp(s.pow + d, 0, 100); };
+    const note = (t) => { s.log.unshift(t); s.log.length = Math.min(4, s.log.length); };
+    /** Wirkung auf Zeit: `g` Zustrom, `p` Einnahmen je Skipass, `w` Verschleiß der Pisten – jeweils als Faktor, Dauer in Tagen. */
+    const effect = (txt, days, f) => { s.eff = s.eff.filter(e => e.txt !== txt); s.eff.push({ txt, left: days, g: 1, p: 1, w: 1, ...f }); };
+    const mul = (k) => s.eff.reduce((m, e) => m * (e[k] ?? 1), 1);
+    const say = (tone, text, face = 'smug') => { said = text; env.say(tone, text, face); };
+    const fair = (d) => { all.ehre += d; };
+
+    // ===== SEINE ZÜGE =====
+    // Jede Antwort: label, sub (was sie kostet oder riskiert), cost, run() → Folge als Satz. Die LETZTE gilt, wenn die Frist abläuft.
+    const MOVES = {
+        dump: { title: 'Skipässe zum halben Preis', plane: 'GIPFELGOLD – HALBER PREIS!',
+            text: 'Halber Preis bei Gipfelgold! Und ein Flugzeug, das es allen sagt. Schau mal hoch, dein Himmel gehört jetzt auch mir.',
+            opts: () => [
+                { label: 'Mitziehen', sub: '4 Tage lang 25 % weniger je Skipass', run: () => { effect('Deine Kampfpreise', 4, { p: 0.75, g: 1.12 }); hit(-4); return 'Du hältst dagegen. Der Hang bleibt voll, die Kasse klingelt leiser.'; } },
+                { label: 'Gratis-Glühwein für alle', cost: E(9000), run: () => { env.addMood(6); env.addReput(0.05); hit(-3); fair(1); return 'Der Parkplatz bei Protzmann leert sich. Glühwein schlägt Rabatt.'; } },
+                { label: 'Aussitzen', sub: 'ein paar Tage weniger Gäste', run: () => { effect('Protzmanns Rabattschlacht', 4, { g: 0.8 }); hit(3); return 'Ein Teil deiner Gäste fährt zum Schnäppchen gegenüber.'; } }] },
+        poach: { title: 'Er will deinen Pistenchef',
+            text: 'Dein Pistenchef hat bei mir Kaffee getrunken. Goldrand, Kekse, doppeltes Gehalt. Er überlegt noch.',
+            opts: () => [
+                { label: 'Gehalt erhöhen', cost: E(12000), run: () => { fair(1); hit(-3); return 'Dein Pistenchef bleibt. Die Kekse hat er trotzdem mitgenommen.'; } },
+                { label: 'Seinen Koch abwerben', cost: E(8000), sub: 'klappt etwa jedes zweite Mal', run: () => { fair(-1); if (rnd() < 0.55) { hit(-11); env.addMood(4); return 'Der Koch kocht jetzt bei dir. Drüben gibt es Tiefkühlpizza.'; }
+                    effect('Pisten ohne Chef', 3, { w: 1.8 }); return 'Der Koch hat abgelehnt, und dein Pistenchef hat für drei Tage gekündigt.'; } },
+                { label: 'Ziehen lassen', sub: 'die Pisten leiden', run: () => { effect('Pisten ohne Chef', 5, { w: 2 }); hit(4); return 'Fünf Tage ohne Pistenchef. Fahr am besten selbst Raupe.'; } }] },
+        rumor: { title: 'Ein Gerücht in der Zeitung',
+            text: 'Hast du die Zeitung gesehen? „Quietscht der Lift, wackelt der Hang?“ Ich frage ja nur. Ich frage ja immer nur.',
+            opts: () => { const good = env.laune() >= 65; return [
+                { label: 'Presse auf den Berg einladen', cost: E(6000), sub: good ? 'deine Gäste sind zufrieden, das hilft' : 'riskant: die Laune ist gerade mäßig', run: () => { fair(1); if (good) { env.addReput(0.12); hit(-7); return 'Die Zeitung schwärmt. Überschrift: „Hier quietscht nur der Neid.“'; }
+                    env.addReput(-0.06); return 'Die Presse hat die Schlangen fotografiert. Das ging nach hinten los.'; } },
+                { label: 'Zurücksticheln', sub: 'trifft ihn, kostet aber Ruf', run: () => { fair(-1); hit(-7); env.addReput(-0.04); return 'Deine Schlagzeile: „Protzmanns Gold ist nur Lack.“ Er tobt.'; } },
+                { label: 'Ignorieren', sub: 'das Gerücht bleibt hängen', run: () => { env.addReput(-0.12); hit(3); return 'Das Gerücht macht die Runde. Dein Ruf leidet.'; } }]; } },
+        wrench: { title: 'Goldener Schraubenschlüssel',
+            text: 'Meine Leute an deiner Talstation? Unsinn. Und wenn, dann suchen sie nur einen Schraubenschlüssel. Einen goldenen.',
+            opts: () => [
+                { label: 'Wachdienst holen', cost: E(7000), run: () => { hit(-3); return 'Der Wachdienst hat zwei Männer in goldenen Overalls zur Straße begleitet.'; } },
+                { label: 'Selbst auf die Lauer legen', sub: 'halbe-halbe: erwischen oder Panne', run: () => { if (rnd() < 0.5) { hit(-14); env.addReput(0.08); return 'Erwischt! Ein goldener Overall im Scheinwerferlicht. Das Foto hängt jetzt im ganzen Tal.'; }
+                    const n = env.breakLift(); return n ? `Du bist eingeschlafen. Die ${n} steht.` : 'Du bist eingeschlafen. Zum Glück hat er die falsche Schraube erwischt.'; } },
+                { label: 'Wird schon nichts sein', sub: 'eine Bahn wird stehen', run: () => { const n = env.breakLift(); hit(2); return n ? `Die ${n} steht. An der Schraube klebt Goldlack.` : 'Er hat die falsche Schraube erwischt. Glück gehabt.'; } }] },
+        buyout: { title: 'Er will deinen Berg kaufen',
+            text: 'Machen wir es kurz: Ich kaufe deinen Berg. Du kriegst einen Koffer Geld und darfst bei mir Schlepplift fahren. Na?',
+            opts: () => [
+                { label: 'Ihm 1 € für seinen Turm bieten', sub: 'er fordert dich zum Duell, doppelter Einsatz', run: () => { hit(-4); s.hot = 2; s.wait = Math.min(s.wait, 30); return 'Er wird knallrot und sucht seine Skischuhe.'; } },
+                { label: 'Sein Geld nehmen, Berg behalten', sub: `+${eur(E(35000))}, dafür wirbt er bei dir`, run: () => { env.pay(E(35000)); hit(12); env.addReput(-0.06); fair(-1); return `${eur(E(35000))} für ein bisschen Goldwerbung an deinem Hang. Dein Großonkel hätte die Augen verdreht.`; } },
+                { label: 'Auflegen', run: () => { hit(1); fair(1); return 'Du hast einfach aufgelegt. Das hat noch nie jemand gemacht.'; } }] },
+        star: { title: 'Ein Filmstar sucht einen Skihang',
+            text: 'Ein Filmstar will diese Woche Ski fahren. Ich habe schon den goldenen Teppich ausgerollt. Was hast du? Eine Fußmatte?',
+            opts: () => [
+                { label: 'Großer Empfang mit Blaskapelle', cost: E(16000), run: () => { effect('Der Filmstar fährt bei dir', 5, { g: 1.22 }); env.addReput(0.1); hit(-8); return 'Der Star fährt bei dir und schickt Fotos in alle Welt. Drüben rollen sie den Teppich wieder ein.'; } },
+                { label: 'Ehrliche Einladung auf die Hütte', sub: 'kostet nichts, klappt oft bei gutem Ruf', run: () => { fair(1); if (rnd() < 0.3 + env.reput() * 0.5) { effect('Der Filmstar fährt bei dir', 4, { g: 1.16 }); hit(-9); return 'Keine Kameras, eine Suppe, Ruhe. Genau das hat der Star gesucht.'; } hit(4); return 'Der Star hat gelächelt und ist zum goldenen Teppich gefahren.'; } },
+                { label: 'Kein Interesse', run: () => { hit(7); return 'Der Star winkt vom goldenen Balkon herüber.'; } }] },
+        snow: { title: 'Goldene Raupen auf deinem Hang',
+            text: 'Schneemangel bei mir, Schnee bei dir. Meine Raupen haben sich heute Nacht ein bisschen verfahren. Mit vollem Schild.',
+            opts: () => [
+                { label: 'Schnee zurückholen', cost: E(5000), run: () => { env.addGroom(-0.08); hit(-6); return 'Deine Leute haben den Schnee zurückgeholt. Und seinen Gartenzwerg.'; } },
+                { label: 'Rechnung schicken', sub: 'mal zahlt er, mal nicht', run: () => { fair(1); env.addGroom(-0.22); if (rnd() < 0.5) { const n = E(14000); env.pay(n); return `Er hat bezahlt: ${eur(n)}, in kleinen Münzen.`; } return 'Die Rechnung kam als Papierflieger zurück.'; } },
+                { label: 'Schwamm drüber', sub: 'deine Pisten sind dünner', run: () => { env.addGroom(-0.3); hit(3); return 'Drüben ist jetzt Pulverschnee. Deiner.'; } }] },
+        staff: { ok: () => share > 0.5, title: 'Seine Leute wollen zu dir',
+            text: 'Meine Mannschaft hat heute früh gekündigt. Alle elf. Sie stehen vor DEINER Tür, sagt man mir. Das ist Diebstahl!',
+            opts: () => [
+                { label: 'Alle einstellen', cost: E(10000), run: () => { hit(-13); env.addMood(5); return 'Elf neue Leute, elf goldene Overalls. Einer kann sogar Akkordeon.'; } },
+                { label: 'Zwischen beiden vermitteln', run: () => { fair(2); hit(-3); env.addReput(0.06); return 'Protzmann zahlt jetzt Überstunden. Das ganze Tal redet gut über dich.'; } },
+                { label: 'Raushalten', run: () => { hit(-2); return 'Sie sind an die See gezogen. Auch schön.'; } }] },
+        truce: { ok: () => share > 0.56, title: 'Er bietet Waffenruhe',
+            text: 'Hör zu. Ich sage das nur ein Mal, und ich sage es leise: Waffenruhe. Ein paar Tage. Meine Nerven!',
+            opts: () => [
+                { label: 'Einschlagen', sub: '5 Tage Ruhe, mehr Gäste für beide', run: () => { fair(2); effect('Waffenruhe', 5, { g: 1.12 }); s.wait = 210; return 'Handschlag auf der Talstraße. Er hat sogar die Handschuhe ausgezogen.'; } },
+                { label: 'Nachsetzen', sub: 'ihn trifft es hart, fein ist es nicht', cost: E(12000), run: () => { fair(-2); hit(-18); return 'Großplakate vor seiner Einfahrt. Er hat die Vorhänge zugezogen.'; } },
+                { label: 'Bedenkzeit', run: () => 'Er nimmt das Angebot beleidigt zurück.' }] }
+    };
+    const nextMove = () => {
+        const keys = Object.keys(MOVES).filter(k => (!MOVES[k].ok || MOVES[k].ok()) && !s.used.slice(-5).includes(k));
+        const k = pick(keys.length ? keys : ['dump', 'rumor', 'star']);
+        s.used.push(k); if (s.used.length > 8) s.used.shift();
+        const m = MOVES[k];
+        ask = { id: k, kind: 'move', title: m.title, text: m.text, plane: m.plane || '', opts: m.opts(), left: ASK_SECS, secs: ASK_SECS };
+        s.moves++; said = m.text; env.changed();              // die Karte im HUD spricht für ihn – kein zusätzlicher Funkspruch
+    };
+    const askDuel = () => {
+        const stake = E(12000) * (s.hot || 1);
+        const text = s.hot ? 'EIN Euro?! Raus auf die Piste! Doppelter Einsatz! Jetzt!' : s.w + s.l === 0 ? 'Weißt du was? Klären wir das wie richtige Bergleute. Du und ich, deine längste Piste. Wer zuerst unten ist, kassiert.'
+            : s.streak > 0 ? 'Revanche! Diesmal mit frischem Wachs. Und ohne Mitleid.' : 'Lust auf noch eine Abreibung? Ich habe gerade zehn Minuten.';
+        ask = { id: 'duel', kind: 'duel', title: s.hot ? 'Duell mit doppeltem Einsatz' : 'Duell auf deiner Piste', text, stake, left: ASK_SECS, secs: ASK_SECS,
+            opts: [
+                { label: 'Annehmen und fahren', sub: `Einsatz ${eur(stake)}, ihr startet sofort`, duel: true, run: () => '' },
+                { label: 'Kneifen', sub: 'er wird es herumerzählen', run: () => { hit(5); env.addReput(-0.04); say('tip', pick(TAUNT.chicken)); return 'Du hast gekniffen. Das halbe Tal gackert.'; } }] };
+        s.hot = 0; said = text; env.changed();
+    };
+    const answer = (i, late = false) => {
+        if (!ask) return null;
+        const a = ask, o = a.opts[i];
+        if (!o) return null;
+        if (o.cost && env.money() < o.cost) return { ok: false, why: 'Dafür reicht das Geld nicht' };
+        ask = null; s.wait = GAP[0] + rnd() * (GAP[1] - GAP[0]);
+        if (o.cost) env.pay(-o.cost);
+        all.n++;
+        if (o.duel) { env.changed(); return { ok: true, duel: { stake: a.stake } }; }
+        const res = o.run();
+        if (res) { note(res); out = { n: ++outN, title: a.title, pick: o.label, text: res, late }; }
+        env.changed();
+        return { ok: true, text: res, late };
+    };
+    const leave = (text) => {
+        s.gone = 1; ask = null; s.eff = s.eff.filter(e => e.g >= 1 && e.p >= 1 && e.w <= 1); hit(-100);
+        note('Protzmann hat sein Resort geschlossen.'); say('good', text, 'angry'); env.changed();
+    };
+    return {
+        get state() { return s; }, get rec() { return all; }, get ask() { return ask; },
+        /** Zustrom, Skipass-Erlös und Verschleiß als Faktoren für die Wirtschaft. */
+        guestF: () => (s.met ? clamp(clamp(0.82 + 0.36 * share, 0.85, 1.16) * mul('g'), 0.7, 1.4) : 1), passF: () => mul('p'), wearF: () => mul('w'),
+        /** Je Sekunde. `quiet` = gerade nicht stören (Ereignis, Kamerafahrt, Selbstfahren, Laden): Fristen und Züge ruhen. */
+        tick(dt, { day = 0, quiet = false } = {}) {
+            if (s.day == null) s.day = day;
+            const dd = Math.max(0, day - s.day); s.day = day;
+            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); }
+            const mine = 14 + env.attract() * 0.8 + env.reput() * 24, his = s.gone ? 4 : 12 + s.pow * 0.9;
+            share += (mine / (mine + his) - share) * Math.min(1, dt * 0.2);
+            s.cool = Math.max(0, s.cool - dt);
+            if (!story || quiet || !env.running()) return;
+            if (ask) { ask.left -= dt; if (ask.left <= 0) answer(ask.opts.length - 1, true); return; }
+            if (s.gone) return;
+            if (!last && s.pow <= GONE_AT && s.moves > 8) { leave('Zu! Alles zu! Das Licht im Turm ist aus, die goldenen Overalls sind verkauft. Bist du jetzt zufrieden?'); return; }
+            s.wait -= dt;
+            if (s.wait > 0) return;
+            if (!s.met) { s.met = 1; s.wait = FIRST_ASK; say('warn', story.hello); env.changed(); return; }
+            if ((s.hot || s.moves === 0 && s.w + s.l === 0 || s.moves % 3 === 0 && s.used[s.used.length - 1] !== 'duel') && env.canDuel() && s.cool <= 0) { s.used.push('duel'); askDuel(); if (!s.moves) s.moves = 1; } else nextMove();
+        },
+        answer: (i) => answer(i),
+        /** Der Spieler fordert ihn selbst heraus. */
+        challenge(again = false) { if (!s.met || s.gone || ask || (s.cool > 0 && !(again && s.streak < 0)) || !env.canDuel()) return null; return { stake: E(6000) }; },
+        /** Duell kam nicht zustande (kein Platz am Start): nichts passiert. */
+        duelOff() { s.wait = Math.max(s.wait, 40); },
+        /** Wie gut er fährt: 1 = etwa so schnell wie eine saubere Fahrt; wird mit den Gebieten und deinen Siegen besser. */
+        skill: () => clamp(0.86 + idx * 0.018 + Math.max(-2, Math.min(5, s.streak)) * 0.022, 0.8, 1.12),
+        duelDone({ won, stake = 0, gap = 0 }) {
+            s.cool = DUEL_COOL; s.streak = won ? Math.max(1, s.streak + 1) : Math.min(-1, s.streak - 1);
+            const g = Math.abs(gap).toFixed(1).replace('.', ',');
+            if (won) { s.w++; all.w++; env.pay(stake); hit(-10); env.addReput(0.06); note(`Duell gewonnen, ${g} s Vorsprung.`); }
+            else { s.l++; all.l++; env.pay(-Math.min(stake, Math.max(0, env.money()))); hit(5); note(`Duell verloren, ${g} s zurück.`); }
+            all.n++; s.wait = Math.max(s.wait, 60); env.changed();
+            return pick(won ? TAUNT.lost : TAUNT.won);
+        },
+        /** Gebiet geschafft: er gibt hier auf. */
+        levelWon() { if (!story || !s.met || s.gone) return false; leave(last ? (all.ehre >= 0 ? RIVAL_END.fair : RIVAL_END.hart) : story.win); return true; },
+        view: () => (story && s.met ? {
+            resort: story.resort, share: Math.round(share * 100), pow: Math.round(s.pow), gone: !!s.gone, w: s.w, l: s.l, tw: all.w, tl: all.l, said,
+            cool: Math.ceil(s.cool), can: !ask && s.cool <= 0 && env.canDuel(), stake: E(6000), log: s.log.slice(0, 3),
+            out, eff: s.eff.map(e => ({ txt: e.txt, left: Math.max(1, Math.ceil(e.left)), good: e.g > 1 })),
+            ask: ask ? { id: ask.id, kind: ask.kind, title: ask.title, text: ask.text, left: Math.ceil(ask.left), secs: ask.secs,
+                opts: ask.opts.map(o => ({ label: o.label, sub: o.sub || '', cost: o.cost || 0, no: !!o.cost && env.money() < o.cost })) } : null
+        } : null),
+        /** Größe seines Turms gegenüber: 0 = dunkel und verlassen, 1…4. */
+        stage: () => (s.gone ? 0 : s.pow < 25 ? 1 : s.pow < 45 ? 2 : s.pow < 65 ? 3 : 4),
+        plane: () => (ask && ask.plane) || (s.eff.some(e => e.txt === 'Protzmanns Rabattschlacht') ? MOVES.dump.plane : ''),
+        save: () => ({ ...s, day: null, rec: { ...all } }),
+        load(d) {
+            if (!d || typeof d !== 'object') return;
+            for (const k of ['met', 'pow', 'w', 'l', 'streak', 'wait', 'gone', 'hot', 'moves']) if (Number.isFinite(d[k])) s[k] = d[k];
+            if (Array.isArray(d.log)) s.log = d.log.filter(x => typeof x === 'string').slice(0, 4);
+            if (Array.isArray(d.used)) s.used = d.used.slice(-8);
+            if (Array.isArray(d.eff)) s.eff = d.eff.filter(e => e && typeof e.txt === 'string' && e.left > 0);
+            if (d.rec && (d.rec.n | 0) > all.n) for (const k of ['w', 'l', 'ehre', 'n']) all[k] = d.rec[k] | 0;       // der Stand mit mehr Antworten ist der jüngere
+            s.wait = Math.max(25, s.wait);
+        }
+    };
+}
