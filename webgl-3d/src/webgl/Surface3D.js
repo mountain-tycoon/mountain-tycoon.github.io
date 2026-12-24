@@ -11,6 +11,9 @@ uniform float uSurf;
 varying vec3 vSurfP;
 float sFine = 1.0;
 vec3 sP3 = vec3(0.0);
+// Einheitsvektor, der nie ungültig wird: auf hauchdünnen Dreiecken (Äste, Stämme) ist das Kreuzprodukt der Ableitungen null – normalize
+// gab dort eine ungültige Zahl, und das Nachleuchten machte daraus ein großes schwarzes Rechteck im Bild (Dez. 2026)
+vec3 sUnit(vec3 v) { float l = length(v); return l > 1e-12 ? v / l : vec3(0.0, 1.0, 0.0); }
 // ohne Sinus: der verlor bei großen Weltkoordinaten die Genauigkeit und ergab gepunktete Flecken
 float sHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // Zellmuster: x = Abstand zur Zellgrenze (0 an der Kante), y = Zufallswert der Zelle
@@ -81,7 +84,7 @@ const BODY = {
     // (Dez. 2026: statt runder Flecken – die wirkten aus der Nähe wie Tarnmuster – feine Zweige, die vom Stamm nach außen
     //  laufen: die Richtung kommt aus der Neigung der Fläche, quer dazu eng, längs gestreckt; darüber Büschel)
     needles: `
-        vec3 nN = normalize(cross(dFdx(sP3), dFdy(sP3)));
+        vec3 nN = sUnit(cross(dFdx(sP3), dFdy(sP3)));
         vec2 rd = nN.xz; float rl = length(rd); rd = rl > 0.05 ? rd / rl : vec2(1.0, 0.0);
         float al = dot(sP3.xz, rd) - sP3.y * 0.6, ac = dot(sP3.xz, vec2(-rd.y, rd.x));
         float tw = sGrain(vec2(ac * 26.0 + al * 3.0, al * 3.4));
@@ -144,7 +147,7 @@ export function surface(mat, kind) {
             .replace('#include <color_fragment>', `#include <color_fragment>
             float sH = 0.0, sRough = 0.0, sFade = 0.0;
             if (uSurf > 0.5) {
-                vec3 sN = normalize(cross(dFdx(vSurfP), dFdy(vSurfP)));
+                vec3 sN = sUnit(cross(dFdx(vSurfP), dFdy(vSurfP)));
                 // Richtung des Musters in FESTEN Stufen (alle 45°): aus der Flächenrichtung selbst gerechnet, verstärkten
                 // große Weltkoordinaten deren Rauschen zu gepunkteten Flächen.
                 vec2 sA = abs(sN.xz);
@@ -168,7 +171,7 @@ export function surface(mat, kind) {
                 vec3 sG = sign(sDet) * (dFdx(sH) * sR1 + dFdy(sH) * sR2);
                 // Neigung begrenzen: an scharfen Kanten kippte die Normale sonst um und ergab dunkle Punkte
                 vec3 sB = sG * ${BUMP[kind].toFixed(3)} * sFade; sB *= min(1.0, abs(sDet) * 0.8 / max(length(sB), 1e-6));
-                normal = normalize(abs(sDet) * normal - sB);
+                if (abs(sDet) > 1e-12) normal = normalize(abs(sDet) * normal - sB);
             }`);
     };
     const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';

@@ -1,4 +1,4 @@
-// Atmosphäre: Talnebel und Schneefahnen.
+// Atmosphäre: Talnebel (die Schneefahnen kommen aus Puffs3D.js).
 //
 // TALNEBEL: eine Dunstschicht, die am Talboden am dichtesten ist und nach oben ausdünnt. Sie wird im Nebel-Baustein
 // ALLER Materialien mitgerechnet (kein eigener Bilddurchgang): der Baustein `fog_fragment` von three.js wird einmal
@@ -47,56 +47,3 @@ for (const k of Object.keys(THREE.ShaderLib)) {
 }
 /** Für eigene ShaderMaterials mit Nebel: `uniforms.uHaze = hazeUniform()`. */
 export const hazeUniform = () => ({ value: HAZE.v });
-
-/**
- * SCHNEEFAHNEN: bei Wind weht vom Gipfel eine Fahne aus Triebschnee. Ein kleiner Vorrat weicher Punkte je Gipfel,
- * die im Lee davonziehen, aufsteigen, größer und blasser werden.
- * @param spots [{ x, y, z }] Gipfelpunkte (Welt)
- */
-export function makeSnowPlumes(spots, perSpot = 84) {
-    const n = spots.length * perSpot;
-    const pos = new Float32Array(n * 3), seed = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { seed[i * 4] = Math.random(); seed[i * 4 + 1] = Math.random(); seed[i * 4 + 2] = Math.random(); seed[i * 4 + 3] = Math.floor(i / perSpot); }
-    for (let i = 0; i < n; i++) { const s = spots[Math.floor(i / perSpot)]; pos[i * 3] = s.x; pos[i * 3 + 1] = s.y; pos[i * 3 + 2] = s.z; }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-    const mat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false,
-        uniforms: { uT: { value: 0 }, uWind: { value: new THREE.Vector3(1, 0, 0) }, uTint: { value: new THREE.Color(0xffffff) }, uPx: { value: 600 } },
-        vertexShader: /* glsl */`
-            attribute vec4 aSeed;
-            uniform float uT, uPx; uniform vec3 uWind;   // xz Richtung, y Stärke 0…1
-            varying float vA;
-            void main() {
-                float life = fract(aSeed.x + uT * (0.10 + 0.07 * aSeed.y));
-                float len = 16.0 + 30.0 * uWind.y;
-                vec2 side = vec2(-uWind.z, uWind.x);
-                vec3 p = position;
-                p.xz += uWind.xz * life * len + side * (aSeed.z - 0.5) * (1.5 + 9.0 * life);
-                p.y += 0.4 + life * (2.0 + 5.0 * aSeed.y) + sin(uT * 1.7 + aSeed.x * 40.0) * 0.5 * life;
-                vec4 mv = modelViewMatrix * vec4(p, 1.0);
-                // dicht vor der Kamera ausblenden – sonst steht ein greller Fleck im Bild
-                vA = smoothstep(0.0, 0.08, life) * (1.0 - life) * (1.0 - life) * uWind.y * smoothstep(8.0, 34.0, -mv.z);
-                gl_Position = projectionMatrix * mv;
-                gl_PointSize = min(96.0, uPx * (1.3 + 5.0 * life) / max(1.0, -mv.z));
-            }`,
-        fragmentShader: /* glsl */`
-            uniform vec3 uTint; varying float vA;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = (1.0 - smoothstep(0.0, 1.0, d)); a *= a * vA * 0.5;
-                if (a < 0.004) discard;
-                gl_FragColor = vec4(uTint, a);
-            }`,
-    });
-    const pts = new THREE.Points(geo, mat);
-    pts.frustumCulled = false; pts.renderOrder = 7;
-    /** strength 0…1 (Wind, Tageslicht schon eingerechnet), dx/dz Windrichtung, tint Farbe des Lichts */
-    pts.userData.update = (t, dx, dz, strength, px) => {
-        pts.visible = strength > 0.03;
-        mat.uniforms.uT.value = t % 10000; mat.uniforms.uWind.value.set(dx, strength, dz); mat.uniforms.uPx.value = px;
-    };
-    pts.userData.tint = mat.uniforms.uTint.value;
-    return pts;
-}

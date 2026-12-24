@@ -7,6 +7,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { attachFx } from './Puffs3D.js';
 
 const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.22, envMapIntensity: 0.45 });
 const MATTE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.15 });
@@ -212,11 +213,19 @@ function assemble(key, build) {
     return g;
 }
 
+/** Auspuff hinten links unten; das Heck wird am fertigen Wagen gemessen. */
+function exhaust(g, old, x = 0.2) {
+    const b = new THREE.Box3(); for (const m of g.children) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox); }
+    attachFx(g, { type: 'car', ex: [[x, 0.15, b.min.z - 0.02]], z: b.min.z, w: 0.7, old });
+    return g;
+}
+
 /** Auto: `i` bestimmt Bauform, Farbe und Gepäck; `kind` erzwingt eine Bauform (siehe CAR_KINDS). */
 export function makeCar(i = 0, kind = LINE[i % LINE.length]) {
     const old = !!OLD[kind], pal = old ? OLD_COL : MODERN_COL, ci = (i * 5 + (i / LINE.length | 0)) % pal.length, load = (old ? ['rack', null, 'snow', 'ski'] : ['box', 'ski', 'snow', null])[(i * 7 + 3 >> 1) % 4], s = i % 4;
     const g = assemble(`${kind}|${ci}|${load}|${s}`, (K) => { const r = BUILD[kind](K, pal[ci], s); if (load && r.roof) luggage(K, load, ...r.roof, s); return r; });
     g.userData.kind = kind;
+    if (kind !== 'ev') exhaust(g, old);          // das Elektroauto fährt ohne Fähnchen
     return g;
 }
 
@@ -226,7 +235,7 @@ const POST = [[0xe8b21e, 0xf4ecd6], [0xa83232, 0xf4ecd6], [0x3f7391, 0xf4ecd6], 
 /** Bus: gerade Nummern = moderner Reisebus, ungerade = alter Bergbus mit Haube, Dachträger und Leiter. */
 export function makeBus(i = 0) {
     const old = i % 2 === 1, n = (i >> 1) % 4;
-    return assemble(`bus|${old}|${n}`, (K) => {
+    return exhaust(assemble(`bus|${old}|${n}`, (K) => {
         if (!old) {
             const [c, a, b] = COACH[n];
             K.put('paint', loft([[-1.62, 0.44, 0.24, 1.18, 0.07], [-1.55, 0.5, 0.17, 1.25, 0.09], [1.36, 0.5, 0.17, 1.25, 0.09], [1.55, 0.485, 0.17, 1.16, 0.1], [1.66, 0.44, 0.2, 0.62, 0.1]]), c);
@@ -254,5 +263,5 @@ export function makeBus(i = 0) {
         luggage(K, 'rack', 1.1, -0.35, 1.7, 0.45, 0);
         wheelSet(K, { hw: 0.485, zs: [-0.95, 1.14], r: 0.21, wide: 0.13, rim: a, cap: CHROME, old: true }); mirrors(K, 0.44, 0.84, 0.95, CHROME); plates(K, 1.66, -1.65, 0.3);
         return { tail: [[0.36, 0.46, -1.52, 0.08, 0.08, 1]] };
-    });
+    }), old, 0.3);
 }

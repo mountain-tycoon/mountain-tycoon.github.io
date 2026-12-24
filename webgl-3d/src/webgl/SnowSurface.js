@@ -39,6 +39,7 @@ export function createSnowUniforms() {
         uPowder: { value: 0 },                                     // lockerer Neuschnee 0..1: Kissen, Samtglanz, dichtes Glitzern
         uAlpen: { value: new THREE.Color(0, 0, 0) },               // Alpenglühen: Farbe × Stärke (abends, auf den hohen Flächen)
         uMelt: { value: 0 },                                       // Tauwetter 0…1: Sulz/Firn – nasser Glanz, Schmelzmulden, etwas grauer
+        uSpin: { value: new THREE.Vector4(1, 0, 0, 0) },           // Schneetreiben: Windrichtung x/z, Stärke 0…1, zurückgelegter Weg
         uCrag: { value: 0 },                                       // Felsrippen und Kanten in steilem Gelände (0…1, je Gebiet: CRAGS in Scene3D.js)
         uAlpenH: { value: new THREE.Vector2(1e8, 2e8) }            // Welt-Y: von … bis voll
     };
@@ -345,6 +346,38 @@ const FRAG_COLOR = /* glsl */`
         diffuseColor.rgb = mix(ground, snow, cover);
     }
 `;
+// SCHNEETREIBEN: bei Wind kriechen helle Schlangen aus Triebschnee dicht über die Decke. Hier gerechnet statt als Teilchen –
+// so folgen sie dem Gelände genau und kosten keinen Zeichenaufruf. Liefert (Schwade, dunklere Rinne daneben).
+const SPIN_GLSL = /* glsl */`
+    uniform vec4 uSpin;
+    // px = wie viele Einheiten ein Bildpunkt abdeckt: feine Schwaden blenden aus, bevor sie flimmern
+    vec2 snSpin(vec2 xz, float px) {
+        float u = dot(xz, uSpin.xy) - uSpin.w, v = dot(xz, vec2(-uSpin.y, uSpin.x));
+        // die Schwaden kommen in Schüben und schlängeln sich
+        float shove = smoothstep(0.42 - 0.22 * uSpin.z, 0.8 - 0.2 * uSpin.z, snNoise(vec2(u * 0.021, v * 0.034 + 3.0)));
+        if (shove < 0.01) return vec2(0.0);
+        v += (snNoise(vec2(u * 0.055, v * 0.09)) - 0.5) * 9.0 + (snNoise(vec2(u * 0.17 + 5.0, v * 0.3)) - 0.5) * 1.8;
+        float nearK = 1.0 - smoothstep(0.02, 0.1, px), midK = 1.0 - smoothstep(0.15, 0.6, px), allK = 1.0 - smoothstep(0.8, 2.2, px);
+        float f = snNoise(vec2(u * 0.24, v * 1.2)) * 0.55 + snNoise(vec2(u * 0.55 + 9.0, v * 2.7)) * 0.45;
+        float m = snNoise(vec2(u * 0.1 + 2.0, v * 0.5));
+        float g = snNoise(vec2(u * 0.045 + 7.0, v * 0.19));
+        float a = mix(mix(g, m, midK), m * 0.5 + f * 0.5, nearK);
+        float s = smoothstep(0.46, 0.74, a) * shove;
+        return vec2(s, (1.0 - smoothstep(0.25, 0.5, a)) * shove) * uSpin.z * allK;
+    }
+`;
+/** Nach dem Licht: die Schwaden liegen in der Luft über der Decke – sie fangen Himmelslicht, auch wo der Hang im Schatten liegt. */
+const spinLight = (pos, cov) => /* glsl */`
+    float spPx = length(fwidth(${pos}.xz));
+    if (uSpin.z * uDetail > 0.02 && ${cov} > 0.05) {
+        vec2 sp = snSpin(${pos}.xz, spPx) * ${cov};
+        // in der Sonne ist der Schnee schon fast weiß: dort NICHT aufhellen (brannte in der Bildaufbereitung aus), nur die Rinnen dunkler
+        float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(0.5)), 0.0, 1.0);
+        reflectedLight.indirectDiffuse *= 1.0 + 0.34 * sp.x * (1.0 - sunny) - 0.05 * sp.y;
+        reflectedLight.directDiffuse *= 1.0 - 0.14 * sp.y;
+        reflectedLight.directSpecular *= 1.0 - 0.8 * sp.x;
+    }
+`;
 const FRAG_ROUGH = /* glsl */`
     roughnessFactor = mix(0.96, mix(0.84, 0.5, uMelt), gSnowCover);        // nasser Sulz glänzt
     roughnessFactor = mix(roughnessFactor, 0.16, gIce * (1.0 - gSnowCover));  // Eis am Fels glänzt
@@ -401,7 +434,7 @@ const FRAG_NORMAL = /* glsl */`
             vec3 g = sign(det) * (dFdx(gRockH) * r1 + dFdy(gRockH) * r2);
             vec3 bump = g * 0.35 * kr;
             bump *= min(1.0, abs(det) * 0.8 / max(length(bump), 1e-6));     // an scharfen Kanten nicht umkippen
-            normal = normalize(abs(det) * normal - bump);
+            if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - bump);
         }
     }
 }
@@ -496,7 +529,7 @@ export function matchSnowLook(mat, uniforms, key = 'snow-look') {
 export function makeIceLook(mat, uniforms, key = 'ice-look') {
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uShade = uniforms.uShade;
-        shader.uniforms.uDetail = uniforms.uDetail;
+        shader.uniforms.uDetail = uniforms.uDetail; shader.uniforms.uSpin = uniforms.uSpin;
         shader.uniforms.uSnowCol = uniforms.uSnowCol;
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vIcePos;\nvarying vec3 vIceN;')
@@ -506,7 +539,7 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                 uniform vec3 uShade, uSnowCol; uniform float uDetail;
                 varying vec3 vIcePos; varying vec3 vIceN;
                 float gIceBare = 0.0, gIceCrack = 0.0;
-                ${NOISE_GLSL}`)
+                ${NOISE_GLSL}${SPIN_GLSL}`)
             .replace('#include <color_fragment>', `#include <color_fragment>
                 {
                     vec2 q = vIcePos.xz;
@@ -553,7 +586,8 @@ export function makeIceLook(mat, uniforms, key = 'ice-look') {
                     reflectedLight.directDiffuse *= mix(vec3(1.08, 1.0, 0.93), vec3(1.0), gIceBare);    // Sonnenseite cremig wie der Schnee
                     // Glanzlichter deckeln: sonst brennen sie in der Bildaufbereitung zu bunten Flecken aus
                     reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.55));
-                }`)
+                }
+                ${spinLight('vIcePos', '1.0')}`)
             .replace('#include <fog_fragment>', SOFT_FOG);
     };
     mat.customProgramCacheKey = () => key;
@@ -578,11 +612,11 @@ export function makeSnowMaterial(uniforms, opts = {}) {
             .replace('#include <common>', '#include <common>\n' + VERT_DECL)
             .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
+            .replace('#include <common>', '#include <common>\n' + FRAG_DECL + SPIN_GLSL)
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
             .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
-            .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT)
+            .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT + spinLight('vSnowPos', 'gSnowCover'))
             .replace('#include <fog_fragment>', FRAG_FOG);
     };
     // eigener Schlüssel: Spielfeld- und Umland-Variante dürfen sich kein Programm teilen
@@ -706,19 +740,19 @@ export function makePisteMaterial(uniforms) {
     mat.onBeforeCompile = (shader) => {
         shader.uniforms.uShade = uniforms.uShade;
         shader.uniforms.uSnowCol = uniforms.uSnowCol;
-        shader.uniforms.uDetail = uniforms.uDetail;
+        shader.uniforms.uDetail = uniforms.uDetail; shader.uniforms.uSpin = uniforms.uSpin;
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\n' + PISTE_VERT_DECL)
             .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PISTE_VERT_MAIN);
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\n' + PISTE_FRAG_DECL)
+            .replace('#include <common>', '#include <common>\n' + PISTE_FRAG_DECL + SPIN_GLSL)
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + PISTE_FRAG_COLOR)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.90, 0.60, gPisteFresh);')
             .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + PISTE_FRAG_NORMAL)
-            .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.0), uShade, gPisteCov);')
+            .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.0), uShade, gPisteCov);\n' + spinLight('vPistePos', 'gPisteCov'))
             .replace('#include <fog_fragment>', SOFT_FOG);
     };
-    mat.customProgramCacheKey = () => 'piste-band-2';
+    mat.customProgramCacheKey = () => 'piste-band-3';
     return mat;
 }
 

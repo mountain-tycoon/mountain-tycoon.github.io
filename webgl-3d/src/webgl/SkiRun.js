@@ -12,6 +12,7 @@ import { HILL, inrunY, inrunSlope, landY, jumpMeters } from './SkiJump3D.js';
 import { makePlayerSkier, PLAYER_SCALE } from './SkiFigure.js';
 import { selectionKey, composeOutfit, getSkiType, getWax, addWaxWear } from './SkiOutfits.js';
 import { createSkiSound } from './SkiSound.js';
+import { powder, grain, puffQuality, clearSnowPuffs, downwash, setMine } from './Puffs3D.js';
 import { makeCanopy } from './Paraglider3D.js';
 import { canopyColors } from './SkiOutfits.js';
 import { makeCockpit } from './Cockpit3D.js';
@@ -214,47 +215,22 @@ export function createSkiRun(deps) {
     };
 
     // ===== SCHNEESTAUB =====
-    // Ein kleiner Vorrat an Flocken, die hinter den Skiern aufstieben: beim Fahren ein feiner
-    // Schleier, in der Kurve und beim Bremsen eine Fahne zur Außenseite.
-    const DUST_N = 700;
-    const dustPos = new Float32Array(DUST_N * 3).fill(-1e5), dustVel = new Float32Array(DUST_N * 3), dustLife = new Float32Array(DUST_N);
-    const dustGeo = new THREE.BufferGeometry();
-    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-    const dustTex = (() => {                    // weiche runde Flocke statt eines Quadrats
-        const c = document.createElement('canvas'); c.width = c.height = 32;
-        const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-        return new THREE.CanvasTexture(c);
-    })();
-    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.42, sizeAttenuation: true, map: dustTex,
-        transparent: true, opacity: 0.7, depthWrite: false }));
-    dust.frustumCulled = false;
-    let dustNext = 0, dustAcc = 0;
+    // Zwei Sorten aus Puffs3D.js: feiner Staub (`powder`), der wächst und verweht, und einzelne Körner (`grain`), die in kurzen
+    // Bögen wegspritzen. Beim Fahren ein feiner Schleier, in der Kurve und beim Bremsen eine FLACHE Fahne zur Außenseite.
+    let dustAcc = 0;
     const stepDust = (dt, amount, side) => {
-        const dx = Math.sin(th), dz = Math.cos(th);
-        dustAcc += amount * dt;
+        const dx = Math.sin(th), dz = Math.cos(th), r = Math.random, sharp = raceS * Math.min(1, Math.abs(steerS + asS));
+        dustAcc = Math.min(40, dustAcc + amount * dt * 0.8 * puffQuality());
         while (dustAcc >= 1) {
             dustAcc -= 1;
-            const i = dustNext; dustNext = (dustNext + 1) % DUST_N;
-            const r = Math.random, sp = (r() - 0.5) * (0.5 + deepS * 0.9);
-            dustPos[i * 3] = pos.x - dx * 0.3 - dz * sp; dustPos[i * 3 + 1] = pos.y + 0.04; dustPos[i * 3 + 2] = pos.z - dz * 0.3 + dx * sp;
+            const sp = (r() - 0.5) * (0.5 + deepS * 0.9), x = pos.x - dx * 0.3 - dz * sp, z = pos.z - dz * 0.3 + dx * sp;
             // ein Teil der Fahrt bleibt im Staub, dazu seitlich weg (Kurvenaußenseite) – flach über dem Schnee, kaum nach oben
-            const out = side * (1.6 + r() * 2.4) + (r() - 0.5) * 0.9, fw = v * (0.25 + r() * 0.2);
+            const out = side * (1.6 + r() * 2.4) + (r() - 0.5) * 0.9, fw = v * (0.25 + r() * 0.2), wide = 1 + deepS * 0.6;
             // im Tiefschnee steht die Fahne länger und etwas höher (höchstens hüfthoch – höher wirkte wie eine Fontäne)
-            dustVel[i * 3] = dx * fw + dz * out * (1 + deepS * 0.6); dustVel[i * 3 + 1] = 0.15 + r() * 0.45 + Math.abs(side) * (0.25 + deepS * 1.0) + deepS * (0.25 + r() * 0.6); dustVel[i * 3 + 2] = dz * fw - dx * out * (1 + deepS * 0.6);
-            dustLife[i] = (0.5 + r() * 0.6) * (1 + deepS * 1.3);
+            const up = 0.15 + r() * 0.45 + Math.abs(side) * (0.25 + deepS * 1.0) + deepS * (0.25 + r() * 0.6);
+            if (r() < 0.62) powder(x, pos.y + 0.05, z, dx * fw + dz * out * wide, up, dz * fw - dx * out * wide, (0.55 + r() * 0.65) * (1 + deepS), 0.2 + r() * 0.24 + deepS * 0.34 + sharp * 0.12, 0.32 + deepS * 0.1 + sharp * 0.08);
+            else grain(x, pos.y + 0.04, z, dx * fw * 1.15 + dz * out * 1.25, up * 1.5 + r() * 0.5, dz * fw * 1.15 - dx * out * 1.25, 0.35 + r() * 0.3, 0.014 + r() * 0.02);
         }
-        for (let i = 0; i < DUST_N; i++) {
-            if (dustLife[i] <= 0) continue;
-            dustLife[i] -= dt;
-            if (dustLife[i] <= 0) { dustPos[i * 3 + 1] = -1e5; continue; }
-            const k = Math.exp(-2.2 * dt);
-            dustVel[i * 3] *= k; dustVel[i * 3 + 2] *= k; dustVel[i * 3 + 1] -= (3.4 - deepS * 1.2) * dt;      // Pulverschnee schwebt länger
-            dustPos[i * 3] += dustVel[i * 3] * dt; dustPos[i * 3 + 1] += dustVel[i * 3 + 1] * dt; dustPos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
-        }
-        dust.material.size = 0.3 + deepS * 0.16 + 0.1 * raceS * Math.min(1, Math.abs(steerS + asS)); dust.material.opacity = 0.7 + deepS * 0.2;
-        dustGeo.attributes.position.needsUpdate = true;
     };
     /** Power Carve: die Innenhand schleift durch den Schnee – kleine, flache Fahne an der Hand. */
     const _hand = new THREE.Vector3();
@@ -268,24 +244,21 @@ export function createSkiRun(deps) {
         pcAcc += dt * 70 * pcS;
         while (pcAcc >= 1) {
             pcAcc -= 1;
-            const i = dustNext; dustNext = (dustNext + 1) % DUST_N; const r = Math.random;
-            dustPos[i * 3] = _hand.x + (r() - 0.5) * 0.15; dustPos[i * 3 + 1] = gy + 0.03; dustPos[i * 3 + 2] = _hand.z + (r() - 0.5) * 0.15;
-            const fw = v * (0.35 + r() * 0.25), out = sd * (0.4 + r() * 1.1);
-            dustVel[i * 3] = dx * fw + dz * out; dustVel[i * 3 + 1] = 0.2 + r() * 0.55; dustVel[i * 3 + 2] = dz * fw - dx * out;
-            dustLife[i] = 0.35 + r() * 0.45;
+            const r = Math.random, x = _hand.x + (r() - 0.5) * 0.15, z = _hand.z + (r() - 0.5) * 0.15, fw = v * (0.35 + r() * 0.25), out = sd * (0.4 + r() * 1.1);
+            if (r() < 0.55) powder(x, gy + 0.04, z, dx * fw + dz * out, 0.2 + r() * 0.35, dz * fw - dx * out, 0.4 + r() * 0.4, 0.2 + r() * 0.16, 0.3);
+            else grain(x, gy + 0.03, z, dx * fw + dz * out, 0.4 + r() * 0.6, dz * fw - dx * out, 0.35, 0.02);
         }
     };
     /** Schneewolke auf einen Schlag (Landung nach einem Sprung). */
     const burstDust = (n) => {
+        const r = Math.random; n = Math.ceil(n * puffQuality());
         for (let j = 0; j < n; j++) {
-            const i = dustNext; dustNext = (dustNext + 1) % DUST_N;
-            const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2.6;
-            dustPos[i * 3] = pos.x; dustPos[i * 3 + 1] = pos.y + 0.08; dustPos[i * 3 + 2] = pos.z;
-            dustVel[i * 3] = Math.cos(a) * sp + Math.sin(th) * v * 0.3; dustVel[i * 3 + 1] = 0.3 + Math.random() * 0.9; dustVel[i * 3 + 2] = Math.sin(a) * sp + Math.cos(th) * v * 0.3;
-            dustLife[i] = 0.5 + Math.random() * 0.6;
+            const a = r() * Math.PI * 2, sp = 1 + r() * 2.6, cx = Math.cos(a) * sp + Math.sin(th) * v * 0.3, cz = Math.sin(a) * sp + Math.cos(th) * v * 0.3;
+            if (r() < 0.6) powder(pos.x, pos.y + 0.08, pos.z, cx, 0.3 + r() * 0.7, cz, 0.6 + r() * 0.7, 0.4 + r() * 0.4, 0.34);
+            else grain(pos.x, pos.y + 0.06, pos.z, cx * 1.1, 0.8 + r() * 1.3, cz * 1.1, 0.4 + r() * 0.35, 0.018 + r() * 0.02);
         }
     };
-    const clearDust = () => { dustLife.fill(0); dustPos.fill(-1e5); dustGeo.attributes.position.needsUpdate = true; };
+    const clearDust = () => { dustAcc = 0; clearSnowPuffs(); };
     let offer = null;           // Lift, in den man gerade einsteigen könnte
     let hutOffer = null;        // Hütte in Reichweite
     let rest = null;            // Einkehr: { name, a } – die Kamera kreist um die Terrasse
@@ -1499,7 +1472,7 @@ export function createSkiRun(deps) {
         d.mesh.position.set(pos.x, pos.y, pos.z);
         C.settle(d.mesh, dx, dz);
         if (d.mesh.userData.setBrake) d.mesh.userData.setBrake(braking || (inp.brake && v < -0.1));
-        stepDust(dt, Math.abs(v) > 2 && snowHere && !road ? 26 : 0, 0);
+        setMine(d.mesh); stepDust(dt, Math.abs(v) > 2 && snowHere && !road ? 60 : 0, 0);
     };
     const stepCat = (dt, inp, t) => {
         const d = drive, sled = d.kind === 'sled';
@@ -1581,12 +1554,13 @@ export function createSkiRun(deps) {
             if (snowHere) d.emptyTip = false;
             stepCatTrail((offPiste && d.tiller !== false) || laying, d.width * 0.55);
         }
+        setMine(d.mesh); d.mesh.userData.fxDry = !sled && d.tiller === false;       // Raupe: der Schleier kommt von der Fräse (Puffs3D.js)
         // Schnee aufwirbeln: das Skidoo zieht eine Fahne hinter sich her, im Tiefschnee abseits der Piste eine richtige Wolke
         const deep = sled && snowHere && !onPisteAt(pos.x, pos.z) ? clamp(deps.powder?.() ?? 0, 0, 1) : 0;
         if (sled && !d.air && deep > 0.15 && Math.abs(v) > 3) { d.sprayAcc = (d.sprayAcc || 0) + dt * deep * Math.abs(v) * 2.2; while (d.sprayAcc >= 1) { d.sprayAcc -= 1; burstDust(3); } }
         // Spur im Schnee: zwei breite Bänder (Raupe und Kufen), im Tiefschnee tiefer und breiter; in der Luft bleibt eine Lücke
         if (sled) stepTrail(snowHere && !d.air && Math.abs(v) > 0.2, 0.2, 0.15 + deep * 0.08);
-        stepDust(dt, Math.abs(v) > 1 && snowHere && !(sled && d.air) ? (sled ? 60 + Math.abs(steerS) * 90 + Math.abs(v) * 7 + deep * (120 + Math.abs(v) * 14) : 22) : 0, sled ? steerS * (0.6 + deep) : 0);
+        stepDust(dt, Math.abs(v) > 1 && snowHere && !(sled && d.air) ? (sled ? 60 + Math.abs(steerS) * 90 + Math.abs(v) * 7 + deep * (120 + Math.abs(v) * 14) : 0) : 0, sled ? steerS * (0.6 + deep) : 0);
     };
     /**
      * Rettungsheli: „vorwärts" hebt ab und fliegt (Flughöhe hält er selbst), links/rechts dreht, ohne Gas sinkt er
@@ -1689,7 +1663,7 @@ export function createSkiRun(deps) {
             else if (d.carry && d.alt > (d.onPad ? 0.4 : 1.6)) say(d.onPad ? 'Auf dem Dach landen: Mitte des Landeplatzes, dann sinken' : 'Über der Station: landen' + (deps.touch?.() ? ' (▼)' : ' (F)'), 1.6);
             else if (Math.abs(v) >= 2.6) say('Langsamer – fast da', 1.2);
         }
-        if (d.alt < 3 && hasSnowAt(toG(pos.x), toG(pos.z))) burstDust(2);
+        if (d.alt < 6 && !d.onPad && hasSnowAt(toG(pos.x), toG(pos.z))) downwash(pos.x, ground, pos.z, (1 - d.alt / 6) * (onGround && !inp.tuck && !inp.up ? 0.3 : 1), dt);
         stepDust(dt, 0, 0);
     };
     /**
@@ -2479,7 +2453,7 @@ export function createSkiRun(deps) {
             const dx = Math.sin(th), dz = Math.cos(th);
             camPos.set(x - dx * 5, pos.y + 2.4, z - dz * 5); camLook.set(x + dx * 5, pos.y + 0.8, z + dz * 5);
             pos.y += o.drop ?? 4.5; air = true; vy = 0;             // fallen lassen (im Starthaus nur ein Hauch – dort ist ein Dach)
-            scene.add(mesh); scene.add(dust); scene.add(tow); scene.add(trail); tow.visible = false; clearDust(); clearTrail(); fov0 = camera.fov; camRoll = 0;
+            scene.add(mesh); scene.add(tow); scene.add(trail); tow.visible = false; clearDust(); clearTrail(); fov0 = camera.fov; camRoll = 0;
             on = true; ride = null; offer = null; hutOffer = null; rest = null; shoot = null; rangeOffer = null; bia = null; pulse = 68; skating = false; nordic = false; ice = false; sled = false; sledT = 0; iceTip = false; brakeHeld = false; autoSk = false; power = 0; spent = false; spentAcc = 0; powerTip = false; glide = null; launchOffer = null; jump = null; race = null; curRun = null; crashT = 0; score = 0; hintT = 0; bumpT = 0; emitT = 0;
             sound.start();
             if (o.comp) beginComp(runAt(x, z));
@@ -2545,7 +2519,7 @@ export function createSkiRun(deps) {
             ac?.abort(); ac = null; keys.clear();
             resetPose();
             camera.near = NEAR0; camera.fov = fov0; camera.updateProjectionMatrix(); cabinIn.removeFromParent();
-            scene.remove(mesh); scene.remove(trail); scene.remove(dust); scene.remove(tow);
+            scene.remove(mesh); scene.remove(trail); setMine(null); scene.remove(tow);
             emit();
             return { x: pos.x, z: pos.z };
         },
@@ -2772,6 +2746,6 @@ export function createSkiRun(deps) {
         __state: () => ({ punch, wild: wildS, stop: stopS, stopSide, brT, deep: deepS, pc: pcS, pcGap, rough: roughS, pcB: pcBend, carve: carveS, drive: drive && { wi: drive.wi, rounds: drive.rounds, air: !!drive.air, airT: drive.airT, groomed: drive.done, name: drive.name, kind: drive.kind, carry: !!drive.carry, saved: drive.saved, alt: drive.alt, guide: drive.guide, waiting: (drive.list || []).length }, catOffer: catOffer && catOffer.kind, track: ctPts.length, wind: glide && glide.wind, sport, power, spent, autoSk, glide: glide && { alt: glide.alt }, launch: !!launchOffer, ice, sled, pulse, skating, nordic, shoot: shoot && { ax: shoot.ax, ay: shoot.ay, shots: shoot.shots, hits: shoot.hits }, range: !!rangeOffer, x: pos.x, y: pos.y, z: pos.z, th, v, air, score, crash: crashT > 0, trick: !!jump, ride: !!ride, offer: !!offer, hint: hintT > 0 ? hint : '', ahead: blockedAt(pos.x + Math.sin(th), pos.z + Math.cos(th)), forest: isForest(pos.x, pos.z) }),
         /** Abstand Kamera–Figur (für den Dunst). */
         viewDist: () => 8,
-        dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); dustTex.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); scene.remove(dust); scene.remove(tow); camera.near = NEAR0; on = false; }
+        dispose() { setCockpit(null); cockpit.dispose(); for (const w of wrecks) scene.remove(w.d.mesh); wrecks.length = 0; for (const pk of parked) scene.remove(pk.d.mesh); parked.length = 0; sound.dispose(); ac?.abort(); if (mesh) scene.remove(mesh); setMine(null); scene.remove(tow); camera.near = NEAR0; on = false; }
     };
 }

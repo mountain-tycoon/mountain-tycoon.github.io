@@ -7,6 +7,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { loft, kit } from './Cars3D.js';
+import { grain, powder } from './Puffs3D.js';
 import { GUEST_GEO as G } from './Vehicles3D.js';
 
 export const DOG_NAMES = ['Bella', 'Arko', 'Balu'];
@@ -126,10 +127,7 @@ export function makeRescuer(i = 0) {
 export function createAvaSearch(o) {
     const { scene, groundAt } = o;
     let S = null;
-    const N = 70, P = new Float32Array(N * 3).fill(-9999), V = new Float32Array(N * 4), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    const spray = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.9, depthWrite: false })); spray.frustumCulled = false; spray.visible = false; scene.add(spray);
-    let pi = 0;
-    const puff = (x, y, z, dx, dz, n) => { for (let k = 0; k < n; k++) { const i = pi++ % N; P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; V[i * 4] = dx * (0.8 + Math.random()) + (Math.random() - 0.5) * 0.9; V[i * 4 + 1] = 1.3 + Math.random() * 1.2; V[i * 4 + 2] = dz * (0.8 + Math.random()) + (Math.random() - 0.5) * 0.9; V[i * 4 + 3] = 0.9; } };
+    const puff = (x, y, z, dx, dz, n) => { for (let k = 0; k < n; k++) { const s = 0.8 + Math.random(), a = (Math.random() - 0.5) * 0.9, b = (Math.random() - 0.5) * 0.9; grain(x, y, z, dx * s + a, 1.3 + Math.random() * 1.2, dz * s + b, 0.6, 0.035); if (k % 2) powder(x, y, z, dx * s * 0.8 + a, 0.5 + Math.random() * 0.4, dz * s * 0.8 + b, 0.7, 0.35, 0.3); } };
     const topY = (x, z) => groundAt(x, z) + (S && S.topAt ? Math.max(0, S.topAt(x, z)) : 0);
     /** Schritt Richtung (x, z); liefert den Restabstand. */
     const move = (a, x, z, sp, dt, near = 0.05) => {
@@ -146,7 +144,7 @@ export function createAvaSearch(o) {
     };
     const open = () => S.victims.filter(v => !v.out);
     const freed = (v, by) => { if (v.out) return; v.out = true; v.by = by; S.dig?.(v.x, v.z, 1.5); o.onNews('out', v, by === 'team' && v.dog ? v.dog.name : ''); if (!open().length) S.doneT = 0; };
-    const stop = () => { if (!S) return; for (const a of [...S.dogs, ...S.men]) scene.remove(a.mesh); scene.remove(S.sled.mesh); S = null; spray.visible = false; };
+    const stop = () => { if (!S) return; for (const a of [...S.dogs, ...S.men]) scene.remove(a.mesh); scene.remove(S.sled.mesh); S = null; };
 
     return {
         /** pts: Bahn in Weltpunkten · wide(f): halbe Breite · topAt(x, z) · dig(x, z, r, anteil) · victims [{ x, z, g }] · from · dogs, men · delay */
@@ -232,8 +230,6 @@ export function createAvaSearch(o) {
                 if (act) m.amp *= 0.8;
                 seat(m, dt); m.mesh.userData.pose({ gait: m.gait, amp: m.amp, act, t: t + m.i * 0.7 });
             }
-            let any = false; for (let i = 0; i < N; i++) if (V[i * 4 + 3] > 0) { any = true; V[i * 4 + 3] -= dt; V[i * 4 + 1] -= 6 * dt; for (let a = 0; a < 3; a++) P[i * 3 + a] += V[i * 4 + a] * dt; if (V[i * 4 + 3] <= 0) P[i * 3 + 1] = -9999; }
-            spray.visible = any; if (any) geo.attributes.position.needsUpdate = true;
             if (home && [...S.dogs, ...S.men].every(a => a.st === 'gone')) { S.ph = 'leave'; S.phT = 0; sl.mesh.userData.setRider?.(true); sl._route = null; if (!S.told) { S.told = true; if (o.onNews('done', null, '') && sl.mesh.userData.patient) sl.mesh.userData.patient.visible = true; } }
         },
         /** Noch Verschüttete [{ x, z }] – fürs Suchgerät der Spielfigur und die Raupen (halten Abstand). */

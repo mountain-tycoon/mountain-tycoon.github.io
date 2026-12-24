@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loft, kit } from './Cars3D.js';
+import { attachFx } from './Puffs3D.js';
 import { makeAkja, makePatient } from './Akja3D.js';
 export { makeCar, makeBus } from './Cars3D.js';        // Autos und Busse stehen in einer eigenen Datei
 
@@ -386,51 +387,18 @@ export function makeSnowcat(bodyColor = 0xf97316, model = '300', old = false) {
         add(new THREE.CylinderGeometry(0.012, 0.012, 2.4, 5), black, 0, hy - 0.24, hz + 1.16, Math.PI / 2 - 0.2);
     }
 
-    // ===== RAUCH UND SCHNEEFONTÄNE (bewegt, bleiben eigene Objekte) =====
-    const exTop = top + hh + exH;
-    const NS = 40, smokePos = new Float32Array(NS * 3);
-    const smokeGeo = new THREE.BufferGeometry(); smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
-    const smoke = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: 0x555a63, size: 0.3 * (0.6 + 0.4 * k), transparent: true, opacity: 0.5, depthWrite: false }));
-    smoke.frustumCulled = false; g.add(smoke);
-    const NF = 90, sprayPos = new Float32Array(NF * 3);
-    const sprayGeo = new THREE.BufferGeometry(); sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
-    const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.85, depthWrite: false }));
-    spray.frustumCulled = false; g.add(spray);
-    const rnd = (i) => { const x = Math.sin(i * 12.9898) * 43758.5; return x - Math.floor(x); };
-    // Fahrtrichtung aus der Weltbewegung ableiten (für den Abgas-Schweif)
-    const _wp = new THREE.Vector3(), _prev = new THREE.Vector3(), _loc = new THREE.Vector3(), _q = new THREE.Quaternion();
-    let hasPrev = false, driveZ = 1, driveX = 0, driveSpeed = 0;
+    // ===== ABGASE UND SCHNEE VON DER FRÄSE (Puffs3D.js) =====
+    const exTop = top + hh + exH + 0.03;
+    attachFx(g, { type: 'cat', ex: huge ? [[exX, exTop, exZ], [-exX, exTop, exZ]] : [[exX, exTop, exZ]], z: tZ - 0.25 * k, w: tillW, old });
     g.userData.update = (t) => {
         rotor2.rotation.y = t * 4.2;
         domeMat.emissiveIntensity = 0.5 + 0.5 * Math.abs(Math.sin(t * 6));
-        g.getWorldPosition(_wp);
-        if (hasPrev) {
-            _loc.copy(_wp).sub(_prev);
-            driveSpeed = _loc.length();
-            if (driveSpeed > 1e-5) { _loc.normalize().applyQuaternion(g.getWorldQuaternion(_q).invert()); driveX = _loc.x; driveZ = _loc.z; }
-        }
-        _prev.copy(_wp); hasPrev = true;
-        // Rauch steigt auf und wird ENTGEGEN der Fahrtrichtung weggeweht
-        const drift = Math.min(1, driveSpeed * 26), bx = -driveX * drift, bz = -driveZ * drift;
-        const sp = smoke.geometry.attributes.position;
-        for (let i = 0; i < sp.count; i++) {
-            const ph = ((i / sp.count) + t * 0.5) % 1;
-            sp.setXYZ(i, exX + Math.sin(t * 2 + i) * 0.12 * ph + bx * ph * 2.2, exTop + ph * 1.6, exZ - ph * 0.4 + bz * ph * 2.2);
-        }
-        sp.needsUpdate = true;
-        // Schneefontäne hinter der Fräse – nur in Fahrt
-        const fp = spray.geometry.attributes.position, go = Math.min(1, driveSpeed * 60);
-        for (let i = 0; i < fp.count; i++) {
-            const ph = ((i / fp.count) + t * 1.4) % 1;
-            fp.setXYZ(i, (rnd(i) - 0.5) * tillW * ph + bx * ph * 1.6, 0.2 * k + (ph * 1.1 - ph * ph * 1.3) * go * k, tZ - 0.3 * k - ph * 1.4 * go * k + bz * ph * 1.6);
-        }
-        fp.needsUpdate = true;
     };
     // ===== ZUSAMMENFASSEN =====
     // Die Raupe besteht aus weit über hundert Einzelteilen. Jedes kostete einen eigenen Zeichenaufruf (und einen
     // zweiten für den Schatten) – mit ein paar Raupen auf der Piste ruckelte es auf Tablets. Alle festen Teile mit
     // gleichem Material werden deshalb zu je EINEM Netz verschmolzen. Getrennt bleibt, was sich bewegt oder
-    // ein- und ausgeblendet wird (Lichtkegel, Rundumleuchte, Rauch, Schneefontäne).
+    // ein- und ausgeblendet wird (Lichtkegel, Rundumleuchte).
     {
         const groups = new Map();
         for (const o of g.children.slice()) {
@@ -880,6 +848,7 @@ export function makeRescueSled(old = false) {
     // die Werkstatt färbt Rumpf (0xdc2626), Fahrer (0xf97316) und Blinklicht (0x60a5fa) um.
     const g = new THREE.Group(), core = new THREE.Group();
     g.add(core);
+    attachFx(g, { type: 'sled', ex: [[0.24, 0.24, 0.45]], z: -0.85, w: 0.4, old });
     const red = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42, metalness: 0.1 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
     const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.4, metalness: 0.6 });

@@ -6,6 +6,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { surface } from './Surface3D.js';
+import { attachFx } from './Puffs3D.js';
 import { makeStation, makeTramHall, makeMegaHall, makeMidHall, megaMasts } from './Station3D.js';
 import { CHAIRS, makeChairKit } from './Chairs3D.js';
 import { makeTowStation, makeTowKit, makeCarpet } from './Tow3D.js';
@@ -216,26 +217,8 @@ function makeBeacon(x, y, z, off) {
 }
 
 
-// Kaminrauch: kleines Partikelsystem, das an einer lokalen Position aufsteigt.
-function makeChimneySmoke(x, y, z) {
-    const N = 26;
-    const pos = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) { pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z; }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xd7dbe0, size: 0.22, transparent: true, opacity: 0.42, depthWrite: false }));
-    const update = (t) => {
-        const p = geo.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            let ph = ((i / p.count) + t * 0.28) % 1;
-            p.setX(i, x + Math.sin(t * 1.5 + i) * 0.28 * ph);
-            p.setY(i, y + ph * 2.2);
-            p.setZ(i, z + Math.cos(t * 1.1 + i * 0.7) * 0.2 * ph);
-        }
-        p.needsUpdate = true;
-    };
-    return { pts, update };
-}
+/** Rauch aus einem Kamin (Puffs3D.js); Ort im Koordinatensystem von `g`. */
+const chimneySmoke = (g, x, y, z, k = 1) => attachFx(g, { type: 'chimney', at: [x, y, z], k });
 
 function addWindows(group, w, d, h, y0) {
     // vier Fenster vorne + hinten, warm leuchtend
@@ -266,7 +249,7 @@ function finishHouse(h, text) {
     const g = h.group;
     houseSign(g, h.sign, text);
     for (const [x, y, z] of h.flags || []) { const f = makeFlagPole(2.2, { country: _levelCountry, w: 0.6, h: 0.38 }); f.position.set(x, y, z); g.add(f); }
-    if (h.smoke) { const sm = makeChimneySmoke(...h.smoke); g.add(sm.pts); g.userData.update = sm.update; }
+    if (h.smoke) chimneySmoke(g, ...h.smoke);
     g.userData.footprintY = h.top;
     return g;
 }
@@ -2125,7 +2108,7 @@ export function makeImbiss() {
     const theke = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.3), M.wood);
     theke.position.set(0, 0.95, 0.95); g.add(theke);
     const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.18), M.stone);
-    chimney.position.set(0.55, 1.75, 0); g.add(chimney);
+    chimney.position.set(0.55, 1.75, 0); g.add(chimney); chimneySmoke(g, 0.55, 2.02, 0, 0.7);
     return g;
 }
 /** Bushaltestelle (2D: bus_stop) — Glashäuschen mit Schild. */
@@ -2370,6 +2353,7 @@ export function makeSnowCannon(size = 'medium') {
         for (let i = 0; i < 8; i++) { const a2 = i / 8 * Math.PI * 2; const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 5), DET.dk); nz.position.set(0.98 + Math.cos(a2) * 0.05, 5.52 + Math.cos(a2) * 0.13, Math.sin(a2) * 0.19); nz.rotation.z = -0.75; g.add(nz); }
         const hose = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.035, 6, 14, Math.PI), DET.dk); hose.position.set(0.9, 0.05, 0.2); hose.rotation.x = Math.PI / 2; g.add(hose);
         bakeGroup(g);
+        attachFx(g, { type: 'cannon', at: [1.02, 5.56, 0] });
         return g;
     }
     const s = size === 'small' ? 0.72 : 1;
@@ -2391,25 +2375,7 @@ export function makeSnowCannon(size = 'medium') {
     const hoseC = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 6, 14, Math.PI), DET.dk); hoseC.position.set(-0.75, 0.05, 0); hoseC.rotation.x = Math.PI / 2; g.add(hoseC);
     const hyd = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.4, 8), DET.blueP); hyd.position.set(-1.2, 0.2, 0); g.add(hyd);
     bakeGroup(g);
-    // Nebel-Partikel
-    const N = 60;
-    const pos = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) { pos[i*3]=0; pos[i*3+1]=1.5; pos[i*3+2]=0; }
-    const pgeo = new THREE.BufferGeometry();
-    pgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mist = new THREE.Points(pgeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.7 }));
-    g.add(mist);
-    g.userData.mist = mist;
-    g.userData.update = (t) => {
-        const p = mist.geometry.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            let ph = ((i / p.count) + t * 0.4) % 1;
-            p.setX(i, ph * 4);
-            p.setY(i, 1.5 + Math.sin(i) * 0.3 - ph * 0.8);
-            p.setZ(i, Math.cos(i * 1.3) * 0.4 * ph);
-        }
-        p.needsUpdate = true;
-    };
+    attachFx(g, { type: 'cannon', at: [0.45, 1.5, 0] });      // Wassernebel und Kunstschnee (Puffs3D.js), bläst nach lokal +x
     return g;
 }
 
@@ -2474,10 +2440,10 @@ export function makeFunpark(size = 'medium') {
 
 /** Schilder, Rauch und Fahne an eine Station bzw. Klinik hängen (Modelle: Medic3D.js). */
 function finishMedic(h, text, text2) {
-    const g = h.group, own = g.userData.update;
+    const g = h.group;
     houseSign(g, h.sign, text, '#ffffff', '#93101b'); if (h.sign2) houseSign(g, h.sign2, text2, '#ffffff', '#93101b');
     for (const [x, y, z] of h.flags || []) { const f = makeFlagPole(2.2, { country: _levelCountry, w: 0.6, h: 0.38 }); f.position.set(x, y, z); g.add(f); }
-    if (h.smoke) { const sm = makeChimneySmoke(...h.smoke); g.add(sm.pts); g.userData.update = (t, dt) => { sm.update(t, dt); own(t); }; }
+    if (h.smoke) chimneySmoke(g, ...h.smoke);
     g.userData.footprintY = h.top;
     return g;
 }
@@ -2700,12 +2666,11 @@ export function makeMegaHotel() {
     for (const sx of [-2.9, 2.9]) for (const sz of [3.0, 5.4]) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 2.0, 10), gold); col.position.set(sx, 1.45, sz); g.add(col); parts.push(col); }
     box(new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.85 }), 2.0, 0.04, 3.6, 0, 0.53, 4.4);
     box(M.stone, 6.6, 0.3, 4.4, 0, 0.35, 4.4);
-    // Außenpool mit Liegen und Dampf (der Dampf bewegt sich, bleibt also ein eigenes Objekt)
+    // Außenpool mit Liegen und Dampf (Puffs3D.js)
     box(M.stone, 6.0, 0.3, 3.4, 6.6, 0.35, 5.2);
     const water = box(pool, 5.2, 0.08, 2.6, 6.6, 0.52, 5.2);
     for (let k = 0; k < 4; k++) { box(wall, 0.5, 0.1, 1.1, 4.6 + k * 1.3, 0.55, 7.2); box(wood, 0.5, 0.3, 0.1, 4.6 + k * 1.3, 0.7, 7.7); }
-    const NS = 46, sp = new Float32Array(NS * 3), sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    const steam = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5, transparent: true, opacity: 0.22, depthWrite: false })); steam.frustumCulled = false; g.add(steam);
+    attachFx(g, { type: 'steam', at: [6.6, 0.6, 5.2], w: 2.4, d: 1.1 });
     // Verschmelzen: alles Feste je Material ein Netz
     {
         const by = new Map();
@@ -2719,13 +2684,6 @@ export function makeMegaHotel() {
         }
         for (const [mat, e] of by) { const m = new THREE.Mesh(mergeGeometries(e.geos), mat); m.castShadow = e.shadow; m.receiveShadow = true; g.add(m); }
     }
-    g.userData.update = (t) => {
-        for (let i = 0; i < NS; i++) {
-            const ph = ((i / NS) + t * 0.12) % 1, a = i * 2.4;
-            sp[i * 3] = 6.6 + Math.cos(a) * 2.2 * (0.4 + (i % 5) * 0.14) + Math.sin(t * 0.6 + i) * 0.3; sp[i * 3 + 1] = 0.6 + ph * 2.6; sp[i * 3 + 2] = 5.2 + Math.sin(a) * 1.1;
-        }
-        sg.attributes.position.needsUpdate = true;
-    };
     g.userData.footprintY = topC + 3;
     return g;
 }
@@ -3027,7 +2985,7 @@ export function makeSauna() {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.9, 8), M.metal);
     pipe.position.set(1.0, 2.4, 0); g.add(pipe);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.16, 8), M.metal);
-    cap.position.set(1.0, 2.93, 0); g.add(cap);
+    cap.position.set(1.0, 2.93, 0); g.add(cap); chimneySmoke(g, 1.0, 3.0, 0, 1.3); attachFx(g, { type: 'steam', at: [-2.1, 0.6, 0.9], w: 0.4, d: 0.4 });
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.06), M.woodDark);
     door.position.set(0, 0.85, 1.13); g.add(door);
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.05), M.winGlow);
@@ -3735,6 +3693,7 @@ export function makeVillage(opts = {}) {
     const shutMat = new THREE.MeshStandardMaterial({ color: S.shutter ?? 0x3f6b4a, roughness: 0.85 });
     const bloomMat = new THREE.MeshStandardMaterial({ color: S.flower ?? 0xd8343c, roughness: 0.8 });
     const doorMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(S.wood ?? S.trim).multiplyScalar(0.7), roughness: 0.85 });
+    const smokeAt = [];                                // Kamine: [Haus, x, y, z]
     const baked = [];                                  // Gruppen, die am Ende verschmolzen werden
 
     /**
@@ -3857,6 +3816,7 @@ export function makeVillage(opts = {}) {
             const chim = new THREE.Mesh(new THREE.BoxGeometry(0.2, chH, 0.2), M.stone); chim.position.set(cx, cyb + chH / 2, -d * 0.18); hs.add(chim);
             const cc = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 0.28), trimMat); cc.position.set(cx, cyb + chH + 0.02, -d * 0.18); hs.add(cc);
             const csn = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.24), M.snow); csn.position.set(cx, cyb + chH + 0.07, -d * 0.18); hs.add(csn);
+            smokeAt.push([hs, cx, cyb + chH + 0.12, -d * 0.18]);
         }
         // Holzstoß an der Traufseite
         if (vr() < 0.45) {
@@ -4163,6 +4123,8 @@ export function makeVillage(opts = {}) {
     signG.scale.setScalar(0.8 + Math.min(0.45, size * 0.16));
     g.add(signG);
 
+    // aus gut der Hälfte der Kamine raucht es
+    smokeAt.forEach(([hs, x, y, z], i) => { if (i % 9 % 2) return; hs.updateMatrix(); const q = new THREE.Vector3(x, y, z).applyMatrix4(hs.matrix); chimneySmoke(g, q.x, q.y, q.z, 0.8); });
     bakeHouses();
     g.userData.isVillage = true;
     g.userData.signPos = { x: 0, z: signZ };

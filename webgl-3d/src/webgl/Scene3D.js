@@ -43,7 +43,8 @@ import { makeRailway } from './Rail3D.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { surface, SURF } from './Surface3D.js';
-import { HAZE, makeSnowPlumes } from './Atmo3D.js';
+import { HAZE } from './Atmo3D.js';
+import { initPuffs, disposePuffs, stepPuffs, puffState, attachFx, detachFx, downwash } from './Puffs3D.js';
 import { makeMist } from './Mist3D.js';
 import { makeBuildSite } from './Construction3D.js';
 import { makeAvaGuard, makeSkywalk, makeHeliskiBase, createHeliSki, makeSkiBridge, makeSkiTunnel, BRIDGE, TUNNEL, bridgeDip } from './Extras3D.js';
@@ -4447,75 +4448,20 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         scene.add(pts); return pts;
     })();
 
-    // =====================================================================
-    //  SICHTBARE WINDBÖE — "Schneefahne"
-    //  --------------------------------------------------------------------
-    //  Eine Bö ist sonst nur an den Fahnen zu erahnen. Hier fegt zusätzlich
-    //  eine flache Wolke aufgewirbelten Schnees quer über das Gelände: ein
-    //  Band von Partikeln, das dicht über dem Boden in Windrichtung wandert,
-    //  an- und wieder abschwillt. Die Partikel folgen dem Höhenprofil, damit
-    //  die Fahne über Kuppen streicht statt durch sie hindurch.
-    // =====================================================================
-    const gustVeil = (() => {
-        // Deutlich mehr, dafür sehr viel feinere Körner: eine Schneefahne
-        // besteht aus Staub, nicht aus Wattebäuschen.
-        const N = 2600;
-        const geo = new THREE.BufferGeometry();
-        const pos = new Float32Array(N * 3);
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-            color: 0xf4f8ff, size: 0.13, transparent: true, opacity: 0,
-            depthWrite: false, sizeAttenuation: true }));
-        pts.frustumCulled = false;
-        pts.visible = false;
-        scene.add(pts);
-        // Ruhelage: quer zur Böenrichtung gestreut, mit etwas Tiefe
-        const lat = new Float32Array(N), lon = new Float32Array(N),
-              hgt = new Float32Array(N), ph = new Float32Array(N);
-        for (let i = 0; i < N; i++) {
-            lat[i] = (Math.random() - 0.5) * worldSpan * 1.1;   // quer zum Wind
-            lon[i] = (Math.random() - 0.5) * 34;                // Tiefe der Front
-            // Dichte nimmt nach oben stark ab: unten fegt es dicht über den
-            // Boden, darüber wirbelt nur noch vereinzelt Staub.
-            const u0 = Math.random();
-            hgt[i] = 0.06 + u0 * u0 * u0 * 3.2;
-            ph[i]  = Math.random() * 6.283;
+    // RAUCH, ABGASE, SCHNEESPRITZER, VERWEHUNGEN: alles aus Puffs3D.js (Grate und Gipfel für die Fahnen: `findCrests`).
+    const findCrests = () => {
+        const Q = 7, st = 3, top = Math.max(...plumeSpots.map(p => p.y), 1), base = yAt(BASE_GX, BASE_GY), out = plumeSpots.map((p, i) => ({ x: p.x, y: p.y, z: p.z, w: 5 - i * 0.6 })), c = [];
+        for (let y = Q; y < gridSize - Q; y += st) for (let x = Q; x < gridSize - Q; x += st) {
+            const h = heightmap[y * gridSize + x] * hScale; if (h < base + (top - base) * 0.5) continue;
+            const m = (yAt(x - Q, y) + yAt(x + Q, y) + yAt(x, y - Q) + yAt(x, y + Q)) / 4;
+            if (h - m > 2.2) c.push({ x: x * tile - half, y: h, z: y * tile - half, s: h - m + (h - base) / (top - base) * 3, w: 1 });
         }
-        return { pts, geo, pos, lat, lon, hgt, ph, N };
-    })();
-
-    const updateGustVeil = (t) => {
-        const V = gustVeil;
-        const f = wind.gustF || 0;
-        if (f <= 0.01) { V.pts.visible = false; return; }
-        V.pts.visible = true;
-        V.pts.material.opacity = Math.min(0.40, f * 0.46);
-        V.pts.material.size = 0.09 + f * 0.10;
-        const dx = wind.x, dz = wind.z;          // Windrichtung
-        const px = -dz, pz = dx;                 // quer dazu
-        const cx = dx * wind.gustPos, cz = dz * wind.gustPos;
-        const half2 = worldSpan * 0.5;
-        for (let i = 0; i < V.N; i++) {
-            // Fahne wabert leicht, damit sie nicht wie ein Lineal aussieht
-            const wob = Math.sin(t * 2.3 + V.ph[i]) * 2.2 * f;
-            const x = cx + px * V.lat[i] + dx * (V.lon[i] + wob);
-            const z = cz + pz * V.lat[i] + dz * (V.lon[i] + wob);
-            if (Math.abs(x) > half2 || Math.abs(z) > half2) {
-                // ausserhalb der Karte: unsichtbar weit nach unten parken
-                V.pos[i * 3] = x; V.pos[i * 3 + 1] = -9999; V.pos[i * 3 + 2] = z;
-                continue;
-            }
-            const gx = (x + half) / tile, gy = (z + half) / tile;
-            // Nur wo Schnee liegt, wirbelt auch welcher auf
-            const base = yAtSmooth(gx, gy);
-            // Feines Flimmern statt gleichförmigem Schweben
-            const lift = V.hgt[i] * f * (0.55 + 0.45 * Math.sin(t * 5.3 + V.ph[i] * 3.1));
-            V.pos[i * 3] = x;
-            V.pos[i * 3 + 1] = base + 0.04 + lift;
-            V.pos[i * 3 + 2] = z;
-        }
-        V.geo.attributes.position.needsUpdate = true;
+        c.sort((a, b) => b.s - a.s);
+        for (const q of c) { if (out.length >= 38) break; if (out.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 13)) out.push(q); }
+        return out;
     };
+    const crests = findCrests();
+    initPuffs(scene, { wind, crests, crestW: crests.reduce((a, c) => a + c.w, 0), groundAt: (x, z) => surfaceAt(x, z), snowAt: (x, z) => Math.abs(x) < half && Math.abs(z) < half && hasSnowAt((x + half) / tile, (z + half) / tile) });
 
     /**
      * Gangbild für Gäste, die abschnallen und laufen müssen. Die Beine
@@ -5089,38 +5035,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // ebenerdig neben der Sanitätsstation.
     const HELIPAD_Y = 4.12, SLED_PARK_OFF = 2.4;
 
-    /** Schneewirbel unter dem Helikopter (Rotorabwind). */
-    function makeDownwash() {
-        const N = 260;
-        const geo = new THREE.BufferGeometry();
-        const pos = new Float32Array(N * 3);
-        const seed = new Float32Array(N);
-        for (let i = 0; i < N; i++) seed[i] = Math.random();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-            color: 0xffffff, size: 0.16, transparent: true, opacity: 0, depthWrite: false
-        }));
-        pts.userData.seed = seed;
-        pts.visible = false;
-        scene.add(pts);
-        return pts;
-    }
-    /** Wirbel animieren: Flocken spiralen vom Boden nach außen und oben. */
-    function updateDownwash(pw, cx, cy, cz, strength, t) {
-        pw.visible = strength > 0.02;
-        if (!pw.visible) return;
-        pw.material.opacity = 0.55 * strength;
-        const p = pw.geometry.attributes.position, sd = pw.userData.seed;
-        for (let i = 0; i < p.count; i++) {
-            const ph = (t * (0.7 + sd[i] * 0.6) + sd[i] * 9) % 1;
-            const rad = 0.6 + ph * 4.2 * (0.5 + strength);
-            const ang = sd[i] * Math.PI * 2 + ph * 5.5;
-            const lift = Math.sin(ph * Math.PI) * 1.4 * strength;
-            p.setXYZ(i, cx + Math.cos(ang) * rad, cy + lift, cz + Math.sin(ang) * rad);
-        }
-        p.needsUpdate = true;
-    }
-    let downwash = null;
     const rescueGround = (x, z) => skiSurfaceAt(x, z);      // Boden für die Retter – samt Schneewall einer Lawine
 
     /** Stellplatz, Tür und Blickrichtung einer Station bzw. Klinik in Weltkoordinaten (das Modell nennt sie lokal, siehe Medic3D.js). */
@@ -5264,7 +5178,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const useHeli = bestH && (!bestS || dS > 42);
         if (!useHeli && !bestS) { injured.unshift(g); return; }
         if (useHeli) {
-            if (!downwash) downwash = makeDownwash();
             bestH.busy = true; bestH.mesh.visible = true;
             rescues.push({ kind: 'heli', g, from: bestH.station, to: { ...g.downAt },
                            phase: 'fly', t: 0, veh: bestH });
@@ -5432,7 +5345,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 rotor = 1 - land * 0.85;
                 if (f >= 1) {
                     heliMesh.userData.bag.visible = false; R.care.dispose();
-                    if (downwash) downwash.visible = false;
                     const V = R.veh, cols = R.g.mesh.userData.cols; heliMesh.userData.setRotor(0); heliMesh.userData.setWinch(0.05);
                     heliMesh.position.set(wpA.x, (A.baseY ?? wpA.y) + (A.padY || HELIPAD_Y), wpA.z); heliMesh.rotation.z = 0;
                     if (placedBuildings.includes(A.b)) handover(A.b, padSpot(A), cols, true, true, () => { V.busy = false; }); else V.busy = false;      // frei, sobald der Patient drinnen ist
@@ -5447,7 +5359,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if (heliMesh.userData.update) heliMesh.userData.update(t, dt);
             // Retter und Bergesack hängen am Seil: erst jetzt gestellt, damit sie genau unter dem Haken sitzen
             if (R.care && (R.phase === 'winch' || R.phase === 'home')) R.res = R.care.step(dt, t);
-            if (downwash) updateDownwash(downwash, wpB.x, wpB.y + 0.15, wpB.z, wash, t);
+            if (wash > 0.03 && hasSnowAt((wpB.x + half) / tile, (wpB.z + half) / tile)) downwash(wpB.x, wpB.y, wpB.z, wash, dt);
         }
     }
     // ===== FUNK =====
@@ -5477,21 +5389,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return m;
     };
     const makeSmoke = () => {
-        const g = new THREE.Group(), puffs = [];
-        const geo = new THREE.SphereGeometry(0.5, 8, 6);
-        for (let i = 0; i < 7; i++) {
-            const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2b2d31, transparent: true, opacity: 0.5, depthWrite: false }));
-            g.add(m); puffs.push(m);
-        }
-        g.userData.update = (t) => {
-            for (let i = 0; i < puffs.length; i++) {
-                const f = ((t * 0.32 + i / puffs.length) % 1 + 1) % 1, m = puffs[i];
-                m.position.set(Math.sin(i * 2.4 + t * 0.7) * 0.5 * f + f * 1.2, 0.4 + f * 6.5, Math.cos(i * 1.7) * 0.4 * f);
-                m.scale.setScalar(0.5 + f * 2.4);
-                m.material.opacity = 0.55 * (1 - f) * Math.min(1, f * 6);
-            }
-        };
-        g.userData.dispose = () => { geo.dispose(); for (const m of puffs) m.material.dispose(); };
+        const g = attachFx(new THREE.Object3D(), { type: 'fire', at: [0, 0.3, 0] });
+        g.userData.update = () => {}; g.userData.dispose = () => detachFx(g);
         return g;
     };
     const breakSay = (tone, text) => { const L = breakdown && breakdown.L, wp = L ? worldPosSmooth(L.bottom.gx, L.bottom.gy) : null; if (onRadio) onRadio({ id: 'break', tone, text, who: 'tech', at: wp ? { x: wp.x, z: wp.z } : null }); radio.wait = Math.max(radio.wait, 12); };
@@ -8246,8 +8145,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         mistGlow.copy(sun.color).multiplyScalar(0.9 * dayNow);
         mist.userData.update(t, wind, amt, mistDir, mistTint, mistGlow);
     };
-    let hazeY0 = null, plumes = null, plumeTest = null;   // plumeTest: feste Stärke zum Ausprobieren (`__mtCam.plume(0…1)`)
-    const updateAtmo = (t) => {
+    const puffSun = new THREE.Vector3();
+    let hazeY0 = null, plumeTest = null;   // plumeTest: feste Stärke zum Ausprobieren (`__mtCam.plume(0…1)`)
+    const updateAtmo = (t, dt) => {
         if (hazeY0 == null) hazeY0 = worldPos(BASE_GX, BASE_GY).y;
         const relief = Math.max(20, (plumeSpots[0] ? plumeSpots[0].y : hazeY0 + 60) - hazeY0);
         // am dichtesten in der Dämmerung; nachts wenig, sonst verschluckt er die Lichter im Ort
@@ -8256,11 +8156,14 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         HAZE.v[2] = 1 / Math.max(5, relief * 0.09);
         HAZE.v[3] = 0.62;
         updateMist(t, relief);
-        if (qTier < 3 || !plumeSpots.length) { if (plumes) plumes.visible = false; return; }
-        if (!plumes) { plumes = makeSnowPlumes(plumeSpots); scene.add(plumes); }
-        const str = plumeTest ?? Math.max(0, Math.min(1, (wind.strength - 0.12) * 2 + (wind.gustF || 0) * 0.6)) * (0.25 + 0.75 * dayNow) * Math.max(0.3, 1 - weather.snowfall * 2);
-        plumes.userData.tint.copy(sun.color).lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(0.55 + 0.45 * dayNow);
-        plumes.userData.update(t, wind.x, wind.z, str, renderer.domElement.height * 0.9);
+        // Verwehungen: ab frischem Wind, in Böen kräftig; bei dichtem Schneefall sieht man sie kaum
+        const blow = plumeTest ?? Math.max(0, Math.min(1.2, (wind.strength - 0.3) * 1.15 + (wind.gustF || 0) * 0.5)) * Math.max(0.35, 1 - weather.snowfall * 1.5) * (0.4 + 0.6 * dayNow);
+        // Schneetreiben im Schneematerial: die Richtung wechselt nur bei Flaute, sonst schwenkte das ganze Muster um die Kartenmitte
+        const spin = snowU.uSpin.value; spin.z += (Math.min(1, blow) - spin.z) * Math.min(1, dt * 0.9);
+        if (spin.z < 0.03) { spin.x = wind.x; spin.y = wind.z; spin.w = 0; }
+        spin.w += dt * (3.5 + 8 * spin.z);
+        camera.updateMatrixWorld();
+        stepPuffs(dt, { camera, day: dayNow, sunDir: puffSun.copy(sun.position).sub(sun.target.position).normalize(), sunCol: sun.color, blow, tier: qTier });
     };
     let diamond = null;
     const updateDiamondDust = (t) => {
@@ -8298,7 +8201,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let shadowTick = 0;
     let skipRender = false;   // nur beim Entwickeln: Bild auslassen, um die Rechenzeit je Bild zu messen
     if (import.meta.env.DEV && window.__mtCam) {   // nur beim Entwickeln: Tageszeit und Qualitätsstufe stellen
-        Object.assign(window.__mtCam, { cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, mist: (v) => { mistTest = v; return mist; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
+        Object.assign(window.__mtCam, { puffs: puffState, cineAt: (kind, i, u = 0.5) => { if (!cine) playCine(kind); if (!cine || !cine.shots[i]) return null; cine.i = i; cine.t = u * cine.shots[i].secs; cineTell(); cineStep(0); return cine.shots.length; }, cineEnd: () => endCine(), cineShot: (kind, i, u) => { const d = CINE[kind](cineCtx()), sh = d && d.shots[i]; if (!sh) return null; const a = sh.from, b = sh.to; orbit.setState({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, az: a.az + (b.az - a.az) * u, pol: a.pol + (b.pol - a.pol) * u, dist: a.dist + (b.dist - a.dist) * u }); return sh.text; }, wind, plume: (v) => { plumeTest = v; }, mist: (v) => { mistTest = v; return mist; }, clock, CYCLE, villages, guestRoutes, roadEntries, base: { gx: BASE_GX, gy: BASE_GY }, edge: { gx: EDGE_GX, gy: EDGE_GY }, summit: { gx: RSX, gy: RSY }, raycastTerrain: (x, y) => raycastTerrain(x, y),
             ski: () => skiRun,
             perf: () => PERF, treeFx: setTreeFx, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
@@ -8409,9 +8312,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             sp.setXYZ(i,x,y,z);
         }
         sp.needsUpdate=true;
-        updateGustVeil(t);
         updateDiamondDust(t);
-        updateAtmo(t);
+        updateAtmo(t, dt);
         const pfG = performance.now();
         snowJobStep(false);
         lod.step(rawDt, false);          // Lastausgleich: Kleinteile und ferne Gäste vereinfachen (Lod3D.js)
@@ -12709,7 +12611,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         skiRaceEnd(){ return skiRun.endRace(); },
         skiCat(){ return skiRun.toggleCat(); },
         setOnSki(cb){ onSki = cb; },
-        dispose(){ cancelAnimationFrame(raf); showSound.dispose(); skiRun.dispose(); orbit.dispose(); window.removeEventListener('resize',onResize); window.visualViewport?.removeEventListener('resize',onResize); canvas.removeEventListener('pointermove',onHover); canvas.removeEventListener('pointerdown',onDown); canvas.removeEventListener('pointerup',onUp); canvas.removeEventListener('pointerup',onDemolish); canvas.removeEventListener('pointerup',onPick); canvas.removeEventListener('pointerup',onTouchEnd); canvas.removeEventListener('pointercancel',onTouchEnd); canvas.removeEventListener('dblclick',onDblClick); renderer.dispose(); scene.traverse(o=>{o.geometry?.dispose?.(); if(o.material&&!Array.isArray(o.material))o.material.dispose?.();}); },
+        dispose(){ cancelAnimationFrame(raf); disposePuffs(); showSound.dispose(); skiRun.dispose(); orbit.dispose(); window.removeEventListener('resize',onResize); window.visualViewport?.removeEventListener('resize',onResize); canvas.removeEventListener('pointermove',onHover); canvas.removeEventListener('pointerdown',onDown); canvas.removeEventListener('pointerup',onUp); canvas.removeEventListener('pointerup',onDemolish); canvas.removeEventListener('pointerup',onPick); canvas.removeEventListener('pointerup',onTouchEnd); canvas.removeEventListener('pointercancel',onTouchEnd); canvas.removeEventListener('dblclick',onDblClick); renderer.dispose(); scene.traverse(o=>{o.geometry?.dispose?.(); if(o.material&&!Array.isArray(o.material))o.material.dispose?.();}); },
         // ----- Bedienung per Finger: vorgemerkte Aktion bestätigen oder verwerfen -----
         setOnPending(cb){ onPending = cb; },
         confirmPending(){ confirmPending(); },

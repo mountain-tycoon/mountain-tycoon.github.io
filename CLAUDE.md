@@ -89,8 +89,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Die Stellwerte liegen in EINEM geteilten `Float32Array` (`HAZE.v`: Dichte, Fußhöhe, 1/Schichtdicke, Deckel), das als
   Uniform `uHaze` in allen Materialien mit Nebel steckt; eigene ShaderMaterials brauchen `uHaze: hazeUniform()`, und wer
   `fog_fragment` selbst ersetzt, hängt `HAZE_FRAG` an (`SOFT_FOG` tut das). Am dichtesten in der Dämmerung und bei
-  Schneefall, nachts wenig (sonst verschluckt er die Lichter). Schneefahnen (`makeSnowPlumes`, ab Stufe 3): weiche
-  Punkte, die bei Wind von den vier höchsten Gipfeln wegziehen; dicht vor der Kamera blenden sie aus. Ausprobieren:
+  Schneefall, nachts wenig (sonst verschluckt er die Lichter). Schneefahnen: siehe „Rauch, Schneespritzer, Abgase, Verwehungen“ (`makeSnowPlumes` gibt es nicht mehr). Ausprobieren:
   `__mtCam.plume(0…1)` (feste Stärke, `null` = wieder nach Wind), `__mtCam.wind`.
 - **Zeichenaufrufe** (Dez. 2026 – „viel gebaut, dann stockt es, auch auf niedrigster Stufe"): die Qualitätsstufen
   sparen Bildpunkte, aber nicht die ANZAHL der Einzelteile, und die war das Problem (gemessen: 14 Bahnen, 26 Gebäude,
@@ -154,7 +153,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Fahrmodell: Hangabtrieb entlang der Fahrtrichtung, Reibung je Untergrund (Piste, Tiefschnee, Wald). Wer steht
   oder bergauf will, geht mit „vorwärts" Schritt für Schritt weiter; auf aperer Wiese werden die Ski geschultert.
   Es blockieren Kartenrand, Gebäude sowie – nur abseits der Piste – Wasser und Felsblöcke (die Felsen sind bloß
-  grob gerastert bekannt). Schneestaub: kleiner Punkte-Vorrat (`stepDust`), mehr in Kurve und beim Bremsen.
+  grob gerastert bekannt). Schneestaub: `stepDust` (Wölkchen aus `Puffs3D.js`), mehr in Kurve und beim Bremsen.
 - Figur: `SkiFigure.js` (`makePlayerSkier`) – runde Gliedmaßen mit Knie- und Ellbogengelenk, Ski an den
   Füßen, Stöcke in den Händen. `userData.setPose({...})` stellt die ganze Haltung (Kniebeuge je Bein, Pflug,
   Oberkörper, Arme, `sit` für den Sessel) und hält dabei die Ski flach; `setCarry` schultert die Ski.
@@ -1887,7 +1886,7 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   vier neue je Bild (vorher alle fehlenden in einem Bild). Fernfiguren-Vorrat im Lastausgleich 560 (`CAP` in `Lod3D.js`).
   Baum-Effekte: die Automatik schaltet `setTreeFx` nur noch AB, nie wieder an (jeder Wechsel übersetzt Shader neu, `treeFxNow`).
   Echte Bildrate auf Handy/Tablet hier NICHT messbar; im Software-Zeichner erscheint nach `noRender(false)` gelegentlich ein
-  schwarzes Rechteck – keine ungültigen Matrizen in der Szene, Ursache offen, im Spiel nie gemeldet.
+  schwarzes Rechteck – Ursache am 24. Dez. gefunden und behoben (siehe „Rauch, Schneespritzer, Abgase, Verwehungen“).
 - **Spielwichtige Kleinteile** (Dez. 2026, Klage: „beim Biathlon sehe ich die Scheiben nicht mehr, beim Eishockey keine Tore mehr –
   so kommt man nicht ins nächste Level“): (1) `bakeBuilding` verschmilzt jedes Teil ohne `userData`, das sich bei seiner PROBE nicht
   bewegt – die Biathlon-Scheiben (Treffer färben sie erst später um) und Puck und Torhüter (ruhen bei der Probe) wurden mitverschmolzen;
@@ -2011,3 +2010,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Klage des Nutzers: „man sieht die Pistenbullis nicht mehr fahren“. Beim Umbau der Raupen war `scene.add(m2)` ans Ende eines `//`-Kommentars gerutscht – sie walzten unsichtbar.
   Ebenso verschluckt waren der Buckel über dem Tunnelportal und zwei Kleinigkeiten. Wer per Skript einen Kommentar in eine Zeile einfügt, prüft, dass dahinter kein Code mehr steht; weder Lint noch Build merken es.
 - Eine weitere Garage hält die vorhandenen Raupen nicht mehr an: nur die neuen warten auf den Bau (`catPending`). Prüfen: `__mtCam.cats()` (Zustand `_st`, `mesh`), vorher `wearAll(0.2)` und 12 s auf die Garage warten.
+
+## Rauch, Schneespritzer, Abgase, Verwehungen (24. Dez. 2026)
+- Wunsch des Nutzers. Gilt vor den älteren Absätzen zu `makeSmoke`, `makeSnowPlumes`, `stepDust`/`burstDust` (Punkte-Vorrat) und den Rauch- und Schneepunkten an Raupe und Kanone.
+- `Puffs3D.js`: EIN Material, drei Instanz-Vorräte (Luft, Schnee, Verwehung), also höchstens drei Zeichenaufrufe für alles. Bewegung, Größe, Licht und Ausblenden rechnet der Shader; je
+  Wölkchen wird nur einmal beim Entstehen geschrieben (gemessen: 0,013 ms je Bild). Menge nach Qualitätsstufe (`puffQuality`).
+- Neue Quelle: `attachFx(objekt, { type: 'chimney' | 'steam' | 'fire' | 'cannon' | 'cat' | 'car' | 'sled', at | ex, … })` – mehr nicht; Fahrzeuge rauchen und stäuben nach ihrem gemessenen
+  Tempo, Quellen fern der Kamera ruhen. Einzelne Spritzer: `powder` (Schleier), `grain` (Körner). Heli-Abwind: `downwash`. Elektroautos haben kein Abgas.
+- Farbe nach oben gedeckelt (0,85/0,855/0,905): heller fing der Rauch in der Bildaufbereitung an zu glühen. Skistaub bleibt FLACH und seitlich. Nachts genug Grundlicht lassen, sonst ist Rauch dunkler als der Schnee.
+- Schneetreiben am Boden steckt im SCHNEEMATERIAL (`spinLight`, `snSpin`, Uniform `uSpin` in `SnowSurface.js`; auch Piste und Gletscher), nicht in Tafeln – die sahen wie Kleckse aus. Feine Schwaden blenden
+  nach Bildpunktgröße aus (sonst Holzmaserung und Moiré), in der Sonne wird nicht aufgehellt (brennt aus). Fahnen an Gipfeln und Graten (`findCrests`) ab Stufe 3.
+- **Schwarze Rechtecke bzw. schwarzes Bild: Ursache gefunden.** Auf hauchdünnen Dreiecken (Äste, Stämme) ergab `normalize(cross(dFdx, dFdy))` in `Surface3D.js` eine ungültige Zahl; EIN solcher Bildpunkt wird vom
+  Nachleuchten über das ganze Bild verteilt. Jetzt `sUnit` und Abfragen vor dem Teilen (auch Felsprägung). Eigene Shader: nie `normalize` auf Ableitungen ohne Schutz.
+  In Shader-Texten (Template-Strings) keine Backticks in Kommentaren.
+- Prüfen: `__mtCam.puffs()` (Zähler), `__mtCam.plume(0…1)` (feste Stärke, `null` = nach Wind), `breakLift()` für den Pannenrauch.
