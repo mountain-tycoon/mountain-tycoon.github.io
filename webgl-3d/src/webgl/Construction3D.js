@@ -202,7 +202,8 @@ export function makeBuildSite({ hx = 2, hz = 2, cx = 0, cz = 0, h = 4, ground = 
     const yard = [cx + hx + 2.3, cz - hz * 0.25];                                   // Lagerplatz = Aufnahmepunkt
     const addCrane = (x, z, H, J, phase) => {
         const c = makeCrane(H, J); c.group.position.set(x, gy(x, z), z); site.add(c.group);
-        c.x = x; c.z = z; c.y = c.group.position.y; c.phase = phase; c.T = Math.max(3.6, Math.min(10, dur / 2.3)) * (1 + rnd(seed + phase) * 0.2);       // gut zwei Lastspiele je Bauzeit mats.push(c.beaconMat, c.rope.material);
+        c.x = x; c.z = z; c.y = c.group.position.y; c.phase = phase; c.T = Math.max(3.6, Math.min(10, dur / 2.3)) * (1 + rnd(seed + phase) * 0.2);       // gut zwei Lastspiele je Bauzeit
+        mats.push(c.beaconMat, c.rope.material);
         cranes.push(c);
     };
     const reach = Math.hypot(hx, hz) * 1.3 + 2.6;

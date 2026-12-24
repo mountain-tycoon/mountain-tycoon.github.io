@@ -2006,3 +2006,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Dachlandeplatz beim Selbstfliegen** (`padAt`, `d.onPad` in `stepHeli`): über der Klinik zählt die Höhe ab Landeplatz, beim Ein- und Ausfliegen bleibt die absolute Höhe stetig; aufsetzen geht dort
   nur auf dem Platz. Eingestiegen wird auf dem Dach, wer dort aussteigt, steht unten vor der Tür. Abgeliefert wird erst gelandet.
 - Hat der Spieler das Fahrzeug einer Station (`playerHome`), steht dort keines; stellt er es an der Station ab, geht es in Bereitschaft zurück. Der Hund an der Hütte fehlt, solange eine Lawinensuche läuft.
+
+## Verschluckter Code in Kommentaren (24. Dez. 2026)
+- Klage des Nutzers: „man sieht die Pistenbullis nicht mehr fahren“. Beim Umbau der Raupen war `scene.add(m2)` ans Ende eines `//`-Kommentars gerutscht – sie walzten unsichtbar.
+  Ebenso verschluckt waren der Buckel über dem Tunnelportal und zwei Kleinigkeiten. Wer per Skript einen Kommentar in eine Zeile einfügt, prüft, dass dahinter kein Code mehr steht; weder Lint noch Build merken es.
+- Eine weitere Garage hält die vorhandenen Raupen nicht mehr an: nur die neuen warten auf den Bau (`catPending`). Prüfen: `__mtCam.cats()` (Zustand `_st`, `mesh`), vorher `wearAll(0.2)` und 12 s auf die Garage warten.

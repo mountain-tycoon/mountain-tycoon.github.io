@@ -1115,7 +1115,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const hillMat = new THREE.MeshStandardMaterial({ color: 0xeef2f7, roughness: 0.95 });
         try { matchSnowLook(hillMat, snowU, 'snow-look-tunnel'); } catch { /* ohne Abgleich schlicht weiß */ }
         const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), hillMat);
-        hill.scale.set(W * 3.3, H + 4.2, 10); hill.position.set(0, -0.8, 10.4);        // breit auslaufend, aber hoch genug, dass die Röhre ganz darunter verschwindet hill.receiveShadow = true; g.add(hill);
+        hill.scale.set(W * 3.3, H + 4.2, 10); hill.position.set(0, -0.8, 10.4);        // breit auslaufend, aber hoch genug, dass die Röhre ganz darunter verschwindet
+        hill.receiveShadow = true; g.add(hill);
         scene.add(g);
         roadDiscs.push({ mesh: g, gx: mgx, gy: mgy, off: 0 });        // setzt sich mit dem Gelände neu auf
     };
@@ -1600,6 +1601,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Wie viele davon sind große 500er? (walzen breiter und schneller)
     const cat500Count = () => built.garage5_1 + built.garage5_2 * 2 + built.garage5_4 * 4;
     let garagePos = null;   // Standort der zuletzt gebauten Garage (Ausfahrt der Raupen)
+    let catPending = 0;     // Raupen, deren Garage noch im Bau ist
     let garageReady = false; // Garage fertig gebaut? Vorher fährt nichts heraus
     let vehAvoid = null;    // Umfahrung für Raupe UND Skidoo (Wald/Fels/Wasser)
     let sledDrive = null;   // Fahrmodell des Skidoos (wird mit der Raupe definiert)
@@ -3661,7 +3663,6 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         };
         const cats = [];   // {mesh, off}
         catList = cats;
-        if (import.meta.env.DEV && window.__mtCam) window.__mtCam.cats = () => cats;      // nur beim Entwickeln: Zustand der Raupen prüfen
         /**
          * Darf eine Pistenraupe hier fahren? Wald, Wasser, Fels und die
          * Grundflächen von Gebäuden sind tabu — gefahren wird auf freien
@@ -3864,12 +3865,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             return !crossesWater(from, to);
         };
         updaters.push((t) => {
-            const cap = catCapacity();
+            const cap = catCapacity() - catPending;
             while (cats.length < cap) {                                  // neue Raupe je Stellplatz
                 // Welche Klasse fehlt noch? Erst die großen Maschinen, dann die kleinen.
                 const have = (mdl) => cats.filter(q => q.model === mdl).length;
                 const model = have('600') < cat600Count() ? '600' : have('500') < cat500Count() ? '500' : '300';
-                const m2 = makeSnowcat(SNOWCAT_COLOR, model, have(model) % 2 === 1);            // je Klasse abwechselnd neu und Oldtimer m2.visible = false; scene.add(m2);
+                const m2 = makeSnowcat(SNOWCAT_COLOR, model, have(model) % 2 === 1);            // je Klasse abwechselnd neu und Oldtimer
+                m2.visible = false; scene.add(m2);
                 if (m2.userData.setNight) nightVehicles.push(m2);
                 // Sofort losfahren: der Zyklus startet am Garagentor, damit die
                 // frisch gebaute Raupe direkt sichtbar herausfährt.
@@ -6186,7 +6188,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const day = sim.dayNo || 0, running = !!(ev && ev.comp);
         if (!sim.compDay && !running) {
             if (!guestRoutes.some(r => r.kind === 'lift') || !guestRoutes.some(r => r.kind === 'piste')) return;      // erst wenn das Gebiet läuft
-            sim.compDay = day + (compLvl() <= 2 ? 8 : compLvl() <= 4 ? 11 : COMP_LEAD) + (sim.compN ? 0 : 2);      // frühe Gebiete: kürzere Fristen, man soll zügig durchkommen compSaid = -1;
+            sim.compDay = day + (compLvl() <= 2 ? 8 : compLvl() <= 4 ? 11 : COMP_LEAD) + (sim.compN ? 0 : 2);      // frühe Gebiete: kürzere Fristen, man soll zügig durchkommen
+            compSaid = -1;
             const miss = c.needs.filter(n => !n.ok);
             evSay('tip', `Post vom Skiverband: am Tag ${sim.compDay}, in ${sim.compDay - day} Tagen, sollen wir die ${c.name} ausrichten. ${miss.length ? 'Bis dahin brauchen wir: ' + miss.map(n => n.label).join(', ') + '.' : 'Es steht schon alles – nur die Pisten in Schuss halten.'} Zu holen: ${eur(c.tier.prize + c.gate)} mit Eintritt.`);
         }
@@ -8308,6 +8311,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             hurt: (gx, gy) => { const g = guestPool.find(q => !q.hurt && q.mesh); if (!g) return false; const w = worldPosSmooth(gx, gy); g.mesh.position.copy(w); g._prevPos?.copy?.(w); g.mesh.visible = true; startFall(g, { gx, gy }); return true; },
             buildPiste: (pts, width) => { if (width) pisteWidth = width; return buildPistePath(pts); }, loipen: () => loipen, rodel: () => rodel,
             // Gäste und Anlagen vorspulen (Prüfungen): n Schritte zu je dt Sekunden; `each` wird nach jedem Schritt gerufen
+            cats: () => catList || [],        // Zustand der Pistenraupen
             fastForward: (n, dt, each) => { let tt = clock.getElapsedTime(); for (let i = 0; i < n; i++) { tt += dt; for (const u of updaters) u(tt); updateGuests(tt, dt); loipen.update(dt, true); rodel.update(dt, 1); if (each) each(i); } clock.elapsedTime = tt; },   // die Uhr läuft mit: Fahrzeuge springen danach nicht zurück
             // Gebäude oder Anlage ohne Bauzeit hinstellen (Prüfungen)
             why: () => runFailReason,
@@ -11620,10 +11624,15 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             addSelectable({ type, cost: def.cost, x: wx, z: wz, r: def.r });
             // Garage gebaut -> Raupen starten und enden hier
             if (type.startsWith('garage')) {
-                garagePos = { gx: gr.gx, gy: gr.gy };
-                garageReady = false;                 // Fahrzeuge bleiben drin,
-                // bis der Rohbau steht — die Bauphase dauert 9 Sekunden.
-                setTimeout(() => { garageReady = true; }, 9200);
+                const pos = { gx: gr.gx, gy: gr.gy };
+                if (!garagePos) garagePos = pos;
+                if (replaying) garagePos = pos;
+                else {
+                    // Nur die NEUEN Raupen warten, bis der Bau steht (12 s) – die vorhandenen arbeiten weiter.
+                    const n = Number(type.split('_')[1] || type.slice(6) || 1);
+                    catPending += n;
+                    setTimeout(() => { catPending -= n; garagePos = pos; garageReady = true; }, 12000);
+                }
             }
             // Schneekanone: Richtung merken und den Sektor sofort beschneien
             if (CANNON_RANGE[type]) {
