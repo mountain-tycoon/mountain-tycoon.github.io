@@ -532,12 +532,27 @@ export const GUEST_GEO = (() => {
         basket: new THREE.CylinderGeometry(0.03, 0.03, 0.006, 8),
         grip: new THREE.CylinderGeometry(0.014, 0.012, 0.05, 6),
         pack: new THREE.BoxGeometry(0.17, 0.22, 0.09),
-        packTop: new THREE.CapsuleGeometry(0.045, 0.08, 2, 6).rotateZ(Math.PI / 2)
+        packTop: new THREE.CapsuleGeometry(0.045, 0.08, 2, 6).rotateZ(Math.PI / 2),
+        thigh: new THREE.CylinderGeometry(0.056, 0.05, 0.17, 8).translate(0, -0.075, 0),
+        shin: new THREE.CylinderGeometry(0.049, 0.045, 0.16, 8).translate(0, -0.08, 0),
+        knee: new THREE.SphereGeometry(0.052, 8, 6)
     };
 })();
 for (const k of Object.keys(GUEST_GEO)) GUEST_GEO[k].userData.shared = true;      // bakeFigure räumt sie nicht weg
 const GLOVES = [0x111827, 0x1f2937, 0x374151, 0x7f1d1d, 0x1e3a8a];
 const HAIRS = [0x2b1d14, 0x4a3020, 0x8a5a2b, 0xd8b26a, 0x1a1a1a, 0x9a3412];
+// Beine und Stöcke der Gäste: je Farbe einmal gebaut, von allen geteilt
+const LEG_CACHE = new Map(); let POLE_GEO = null;
+const bakeParts = (list) => { const g = new THREE.Group(); for (const [geo, col, x, y, z, rx = 0] of list) { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col })); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); } return bakeFigure(g).children[0].geometry; };
+const legGeo = (ski, pants, boot) => {
+    const key = (ski ? 's' : 'w') + pants + '_' + boot; let geo = LEG_CACHE.get(key); if (geo) return geo;
+    // WICHTIG: Sohle bei y ≈ 0.03 über dem Ursprung, sonst versinkt die Figur im Gelände
+    const list = [[GUEST_GEO.bootTop, boot, 0, -0.27, 0.005, ski ? 0.2 : 0], [GUEST_GEO.boot, boot, 0, -0.31, 0.025], [GUEST_GEO.sole, 0x1f2937, 0, -0.338, 0.03]];
+    if (ski) list.push([GUEST_GEO.thigh, pants, 0, 0, 0, -0.5], [GUEST_GEO.shin, pants, 0, -0.14, 0.076, 0.52], [GUEST_GEO.knee, pants, 0, -0.14, 0.074]);
+    else list.push([GUEST_GEO.leg, pants, 0, 0, 0]);
+    geo = bakeParts(list); LEG_CACHE.set(key, geo); return geo;
+};
+const poleGeo = () => POLE_GEO || (POLE_GEO = bakeParts([[GUEST_GEO.pole, 0x9ca3af, 0, -0.19, 0], [GUEST_GEO.basket, 0x1f2937, 0, -0.36, 0], [GUEST_GEO.grip, 0x1f2937, 0, 0.01, 0]]));
 export function makeSkier(colorIdx = 0) {
     const g = new THREE.Group();
     // Deterministisch, aber je Gast anders: aus dem Index werden mehrere
@@ -563,13 +578,16 @@ export function makeSkier(colorIdx = 0) {
     };
     // Beine: zwei getrennte Beine, die aus der HÜFTE schwingen (Drehpunkt oben).
     // WICHTIG: die Sohle muss knapp ÜBER dem Ursprung liegen (y≈0.03), sonst versinkt die Figur im Gelände.
+    // Zwei Formen je Bein, immer nur eine sichtbar: gestreckt (gehen, stehen, sitzen) und in Skistellung mit gebeugtem Knie.
+    // Die Netze sind je Hosen- und Schuhfarbe einmal gebaut und von allen Gästen geteilt.
+    const keep = new Set(), stand = [], bent = [], poles = [];
     const mkLeg = (x) => {
         const hip = new THREE.Group();
         hip.position.set(x, 0.38, 0);
-        part(GUEST_GEO.leg, pants, 0, 0, 0, hip).castShadow = true;
-        part(GUEST_GEO.bootTop, bootMat, 0, -0.27, 0.005, hip);
-        part(GUEST_GEO.boot, bootMat, 0, -0.31, 0.025, hip);
-        part(GUEST_GEO.sole, dark, 0, -0.338, 0.03, hip);          // Sohle bei y ≈ 0.03
+        for (const [ski, list] of [[false, stand], [true, bent]]) {
+            const m = new THREE.Mesh(legGeo(ski, pantsCol, bootMat.color.getHex()), FIGURE_MAT); m.castShadow = true; m.visible = ski;
+            keep.add(m); list.push(m); hip.add(m);
+        }
         return hip;
     };
     const legL = mkLeg(-0.058), legR = mkLeg(0.058);
@@ -587,34 +605,36 @@ export function makeSkier(colorIdx = 0) {
     part(new THREE.BoxGeometry(0.012, 0.22, 0.012), dark, 0, 0.12, 0.087, torsoPivot, -0.08);
     part(GUEST_GEO.collar, accent, 0, 0.262, 0, torsoPivot);
     // ===== KOPF & AUSSTATTUNG =====
-    part(GUEST_GEO.neck, skin, 0, 0.6, 0, g);
-    part(GUEST_GEO.head, skin, 0, 0.665, 0.005, g);
+    // Kopf, Rucksack und Arme hängen am Rumpf: beugt er sich vor, geht alles mit (früher blieb der Kopf stehen)
+    const head = { add: (m) => { m.position.y -= 0.36; torsoPivot.add(m); } };
+    part(GUEST_GEO.neck, skin, 0, 0.6, 0, head);
+    part(GUEST_GEO.head, skin, 0, 0.665, 0.005, head);
     if (style === 1 || style === 3) {
         // Wollmütze mit umgeschlagenem Rand und Bommel; darunter Haar im Nacken, manche mit Pferdeschwanz
-        part(GUEST_GEO.beanie, helmet, 0, 0.665, 0, g);
-        part(GUEST_GEO.fold, helmet, 0, 0.672, 0, g);
-        part(GUEST_GEO.pom, M(0xf8fafc, 0.95), 0, 0.76, 0, g);
-        part(new THREE.SphereGeometry(0.07, 10, 6, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.3), M(hairCol, 0.8), 0, 0.655, -0.012, g);
-        if (ponytail) part(GUEST_GEO.pony, M(hairCol, 0.8), 0, 0.6, -0.075, g, 0.35);
+        part(GUEST_GEO.beanie, helmet, 0, 0.665, 0, head);
+        part(GUEST_GEO.fold, helmet, 0, 0.672, 0, head);
+        part(GUEST_GEO.pom, M(0xf8fafc, 0.95), 0, 0.76, 0, head);
+        part(new THREE.SphereGeometry(0.07, 10, 6, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.3), M(hairCol, 0.8), 0, 0.655, -0.012, head);
+        if (ponytail) part(GUEST_GEO.pony, M(hairCol, 0.8), 0, 0.6, -0.075, head, 0.35);
     } else {
         // Skihelm mit Schirmkante
-        part(GUEST_GEO.helmet, helmet, 0, 0.668, -0.004, g);
-        part(GUEST_GEO.visor, helmet, 0, 0.686, 0.01, g);
+        part(GUEST_GEO.helmet, helmet, 0, 0.668, -0.004, head);
+        part(GUEST_GEO.visor, helmet, 0, 0.686, 0.01, head);
     }
     // Skibrille: gebogener Rahmen, getöntes Glas, Band rundum
     const lens = M(goggleCol, 0.15, { metalness: 0.55, emissive: goggleCol, emissiveIntensity: 0.18 });
-    part(GUEST_GEO.strap, dark, 0, 0.68, 0, g);
-    part(GUEST_GEO.gogFrame, dark, 0, 0.678, 0.004, g);
-    part(GUEST_GEO.gogLens, lens, 0, 0.678, 0.006, g);
+    part(GUEST_GEO.strap, dark, 0, 0.68, 0, head);
+    part(GUEST_GEO.gogFrame, dark, 0, 0.678, 0.004, head);
+    part(GUEST_GEO.gogLens, lens, 0, 0.678, 0.006, head);
     // Accessoires je nach Stil
     if (style === 2) {
         // Schlauchschal am Hals
         const sc = M(JACKETS[(colorIdx * 7 + 3) % JACKETS.length], 0.9);
-        part(new THREE.CylinderGeometry(0.05, 0.055, 0.06, 10), sc, 0, 0.595, 0, g);
+        part(new THREE.CylinderGeometry(0.05, 0.055, 0.06, 10), sc, 0, 0.595, 0, head);
     }
     if (style === 3) {
-        part(GUEST_GEO.pack, M(0x334155, 0.9), 0, 0.5, -0.12, g);
-        part(GUEST_GEO.packTop, M(0x1f2937, 0.9), 0, 0.615, -0.12, g);
+        part(GUEST_GEO.pack, M(0x334155, 0.9), 0, 0.5, -0.12, head);
+        part(GUEST_GEO.packTop, M(0x1f2937, 0.9), 0, 0.615, -0.12, head);
     }
     // Ski + Stöcke: als Gruppe, damit sie beim Après-Ski abgelegt werden können
     const gear = new THREE.Group();
@@ -623,18 +643,12 @@ export function makeSkier(colorIdx = 0) {
         part(GUEST_GEO.ski, skiMat, sx, 0.022, 0.02, gear);
         part(GUEST_GEO.tip, skiMat, sx, 0.045, 0.36, gear, -0.45);      // aufgebogene Schaufel
     }
-    const poleMat = M(0x9ca3af, 0.35, { metalness: 0.6 });
-    for (const sx of [-0.17, 0.17]) {
-        part(GUEST_GEO.pole, poleMat, sx, 0.22, -0.02, gear);
-        part(GUEST_GEO.basket, dark, sx, 0.05, -0.02, gear);
-        part(GUEST_GEO.grip, dark, sx, 0.43, -0.02, gear);
-    }
     g.add(gear); g.userData.gear = gear;
     // Alternative Ausrüstung: Snowboard (quer zur Fahrtrichtung, mit Bindungen)
     const board = new THREE.Group();
     const bMat = M(0x7c3aed, 0.35, { metalness: 0.15 });
     part(new THREE.BoxGeometry(0.9, 0.035, 0.19), bMat, 0, 0.03, 0.04, board);
-    for (const bx of [-0.34, 0.34]) part(new THREE.BoxGeometry(0.16, 0.035, 0.17), bMat, bx * 1.55, 0.055, 0.04, board, 0, 0, bx < 0 ? 0.32 : -0.32);
+    for (const bx of [-0.45, 0.45]) part(new THREE.CylinderGeometry(0.095, 0.095, 0.035, 12), bMat, bx, 0.03, 0.04, board);      // runde Enden
     for (const bx of [-0.17, 0.17]) part(new THREE.BoxGeometry(0.13, 0.05, 0.15), dark, bx, 0.07, 0.04, board);
     board.visible = false; g.add(board); g.userData.board = board;
     /** Auf Snowboard umstellen: Ski weg, Board an, Körper leicht quer. */
@@ -645,15 +659,18 @@ export function makeSkier(colorIdx = 0) {
     // Arme: Drehpunkt an der SCHULTER, Ärmel in Jackenfarbe, Bündchen in der Zweitfarbe, Handschuh
     const mkArm = (x) => {
         const sh = new THREE.Group();
-        sh.position.set(x, 0.56, 0);
+        sh.position.set(x, 0.2, 0);                          // am Rumpf (Hüfte 0,36)
         const lean = Math.sign(x) * 0.07;                    // Arme hängen locker leicht vom Körper weg
         part(GUEST_GEO.arm, jacket, Math.sin(lean) * 0.14, -0.14, 0.01, sh, -0.06, 0, lean);
         part(GUEST_GEO.cuff, accent, Math.sin(lean) * 0.265, -0.262, 0.02, sh, -0.06, 0, lean);
         part(GUEST_GEO.glove, glove, Math.sin(lean) * 0.3, -0.297, 0.025, sh);
+        // Stock in der Hand, nach hinten gerichtet
+        const st = new THREE.Mesh(poleGeo(), FIGURE_MAT); st.position.set(Math.sin(lean) * 0.3, -0.297, 0.03); st.rotation.x = 1.45;
+        keep.add(st); poles.push(st); sh.add(st);
         return sh;
     };
     const armL = mkArm(-0.142), armR = mkArm(0.142);
-    g.add(armL); g.add(armR);
+    torsoPivot.add(armL); torsoPivot.add(armR);
     g.userData.armL = armL; g.userData.armR = armR;
     /**
      * Ausrüstung schultern statt sie verschwinden zu lassen. Wer über eine
@@ -674,8 +691,23 @@ export function makeSkier(colorIdx = 0) {
         }
         g.userData.carrying = on;
     };
+    /** In die Knie gehen: Rumpf sinkt, Beine werden entsprechend kürzer, die Schuhe bleiben auf dem Ski. */
+    g.userData.setCrouch = (c) => {
+        torsoPivot.position.y = 0.36 - c;
+        for (const h of [legL, legR]) { h.position.y = 0.38 - c; h.scale.y = 1 - c / 0.36; }
+    };
+    /** 'ski' = gebeugte Beine, Stöcke nach hinten · 'stand' = aufrecht mit Stöcken · 'walk' = aufrecht ohne Stöcke */
+    let stance = 'ski';
+    g.userData.setStance = (s, withPoles = s !== 'walk') => {
+        const key = s + withPoles; if (key === stance) return; stance = key;
+        const ski = s === 'ski';
+        for (const m of stand) m.visible = !ski;
+        for (const m of bent) m.visible = ski;
+        for (const m of poles) { m.visible = withPoles; m.rotation.x = ski ? 1.45 : 0.98; }
+        if (!ski) g.userData.setCrouch(0);
+    };
     g.scale.setScalar(1.3);
-    return bakeFigure(g);
+    return bakeFigure(g, keep);
 }
 
 // Pistenrand-Stange (dünner Stab mit oranger Spitze)
@@ -1254,7 +1286,7 @@ export function makeSadMark() {
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({
         map: tex, transparent: true, opacity: 0.8, depthTest: true, depthWrite: false
     }));
-    spr.scale.set(0.8, 0.8, 0.8);
+    spr.scale.set(0.42, 0.42, 0.42);      // kleiner als der Kopf der Figur – bei 0,8 verdeckte er die halbe Piste
     spr.visible = false;
     spr.renderOrder = 12;
     return spr;

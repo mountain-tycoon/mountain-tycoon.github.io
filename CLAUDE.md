@@ -2057,3 +2057,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Kamerafahrt `CINE.rival`: Einstellungen mit `eye`/`look` stellen die Kamera frei, auch jenseits der Kartenkante.
 - Prüfen: `node tools/rivaltest.mjs` (Regeln); im Spiel `Object.assign(__mtCam.rival().state, { met: 1, bau: 10, prog: 0.5, pow: 50 })`, `rivalTick(0.01)`, `rivalCtx().find(1)`, `.open(1)` und `state.hub = 2`;
   `rivalSite(n).userData.info()`, `rivalTowns()`, `cineAt('rival', nr, 0…1)`.
+
+## Fahrmodell der Gäste, Raupen ohne Hänger, Bautempo des Rivalen (25. Dez. 2026)
+- Klage des Nutzers: „Pistenwalzen bleiben hängen … Gäste fahren in der Luft und nicht auf der Piste“. Gilt vor den älteren Absätzen zu Gästen auf der Piste (`amp`, `vPiste`, `sway`), zur
+  Arbeitsweise der Raupen („überspringt den Wegpunkt“) und zu den Gelenkpunkten von `makeSkier`.
+- **Gäste** (`GuestSki.js`, `createGuestSki`: `advance` = Tempo, `traffic` = Vordermann, `place` = Ort, Blick, Haltung). Gemessen vorher: 65 % der Abfahrer neben der Schneeoberfläche (bis 50 Einheiten im Berg), 60 %
+  neben der Piste, 99 % schauten RÜCKWÄRTS. Ursache: Tempo als „Anteil der Piste je Sekunde“ und der Schrittbegrenzer, der sie in gerader Linie nachzog. Jetzt Tempo in Kacheln je Sekunde aus Gefälle und Können, Bogen aus
+  der gefahrenen Strecke, eigene Spur, Höhe IMMER vom Boden unter der Figur; Übergänge auf eine andere Piste fahren über den Schnee (`ox`, `oz`). Nie wieder `lerp` in 3D auf ein fernes Ziel. Vorn an der Figur ist +z:
+  nicht `Matrix4.lookAt(ort, ziel)` nehmen, das dreht sie um.
+- In Anlagen gibt die Szene nur die Linie vor (`sway`, `runLift`, `yOverride`); Sprünge sind deutlich niedriger als früher (Halfpipe 1,1/2,2 statt 3/7). Der Lehrer fährt mit demselben Modell, die Schüler in seiner Spur.
+- Figur (`makeSkier`): Kopf, Rucksack und Arme hängen am Rumpf, Stöcke in den Händen, je Bein zwei geteilte Formen. `userData.setStance('ski' | 'stand' | 'walk', stöcke)` stellt die Szene je Zustand, `setCrouch` senkt die Figur.
+- **Raupen** (`driveCat`, `followPiste`): am Garagentor fand die Wegsuche nie einen Weg (die Halle ist selbst Sperrfläche), und beim Eindrehen warf `driveVehicle` den Weg wieder weg – eine stand 7 Minuten. Jetzt ist rund um
+  Garage und Startstelle frei, gesucht wird in drei Stufen (`_lvl`: normal, steil, auch durch Wald), danach gibt sie den Auftrag ab (`_noCat`). Auf der eigenen Piste folgt sie nur der Bahn, ohne Probe.
+- Der Rivale baut rund anderthalbmal so schnell (`build` in `rivalGame.js`: `0.38 + pow / 140` je Spieltag).
+- Prüfen: Gäste auf Pisten setzen, `fastForward` mit `each`, `mesh.position.y − surfaceAt` und Blick gegen Bewegung messen; Raupen `__mtCam.cats()` (`_st`, `_lvl`), Garage braucht 12 s ECHTE Zeit.

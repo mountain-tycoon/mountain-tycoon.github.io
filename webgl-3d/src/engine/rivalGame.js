@@ -53,7 +53,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
             if (q.land) { s.land = 1; s.wait = Math.min(s.wait, 20); return; }
             grab(h);
         }
-        s.prog += dd * (0.26 + s.pow / 200) * (s.bau ? 1 : 2);
+        s.prog += dd * (0.38 + s.pow / 140) * (s.bau ? 1 : 2);
         if (s.prog < 1) return;
         s.prog = 0; if (RIVAL_SITE[s.bau].say) s.tell = s.bau;
         s.bau++; env.changed();

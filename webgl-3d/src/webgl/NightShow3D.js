@@ -103,7 +103,7 @@ export function createNightShow({ scene, groundAt, makeBearer, onShell = null })
     const buildBearers = () => {
         const fig = makeBearer(), ud = fig.userData;
         fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
-        if (ud.gear) for (const o of ud.gear.children.slice()) if (Math.abs(o.position.x) > 0.12) ud.gear.remove(o);      // ohne Stöcke
+        if (ud.setStance) ud.setStance('ski', false);      // ohne Stöcke
         if (ud.torso) ud.torso.rotation.x = 0.12;
         ud.armR.rotation.set(-2.35, 0, 0.35); ud.armL.rotation.set(-0.5, 0, -0.45);
         const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.014, HAND, 6), new THREE.MeshStandardMaterial({ color: 0x5b3a1e }));
