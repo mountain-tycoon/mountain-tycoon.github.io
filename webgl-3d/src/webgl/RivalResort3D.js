@@ -1,6 +1,6 @@
-// Das Skigebiet des Rivalen: steht im Umland rund um seinen Turm und wächst Stück für Stück (`RIVAL_SITE` in
+// Das Skigebiet des Rivalen: liegt an bis zu drei Standorten (Turm gegenüber, dann immer näher an deinem Gebiet) und wächst Stück für Stück (`RIVAL_SITE` in
 // constants/rival.js, Tempo in engine/rivalGame.js). Bahnen, Pistenbänder, Häuser, Raupe und Gäste sind echte Modelle auf
-// dem gezeichneten Umland, aber reine Kulisse: keine Routen, kein Bauplatz, keine deiner Gäste. Der Ort jedes Teils
+// dem Gelände (Landring oder Umland, wo `allow(x, z)` gilt), aber reine Kulisse: keine Routen, kein Bauplatz, keine deiner Gäste. Der Ort jedes Teils
 // entsteht bei jedem Start gleich aus Gelände und Turm – gespeichert wird nur, wie viel schon steht.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -18,15 +18,14 @@ const JACK = [0xf2b51d, 0xe2504a, 0x3f86d8, 0xf4f1e6, 0x2fa38c, 0x9a5bd0, 0xf08a
  * Trassen und Bauplätze rund um den Turm.
  * @returns {{ lifts: {a,b}[], pistes: {pts, lift}[] }}  leer, wenn das Gelände nichts hergibt
  */
-export function planResort({ at, half, heightAt, home, water }) {
-    const lim = half + 5;
-    const H = (x, z) => { if (Math.max(Math.abs(x), Math.abs(z)) < lim) return null; const y = heightAt(x, z); return y == null || water(x, z, y) ? null : y; };
+export function planResort({ at, heightAt, home, water, allow, quick = false }) {
+    const H = (x, z) => { if (!allow(x, z)) return null; const y = heightAt(x, z); return y == null || water(x, z, y) ? null : y; };
     const flat = (x, z, y, r, max) => { for (let k = 0; k < 6; k++) { const h = H(x + Math.cos(k * 1.047) * r, z + Math.sin(k * 1.047) * r); if (h == null || Math.abs(h - y) > max) return false; } return true; };
-    const hy = home.y + 9, seen = (x, z, y) => { let hid = 0; for (let q = 2; q < 14; q++) { const t = q / 14, px = home.x + (x - home.x) * t, pz = home.z + (z - home.z) * t; if (Math.max(Math.abs(px), Math.abs(pz)) <= half) continue; const h = heightAt(px, pz); if (h != null) hid = Math.max(hid, h - (hy + (y - hy) * t)); } return hid; };
+    const hy = home.y + 9, seen = (x, z, y) => { let hid = 0; for (let q = 2; q < 14; q++) { const t = q / 14, px = home.x + (x - home.x) * t, pz = home.z + (z - home.z) * t; const h = heightAt(px, pz); if (h != null) hid = Math.max(hid, h - (hy + (y - hy) * t)); } return hid; };
     const cand = [];
     for (const [soft, need] of [[1, 24], [1.7, 1]]) {              // erst strenge, sonst großzügigere Regeln
         if (cand.length >= need) break;
-        for (const r of [21, 30, 42, 56, 72]) for (let i = 0; i < 24; i++) {
+        for (const r of quick ? [21, 42] : [21, 30, 42, 56, 72]) for (let i = 0; i < 24; i += quick ? 2 : 1) {
             const an = i / 24 * 6.2832 + r, ax = at.x + Math.cos(an) * r, az = at.z + Math.sin(an) * r, ay = H(ax, az);
             if (ay == null || !flat(ax, az, ay, 4, 1.9 * soft)) continue;
             const hx = ax - home.x, hz = az - home.z, hl = Math.hypot(hx, hz) || 1;
@@ -48,7 +47,7 @@ export function planResort({ at, half, heightAt, home, water }) {
     const segD = (p, q) => { let m = 1e9; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const t = i / 8, u = j / 8; m = Math.min(m, Math.hypot(p.a.x + (p.b.x - p.a.x) * t - q.a.x - (q.b.x - q.a.x) * u, p.a.z + (p.b.z - p.a.z) * t - q.a.z - (q.b.z - q.a.z) * u)); } return m; };
     const tw = { a: at, b: at };
     for (const gap of [21, 15, 11]) {
-        for (const c of cand.slice(0, 900)) { if (lifts.length >= 3) break; if (c.hid == null) c.hid = Math.max(seen(c.b.x, c.b.z, c.b.y), seen((c.a.x + c.b.x) / 2, (c.a.z + c.b.z) / 2, (c.a.y + c.b.y) / 2)); if (c.hid > (gap > 20 ? 4 : 30) || segD(c, tw) < 18 || lifts.some(l => segD(c, l) < gap)) continue; lifts.push(c); }
+        for (const c of cand.slice(0, 900)) { if (lifts.length >= 3) break; if (c.hid == null) c.hid = Math.max(seen(c.b.x, c.b.z, c.b.y), seen((c.a.x + c.b.x) / 2, (c.a.z + c.b.z) / 2, (c.a.y + c.b.y) / 2)); if (c.hid > (gap > 20 ? 4 : gap > 12 ? 30 : 999) || segD(c, tw) < (at.free ? 0 : 18) || lifts.some(l => segD(c, l) < gap)) continue; lifts.push(c); }
         if (lifts.length >= 3) break;
     }
     // Pisten: von der Bergstation in Bögen neben der Trasse hinunter; je Seite eine, die bessere zuerst
@@ -62,7 +61,7 @@ export function planResort({ at, half, heightAt, home, water }) {
             for (const o of lifts) if (o !== l) { const c = segD({ a: { x, z }, b: { x, z } }, o); if (c < 5) bad += 0.6; }
             pts.push({ x, y, z });
         }
-        return { pts, bad: bad + (Math.hypot(at.x - pts[pts.length >> 1]?.x, at.z - pts[pts.length >> 1]?.z) < 20 ? 9 : 0) };
+        return { pts, bad: bad + (Math.hypot(at.x - pts[pts.length >> 1]?.x, at.z - pts[pts.length >> 1]?.z) < (at.free ? 0 : 20) ? 9 : 0) };
     };
     const pistes = [];
     lifts.forEach((l, k) => { const all = [piste(l, 1), piste(l, -1), piste(l, 1, 9), piste(l, -1, 9)].filter(p => p.pts.length > 12); all[2] && (all[2].bad += 6); all[3] && (all[3].bad += 6);
@@ -76,22 +75,22 @@ export function planResort({ at, half, heightAt, home, water }) {
  * @param o.pisteMat, o.rgb   Pistenmaterial der Szene, Farben je Schwierigkeit
  * @param o.cut(hit)  Bäume fällen, für die hit(x, z) gilt · o.dress(gruppe) Glas und Spiegelung der Szene anhängen
  */
-export function createRivalResort({ at, half, heightAt, home, water, tower, pisteMat, liftOpts = {}, cut, dress }) {
-    const group = new THREE.Group(), plan = planResort({ at, half, heightAt, home, water });
+export function createRivalResort({ at, heightAt, home, water, allow, parts = RIVAL_SITE.filter(e => !e.hub), tower, pisteMat, liftOpts = {}, cut, dress, claim = () => {} }) {
+    const group = new THREE.Group(), plan = planResort({ at, heightAt, home, water, allow });
     const Y = (x, z) => heightAt(x, z) ?? at.y, { body, win } = tower.userData.mats;
     let sd = (Math.round(at.x * 13) ^ Math.round(at.z * 7)) >>> 0; const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
     const lifts = [], bands = [], nights = [];
     let built = 0, st = { n: 0, prog: 0, busy: 0.4, weak: false, gone: false }, site = null, siteFor = -1, dark = 0, cat = null, catS = 0, catD = 1, flood = null, lastT = null;
 
     // ----- Bauplätze der Häuser: eben, frei von Bahnen, Pisten und Turm -----
-    const taken = [{ x: at.x, z: at.z, r: 19 }];
+    const taken = [{ x: at.x, z: at.z, r: tower.position.distanceTo(at) < 1 ? 19 : 1 }];
     for (const l of plan.lifts) for (let i = 0; i <= 14; i++) taken.push({ x: l.a.x + (l.b.x - l.a.x) * i / 14, z: l.a.z + (l.b.z - l.a.z) * i / 14, r: i && i < 14 ? 3.4 : 7 });
     for (const p of plan.pistes) if (p) for (let i = 0; i < p.pts.length; i += 2) taken.push({ x: p.pts[i].x, z: p.pts[i].z, r: PW + 1 });
     const free = (c, r0, r1, r, slope) => {
         let best = null;
         for (let k = 0; k < 160; k++) {
             const a = rnd() * 6.2832, q = r0 + rnd() * (r1 - r0), x = c.x + Math.cos(a) * q, z = c.z + Math.sin(a) * q;
-            if (Math.max(Math.abs(x), Math.abs(z)) < half + r + 2 || taken.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue;
+            if (!allow(x, z) || !allow(x + r + 2, z) || !allow(x - r - 2, z) || !allow(x, z + r + 2) || !allow(x, z - r - 2) || taken.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue;
             const y = heightAt(x, z); if (y == null || water(x, z, y)) continue;
             let d = 0; for (let i = 0; i < 6; i++) d = Math.max(d, Math.abs(Y(x + Math.cos(i * 1.047) * r, z + Math.sin(i * 1.047) * r) - y));
             if (d < slope && (!best || d < best.d)) best = { x, y, z, d };
@@ -99,7 +98,7 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
         if (best) taken.push({ x: best.x, z: best.z, r });
         return best;
     };
-    const base = (k) => (plan.lifts[k] || plan.lifts[0] || { a: at }).a;
+    const masts = [], base = (k) => (plan.lifts[k] || plan.lifts[0] || { a: at }).a;
     const chalets = Array.from({ length: 6 }, (_, i) => free(i < 4 ? base(0) : at, 9, 30, 3.1, 3)).filter(Boolean);
     const hotel = free(base(1), 10, 34, 8, 6) || free(at, 20, 46, 7, 7);
 
@@ -146,7 +145,7 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
     // ----- Bahnen -----
     const lift = (k) => {
         const l = plan.lifts[k]; if (!l) return;
-        clear(line(l), 3.4); clear([l.a, l.b], 7);
+        clear(line(l), 3.4); clear([l.a, l.b], 7); claim(l.a, 3.4); claim(l.b, 3.4);
         const n = Math.round(l.len * 1.2), ys = [], hi = [], px = -(l.b.z - l.a.z) / l.len, pz = (l.b.x - l.a.x) / l.len;
         for (let i = 0; i <= n; i++) { const x = l.a.x + (l.b.x - l.a.x) * i / n, z = l.a.z + (l.b.z - l.a.z) * i / n, c = Y(x, z); let m = c; for (const o of [-1.5, 1.5]) m = Math.max(m, Y(x + px * o, z + pz * o)); ys.push(c); hi.push(m); }
         ys.hi = hi;
@@ -154,6 +153,7 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
         const m = k === 1 ? makeGondola8(A, B, ys, o) : makeChairlift6(A, B, ys, o);
         m.group.traverse(q => { q.castShadow = false; }); dress(m.group); group.add(m.group);
         if (m.group.userData.setNight) nights.push(m.group);
+        for (const q of m.masts || []) masts.push(q);
         lifts.push({ m, k, t: 100 + k * 7, v: 1, chair: k !== 1 });
     };
 
@@ -169,11 +169,11 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
         cat = makeSnowcat(0xe8ac22, '600'); cat.rotation.order = 'YXZ'; cat.traverse(q => { q.castShadow = false; }); group.add(cat); if (cat.userData.setNight) nights.push(cat);
     };
     const step = (i) => {
-        const nr = RIVAL_SITE.slice(0, i).filter(e => e.id === RIVAL_SITE[i].id).length, id = RIVAL_SITE[i].id;
+        const nr = parts.slice(0, i).filter(e => e.id === parts[i].id).length, id = parts[i].id;
         if (id === 'lift') lift(nr);
         else if (id === 'piste') { lay(nr); if (bands[nr]) { bands[nr].open = true; bands[nr].mesh.geometry.setDrawRange(0, Infinity); clear(bands[nr].pts, PW + 1.6); } }
-        else if (id === 'haus') chalets.forEach((c, k) => { clear([c], 4.5); house(c, 3 + (k % 3) * 0.5, k % 2 ? 3.4 : 2.6, 3 + (k % 2) * 0.6, 1.5); });
-        else if (id === 'hotel') { if (hotel) { clear([hotel], 10); house(hotel, 6, 8.4, 4.6, 2.8, [[-5, -0.3, 4.6, 5.6, 4], [5, -0.3, 4.6, 5.6, 4]]); } }
+        else if (id === 'haus') chalets.forEach((c, k) => { clear([c], 4.5); claim(c, 2.2); house(c, 3 + (k % 3) * 0.5, k % 2 ? 3.4 : 2.6, 3 + (k % 2) * 0.6, 1.5); });
+        else if (id === 'hotel') { if (hotel) { clear([hotel], 10); claim(hotel, 6); house(hotel, 6, 8.4, 4.6, 2.8, [[-5, -0.3, 4.6, 5.6, 4], [5, -0.3, 4.6, 5.6, 4]]); } }
         else lights();
         setNight(dark);
     };
@@ -181,8 +181,8 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
     const dropSite = () => { if (site) { group.remove(site); site.userData.dispose(); site = null; } };
     const openSite = (i) => {
         dropSite(); siteFor = i;
-        const e = RIVAL_SITE[i]; if (!e) return;
-        const nr = RIVAL_SITE.slice(0, i).filter(q => q.id === e.id).length;
+        const e = parts[i]; if (!e) return;
+        const nr = parts.slice(0, i).filter(q => q.id === e.id).length;
         if (e.id === 'piste') { lay(nr); if (bands[nr]) { bands[nr].mesh.geometry.setDrawRange(0, 0); clear(bands[nr].pts, PW + 1.6); } return; }
         const p = e.id === 'lift' ? plan.lifts[nr]?.a : e.id === 'haus' ? chalets[0] : e.id === 'hotel' ? hotel : null; if (!p) return;
         const big = e.id !== 'haus', y = Y(p.x, p.z); clear([p], big ? 9 : 5);
@@ -227,16 +227,19 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
         cat.position.set(x, (hf + hb) / 2 + 0.2, z); cat.rotation.set(-Math.atan2(hf - hb, 3.6), th, 0);
     };
     group.userData = {
-        noLod: false, plan, setNight,
+        noLod: false, plan, masts, setNight,
+        /** Liegt der Punkt auf einer seiner offenen Pisten? (Selbstfahren) */
+        onPiste: (x, z) => bands.some(b => b && b.open && b.pts.some(p => Math.abs(p.x - x) < PW + 0.4 && Math.abs(p.z - z) < PW + 0.4 && Math.hypot(p.x - x, p.z - z) < PW + 0.4)),
         /** So hoch müsste eine Kamera auf dem Weg p → q stehen, um über Turm, Häusern und Baustellen zu bleiben. */
-        clearY: (p, q) => { let y = -1e9; const B = [[at, 19, 52], [hotel, 10, 14], ...chalets.map(h => [h, 4, 7]), ...plan.lifts.map(l => [l.a, 6, 14])]; for (let i = 0; i <= 12; i++) for (const [o, r, h] of B) if (o && Math.hypot(p.x + (q.x - p.x) * i / 12 - o.x, p.z + (q.z - p.z) * i / 12 - o.z) < r + 4) y = Math.max(y, o.y + h); return y; },
+        clearY: (p, q) => { let y = -1e9; const B = [[tower.position, 19, 52], [hotel, 10, 14], ...chalets.map(h => [h, 4, 7]), ...plan.lifts.map(l => [l.a, 6, 14])]; for (let i = 0; i <= 12; i++) for (const [o, r, h] of B) if (o && Math.hypot(p.x + (q.x - p.x) * i / 12 - o.x, p.z + (q.z - p.z) * i / 12 - o.z) < r + 4) y = Math.max(y, o.y + h); return y; },
+        open: () => bands.filter(b => b && b.open).map(b => b.pts),
         info: () => ({ lifts: lifts.length, pistes: bands.filter(b => b && b.open).length, haeuser: chalets.length, hotel: !!hotel, leute: inst.count, bau: siteFor }),
         /** Stand der Regeln übernehmen (jede Sekunde); baut höchstens zwei Teile je Aufruf nach, damit nichts stockt. */
         sync(s) {
             const was = st.gone; st = s;
             if (!plan.lifts.length) return;
             for (let k = 0; k < 2 && built < s.n; k++) { dropSite(); step(built++); }
-            if (built === s.n) { if (s.gone) { dropSite(); siteFor = -1; } else if (siteFor !== built) openSite(built); }
+            if (built === s.n) { if (s.gone) { dropSite(); siteFor = -1; } else if (s.idle) dropSite(); else if (siteFor !== built) openSite(built); }
             for (const L of lifts) L.v = s.gone || s.weak && L.k % 2 === 1 ? 0 : 1;
             if (was !== s.gone) setNight(dark);
         },
@@ -244,7 +247,7 @@ export function createRivalResort({ at, half, heightAt, home, water, tower, pist
             const dt = lastT == null ? 0 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
             for (const L of lifts) if (L.v) { L.t += dt; L.m.update(L.t); }
             if (site) site.userData.update(t, Math.min(0.95, st.prog));
-            const e = RIVAL_SITE[siteFor]; if (e && e.id === 'piste' && siteFor === built) { const nr = RIVAL_SITE.slice(0, siteFor).filter(q => q.id === 'piste').length, b = bands[nr]; if (b) b.mesh.geometry.setDrawRange(0, Math.floor((b.pts.length - 1) * st.prog) * 36); }
+            const e = parts[siteFor]; if (e && e.id === 'piste' && siteFor === built) { const nr = parts.slice(0, siteFor).filter(q => q.id === 'piste').length, b = bands[nr]; if (b) b.mesh.geometry.setDrawRange(0, Math.floor((b.pts.length - 1) * st.prog) * 36); }
             drive(dt); people(dt, t);
         }
     };

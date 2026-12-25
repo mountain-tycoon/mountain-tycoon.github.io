@@ -41,17 +41,47 @@ export const RIVAL_STORY = {
 };
 // Was er drüben nacheinander baut (Aussehen und Trassen: `RivalResort3D.js`). `what` = steht im Feld der Insel, `say` = sein Funkspruch
 export const RIVAL_SITE = [
-    { id: 'lift', what: 'Sesselbahn „Goldesel“', say: 'Bitte einmal nach drüben schauen: Meine erste Bahn läuft! Beheizte Sessel. Goldene, versteht sich.' },
-    { id: 'piste', what: 'Piste „Sonnenkönig“' },
-    { id: 'haus', what: 'Goldene Chalets', say: 'Meine Chalets sind fertig. Aus jedem Fenster sieht man deinen Berg. Als Warnung.' },
-    { id: 'piste', what: 'Piste „Ego-Trip“' },
-    { id: 'lift', what: 'Kabinenbahn „Protz-Express“', say: 'Kabinenbahn! Ledersitze! Champagnerhalter! Was hat deine? Eine Tür?' },
-    { id: 'hotel', what: 'Grandhotel „Zum Goldenen Falk“', say: 'Mein Grandhotel ist eröffnet. Die Betten sind so weich, dass wir schon zwei Gäste nicht mehr finden.' },
-    { id: 'piste', what: 'Piste „Goldgrube“' },
-    { id: 'licht', what: 'Flutlicht und goldene Raupe', say: 'Ab heute wird bei mir auch nachts gefahren. Schlaf gut.' },
-    { id: 'lift', what: 'Sesselbahn „Gipfel der Bescheidenheit“', say: 'Dritte Bahn! Ich habe sie „Gipfel der Bescheidenheit“ genannt. Weil ich so bescheiden bin.' },
-    { id: 'piste', what: 'Piste „Tausend Taler“' }
+    { hub: 0, id: 'lift', what: 'Sesselbahn „Goldesel“', say: 'Bitte einmal nach drüben schauen: Meine erste Bahn läuft! Beheizte Sessel. Goldene, versteht sich.' },
+    { hub: 0, id: 'piste', what: 'Piste „Sonnenkönig“' },
+    { hub: 0, id: 'haus', what: 'Goldene Chalets', say: 'Meine Chalets sind fertig. Aus jedem Fenster sieht man deinen Berg. Als Warnung.' },
+    { hub: 0, id: 'piste', what: 'Piste „Ego-Trip“' },
+    { hub: 0, id: 'lift', what: 'Kabinenbahn „Protz-Express“', say: 'Kabinenbahn! Ledersitze! Champagnerhalter! Was hat deine? Eine Tür?' },
+    { hub: 0, id: 'hotel', what: 'Grandhotel „Zum Goldenen Falk“', say: 'Mein Grandhotel ist eröffnet. Die Betten sind so weich, dass wir schon zwei Gäste nicht mehr finden.' },
+    { hub: 0, id: 'piste', what: 'Piste „Goldgrube“' },
+    { hub: 0, id: 'licht', what: 'Flutlicht und goldene Raupe', say: 'Ab heute wird bei mir auch nachts gefahren. Schlaf gut.' },
+    { hub: 0, id: 'lift', what: 'Sesselbahn „Gipfel der Bescheidenheit“', say: 'Dritte Bahn! Ich habe sie „Gipfel der Bescheidenheit“ genannt. Weil ich so bescheiden bin.' },
+    { hub: 0, id: 'piste', what: 'Piste „Tausend Taler“' },
+    { hub: 1, id: 'lift', what: 'Sesselbahn „Nachbarschaftshilfe“', say: 'Huhu! Ich bin jetzt dein Nachbar. Meine neue Sesselbahn steht fast an deinem Zaun. Winkst du mal?' },
+    { hub: 1, id: 'piste', what: 'Piste „Goldrausch“' },
+    { hub: 1, id: 'haus', what: 'Chaletdorf „Zaungast“', say: 'Mein Chaletdorf direkt an deiner Grenze ist fertig. Der Rasenmäher läuft auch im Winter.' },
+    { hub: 1, id: 'lift', what: 'Kabinenbahn „Überholspur“' },
+    { hub: 1, id: 'piste', what: 'Piste „Freie Fahrt“' },
+    { hub: 1, id: 'piste', what: 'Piste „Drängler“' },
+    { hub: 1, id: 'hotel', what: 'Hotel „Zur guten Aussicht“', say: 'Hotel „Zur guten Aussicht“, eröffnet! Die gute Aussicht ist dein leerer Parkplatz.' },
+    { hub: 1, id: 'lift', what: 'Sesselbahn „Rückenwind“' },
+    { hub: 2, id: 'lift', what: 'Sesselbahn „Umarmung“', say: 'Noch ein Standort, noch näher! Von oben sieht es aus, als würde ich dich umarmen. Schön, oder?' },
+    { hub: 2, id: 'piste', what: 'Piste „Klammergriff“' },
+    { hub: 2, id: 'haus', what: 'Chalets „Gleich nebenan“' },
+    { hub: 2, id: 'lift', what: 'Kabinenbahn „Größenwahn“', say: 'Die Kabinenbahn „Größenwahn“ fährt! Den Namen hat meine Mutter ausgesucht.' },
+    { hub: 2, id: 'piste', what: 'Piste „Goldkante“' },
+    { hub: 2, id: 'piste', what: 'Piste „Letzte Mahnung“' },
+    { hub: 2, id: 'hotel', what: 'Hotel „Bescheidenes Schlösschen“', say: 'Mein bescheidenes Schlösschen steht. Vier Türme. Bei fünf hätte es protzig gewirkt.' },
+    { hub: 2, id: 'lift', what: 'Sesselbahn „Schlussstein“' }
 ];
+// Umkämpfte Orte zwischen den Gebieten, je Level-Id (erfundene Namen; dazu kommen die Nebenorte im Startgebiet)
+export const TOWNS = {
+    mittelgebirge: ['Moosbronn', 'Kaltenzell', 'Birkach', 'Schönmatt', 'Eulengrund'],
+    vorland: ['Hinterried', 'Kirchmoos', 'Sonnthal', 'Unterstein', 'Haslach am Hang'],
+    schweiz: ['Oberwyl', 'Stalden', 'Niederalp', 'Chrummbach', 'Fluematt'],
+    frankreich: ['Pralong', 'La Combette', 'Saint-Aubry', 'Les Sapines', 'Montcharme'],
+    alpen: ['Lärchenau', 'Obergschwend', 'Sankt Vinzenz', 'Tiefenmoos', 'Innerried'],
+    italien: ['Pian Larice', 'Valbruna Alta', 'Sottomonte', 'San Tiziano', 'Colverde'],
+    norwegen: ['Granvik', 'Nordseter', 'Elgdalen', 'Snøheim', 'Litlebygd'],
+    rockies: ['Aspen Fork', 'Copper Gulch', 'Bear Hollow', 'Redstone Flats', 'Timber Bend'],
+    kanada: ['Maple Pass', 'Otter Lake', 'Spruce Landing', 'Moose Crossing', 'Birch Point'],
+    anden: ['Villa Cumbre', 'Los Alerces', 'Piedra Alta', 'Laguna Fría', 'Santa Nieves'],
+    japan: ['Shirasawa', 'Kitanomori', 'Yukinosato', 'Furuyama', 'Minekawa']
+};
 // Schluss der Kampagne: je nachdem, wie du ihn unterwegs behandelt hast (`ehre`)
 export const RIVAL_END = {
     fair: 'Weißt du, du hättest mich zehnmal plattmachen können. Hast du nicht. Dein Großonkel und ich haben früher zusammen Lifte geschmiert, wusstest du das? Er wäre stolz. Ich trage dir die Koffer. Ein Mal.',

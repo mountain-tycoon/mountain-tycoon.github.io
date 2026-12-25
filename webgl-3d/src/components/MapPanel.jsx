@@ -61,7 +61,7 @@ const draw = (cv, map, sel, zoom = 1) => {
         const { N, par } = map, k = S / N, L = map.land;
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
             const id = par[y * N + x];
-            if (id === sel) ctx.fillStyle = 'rgba(247,200,30,0.42)'; else if (L.buyable[id]) ctx.fillStyle = 'rgba(247,200,30,0.13)'; else continue;
+            if (id === sel) ctx.fillStyle = 'rgba(247,200,30,0.42)'; else if (L.his && L.his[id]) ctx.fillStyle = 'rgba(178,60,40,0.26)'; else if (L.buyable[id]) ctx.fillStyle = 'rgba(247,200,30,0.13)'; else continue;
             ctx.fillRect(x * k, y * k, k + 0.5, k + 0.5);
         }
         ctx.fillStyle = 'rgba(60,50,20,0.5)';
@@ -108,6 +108,17 @@ const draw = (cv, map, sel, zoom = 1) => {
         ctx.beginPath(); ctx.arc(x, y, v.main ? 7 : 5.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#10141b'; ctx.stroke();
         label(v.name, x, y + (v.main ? 20 : 18), v.main ? 18 : 15, '#10141b', 800, y);
     });
+    // Der Rivale: seine Bahnen und Pisten in Gold, die umkämpften Orte in der Farbe dessen, zu dem sie halten
+    (map.rival || []).forEach((h) => {
+        h.pistes.forEach((q) => { line(q, 'rgba(60,40,0,0.75)', 5.5); line(q, '#f0b22a', 3.4); });
+        h.lifts.forEach((l) => { line([l.a, l.b], '#3a2600', 4); line([l.a, l.b], '#ffd257', 1.6, [5, 4]); });
+    });
+    (map.towns || []).forEach((t) => {
+        const [x, y] = P(t.p);
+        ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = t.side > 0 ? '#2f93dd' : t.side < 0 ? '#f0b22a' : '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#10141b'; ctx.stroke();
+        if (!map.villages.some((v) => v.name === t.name)) label(t.name, x, y + 18, 15, '#10141b', 800, y);
+    });
+    (map.rival || []).slice(0, 1).forEach((h) => { if (h.at.every((q) => q > 0.02 && q < 0.98)) { const [x, y] = P(h.at); label('Protzmann', x, y - 14, 16, '#8a5a00', 800, y); } });
     map.peaks.forEach((k) => {
         const [x, y] = P(k.p);
         ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 7, y + 5); ctx.lineTo(x - 7, y + 5); ctx.closePath(); ctx.fillStyle = '#10141b'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
@@ -209,6 +220,7 @@ export default function MapPanel({ map, title, money, fmt, onClose, onPick, onBu
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '0 4px', minHeight: 44 }}>
                         <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.4 }}>
                             {L.buyable[sel] ? <>Grundstück · <b>{L.sizes[sel]} %</b> eines mittleren Stücks · <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}</>
+                                : L.his?.[sel] ? 'Dieses Stück gehört Protzmann. Wer zuerst kauft, hat den Platz.'
                                 : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
                         </div>
                         {L.buyable[sel] && (

@@ -4,6 +4,7 @@
 // die letzte – die bequemste und meist schlechteste). `pow` ist die Zugkraft seines Resorts (0…100); aus ihr und deinem
 // Angebot ergibt sich dein Anteil an den Gästen im Tal (`share`), und der hebt oder senkt deinen Zustrom (`guestF`).
 import { RIVAL_STORY, RIVAL_SITE, RIVAL_END, TAUNT } from '../constants/rival.js';
+import { createValley } from './valley.js';
 
 export const ASK_SECS = 75;
 const FIRST_ASK = 55, GAP = [105, 165], DUEL_COOL = 120, GONE_AT = 8;
@@ -12,7 +13,9 @@ const eur = (n) => Math.round(n).toLocaleString('de-DE') + ' €';
 
 /**
  * @param o.env  Zugriff auf das Gebiet: money(), pay(±n), attract(), reput(), addReput(d), addMood(d), addGroom(d),
- *               breakLift() → Name | '', running(), canDuel(), laune(), say(ton, text, miene), changed()
+ *               breakLift() → Name | '', running(), canDuel(), laune(), say(ton, text, miene), changed(), news(ton, text, ort),
+ *               hub(n) → null (kein Platz) | { land: false } | { land: true, price, can } – Platz für seinen Standort n,
+ *               openHub(n) (er bekommt ihn), buyHub() → true (du kaufst ihm das Grundstück weg)
  */
 export function createRival({ levelId = '', idx = 0, last = false, rec = null, env, rnd = Math.random }) {
     const story = RIVAL_STORY[levelId];
@@ -21,9 +24,14 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
     const R = rec && typeof rec === 'object' ? rec : {};
     // über alle Gebiete: gewonnene und verlorene Duelle, Fairness, Zahl der Antworten
     const all = { w: R.w | 0, l: R.l | 0, ehre: R.ehre | 0, n: R.n | 0 };
-    const s = { met: 0, pow: 22 + idx * 3, w: 0, l: 0, streak: 0, wait: 18, cool: 0, gone: 0, hot: 0, day: null, log: [], eff: [], used: [], moves: 0, bau: 0, prog: 0, tell: -1 };
+    const s = { met: 0, pow: 22 + idx * 3, w: 0, l: 0, streak: 0, wait: 18, cool: 0, gone: 0, hot: 0, day: null, log: [], eff: [], used: [], moves: 0, bau: 0, prog: 0, tell: -1,
+        hub: 1, hold: 0, land: 0, end: RIVAL_SITE.length, geo: null };              // Standorte, Baupause, Grundstück steht zur Frage, Ausbaugrenze, Lage (stellt die Szene)
     let ask = null, share = 0.5, said = '', out = null, outN = 0;
-    const target = () => Math.min(82, 34 + idx * 4 + Math.min(14, s.bau * 1.5));      // je mehr er drüben gebaut hat, desto stärker zieht er
+    const target = () => Math.min(86, 34 + idx * 4 + Math.min(20, s.bau * 1.1) - tal.balance() * 9);      // je mehr er drüben gebaut hat, desto stärker zieht er
+    const tal = createValley({ E, env: { ...env, changed: () => env.changed() }, onAll: (side) => {
+        if (side > 0) { effect('Das ganze Tal steht hinter dir', 6, { g: 1.15 }); env.addReput(0.1); hit(-12); say('warn', 'ALLE Orte? Alle?! Sogar der mit meinem Brunnen? Ich verlange eine Nachzählung!', 'angry'); }
+        else { effect('Protzmann hat das ganze Tal', 6, { g: 0.88 }); say('warn', 'Schau dich um: Gold, Gold, Gold. Jeder Ort im Tal gehört zu mir. Nur dein Hang stört noch das Bild.'); }
+    } });
     const hit = (d) => { s.pow = clamp(s.pow + d, 0, 100); };
     const note = (t) => { s.log.unshift(t); s.log.length = Math.min(4, s.log.length); };
     /** Wirkung auf Zeit: `g` Zustrom, `p` Einnahmen je Skipass, `w` Verschleiß der Pisten – jeweils als Faktor, Dauer in Tagen. */
@@ -33,10 +41,19 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
     const fair = (d) => { all.ehre += d; };
 
     /** Sein eigenes Gebiet wächst mit den Spieltagen; ist er schwach, ruht der Bau und die Hälfte seiner Bahnen steht. */
-    const WEAK = 16;
+    const WEAK = 16, more = () => !s.gone && s.bau < Math.min(s.end, RIVAL_SITE.length);
+    const grab = (h) => { s.hub = h + 1; s.land = 0; env.openHub(h); env.changed(); };
     const build = (dd) => {
-        if (!s.met || s.gone || s.bau >= RIVAL_SITE.length || s.pow < WEAK) return;
-        s.prog += dd * (0.2 + s.pow / 240) * (s.bau ? 1 : 2);
+        s.hold = Math.max(0, s.hold - dd);
+        if (!s.met || s.gone || s.bau >= Math.min(s.end, RIVAL_SITE.length) || s.pow < WEAK || s.hold > 0 || s.land) return;
+        const h = RIVAL_SITE[s.bau].hub;
+        if (h >= s.hub) {                                              // der nächste Standort: näher an dir, oft auf einem Grundstück, das noch keinem gehört
+            const q = env.hub(h);
+            if (!q) { s.end = s.bau; return; }
+            if (q.land) { s.land = 1; s.wait = Math.min(s.wait, 20); return; }
+            grab(h);
+        }
+        s.prog += dd * (0.26 + s.pow / 200) * (s.bau ? 1 : 2);
         if (s.prog < 1) return;
         s.prog = 0; if (RIVAL_SITE[s.bau].say) s.tell = s.bau;
         s.bau++; env.changed();
@@ -103,12 +120,33 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
                 { label: 'Nachsetzen', sub: 'ihn trifft es hart, fein ist es nicht', cost: E(12000), run: () => { fair(-2); hit(-18); return 'Großplakate vor seiner Einfahrt. Er hat die Vorhänge zugezogen.'; } },
                 { label: 'Bedenkzeit', run: () => 'Er nimmt das Angebot beleidigt zurück.' }] }
     };
-    const nextMove = () => {
+    // Züge um die Ortschaften: wirken auf einen bestimmten Ort
+    Object.assign(MOVES, {
+        dorf: { ok: () => !!tal.target(rnd), make: () => { const t = tal.target(rnd); return { title: `Ein goldener Brunnen für ${t.name}`, text: `${t.name} bekommt von mir einen Brunnen. Aus Gold. Wenn sie dafür nur noch MEINEN Skipass verkaufen. Ist doch fair.`,
+            opts: [
+                { label: 'Dorffest dagegenhalten', cost: E(9000), run: () => { fair(1); hit(-2); tal.push(t, 20); return `In ${t.name} spielt die Blaskapelle bis zwei Uhr früh. Vom Brunnen redet keiner mehr.`; } },
+                t.bus ? { label: 'Den Skibus öfter fahren lassen', cost: E(6000), run: () => { tal.push(t, 14); return `Alle zehn Minuten ein Bus nach ${t.name}. Bequem schlägt Gold.`; } }
+                    : { label: 'Skibus einrichten', cost: E(14000), sub: 'bindet den Ort auf Dauer', run: () => { t.bus = 1; tal.push(t, 16); return `Der Skibus hält jetzt mitten in ${t.name}. Direkt vor dem Brunnen.`; } },
+                { label: 'Soll er doch', sub: `${t.name} rückt näher an ihn heran`, run: () => { tal.push(t, -30); hit(2); return `Der Brunnen steht. In ${t.name} werfen sie schon Münzen hinein.`; } }] }; } },
+        wahl: { ok: () => !!tal.target(rnd), make: () => { const t = tal.target(rnd), c = clamp(0.5 + t.v / 160 + (env.reput() - 0.4) * 0.3, 0.15, 0.9); return { title: `Bürgerversammlung in ${t.name}`, text: `Heute Abend stimmt ${t.name} ab: dein Berg oder meiner. Ich habe Häppchen dabei. Mit Blattgold.`,
+            opts: [
+                { label: 'Hingehen und offen reden', sub: `deine Aussichten stehen ${c > 0.62 ? 'gut' : c > 0.42 ? 'halbe-halbe' : 'schlecht'}`, run: () => { fair(1); if (rnd() < c) { tal.push(t, 34); hit(-4); return `Die Mehrheit in ${t.name} ist für dich. Er hat die Häppchen wieder eingepackt.`; } tal.push(t, -18); return `Knapp verloren. In ${t.name} hängt jetzt sein Plakat.`; } },
+                { label: 'Freibier für alle', cost: E(7000), sub: 'hebt die Aussichten deutlich', run: () => { fair(-1); if (rnd() < c + 0.28) { tal.push(t, 30); return `${t.name} hat für dich gestimmt. Soweit man das noch erkennen konnte.`; } tal.push(t, -14); return `Sie haben dein Bier getrunken und ihn gewählt. So ist ${t.name}.`; } },
+                { label: 'Nicht hingehen', run: () => { tal.push(t, -28); return `Er war der einzige Redner in ${t.name}. Es gab stehenden Applaus fürs Essen.`; } }] }; } },
+        land: { ok: () => false, make: () => { const q = env.hub(s.hub); if (!q || !q.land) return null; return { title: 'Er will das Grundstück neben dir', text: 'Das Stück Land direkt an deinem Zaun ist noch zu haben. Da kommt mein nächster Standort hin. Du wirst mich beim Frühstück hören.',
+            opts: [
+                { label: 'Selbst kaufen', cost: q.price, no: !q.can, sub: 'das Land gehört dir, er muss woanders suchen', run: () => { env.buyHub(); s.land = 0; s.hold = 12; hit(-5); return 'Du warst schneller am Notartisch. Er sucht ein anderes Grundstück.'; } },
+                { label: 'Einspruch beim Bauamt', cost: E(6000), sub: 'hält ihn ein paar Tage auf', run: () => { fair(1); s.land = 0; s.hold = 5 + rnd() * 4; return 'Das Bauamt prüft. Und prüft. Und macht erst einmal Mittagspause.'; } },
+                { label: 'Ziehen lassen', sub: 'er baut direkt an deiner Grenze', run: () => { grab(s.hub); hit(3); return 'Er hat gekauft. Morgen rollen drüben die goldenen Bagger an.'; } }] }; } }
+    });
+    const nextMove = (force) => {
         const keys = Object.keys(MOVES).filter(k => (!MOVES[k].ok || MOVES[k].ok()) && !s.used.slice(-5).includes(k));
-        const k = pick(keys.length ? keys : ['dump', 'rumor', 'star']);
+        // mindestens jeder dritte Zug dreht sich um einen Ort
+        const near = ['dorf', 'wahl'].filter(q => MOVES[q].ok() && !s.used.slice(-2).includes(q)), k = force || (near.length && rnd() < 0.45 ? pick(near) : pick(keys.length ? keys : ['dump', 'rumor', 'star']));
+        const m = MOVES[k].make ? MOVES[k].make() : { ...MOVES[k], opts: MOVES[k].opts() };
+        if (!m) { s.land = 0; return; }
         s.used.push(k); if (s.used.length > 8) s.used.shift();
-        const m = MOVES[k];
-        ask = { id: k, kind: 'move', title: m.title, text: m.text, plane: m.plane || '', opts: m.opts(), left: ASK_SECS, secs: ASK_SECS };
+        ask = { id: k, kind: 'move', title: m.title, text: m.text, plane: m.plane || '', opts: m.opts, left: ASK_SECS, secs: ASK_SECS };
         s.moves++; said = m.text; env.changed();              // die Karte im HUD spricht für ihn – kein zusätzlicher Funkspruch
     };
     const askDuel = () => {
@@ -125,6 +163,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         if (!ask) return null;
         const a = ask, o = a.opts[i];
         if (!o) return null;
+        if (o.no) return { ok: false, why: 'Das geht gerade nicht' };
         if (o.cost && env.money() < o.cost) return { ok: false, why: 'Dafür reicht das Geld nicht' };
         ask = null; s.wait = GAP[0] + rnd() * (GAP[1] - GAP[0]);
         if (o.cost) env.pay(-o.cost);
@@ -142,12 +181,12 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
     return {
         get state() { return s; }, get rec() { return all; }, get ask() { return ask; },
         /** Zustrom, Skipass-Erlös und Verschleiß als Faktoren für die Wirtschaft. */
-        guestF: () => (s.met ? clamp(clamp(0.82 + 0.36 * share, 0.85, 1.16) * mul('g'), 0.7, 1.4) : 1), passF: () => mul('p'), wearF: () => mul('w'),
+        guestF: () => (s.met ? clamp(clamp(0.82 + 0.36 * share, 0.85, 1.16) * mul('g') * (1 + 0.16 * tal.balance()), 0.65, 1.45) : 1), passF: () => mul('p') * tal.passF(), wearF: () => mul('w'),
         /** Je Sekunde. `quiet` = gerade nicht stören (Ereignis, Kamerafahrt, Selbstfahren, Laden): Fristen und Züge ruhen. */
         tick(dt, { day = 0, quiet = false } = {}) {
             if (s.day == null) s.day = day;
             const dd = Math.max(0, day - s.day); s.day = day;
-            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); build(Math.min(dd, 3)); }
+            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); build(Math.min(dd, 3)); if (s.met) tal.days(Math.min(dd, 5), { attract: env.attract(), reput: env.reput(), pow: s.pow, gone: s.gone }); }
             const mine = 14 + env.attract() * 0.8 + env.reput() * 24, his = s.gone ? 4 : 12 + s.pow * 0.9;
             share += (mine / (mine + his) - share) * Math.min(1, dt * 0.2);
             s.cool = Math.max(0, s.cool - dt);
@@ -156,6 +195,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
             if (s.gone) return;
             if (!last && s.pow <= GONE_AT && s.moves > 8) { leave('Zu! Alles zu! Das Licht im Turm ist aus, die goldenen Overalls sind verkauft. Bist du jetzt zufrieden?'); return; }
             s.wait -= dt;
+            if (s.land && s.wait <= 0 && s.met) { nextMove('land'); return; }
             if (s.tell >= 0 && s.wait > 12) { say('warn', RIVAL_SITE[s.tell].say); s.tell = -1; env.changed(); }
             if (s.wait > 0) return;
             if (!s.met) { s.met = 1; s.wait = FIRST_ASK; say('warn', story.hello); env.changed(); return; }
@@ -171,8 +211,8 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         duelDone({ won, stake = 0, gap = 0 }) {
             s.cool = DUEL_COOL; s.streak = won ? Math.max(1, s.streak + 1) : Math.min(-1, s.streak - 1);
             const g = Math.abs(gap).toFixed(1).replace('.', ',');
-            if (won) { s.w++; all.w++; env.pay(stake); hit(-10); env.addReput(0.06); note(`Duell gewonnen, ${g} s Vorsprung.`); }
-            else { s.l++; all.l++; env.pay(-Math.min(stake, Math.max(0, env.money()))); hit(5); note(`Duell verloren, ${g} s zurück.`); }
+            if (won) { s.w++; all.w++; env.pay(stake); hit(-10); env.addReput(0.06); for (const t of tal.towns) if (t.side !== 1) tal.push(t, 9); note(`Duell gewonnen, ${g} s Vorsprung.`); }
+            else { s.l++; all.l++; env.pay(-Math.min(stake, Math.max(0, env.money()))); hit(5); for (const t of tal.towns) if (t.side !== -1) tal.push(t, -5); note(`Duell verloren, ${g} s zurück.`); }
             all.n++; s.wait = Math.max(s.wait, 60); env.changed();
             return pick(won ? TAUNT.lost : TAUNT.won);
         },
@@ -181,22 +221,25 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         view: () => (story && s.met ? {
             resort: story.resort, share: Math.round(share * 100), pow: Math.round(s.pow), gone: !!s.gone, w: s.w, l: s.l, tw: all.w, tl: all.l, said,
             cool: Math.ceil(s.cool), can: !ask && s.cool <= 0 && env.canDuel(), stake: E(6000), log: s.log.slice(0, 3),
-            site: { n: s.bau, all: RIVAL_SITE.length, done: RIVAL_SITE.slice(0, s.bau).map(e => e.what), next: s.gone || s.bau >= RIVAL_SITE.length ? '' : RIVAL_SITE[s.bau].what, prog: Math.round(s.prog * 20) * 5, weak: s.pow < WEAK },
+            tal: tal.view(), talCost: tal.costs(), hub: s.hub,
+            site: { n: s.bau, all: Math.min(s.end, RIVAL_SITE.length), wait: !!s.land || s.hold > 0, done: RIVAL_SITE.slice(0, s.bau).map(e => e.what), next: !more() ? '' : RIVAL_SITE[s.bau].what, prog: Math.round(s.prog * 20) * 5, weak: s.pow < WEAK },
             out, eff: s.eff.map(e => ({ txt: e.txt, left: Math.max(1, Math.ceil(e.left)), good: e.g > 1 })),
             ask: ask ? { id: ask.id, kind: ask.kind, title: ask.title, text: ask.text, left: Math.ceil(ask.left), secs: ask.secs,
-                opts: ask.opts.map(o => ({ label: o.label, sub: o.sub || '', cost: o.cost || 0, no: !!o.cost && env.money() < o.cost })) } : null
+                opts: ask.opts.map(o => ({ label: o.label, sub: o.sub || '', cost: o.cost || 0, no: !!o.no || !!o.cost && env.money() < o.cost })) } : null
         } : null),
         /** Größe seines Turms gegenüber: 0 = dunkel und verlassen, 1…4. */
         stage: () => (s.gone ? 0 : s.pow < 25 ? 1 : s.pow < 45 ? 2 : s.pow < 65 ? 3 : 4),
         /** Zustand seines Gebiets für die Szene: fertige Teile, Baufortschritt des nächsten, Betrieb 0 (zu) … 1. */
-        site: () => ({ n: s.bau, prog: s.pow < WEAK || s.gone ? 0 : s.prog, busy: s.gone ? 0 : clamp(0.25 + s.pow / 75, 0.25, 1), weak: s.pow < WEAK, gone: !!s.gone }),
+        site: () => ({ n: s.bau, hub: s.hub, prog: s.pow < WEAK || s.gone ? 0 : s.prog, busy: s.gone ? 0 : clamp(0.25 + s.pow / 75, 0.25, 1), weak: s.pow < WEAK, gone: !!s.gone }),
+        tal, townAct: (i, k) => (s.met ? tal.act(i, k) : { ok: false }),
         plane: () => (ask && ask.plane) || (s.eff.some(e => e.txt === 'Protzmanns Rabattschlacht') ? MOVES.dump.plane : ''),
-        save: () => ({ ...s, day: null, rec: { ...all } }),
+        save: () => ({ ...s, day: null, land: 0, tal: tal.towns.length ? tal.save() : s.tal || [], rec: { ...all } }),
         load(d) {
             if (!d || typeof d !== 'object') return;
-            for (const k of ['met', 'pow', 'w', 'l', 'streak', 'wait', 'gone', 'hot', 'moves', 'bau', 'prog', 'tell']) if (Number.isFinite(d[k])) s[k] = d[k];
+            for (const k of ['met', 'pow', 'w', 'l', 'streak', 'wait', 'gone', 'hot', 'moves', 'bau', 'prog', 'tell', 'hub', 'hold']) if (Number.isFinite(d[k])) s[k] = d[k];
             if (s.met && !Number.isFinite(d.bau)) s.bau = Math.min(5, 1 + s.moves);                    // Stand aus der Zeit vor seinem Gebiet
             s.bau = clamp(s.bau | 0, 0, RIVAL_SITE.length); if (!RIVAL_SITE[s.tell]?.say) s.tell = -1;
+            s.hub = clamp(s.hub | 0, 1, 3); if (d.geo && typeof d.geo === 'object') s.geo = d.geo; s.tal = Array.isArray(d.tal) ? d.tal : [];
             if (Array.isArray(d.log)) s.log = d.log.filter(x => typeof x === 'string').slice(0, 4);
             if (Array.isArray(d.used)) s.used = d.used.slice(-8);
             if (Array.isArray(d.eff)) s.eff = d.eff.filter(e => e && typeof e.txt === 'string' && e.left > 0);

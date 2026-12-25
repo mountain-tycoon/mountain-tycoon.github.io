@@ -2029,25 +2029,31 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Wunsch des Nutzers: mehr Bindung an das Spiel; Tagesaufgaben, Serien und Währung überzeugten ihn nicht – gewählt hat er den Gegenspieler. Falk Protzmann, Gipfelgold AG,
   baut in jedem Gebiet gegenüber sein goldenes Resort, zieht Gäste ab, stichelt und fordert zum Duell. Nur in der Kampagne (Sandbox: keine `RIVAL_STORY`).
 - `constants/rival.js` = Name, Begrüßung, Abgang je Level-Id (`RIVAL_STORY` – ein neues Level dort eintragen), Schluss in Hokkaidō fair oder hart (nach `ehre`), Sprüche (`TAUNT`).
-- `engine/rivalGame.js` (`createRival`) = ALLE Regeln, ohne three.js und React: Zugkraft gegen dein Angebot → `share`, Zustrom `guestF()` (0,7…1,4), neun Züge plus Duell, jeder mit
+- `engine/rivalGame.js` (`createRival`) = ALLE Regeln, ohne three.js und React: Zugkraft gegen dein Angebot → `share`, Zustrom `guestF()` (0,65…1,45), zwölf Züge plus Duell, jeder mit
   zwei bis drei Antworten und Folgen über Tage (`eff`). Frist 75 s; ruht bei Ereignis, Kamerafahrt, Lawine und beim Selbstfahren (`quiet`). Bei Ablauf gilt die letzte Antwort.
   Ein neuer Zug = ein Eintrag; danach `node tools/rivaltest.mjs` (Spielverlauf, Antworten, Grenzen des Zustroms).
 - Szene (Block „DER RIVALE“): `env` verbindet die Regeln mit Geld, Ruf, Laune, Pisten, Pannen (`startBreakdown(L, 'rival')`); getaktet in `eventTick`. Spielstand: Feld `rival`. Die Bilanz über alle
   Gebiete (`rec`) liegt je Konto in `localStorage['mt.rival…']` UND in jedem Stand (der mit dem größeren `n` gilt) – kein neuer Worker nötig.
-- Turm (`Rival3D.js`): steht im Umland (`rivalSpot`), wächst in vier Stufen mit seiner Zugkraft, Stufe 0 = dunkel, „zu verkaufen“. Ohne eigene Werbekampagne fliegt sein Banner.
+- Turm (`Rival3D.js`): steht im Umland (`rivalSpots`), wächst in vier Stufen mit seiner Zugkraft, Stufe 0 = dunkel, „zu verkaufen“. Ohne eigene Werbekampagne fliegt sein Banner.
 - Duell (`Duel3D.js`, `duelStep` in `SkiRun.js`): auf der längsten Piste, Start sofort, wer zuerst unten ist. Gäste sind solange keine Hindernisse. Er fährt nach Strecke, Gefälle und Kurven, sein Können
   wächst je Gebiet (`skill()`); gemessen: sauberer Dauerschuss gewinnt mit 1,4…7 s, vorsichtig gefahren wird es knapp. Einsatz, Ruf und Zugkraft regelt `duelDone`.
 - HUD (`RivalPanel.jsx`): `RivalCard` (beim Bauen nur eine kleine Pille), `RivalInfo` (Punkt in der Insel), `DuelHud`. Sein Zug steht NUR auf der Karte, nicht zusätzlich im Funk.
 - Prüfen: `__mtCam.rival()`, `rivalTick(1)` in Schleife, `startDuel()`, `ski().__duel()`, `rivalTower()`.
 
-## Das Skigebiet des Rivalen (24. Dez. 2026)
-- Frage des Nutzers: „baut er auch wirklich selber ein Skigebiet?“ – bis dahin wuchs nur der Turm. `RivalResort3D.js` (`planResort`, `createRivalResort`) baut rund um den Turm im UMLAND
-  zehn Teile nacheinander (`RIVAL_SITE` in `constants/rival.js`: drei Bahnen, vier Pisten, Chalets, Grandhotel, Flutlicht mit Raupe). Reine Kulisse: keine Routen, kein Bauplatz, nicht im Pistenplan.
-- Regeln in `rivalGame.js`: `s.bau` (fertige Teile), `s.prog` (nächstes Teil), rund drei Spieltage je Teil, abhängig von `pow`; unter `WEAK` ruht der Bau und jede zweite Bahn steht, nach der Aufgabe steht alles.
-  Je mehr er gebaut hat, desto höher sein Ziel für `pow`. Gespeichert werden nur diese Zahlen; Trassen entstehen aus Gelände und Turm jedes Mal gleich. Wer `rivalSpot`/`planResort` ändert, versetzt sein Gebiet in alten Ständen.
-- `rivalSpot` bevorzugt jetzt Plätze mit richtigem Hang (`hang`). In allen 11 Levels geprüft: drei Bahnen, vier Pisten, 25…73 Einheiten Höhenunterschied. Zu schlechte Trassen (`bad` ≥ 30) fallen weg.
-- Darstellung: Bahnmodelle und Baustelle (Kran) wie beim Spieler, Pistenband mit `pisteMat`, eine neue Piste wächst über `drawRange` von oben herunter; Gäste = EINE Schar (`makeFigureSwarm` aus `Lod3D.js`), Zahl nach
-  `busy`. Gemessen: 0,2 ms je Bild, rund 170 Zeichenaufrufe, wenn man hinschaut. Je Sekundentakt höchstens zwei Teile nachbauen (`sync`).
-- Bäume im Umland fällen: `surround.userData.cutTrees(hit)` und `cutTree(sp, forestBelt)` für den Waldgürtel.
-- Kamerafahrt `CINE.rival` (Knopf „Sein Gebiet ansehen“ im Feld der Insel): Einstellungen mit `eye`/`look` stellen die Kamera frei, auch jenseits der Kartenkante – die Orbit-Steuerung bleibt an der Kante hängen.
-- Prüfen: `Object.assign(__mtCam.rival().state, { met: 1, bau: 6, prog: 0.5, pow: 50 })`, dann einige `rivalTick(0.01)`; `rivalSite().userData.info()`, `cineAt('rival', nr, 0…1)`.
+## Das Skigebiet des Rivalen und die Orte im Tal (25. Dez. 2026)
+- Fragen und Wunsch des Nutzers: „baut er auch wirklich selber ein Skigebiet?“, dann: er soll größer bauen, geografisch an unser Gebiet heranrücken, und die Orte dazwischen soll man sich
+  gegenseitig abnehmen können. Das Angebot „drüben selbst fahren“ hat er abgelehnt.
+- **Drei Standorte** (`RIVAL_SITE` in `constants/rival.js`: 26 Teile mit `hub` 0…2, 10 + 8 + 8). Turm im Umland, dann zwei weitere; jeder liegt näher am Hauptort als der letzte (zur Not nur näher als der Turm, so in Hokkaidō), der dritte möglichst im Landring. Block
+  `rivalSetup` in `Scene3D.js`: `rivCtx.find(n)` sucht, `open(n)` baut; `rivalSpots` (`Rival3D.js`) liefert Kandidaten, `planResort`/`createRivalResort` (`RivalResort3D.js`) Trassen und Modelle. Seine Bahnen sind
+  Kulisse (keine Routen, keine Gäste von dir), aber feste Hindernisse; seine Pisten sind beim Selbstfahren Pisten. Mehr als der Bau selbst nutzt er nicht.
+- **Land:** braucht ein Standort ein freies Stück, fragt er vorher (Zug `land`: selbst kaufen, Einspruch, ziehen lassen). `landHis[i]` = seines: nicht kaufbar, auf den Karten rotbraun.
+- **Orte** (`engine/valley.js` = Regeln, `Valley3D.js` = Aussehen, Namen `TOWNS` je Level-Id – ein neues Level dort eintragen): fünf je Gebiet, die Nebenorte des Startgebiets zählen mit. Neigung `v` −100…100, Anschluss
+  ab 45, Absprung unter 22. Das Ziel folgt Angebot, Ruf, seiner Zugkraft und der Entfernung zu beiden; Angebot allein trägt höchstens bis 62, darüber hinaus helfen Skibus, Gästekarte, Dorffest. Er wirbt täglich um den
+  leichtesten Ort. Wirkung: Gäste ×(1 ± 0,16), Kurtaxe. Fesselballon und Namensschild zeigen die Seite.
+- **Spielstand:** nur `state.geo` (Lage der Standorte und Orte), `tal`, `hub`, `bau`. Alles andere entsteht daraus gleich, WEIL seine Planung nur eigene Stücke und das Umland benutzt – sie darf nie von Bauten des
+  Spielers abhängen. Wer `planResort` ändert, verschiebt Trassen in alten Ständen.
+- Unter `WEAK` ruht der Bau und jede zweite Bahn steht, nach der Aufgabe steht alles. Kosten: 0,3…1,2 ms je Bild, Aufbau beim ersten Auftritt rund 0,4 s, eine Baustufe rund 0,1 s.
+- HUD: `RivalInfo` hat zwei Reiter (Protzmann, Orte), Schnittstelle `townAct(i, 'bus' | 'card' | 'fest' | 'look')`. Der Pistenplan zeigt seine Anlagen in Gold, aber nur, was auf der Karte liegt (der Turm meist nicht).
+- Kamerafahrt `CINE.rival`: Einstellungen mit `eye`/`look` stellen die Kamera frei, auch jenseits der Kartenkante.
+- Prüfen: `node tools/rivaltest.mjs` (Regeln); im Spiel `Object.assign(__mtCam.rival().state, { met: 1, bau: 10, prog: 0.5, pow: 50 })`, `rivalTick(0.01)`, `rivalCtx().find(1)`, `.open(1)` und `state.hub = 2`;
+  `rivalSite(n).userData.info()`, `rivalTowns()`, `cineAt('rival', nr, 0…1)`.

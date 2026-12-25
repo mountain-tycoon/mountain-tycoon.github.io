@@ -59,25 +59,24 @@ export function makeRivalTower(name) {
 }
 
 /**
- * Platz für den Turm: außerhalb des Spielfelds, nah genug zum Erkennen, möglichst hoch über dem Ort und ohne Berg dazwischen.
- * @returns {{x, y, z, yaw}|null}
+ * Mögliche Plätze für einen Standort des Rivalen, die besten zuerst: Hang zum Skifahren, halbwegs ebener Baugrund, nah an dir.
+ * @param o.allow(x, z)  dort darf er bauen (nicht dein Grund, kein Ort, keiner seiner anderen Standorte)
+ * @param o.r0, o.r1   Abstand zur Kartenmitte (größere Achse) · o.away  Punkte, zu denen Abstand bleiben soll [{x, z, r}]
+ * @param o.hubs   seine bisherigen Standorte: ein neuer soll sich anschließen, nicht am anderen Ende der Karte liegen
+ * @param o.pull   wie stark es ihn zu deinem Ort zieht · o.view  1 = der Platz soll vom Ort aus zu sehen sein
  */
-export function rivalSpot({ half, heightAt, inner, home, water }) {
-    let best = null, bs = -1e9;
-    const hy = inner(home.x, home.z) + 6;
-    for (let k = 0; k < 72; k++) for (const f of [1.07, 1.13, 1.2, 1.28]) {
-        const a = k / 72 * Math.PI * 2, m = Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))), x = Math.sin(a) / m * half * f, z = Math.cos(a) / m * half * f, y = heightAt(x, z);
-        if (y == null || water(x, z, y)) continue;
+export function rivalSpots({ heightAt, home, water, allow, r0, r1, away = [], hubs = [], pull = 0.12, view = 0 }) {
+    const out = [], hy = heightAt(home.x, home.z) + 6;
+    for (let gz = -r1; gz <= r1; gz += 13) for (let gx = -r1; gx <= r1; gx += 13) {
+        const x = gx, z = gz, e = Math.max(Math.abs(x), Math.abs(z)); if (e < r0 || e > r1 || !allow(x, z) || away.some(o => Math.hypot(o.x - x, o.z - z) < o.r)) continue;
+        const y = heightAt(x, z); if (y == null || water(x, z, y)) continue;
         let rough = 0, bad = false;
-        for (let q = 0; q < 6; q++) { const h = heightAt(x + Math.cos(q) * 11, z + Math.sin(q) * 11); if (h == null) { bad = true; break; } rough = Math.max(rough, Math.abs(h - y)); }
+        for (let q = 0; q < 6; q++) { const px = x + Math.cos(q) * 11, pz = z + Math.sin(q) * 11, h = heightAt(px, pz); if (h == null || !allow(px, pz)) { bad = true; break; } rough = Math.max(rough, Math.abs(h - y)); }
         if (bad) continue;
-        const d = Math.hypot(x - home.x, z - home.z); let hid = 0;
-        for (let q = 1; q < 24; q++) { const t = q / 24, px = home.x + (x - home.x) * t, pz = home.z + (z - home.z) * t, h = Math.abs(px) < half && Math.abs(pz) < half ? inner(px, pz) : heightAt(px, pz); if (h != null) hid = Math.max(hid, h - (hy + (y + 20 - hy) * t)); }
-        // Hang zum Skifahren: wie hoch steigt es im Umkreis an – sein Gebiet (RivalResort3D.js) braucht einen Berg, möglichst einen, der herüberschaut
-        let hang = 0; const hl = d || 1;
-        for (let q = 0; q < 12; q++) for (const r of [60, 105]) { const ux = Math.cos(q / 12 * 6.2832), uz = Math.sin(q / 12 * 6.2832), px = x + ux * r, pz = z + uz * r; if (Math.max(Math.abs(px), Math.abs(pz)) < half + 6) continue; const h = heightAt(px, pz); if (h != null && !water(px, pz, h)) hang = Math.max(hang, Math.min((h - y), r * 0.45) * (0.75 + 0.25 * (ux * (x - home.x) + uz * (z - home.z)) / hl)); }
-        const s = Math.min(34, hang) * 1.1 - d * 0.12 - rough * 2.6 - hid * 2.2 + Math.min(40, y - hy) * 0.5;
-        if (s > bs) { bs = s; best = { x, y: y - Math.min(4, rough * 0.3), z, yaw: Math.atan2(home.x - x, home.z - z), hid, rough, d }; }
+        const d = Math.hypot(x - home.x, z - home.z) || 1; let hid = 0, hang = 0, room = 0;
+        if (view) for (let q = 1; q < 24; q++) { const t = q / 24, h = heightAt(home.x + (x - home.x) * t, home.z + (z - home.z) * t); if (h != null) hid = Math.max(hid, h - (hy + (y + 20 - hy) * t)); }
+        for (let q = 0; q < 12; q++) for (const r of [35, 60, 95]) { const ux = Math.cos(q / 12 * 6.2832), uz = Math.sin(q / 12 * 6.2832), px = x + ux * r, pz = z + uz * r; if (!allow(px, pz)) continue; const h = heightAt(px, pz); if (h == null || water(px, pz, h)) continue; room++; hang = Math.max(hang, Math.min(h - y, r * 0.45) * (0.75 + 0.25 * (ux * (x - home.x) + uz * (z - home.z)) / d)); }
+        out.push({ x, y: y - Math.min(4, rough * 0.3), z, yaw: Math.atan2(home.x - x, home.z - z), hid, rough, d, hang, s: Math.min(34, hang) * 1.5 + room * 0.9 - d * pull - rough * 2.2 - hid * 1.2 * view - (hubs.length ? Math.max(0, Math.min(...hubs.map(o => Math.hypot(o.x - x, o.z - z))) - 150) * 0.5 : 0) });
     }
-    return best;
+    return out.sort((a, b) => b.s - a.s);
 }

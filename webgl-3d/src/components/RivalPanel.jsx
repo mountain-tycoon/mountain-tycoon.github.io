@@ -65,9 +65,45 @@ export function RivalCard({ rival, compact, bottom, hidden, busy, onOpen, onAnsw
     );
 }
 
-/** Feld in der Insel. */
-export function RivalInfo({ rival: r, onDuel, onLook }) {
-    const s = r.site;
+const HALT = { 1: ['hält zu dir', '#7dd3fc'], 0: ['noch offen', '#c8ced8'], [-1]: ['hält zu Protzmann', GOLD] };
+/** Die Orte im Tal: wohin sie neigen und was du dort tun kannst. */
+function Towns({ list, cost, onTown, money }) {
+    const [open, setOpen] = useState(-1);
+    const row = (label, sub, price, off, on, go) => (
+        <button className="rv-opt" disabled={off} onClick={go} style={{ minHeight: 42, padding: '6px 12px', ...(on ? { borderColor: '#7dd3fc', background: 'rgba(125,211,252,0.14)' } : {}) }}>
+            <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{label}</span><span style={{ display: 'block', fontSize: 11.5, opacity: 0.7, lineHeight: 1.3, whiteSpace: 'normal' }}>{sub}</span></span>
+            {price > 0 && <span style={{ fontSize: 12.5, fontWeight: 700, color: '#fca5a5', whiteSpace: 'nowrap' }}>− {eur(price)}</span>}
+        </button>
+    );
+    const mine = list.filter(t => t.side > 0).length, his = list.filter(t => t.side < 0).length;
+    return (
+        <>
+            <div style={{ fontSize: 12.5, lineHeight: 1.4, opacity: 0.75, textAlign: 'left', margin: '10px 0 6px', whiteSpace: 'normal' }}>{mine} für dich, {his} für ihn. Orte, die zu dir halten, bringen Gäste und je nach Größe Kurtaxe.</div>
+            <div className="mt-noscrollbar" style={{ maxHeight: 'min(330px, 46vh)', overflowY: 'auto', touchAction: 'pan-y' }}>
+                {list.map((t) => { const [txt, col] = HALT[t.side]; return (
+                    <div key={t.name} style={{ borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+                        <button onClick={() => setOpen(open === t.i ? -1 : t.i)} aria-expanded={open === t.i} style={{ all: 'unset', display: 'block', width: '100%', boxSizing: 'border-box', padding: '8px 2px', cursor: 'pointer', textAlign: 'left' }}>
+                            <span style={{ display: 'flex', alignItems: 'baseline', fontSize: 13, fontWeight: 700 }}><span style={{ flex: 1 }}>{t.name}</span><span style={{ fontSize: 11.5, fontWeight: 600, color: col }}>{txt}</span><span style={{ width: 18, textAlign: 'right', opacity: 0.5 }}>{open === t.i ? '–' : '+'}</span></span>
+                            <span style={{ display: 'block', height: 5, borderRadius: 3, background: GOLD, overflow: 'hidden', marginTop: 5 }}><span style={{ display: 'block', width: (t.v + 100) / 2 + '%', height: '100%', background: '#7dd3fc', borderRight: '2px solid #000', transition: 'width .5s' }} /></span>
+                        </button>
+                        {open === t.i && (
+                            <div style={{ display: 'grid', gap: 6, paddingBottom: 9 }}>
+                                {row('Dorffest', t.fest > 0 ? `wieder in ${t.fest} ${t.fest === 1 ? 'Tag' : 'Tagen'}` : 'wirkt sofort, lässt aber nach', t.fest > 0 ? 0 : cost.fest, t.fest > 0 || money < cost.fest, false, () => onTown(t.i, 'fest'))}
+                                {row(t.bus ? 'Skibus fährt' : 'Skibus einrichten', t.bus ? `kostet ${eur(cost.run)} am Tag, antippen zum Einstellen` : `zieht dauerhaft, dazu ${eur(cost.run)} am Tag`, t.bus ? 0 : cost.bus, !t.bus && money < cost.bus, t.bus, () => onTown(t.i, 'bus'))}
+                                {row(t.card ? 'Gästekarte gilt' : 'Gästekarte ausgeben', t.card ? 'antippen zum Beenden' : 'zieht dauerhaft, dafür 2,5 % weniger Skipass-Einnahmen', 0, false, t.card, () => onTown(t.i, 'card'))}
+                                <button className="mt-isl-btn" onClick={() => onTown(t.i, 'look')}>{t.name} ansehen</button>
+                            </div>
+                        )}
+                    </div>
+                ); })}
+            </div>
+        </>
+    );
+}
+
+/** Feld in der Insel: Protzmann selbst und – zweiter Reiter – die umkämpften Orte. */
+export function RivalInfo({ rival: r, onDuel, onLook, onTown, money }) {
+    const s = r.site, [tab, setTab] = useState('er'), tal = r.tal || [];
     return (
         <>
             <style>{CSS}</style>
@@ -75,13 +111,18 @@ export function RivalInfo({ rival: r, onDuel, onLook }) {
                 <Face face={r.gone || r.share > 60 ? 'angry' : 'smug'} size={54} />
                 <div style={{ minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 800 }}>{RIVAL.name}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.gone ? `${r.resort} ist geschlossen` : `${r.resort}, das Skigebiet gegenüber`}</div></div>
             </div>
+            {tal.length > 0 && <div role="tablist" style={{ display: 'flex', gap: 4, marginTop: 11, padding: 3, borderRadius: 999, background: 'rgba(255,255,255,0.08)' }}>
+                {[['er', RIVAL.short], ['orte', `Orte ${tal.filter(t => t.side > 0).length} : ${tal.filter(t => t.side < 0).length}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{ flex: 1, height: 32, border: 'none', borderRadius: 999, cursor: 'pointer', font: 'inherit', fontSize: 13, fontWeight: 700, color: TXT, background: tab === k ? 'rgba(255,255,255,0.18)' : 'transparent' }}>{l}</button>)}
+            </div>}
+            {tab === 'orte' && tal.length > 0 ? <Towns list={tal} cost={r.talCost} onTown={onTown} money={money} /> : <>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, margin: '12px 0 5px' }}><span>Du {r.share} %</span><span style={{ opacity: 0.55, fontWeight: 500 }}>Gäste im Tal</span><span style={{ color: GOLD }}>{RIVAL.short} {100 - r.share} %</span></div>
             <div style={{ height: 7, borderRadius: 4, background: GOLD, overflow: 'hidden' }}><div style={{ width: r.share + '%', height: '100%', background: '#7dd3fc', borderRight: '2px solid #000', transition: 'width .5s' }} /></div>
             <div style={{ display: 'flex', fontSize: 12.5, padding: '9px 0 2px' }}><span style={{ flex: 1, textAlign: 'left', opacity: 0.6 }}>Duelle hier{r.tw + r.tl > r.w + r.l ? ` · insgesamt ${r.tw} : ${r.tl}` : ''}</span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{r.w} : {r.l}</b></div>
             <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', marginTop: 7, paddingTop: 7, fontSize: 12.5, textAlign: 'left' }}>
-                <div style={{ display: 'flex' }}><span style={{ flex: 1, opacity: 0.6 }}>Sein Skigebiet</span><b>{s.n} von {s.all} Ausbauten</b></div>
+                <div style={{ display: 'flex' }}><span style={{ flex: 1, opacity: 0.6 }}>Sein Skigebiet</span><b>{s.n} Ausbauten · {r.hub} {r.hub === 1 ? 'Standort' : 'Standorte'}</b></div>
                 {s.n > 0 && <div style={{ fontSize: 12, lineHeight: 1.4, opacity: 0.7, padding: '2px 0' }}>Zuletzt: {s.done[s.n - 1]}</div>}
                 {s.weak && !r.gone ? <div style={{ color: '#86efac', padding: '2px 0' }}>Ihm fehlt das Geld: Der Bau ruht.</div>
+                    : s.wait && !r.gone ? <div style={{ padding: '2px 0' }}>Er sucht ein Grundstück näher bei dir.</div>
                     : s.next && <><div style={{ padding: '2px 0 4px' }}>Baut gerade: {s.next}</div><div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}><div style={{ width: s.prog + '%', height: '100%', background: GOLD, transition: 'width 1s linear' }} /></div></>}
             </div>
             {r.eff.map((e, i) => <div key={i} style={{ display: 'flex', fontSize: 12.5, padding: '2px 0', color: e.good ? '#86efac' : '#fca5a5' }}><span style={{ flex: 1, textAlign: 'left' }}>{e.txt}</span><span>noch {e.left} {e.left === 1 ? 'Tag' : 'Tage'}</span></div>)}
@@ -90,6 +131,7 @@ export function RivalInfo({ rival: r, onDuel, onLook }) {
             {!r.gone && <button className="mt-isl-btn" disabled={!r.can} onClick={onDuel} style={{ width: '100%', marginTop: 7, ...(r.can ? { background: GOLD, color: '#111' } : { opacity: 0.5, cursor: 'default' }) }}>
                 {r.can ? `Duell fordern · ${eur(r.stake)}` : r.ask ? 'Erst seine Frage beantworten' : r.cool > 0 ? `Er verschnauft noch ${r.cool} s` : 'Dafür brauchst du eine längere Piste'}
             </button>}
+            </>}
         </>
     );
 }

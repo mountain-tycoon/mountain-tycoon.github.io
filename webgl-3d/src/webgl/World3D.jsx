@@ -1016,7 +1016,7 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
         for (let i = 0; i < N * N; i++) {
             const id = land.map[i], x = i % N, y = (i / N) | 0;
             const edge = (x + 1 < N && land.map[i + 1] !== id) || (y + 1 < N && land.map[i + N] !== id);
-            let c = land.owned[id] ? [58, 160, 92] : land.buyable[id] ? [214, 172, 40] : [86, 94, 106];
+            let c = land.owned[id] ? [58, 160, 92] : land.his?.[id] ? [150, 62, 48] : land.buyable[id] ? [214, 172, 40] : [86, 94, 106];
             if (id === sel) c = c.map(v => Math.min(255, v + 60));
             if (edge) c = c.map(v => v * 0.45);
             img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = 235;
@@ -1046,6 +1046,7 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
                     : sel < 0 ? 'Grün ist dein Gebiet – gelbe Pfähle im Gelände zeigen die Grenze. Die Stücke rundherum folgen dem Gelände und sind verschieden groß: tippe ein gelbes an, um es dir anzusehen.'
                     : land.owned[sel] ? 'Dieses Stück gehört dir bereits.'
                     : land.buyable[sel] ? <>Größe: <b>{land.sizes[sel]} %</b> eines mittleren Stücks · Preis: <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
+                    : land.his?.[sel] ? `Dieses Stück gehört ${RIVAL.short}. Wer zuerst kauft, hat den Platz.`
                     : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
             </div>
             {sel >= 0 && land.buyable[sel] && (
@@ -1952,7 +1953,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} onTown={(i, k) => apiRef.current?.townAct?.(i, k)} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
                         more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}

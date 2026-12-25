@@ -648,7 +648,7 @@ export function createSkiRun(deps) {
     const lifts = () => routes().filter(r => r.kind === 'lift' && r.top && r.bottom);
     /** Abstand zur nächsten Pistenachse (in Einheiten), grob über die Wegpunkte. */
     const onPisteAt = (x, z) => {
-        if (loipeAt(x, z) || (ctPts.length && onCatTrack(x, z))) return true;
+        if (loipeAt(x, z) || (ctPts.length && onCatTrack(x, z)) || deps.rivalPiste?.(x, z)) return true;
         const gx = toG(x), gy = toG(z);
         for (const r of pistes()) {
             const w = (r.snowW || 3) + 1;
