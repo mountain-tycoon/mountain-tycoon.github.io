@@ -1418,7 +1418,7 @@ export function makeChairlift2(a, b, groundYs = null, opts = {}) {
 }
 /** 6er-Sesselbahn mit Wetterschutzhaube (2D: CHAIR_6). */
 export function makeChairlift6(a, b, groundYs = null, opts = {}) {
-    return makeLift(a, b, groundYs, { maxMast: 12, ...opts, chair: true, seats: 6, bubble: true });
+    return makeLift(a, b, groundYs, { maxMast: 12, ...opts, chair: true, seats: 6, bubble: opts.bubble ?? true });
 }
 /** 8er-Sesselbahn mit Haube: die größte Sesselbahn. */
 export function makeChairlift8(a, b, groundYs = null, opts = {}) {

@@ -8,6 +8,7 @@ import { makeChairlift6, makeGondola8 } from './Buildings3D.js';
 import { makeSnowcat } from './Vehicles3D.js';
 import { makeBuildSite } from './Construction3D.js';
 import { makeFigureSwarm } from './Lod3D.js';
+import { dayGlow } from './ValleyParts3D.js';
 import { RIVAL_SITE } from '../constants/rival.js';
 
 const GOLD = 0xf0b83a, GOLD2 = 0xc98f22, SNOW = 0xf2f5fa, STONE = 0xa9adb6;
@@ -150,7 +151,7 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
         for (let i = 0; i <= n; i++) { const x = l.a.x + (l.b.x - l.a.x) * i / n, z = l.a.z + (l.b.z - l.a.z) * i / n, c = Y(x, z); let m = c; for (const o of [-1.5, 1.5]) m = Math.max(m, Y(x + px * o, z + pz * o)); ys.push(c); hi.push(m); }
         ys.hi = hi;
         const A = new THREE.Vector3(l.a.x, l.a.y, l.a.z), B = new THREE.Vector3(l.b.x, l.b.y, l.b.z), o = { ...liftOpts, cabinColor: GOLD, adText: 'GIPFELGOLD' };
-        const m = k === 1 ? makeGondola8(A, B, ys, o) : makeChairlift6(A, B, ys, o);
+        const m = k === 1 ? makeGondola8(A, B, ys, o) : makeChairlift6(A, B, ys, { ...o, bubble: false });
         m.group.traverse(q => { q.castShadow = false; }); dress(m.group); group.add(m.group);
         if (m.group.userData.setNight) nights.push(m.group);
         for (const q of m.masts || []) masts.push(q);
@@ -197,16 +198,19 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
     }
 
     // ----- Gäste: eine Schar in einem Netz, fahren die Pisten ab, sitzen in den Sesseln, stehen an der Talstation -----
-    const CAP = 150, swarm = makeFigureSwarm(CAP), inst = swarm.inst, dm = new THREE.Object3D(), v = new THREE.Vector3(), c = new THREE.Color();
+    const CAP = 460, PER = 44, F_PX = 7, swarm = makeFigureSwarm(CAP), inst = swarm.inst, dm = new THREE.Object3D(), v = new THREE.Vector3(), c = new THREE.Color();
+    dayGlow(inst.material, 0.5);      // sonst sind sie aus der Ferne nur dunkle Punkte; seine Sessel fahren ohne Haube, dahinter sah man niemanden
+    let eye = null, zoom = 0;                                    // Kamera und (Mindestgröße im Bild ÷ Figurenhöhe) je Einheit Abstand
     inst.castShadow = false; dm.rotation.order = 'YXZ'; group.add(inst);
     for (let i = 0; i < CAP; i++) { inst.setColorAt(i, c.setHex(JACK[i * 7 % JACK.length])); c.setHex(PANT[i * 3 % PANT.length]).toArray(swarm.aPants.array, i * 3); c.setHex(JACK[(i * 5 + 2) % JACK.length]).toArray(swarm.aHead.array, i * 3); }
-    const skiers = Array.from({ length: 64 }, (_, i) => ({ b: i, s: rnd() * 90, v: 4.6 + rnd() * 3.4, ph: rnd() * 6.28, w: 0.8 + rnd() * 1.2 }));
+    const skiers = Array.from({ length: PER * 5 }, (_, i) => ({ b: i, s: rnd() * 195, v: 4.6 + rnd() * 3.4, ph: rnd() * 6.28, w: 0.8 + rnd() * 1.2 }));
     const onBand = (b, s) => { const P = b.pts; let i = Math.min(P.length - 2, Math.max(0, Math.floor(s / b.len * (P.length - 1)))); while (i < P.length - 2 && P[i + 1].s < s) i++; while (i > 0 && P[i].s > s) i--; const p = P[i], q = P[i + 1], t = Math.max(0, Math.min(1, (s - p.s) / ((q.s - p.s) || 1))); return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, nx: p.nx, nz: p.nz, th: p.th }; };
-    const put = (n, x, y, z, th, k = 1, rx = 0, rz = 0) => { dm.position.set(x, y, z); dm.rotation.set(rx, th, rz); dm.scale.set(1, k, 1); dm.updateMatrix(); inst.setMatrixAt(n, dm.matrix); };
+    // weit weg etwas größer gezeichnet (höchstens `max`), damit man von drüben sieht, dass dort Betrieb ist
+    const put = (n, x, y, z, th, k = 1, rx = 0, rz = 0, max = 3.2) => { dm.position.set(x, y, z); dm.rotation.set(rx, th, rz); const f = eye ? Math.max(1, Math.min(max, dm.position.distanceTo(eye) * zoom)) : 1; dm.scale.set(f, k * f, f); dm.updateMatrix(); inst.setMatrixAt(n, dm.matrix); };
     const people = (dt, t) => {
         let n = 0; const open = bands.filter(b => b && b.open), night = dark > 0.55;
         if (!st.gone && open.length && lifts.length) {
-            const use = night ? (flood ? [bands[0]] : []) : open, want = use.length ? Math.round(Math.min(64, use.length * 16) * st.busy * (night ? 0.7 : 1)) : 0;
+            const use = night ? (flood ? [bands[0]] : []) : open, want = use.length ? Math.round(Math.min(skiers.length, use.length * PER) * st.busy * (night ? 0.7 : 1)) : 0;
             for (let i = 0; i < want; i++) {
                 const g = skiers[i], b = use[g.b % use.length]; g.s += g.v * dt; if (g.s >= b.len - 1) { g.s = 0; g.b = (g.b * 5 + 3 + i) % 97; continue; }
                 const q = onBand(b, g.s), sw = Math.sin(g.s * 0.42 + g.ph), l = sw * g.w, x = q.x + q.nx * l, z = q.z + q.nz * l;
@@ -214,9 +218,9 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
             }
             for (const L of lifts) {
                 if (!L.v || !L.chair || night && L.k) continue;
-                for (let i = 0; i < L.m.carriers.length && n < CAP - 12; i++) { const cr = L.m.carriers[i]; if (!cr.up || cr.along < 0.05 || cr.along > 0.95) continue; for (let s = 0; s < 6; s += 1) if (((i * 13 + s * 7 + L.k * 5) % 10) / 10 < st.busy * 0.5) { L.m.seatPos(cr, s, v); put(n++, v.x, v.y - 0.12, v.z, cr.mesh.rotation.y, 0.72); if (n >= CAP - 12) break; } }
+                for (let i = 0; i < L.m.carriers.length && n < CAP - 24; i++) { const cr = L.m.carriers[i]; if (!cr.up || cr.along < 0.05 || cr.along > 0.95) continue; for (let s = 0; s < 6; s += 1) if (((i * 13 + s * 7 + L.k * 5) % 10) / 10 < st.busy * 0.5) { L.m.seatPos(cr, s, v); put(n++, v.x, v.y - 0.12, v.z, cr.mesh.rotation.y, 0.72, 0, 0, 1.6); if (n >= CAP - 24) break; } }
             }
-            const a = plan.lifts[0]?.a; if (a && !night) for (let i = 0; i < Math.round(12 * st.busy); i++) { const x = a.x + Math.sin(i * 2.4) * (3.6 + i * 0.16), z = a.z + Math.cos(i * 2.4) * (3.6 + i * 0.16); put(n++, x, Y(x, z) + 0.05, z, i * 1.7 + Math.sin(t * 0.3 + i) * 0.4); }
+            const a = plan.lifts[0]?.a; if (a && !night) for (let i = 0; i < Math.round(24 * st.busy); i++) { const x = a.x + Math.sin(i * 2.4) * (3.6 + i * 0.16), z = a.z + Math.cos(i * 2.4) * (3.6 + i * 0.16); put(n++, x, Y(x, z) + 0.05, z, i * 1.7 + Math.sin(t * 0.3 + i) * 0.4); }
         }
         if (n || inst.count) { inst.count = n; inst.instanceMatrix.needsUpdate = true; }
     };
@@ -245,7 +249,8 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
             for (const L of lifts) L.v = s.gone || s.weak && L.k % 2 === 1 ? 0 : 1;
             if (was !== s.gone) setNight(dark);
         },
-        update(t) {
+        update(t, cam) {
+            if (cam) { eye = cam.position; zoom = F_PX * 2 * Math.tan(cam.fov * 0.00873) / (window.innerHeight * 0.95); }
             const dt = lastT == null ? 0 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
             for (const L of lifts) if (L.v) { L.t += dt; L.m.update(L.t); }
             if (site) site.userData.update(t, Math.min(0.95, st.prog));

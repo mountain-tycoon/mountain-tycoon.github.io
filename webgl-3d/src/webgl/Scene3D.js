@@ -8466,7 +8466,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (guardsDirty > 0 && !replaying && (guardsDirty -= dt) <= 0) { guardsDirty = 0; rebuildGuards(); }
         updateAir(t, dt);
         updateShow(dt);
-        if (rivTower) { rivTower.userData.update(t); for (const h of rivHubs) h.site.userData.update(t); }
+        if (rivTower) { rivTower.userData.update(t); for (const h of rivHubs) h.site.userData.update(t, camera); }
         if (rivTowns) { rivNet.userData.update(t); rivTowns.userData.update(t, camera, !cine && !(skiRun && skiRun.active())); }
         if (cine) cineStep(dt); else if (!(skiRun && skiRun.active())) orbit.step();     // Kamerafahrt bzw. laufender Kameraflug
         updateFog();           // Dunst an Kartengröße und Zoom anpassen

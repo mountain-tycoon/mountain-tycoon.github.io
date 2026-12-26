@@ -2167,3 +2167,8 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Aus der Übersicht ist die Lichterkette nur ein paar Punkte groß. Funksprüche dürfen deshalb `cine: '<Szene>'` (Antippen spielt die Kamerafahrt) und `secs` (Anzeigedauer) tragen. `CINE.torch` fährt vor der Schlange her
   (`nightShow.watch()`, unten Schwenk zum Feuerwerk), `CINE.party` zeigt das Feuerwerk über dem Ort. Beide ohne Musikwechsel.
 - Prüfen: Uhr auf 0,30 des Zyklus stellen (`clock.getElapsedTime` überschreiben), `sim().active` ≥ 15, Bahn und Piste (ab 35 Kacheln, 5 Einheiten Gefälle) bauen, warten.
+
+## Schilder der Orte nur aus der Nähe, Betrieb beim Rivalen (26. Dez. 2026)
+- Wunsch des Nutzers: der Stand zwischen dir und Protzmann über den Orten soll von weitem nicht eingeblendet sein. Schilder jetzt nur bis `NEAR` (165 Einheiten) in `Valley3D.js`, aus der Ferne zeigt der Ballon die Seite.
+- „Beim Gegenspieler sehe ich nie jemanden fahren“: sie fuhren, aber höchstens 16 je Piste, der Vorrat (150) war mit dem ersten Sessellift verbraucht, und sie waren dunkle Punkte von ein bis zwei Bildpunkten. Jetzt 44 je Piste
+  (`PER`), Vorrat 460, Eigenlicht am Tag, Sessel ohne Haube (`bubble: false`), und aus der Ferne wird jede Figur bis zum 3,2-Fachen vergrößert (`F_PX` = Mindesthöhe in Bildpunkten; `update(t, camera)`). Kosten rund 0,3 ms je Bild.

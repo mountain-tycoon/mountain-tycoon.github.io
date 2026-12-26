@@ -14,6 +14,7 @@ const ME = 0x55b4f0, HIS = 0xffc238, OPEN = 0xf1f3f6;
 const sideCol = (s) => (s > 0 ? ME : s < 0 ? HIS : OPEN);
 
 const cvs = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const NEAR = 165;                             // Schild mit dem Stand nur aus der Nähe; aus der Ferne genügt der Ballon
 const makeLabel = () => {
     const cv = cvs(384, 112), tex = new THREE.CanvasTexture(cv), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })); let was = '';
     sp.renderOrder = 6; sp.center.set(0.5, 0);
@@ -266,8 +267,9 @@ export function createTowns({ towns, heightAt, cut, onRoad, levelId, axis = 0 })
                 const sx = Math.sin(t * 0.4 + i * 1.9) * 0.7, sz = Math.cos(t * 0.31 + i) * 0.7; o.b.position.set(o.bx + sx, o.y + 17 + Math.sin(t * 0.55 + i) * 0.35, o.bz + sz); o.b.rotation.y = t * 0.06 + i;
                 const p = o.line.geometry.attributes.position; p.setXYZ(1, o.b.position.x, o.b.position.y - 1.6, o.b.position.z); p.needsUpdate = true;
                 o.cloth.color.lerp(o.col, 1 - Math.exp(-dt * 1.5)); o.cloth.emissive.copy(o.cloth.color); o.cloth.emissiveIntensity = 0.42 + dark * 0.25;
-                // Schild: am Bildschirm ungefähr gleich groß, ganz nah und ganz fern ausgeblendet
-                const d = cam.position.distanceTo(o.lb.sp.position), k = d * 0.075 * Math.tan(cam.fov * 0.00873) / 0.52; o.lb.sp.visible = labels && o.on && d > 28 && d < 950; o.lb.sp.scale.set(k * 2.4, k * 0.7, 1); o.lb.sp.material.opacity = Math.min(1, (d - 28) / 25, (950 - d) / 120);
+                // Schild: am Bildschirm ungefähr gleich groß, ganz nah und jenseits von `NEAR` ausgeblendet
+                const f = Math.tan(cam.fov * 0.00873) / 0.52, d = cam.position.distanceTo(o.lb.sp.position), k = d * 0.075 * f, z = d * f, full = Math.max(0, Math.min(1, (NEAR - z) / 25)), on = labels && o.on && d > 28;
+                o.lb.sp.visible = on && full > 0.01; o.lb.sp.scale.set(k * 2.4, k * 0.7, 1); o.lb.sp.material.opacity = Math.min(full, (d - 28) / 25);
             });
         }
     };
