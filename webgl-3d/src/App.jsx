@@ -41,6 +41,8 @@ const App = () => {
     if (!import.meta.env.DEV) return;
     const id = new URLSearchParams(window.location.search).get('level');
     const lv = id && CAMPAIGN_LEVELS.find(l => l.id === id);
+    // &stand=1 lädt dazu den Spielstand aus localStorage['mt.devStand'] (Prüfen des Ladens auf dem echten Weg)
+    if (lv && new URLSearchParams(window.location.search).get('stand')) { try { setActiveSave(JSON.parse(localStorage.getItem('mt.devStand'))); } catch { /* kein Stand */ } }
     if (lv) setActiveLevel(lv);
   }, []);
   // Jeden neuen Kampagnen-Fortschritt ans Konto melden.

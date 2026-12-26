@@ -227,6 +227,8 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
         cat.position.set(x, (hf + hb) / 2 + 0.2, z); cat.rotation.set(-Math.atan2(hf - hb, 3.6), th, 0);
     };
     group.userData = {
+        /** Bauplätze seiner Häuser (auch der noch nicht gebauten) – dort darf keine Straße hin. */
+        sites: [...chalets.map(c => ({ ...c, r: 5 })), ...(hotel ? [{ ...hotel, r: 11 }] : [])],
         noLod: false, plan, masts, setNight,
         /** Liegt der Punkt auf einer seiner offenen Pisten? (Selbstfahren) */
         onPiste: (x, z) => bands.some(b => b && b.open && b.pts.some(p => Math.abs(p.x - x) < PW + 0.4 && Math.abs(p.z - z) < PW + 0.4 && Math.hypot(p.x - x, p.z - z) < PW + 0.4)),

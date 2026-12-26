@@ -68,7 +68,15 @@ export const RIVAL_SITE = [
     { hub: 2, id: 'hotel', what: 'Hotel „Bescheidenes Schlösschen“', say: 'Mein bescheidenes Schlösschen steht. Vier Türme. Bei fünf hätte es protzig gewirkt.' },
     { hub: 2, id: 'lift', what: 'Sesselbahn „Schlussstein“' }
 ];
-// Umkämpfte Orte zwischen den Gebieten, je Level-Id (erfundene Namen; dazu kommen die Nebenorte im Startgebiet)
+// Charakter der Orte: Aussehen (Valley3D.js) und was die Leute von dort wollen (`want` → `fit` in der Szene)
+export const TOWN_KINDS = {
+    kur: { label: 'Kurort', want: 'groom', wish: 'Gepflegte Pisten' },
+    werk: { label: 'Bergwerksort', want: 'apres', wish: 'Einkehr nach der Schicht' },
+    alt: { label: 'Altstadt', want: 'choice', wish: 'Viele Bahnen und Pisten' },
+    hof: { label: 'Bauerndorf', want: 'price', wish: 'Faire Preise' },
+    uni: { label: 'Studentenstadt', want: 'action', wish: 'Sprünge, Rodeln, Action' }
+};
+// Umkämpfte Orte im Umland zwischen den Gebieten, je Level-Id (erfundene Namen)
 export const TOWNS = {
     mittelgebirge: ['Moosbronn', 'Kaltenzell', 'Birkach', 'Schönmatt', 'Eulengrund'],
     vorland: ['Hinterried', 'Kirchmoos', 'Sonnthal', 'Unterstein', 'Haslach am Hang'],

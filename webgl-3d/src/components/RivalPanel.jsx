@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RIVAL } from '../constants/rival.js';
+import { RIVAL, TOWN_KINDS } from '../constants/rival.js';
 
 // Alles, was der Spieler vom Rivalen sieht: `RivalCard` (sein Zug mit deinen Antworten, danach die Folge), `RivalInfo` (Feld
 // in der Insel: Gäste im Tal, Duelle, laufende Wirkungen, Herausfordern) und `DuelHud` (Startuhr, Rennverlauf, Ergebnis).
@@ -66,8 +66,24 @@ export function RivalCard({ rival, compact, bottom, hidden, busy, onOpen, onAnsw
 }
 
 const HALT = { 1: ['hält zu dir', '#7dd3fc'], 0: ['noch offen', '#c8ced8'], [-1]: ['hält zu Protzmann', GOLD] };
-/** Die Orte im Tal: wohin sie neigen und was du dort tun kannst. */
-function Towns({ list, cost, onTown, money }) {
+const FIT = [['fehlt ihnen bei dir', '#fca5a5'], ['bietest du ordentlich', '#c8ced8'], ['bietest du ausgezeichnet', '#86efac']];
+/** Talkarte: dein Gebiet, seine Standorte, Straßen und Orte (Farbe = zu wem sie halten). Antippen öffnet den Ort. */
+function ValleyMap({ valley: v, list, open, onPick }) {
+    const xs = [...v.roads.flat(), ...v.hubs, ...list.map(t => [t.x, t.z]), [-v.home, -v.home], [v.home, v.home]], x0 = Math.min(...xs.map(p => p[0])) - 70, x1 = Math.max(...xs.map(p => p[0])) + 70, z0 = Math.min(...xs.map(p => p[1])) - 45, z1 = Math.max(...xs.map(p => p[1])) + 60;
+    const w = x1 - x0, u = Math.max(w / 300, (z1 - z0) / 190), hx = Math.max(-v.home, Math.min(v.home, v.gate[0])), hz = Math.max(-v.home, Math.min(v.home, v.gate[1])), line = v.roads.map(r => 'M' + r.map(p => p.join(' ')).join('L')).join('');
+    return (
+        <svg viewBox={`${x0} ${z0} ${w} ${z1 - z0}`} style={{ display: 'block', width: '100%', maxHeight: 'min(210px, 28vh)', marginTop: 9, borderRadius: 12, background: 'rgba(255,255,255,0.05)' }} role="group" aria-label="Karte des Tals">
+            <rect x={-v.home} y={-v.home} width={v.home * 2} height={v.home * 2} rx={10 * u} fill="rgba(125,211,252,0.13)" stroke="#7dd3fc" strokeWidth={1.2 * u} strokeDasharray={`${4 * u} ${3 * u}`} />
+            <text x={0} y={4 * u} textAnchor="middle" fontSize={12 * u} fontWeight="700" fill="#7dd3fc">Dein Gebiet</text>
+            <path d={`M${v.gate[0]} ${v.gate[1]}L${hx} ${hz}`} stroke="#7b8594" strokeWidth={2 * u} strokeDasharray={`${3 * u} ${3 * u}`} />
+            <path d={line} fill="none" stroke="#7b8594" strokeWidth={2.4 * u} strokeLinecap="round" strokeLinejoin="round" />
+            {v.hubs.map((h, i) => <path key={i} d={`M${h[0]} ${h[1] - 8 * u}l${7 * u} ${13 * u}h${-14 * u}z`} fill={GOLD} stroke="#0d1118" strokeWidth={u} />)}
+            {list.map(t => <g key={t.name} onClick={() => onPick(t.i)} style={{ cursor: 'pointer' }}><circle cx={t.x} cy={t.z} r={16 * u} fill="transparent" /><circle cx={t.x} cy={t.z} r={(3.6 + t.big) * u} fill={HALT[t.side][1]} stroke={open === t.i ? '#fff' : '#0d1118'} strokeWidth={(open === t.i ? 2 : 1.2) * u} /><text x={t.x} y={t.z + 17 * u} textAnchor="middle" fontSize={9.5 * u} fontWeight="600" fill={TXT}>{t.name}</text></g>)}
+        </svg>
+    );
+}
+/** Die Orte im Tal: wer dort wohnt, wohin sie fahren und was du dort tun kannst. */
+function Towns({ list, cost, onTown, money, flow, valley }) {
     const [open, setOpen] = useState(-1);
     const row = (label, sub, price, off, on, go) => (
         <button className="rv-opt" disabled={off} onClick={go} style={{ minHeight: 42, padding: '6px 12px', ...(on ? { borderColor: '#7dd3fc', background: 'rgba(125,211,252,0.14)' } : {}) }}>
@@ -78,16 +94,18 @@ function Towns({ list, cost, onTown, money }) {
     const mine = list.filter(t => t.side > 0).length, his = list.filter(t => t.side < 0).length;
     return (
         <>
-            <div style={{ fontSize: 12.5, lineHeight: 1.4, opacity: 0.75, textAlign: 'left', margin: '10px 0 6px', whiteSpace: 'normal' }}>{mine} für dich, {his} für ihn. Orte, die zu dir halten, bringen Gäste und je nach Größe Kurtaxe.</div>
-            <div className="mt-noscrollbar" style={{ maxHeight: 'min(330px, 46vh)', overflowY: 'auto', touchAction: 'pan-y' }}>
+            {valley && <ValleyMap valley={valley} list={list} open={open} onPick={(i) => setOpen(open === i ? -1 : i)} />}
+            <div style={{ fontSize: 12.5, lineHeight: 1.4, opacity: 0.75, textAlign: 'left', margin: '10px 0 6px', whiteSpace: 'normal' }}>{flow} % der Skifahrer aus dem Tal fahren zu dir. {mine} {mine === 1 ? 'Ort hält' : 'Orte halten'} fest zu dir, {his} zu ihm; deine zahlen Kurtaxe.</div>
+            <div className="mt-noscrollbar" style={{ maxHeight: valley ? 'min(270px, 30vh)' : 'min(330px, 46vh)', overflowY: 'auto', touchAction: 'pan-y' }}>
                 {list.map((t) => { const [txt, col] = HALT[t.side]; return (
                     <div key={t.name} style={{ borderTop: '1px solid rgba(255,255,255,0.12)' }}>
                         <button onClick={() => setOpen(open === t.i ? -1 : t.i)} aria-expanded={open === t.i} style={{ all: 'unset', display: 'block', width: '100%', boxSizing: 'border-box', padding: '8px 2px', cursor: 'pointer', textAlign: 'left' }}>
-                            <span style={{ display: 'flex', alignItems: 'baseline', fontSize: 13, fontWeight: 700 }}><span style={{ flex: 1 }}>{t.name}</span><span style={{ fontSize: 11.5, fontWeight: 600, color: col }}>{txt}</span><span style={{ width: 18, textAlign: 'right', opacity: 0.5 }}>{open === t.i ? '–' : '+'}</span></span>
+                            <span style={{ display: 'flex', alignItems: 'baseline', fontSize: 13, fontWeight: 700 }}><span style={{ flex: 1, minWidth: 0 }}>{t.name}{t.kind && <span style={{ fontWeight: 500, opacity: 0.6, fontSize: 11.5 }}> · {TOWN_KINDS[t.kind].label}</span>}</span><span style={{ fontSize: 11.5, fontWeight: 600, color: col }}>{txt}</span><span style={{ width: 18, textAlign: 'right', opacity: 0.5 }}>{open === t.i ? '–' : '+'}</span></span>
                             <span style={{ display: 'block', height: 5, borderRadius: 3, background: GOLD, overflow: 'hidden', marginTop: 5 }}><span style={{ display: 'block', width: (t.v + 100) / 2 + '%', height: '100%', background: '#7dd3fc', borderRight: '2px solid #000', transition: 'width .5s' }} /></span>
                         </button>
                         {open === t.i && (
                             <div style={{ display: 'grid', gap: 6, paddingBottom: 9 }}>
+                                {t.kind && <div style={{ fontSize: 12.5, lineHeight: 1.45, textAlign: 'left', whiteSpace: 'normal' }}><b>{t.go} %</b> fahren zu dir. Gesucht: <b>{TOWN_KINDS[t.kind].wish}</b>, <span style={{ color: FIT[t.fit][1] }}>{FIT[t.fit][0]}</span>.</div>}
                                 {row('Dorffest', t.fest > 0 ? `wieder in ${t.fest} ${t.fest === 1 ? 'Tag' : 'Tagen'}` : 'wirkt sofort, lässt aber nach', t.fest > 0 ? 0 : cost.fest, t.fest > 0 || money < cost.fest, false, () => onTown(t.i, 'fest'))}
                                 {row(t.bus ? 'Skibus fährt' : 'Skibus einrichten', t.bus ? `kostet ${eur(cost.run)} am Tag, antippen zum Einstellen` : `zieht dauerhaft, dazu ${eur(cost.run)} am Tag`, t.bus ? 0 : cost.bus, !t.bus && money < cost.bus, t.bus, () => onTown(t.i, 'bus'))}
                                 {row(t.card ? 'Gästekarte gilt' : 'Gästekarte ausgeben', t.card ? 'antippen zum Beenden' : 'zieht dauerhaft, dafür 2,5 % weniger Skipass-Einnahmen', 0, false, t.card, () => onTown(t.i, 'card'))}
@@ -102,7 +120,7 @@ function Towns({ list, cost, onTown, money }) {
 }
 
 /** Feld in der Insel: Protzmann selbst und – zweiter Reiter – die umkämpften Orte. */
-export function RivalInfo({ rival: r, onDuel, onLook, onTown, money }) {
+export function RivalInfo({ rival: r, onDuel, onLook, onTown, money, valley }) {
     const s = r.site, [tab, setTab] = useState('er'), tal = r.tal || [];
     return (
         <>
@@ -114,7 +132,7 @@ export function RivalInfo({ rival: r, onDuel, onLook, onTown, money }) {
             {tal.length > 0 && <div role="tablist" style={{ display: 'flex', gap: 4, marginTop: 11, padding: 3, borderRadius: 999, background: 'rgba(255,255,255,0.08)' }}>
                 {[['er', RIVAL.short], ['orte', `Orte ${tal.filter(t => t.side > 0).length} : ${tal.filter(t => t.side < 0).length}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{ flex: 1, height: 32, border: 'none', borderRadius: 999, cursor: 'pointer', font: 'inherit', fontSize: 13, fontWeight: 700, color: TXT, background: tab === k ? 'rgba(255,255,255,0.18)' : 'transparent' }}>{l}</button>)}
             </div>}
-            {tab === 'orte' && tal.length > 0 ? <Towns list={tal} cost={r.talCost} onTown={onTown} money={money} /> : <>
+            {tab === 'orte' && tal.length > 0 ? <Towns list={tal} flow={r.flow} valley={valley} cost={r.talCost} onTown={onTown} money={money} /> : <>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, margin: '12px 0 5px' }}><span>Du {r.share} %</span><span style={{ opacity: 0.55, fontWeight: 500 }}>Gäste im Tal</span><span style={{ color: GOLD }}>{RIVAL.short} {100 - r.share} %</span></div>
             <div style={{ height: 7, borderRadius: 4, background: GOLD, overflow: 'hidden' }}><div style={{ width: r.share + '%', height: '100%', background: '#7dd3fc', borderRight: '2px solid #000', transition: 'width .5s' }} /></div>
             <div style={{ display: 'flex', fontSize: 12.5, padding: '9px 0 2px' }}><span style={{ flex: 1, textAlign: 'left', opacity: 0.6 }}>Duelle hier{r.tw + r.tl > r.w + r.l ? ` · insgesamt ${r.tw} : ${r.tl}` : ''}</span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{r.w} : {r.l}</b></div>

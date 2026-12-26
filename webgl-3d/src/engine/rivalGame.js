@@ -186,7 +186,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         tick(dt, { day = 0, quiet = false } = {}) {
             if (s.day == null) s.day = day;
             const dd = Math.max(0, day - s.day); s.day = day;
-            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); build(Math.min(dd, 3)); if (s.met) tal.days(Math.min(dd, 5), { attract: env.attract(), reput: env.reput(), pow: s.pow, gone: s.gone }); }
+            if (dd) { for (const e of s.eff) e.left -= dd; s.eff = s.eff.filter(e => e.left > 0); if (!s.gone) hit((target() - s.pow) * 0.045 * dd); build(Math.min(dd, 3)); if (s.met) tal.days(Math.min(dd, 5), { attract: env.attract(), reput: env.reput(), pow: s.pow, gone: s.gone }, day); }
             const mine = 14 + env.attract() * 0.8 + env.reput() * 24, his = s.gone ? 4 : 12 + s.pow * 0.9;
             share += (mine / (mine + his) - share) * Math.min(1, dt * 0.2);
             s.cool = Math.max(0, s.cool - dt);
@@ -221,7 +221,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         view: () => (story && s.met ? {
             resort: story.resort, share: Math.round(share * 100), pow: Math.round(s.pow), gone: !!s.gone, w: s.w, l: s.l, tw: all.w, tl: all.l, said,
             cool: Math.ceil(s.cool), can: !ask && s.cool <= 0 && env.canDuel(), stake: E(6000), log: s.log.slice(0, 3),
-            tal: tal.view(), talCost: tal.costs(), hub: s.hub,
+            tal: tal.view(), flow: Math.round(tal.flow() * 100), talCost: tal.costs(), hub: s.hub,
             site: { n: s.bau, all: Math.min(s.end, RIVAL_SITE.length), wait: !!s.land || s.hold > 0, done: RIVAL_SITE.slice(0, s.bau).map(e => e.what), next: !more() ? '' : RIVAL_SITE[s.bau].what, prog: Math.round(s.prog * 20) * 5, weak: s.pow < WEAK },
             out, eff: s.eff.map(e => ({ txt: e.txt, left: Math.max(1, Math.ceil(e.left)), good: e.g > 1 })),
             ask: ask ? { id: ask.id, kind: ask.kind, title: ask.title, text: ask.text, left: Math.ceil(ask.left), secs: ask.secs,

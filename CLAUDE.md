@@ -2071,3 +2071,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Garage und Startstelle frei, gesucht wird in drei Stufen (`_lvl`: normal, steil, auch durch Wald), danach gibt sie den Auftrag ab (`_noCat`). Auf der eigenen Piste folgt sie nur der Bahn, ohne Probe.
 - Der Rivale baut rund anderthalbmal so schnell (`build` in `rivalGame.js`: `0.38 + pow / 140` je Spieltag).
 - Prüfen: Gäste auf Pisten setzen, `fastForward` mit `each`, `mesh.position.y − surfaceAt` und Blick gegen Bewegung messen; Raupen `__mtCam.cats()` (`_st`, `_lvl`), Garage braucht 12 s ECHTE Zeit.
+
+## Orte im Umland, Straßennetz, Verkehr nach Angebot und Nachfrage (26. Dez. 2026)
+- Wunsch des Nutzers: „Orte alle außerhalb des Skigebiets, richtiges Straßennetz, die Leute fahren je nach Angebot und Nachfrage in das eigene oder das andere Gebiet, Orte sollen sich mehr
+  unterscheiden“. Gilt vor dem älteren Abschnitt zu den Orten im Tal (Lage im Landring, Nebenorte zählen mit, Ortsaussehen, geparkter Skibus). Nur Kampagne, die Sandbox ist unverändert.
+- **Lage:** alle fünf Orte stehen jenseits der Karte (`half + 36` … `half + 138`). Im Gebiet bleibt nur der Hauptort an der Talstation. Nebenorte alter Stände bleiben, wenn der Spieler im Umkreis von 48 Kacheln gebaut hat
+  (`nearOld`, im Stand `nv`); dafür bekommt `createScene3D` den Stand als `opts.save`.
+- **`prepareValley`** (von `World3D.jsx` NACH `loadSave` gerufen) baut Turm, Orte und Netz hinter dem Ladebildschirm, 0,6…1 s. Vor `state.met` sind Turm, Ballons und Schilder unsichtbar, Orte und Straßen nicht. `geo.v` = 2 heißt neue
+  Lage; ältere Stände bekommen neue Plätze, `geo.old` merkt ihre Standorte. Gespeichert werden nur die Orte, die Straßen entstehen neu (und dürfen je Gerät leicht abweichen).
+- **`RoadNet3D.js`:** `planNet` (Wegsuche im 6er-Raster mit Steigung und Wasser, Talstraße zuerst, dann jeder Ort, höchstens zwei Querverbindungen), `createNet` (Fahrbahn mit höchstens rund 17 % Steigung, Damm, Kreisverkehr auf jedem Platz).
+  Deine Einfahrt ist ein zweites Tunnelportal draußen (`gate`), das Bauland dazwischen bleibt frei. Was der Rivale belegt, steht in `mask` – auch seine Häuser (`userData.sites`), sonst läuft die Straße durchs Hotel.
+- **Verkehr:** rund 65 Fahrzeuge, je Bauform ein Instanz-Netz, rund 0,1 ms je Bild. Jeder Wagen gehört zu einem Ort und fährt mit Wahrscheinlichkeit `go` zu dir, sonst zu ihm. Skibusse: blau zu dir, gold zu ihm. Ohne Bahn oder Gäste fährt
+  niemand zu dir. Die Autos auf deinen Parkplätzen folgen `tal.flow()` (`activeVehicles`, 70…130 %).
+- **Charaktere** (`TOWN_KINDS` in `constants/rival.js`, Bauten `BUILD` in `Valley3D.js`): Kurort (gepflegte Pisten), Bergwerksort (Einkehr), Altstadt (Auswahl), Bauerndorf (Preis), Studentenstadt (Action). `env.fit(wunsch)` in der Szene
+  sagt 0…1, wie gut du das bietest; es geht mit bis zu ±33 Punkten in die Neigung ein. Neue Attraktionen dort einsortieren. Nachfrage (`dem` in `valley.js`) schwankt mit Wochenende und Dorffest, `balance()` rechnet mit Anteilen.
+- HUD: Reiter „Orte“ mit Talkarte (`ValleyMap`, `getValley`), Ortsart, Wunsch und Anteil. Die Kamera darf in der Kampagne 150 Einheiten über die Karte hinaus.
+- Prüfen: `__mtCam.roadNet().userData` (`chains`, `cars`, `sent`, `route`, `net`), `node tools/rivaltest.mjs`. Laden auf dem echten Weg: Stand nach `localStorage['mt.devStand']`, dann `?level=<id>&stand=1`.

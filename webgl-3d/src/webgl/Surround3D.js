@@ -509,6 +509,20 @@ export function buildSurround(world, gridSize, opts = {}) {
         reach: half + REACH,
         treeCount: trees.length, ms: Math.round(performance.now() - t0),
         triangles: index.length / 3,
+        /** Ferne Kulissendörfer ausblenden, wo echte Orte und Straßen stehen. */
+        hideVillages: (hit) => villages.userData.hide?.(hit),
+        /** Liegt dort Wasser (See, Bach, Meer)? */
+        wetAt: (wx, wz) => {
+            const ox = Math.round((wx + half) / tile + OFF), oy = Math.round((wz + half) / tile + OFF);
+            return ox >= 0 && oy >= 0 && ox < OG && oy < OG ? OL[oy * OG + ox] === 2 : !!far && heightUnits(wx, wz) < seaH;
+        },
+        /** Platz für einen Ort einebnen (nur Umland, nicht die Naht am Spielfeld); weicher Rand bis 1,7 × r. */
+        flatten: (cx, cz, r) => {
+            const hs = []; for (let k = 0; k < 24; k++) { const q = r * (k % 3 + 1) / 3, h = heightAt(cx + Math.cos(k * 2.4) * q, cz + Math.sin(k * 2.4) * q); if (h != null) hs.push(h); }
+            if (!hs.length) return; hs.sort((a, b) => a - b); const y = hs[hs.length >> 1], n0 = geo.attributes.normal.array.slice(0, ringStart[1] * 3);
+            for (let i = ringStart[2]; i < vCount; i++) { const d = Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz); if (d < r * 1.7) P[i * 3 + 1] += (y - P[i * 3 + 1]) * (1 - sm01((d - r) / (r * 0.7))); }
+            geo.computeVertexNormals(); geo.attributes.normal.array.set(n0); geo.attributes.normal.needsUpdate = geo.attributes.position.needsUpdate = true;
+        },
         /** Bäume fällen, für die `hit(x, z)` gilt (Gebiet des Rivalen). */
         cutTrees: (hit) => {
             let n = 0;

@@ -147,6 +147,6 @@ export function makeFarVillages(spots, fogChunk) {
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
     const lm = new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const lights = new THREE.Points(lg, lm); lights.visible = false; g.add(lights);
-    g.userData = { count: spots.length, setNight: (dark) => { lights.visible = dark > 0.05; lm.opacity = Math.min(0.75, dark); }, dispose: () => { geo.dispose(); mat.dispose(); lg.dispose(); lm.dispose(); } };
+    g.userData = { count: spots.length, hide: (hit) => { const e = im.instanceMatrix.array; spots.forEach((s, i) => { if (e[i * 16 + 13] > -9000 && hit(s.x, s.z)) { e.fill(0, i * 16, i * 16 + 12); e[i * 16 + 13] = -9999; for (let k = 0; k < 2; k++) lg.attributes.position.setY(i * 2 + k, -9999); } }); im.instanceMatrix.needsUpdate = lg.attributes.position.needsUpdate = true; }, setNight: (dark) => { lights.visible = dark > 0.05; lm.opacity = Math.min(0.75, dark); }, dispose: () => { geo.dispose(); mat.dispose(); lg.dispose(); lm.dispose(); } };
     return g;
 }

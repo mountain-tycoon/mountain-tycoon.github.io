@@ -149,7 +149,7 @@ const grade = (x) => (x >= 75 ? '#4ade80' : x >= 55 ? '#a3e635' : x >= 35 ? '#fb
  * `stats` fehlt beim Selbstfahren – dann bleiben Ereignis, Funk und Musik.
  * `radio` = { msg, person: { name, role, icon }, canJump, onJump, onClose }, `event` = { name, goal, left }.
  */
-export function GameIsland({ pos, radio, event, comp, rival, onDuel, onRivalLook, onTown, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
+export function GameIsland({ pos, radio, event, comp, rival, onDuel, onRivalLook, onTown, getValley, compact, stats, money, fmt, level, onFocus, icons, wIcon, more }) {
     const Ico = icons;                                  // die Strichsymbole des HUD
     const { track: tr, mode, m } = useIsland();
     const [sel, setSel] = useState(null);
@@ -342,7 +342,7 @@ export function GameIsland({ pos, radio, event, comp, rival, onDuel, onRivalLook
                                 ))}
                             </>
                         )}
-                        {view === 'rival' && <RivalInfo rival={rival} onDuel={() => { setSel(null); onDuel(); }} onLook={() => { setSel(null); onRivalLook(); }} onTown={(i, k) => { if (k === 'look') setSel(null); onTown(i, k); }} money={money} />}
+                        {view === 'rival' && <RivalInfo rival={rival} onDuel={() => { setSel(null); onDuel(); }} onLook={() => { setSel(null); onRivalLook(); }} onTown={(i, k) => { if (k === 'look') setSel(null); onTown(i, k); }} money={money} valley={getValley?.()} />}
                         {view === 'event' && (
                             <>
                                 <Head>Ereignis</Head>

@@ -1,6 +1,9 @@
 // Die Ortschaften zwischen deinem Gebiet und dem des Rivalen: jeder Ort neigt mehr oder weniger zu dir oder zu ihm (`v`:
 // −100 … +100). Wer nah dran ist und viel bietet, zieht von selbst; dazu kommen Skibus, Gästekarte und Dorffest. Ab `WIN`
 // schließt sich ein Ort an (Fahne, Ballon), unter `KEEP` springt er wieder ab. Reine Regeln, geprüft von `tools/rivaltest.mjs`.
+// Jeder Ort hat einen Charakter (`TOWN_KINDS`) und damit einen Wunsch: erfüllst du ihn (`env.fit`), zieht es die Leute stärker zu
+// dir. Wie viele wirklich fahren, schwankt mit der Nachfrage (`dem`: Wochenende, Fest); `go` ist der Anteil, der zu dir fährt.
+import { TOWN_KINDS } from '../constants/rival.js';
 const WIN = 45, KEEP = 22, FEST_DAYS = 6, FEST_UP = 24;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -8,7 +11,6 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function createValley({ E, env, onAll }) {
     const T = [];                     // { name, big 1…3, x, z, dMe, dHis, v, side, bus, card, fest }
     const cost = { bus: () => E(14000), fest: () => E(9000), run: () => E(700) };
-    const bigs = () => T.reduce((n, t) => n + t.big, 0) || 1;
     const sum = (side) => T.reduce((n, t) => n + (t.side === side ? t.big : 0), 0);
     const settle = (t) => {
         const was = t.side;
@@ -21,6 +23,12 @@ export function createValley({ E, env, onAll }) {
         env.changed();
         if (T.length > 2 && T.every(q => q.side === t.side) && t.side) onAll(t.side);
     };
+    const go = (t) => 1 / (1 + Math.exp(-t.v / 26));
+    let day = 0;
+    const dem = (t) => t.big * (0.85 + 0.3 * Math.abs(Math.sin((day + 1) * 1.7 + t.x))) * (day % 7 >= 5 ? 1.4 : 1) * (t.fest > 0 ? 1.25 : 1);
+    /** Anteil aller Skifahrer im Tal, die zu dir fahren (0 … 1). */
+    const flow = () => { let a = 0, b = 0; for (const t of T) { const d = dem(t); a += d * go(t); b += d; } return b ? a / b : 0.5; };
+    const fit = (t) => clamp((env.fit && t.kind ? env.fit(TOWN_KINDS[t.kind].want) : null) ?? 0.5, 0, 1);
     const push = (t, d) => { t.v = clamp(t.v + d, -100, 100); settle(t); };
     return {
         towns: T,
@@ -38,9 +46,10 @@ export function createValley({ E, env, onAll }) {
         /** Wohin ein Ort von selbst neigt (−100 … 100). */
         lean(t, { attract, reput, pow, gone }) {
             const me = (24 + attract * 0.55 + reput * 26) * Math.exp(-t.dMe / 520), his = gone ? 0 : (12 + pow * 1.1) * Math.exp(-t.dHis / 260);
-            return clamp(clamp(175 * (me - his) / (me + his + 1), -62, 62) + (t.bus ? 30 : 0) + (t.card ? 20 : 0), -100, 100);
+            return clamp(clamp(175 * (me - his) / (me + his + 1), -62, 62) + (t.bus ? 30 : 0) + (t.card ? 20 : 0) + (gone ? 0 : (fit(t) - 0.45) * 60), -100, 100);
         },
-        days(dd, now) {
+        days(dd, now, d = 0) {
+            day = d;
             if (!T.length) return;
             for (const t of T) { t.fest = Math.max(0, t.fest - dd); push(t, (this.lean(t, now) - t.v) * (1 - Math.exp(-0.075 * dd))); }
             // er wirbt von selbst: jeden Tag um den Ort, der am ehesten zu haben ist
@@ -61,11 +70,11 @@ export function createValley({ E, env, onAll }) {
             env.changed(); return { ok: true, fest: k === 'fest', why: k === 'bus' ? `Der Skibus fährt ab sofort nach ${t.name}.` : `Dorffest in ${t.name}! Das ganze Tal tanzt.` };
         },
         sum, passF: () => 1 - 0.025 * T.filter(t => t.card).length,
-        /** −1 (alles bei ihm) … 1 (alles bei dir), nach Größe der Orte. */
-        balance: () => (sum(1) - sum(-1)) / bigs(),
+        /** −1 (alles bei ihm) … 1 (alles bei dir), nach Zahl der Skifahrer. */
+        balance: () => (T.length ? 2 * flow() - 1 : 0), flow, go: (i) => (T[i] ? go(T[i]) : 0.5),
         /** Der Ort, um den er sich als Nächstes bemüht: am liebsten einer, der noch schwankt oder nur knapp bei dir ist. */
         target(rnd) { const c = T.filter(t => t.side !== -1); if (!c.length) return null; return c.map(t => [t, Math.abs(t.v - 10) + t.dHis * 0.08 + rnd() * 30]).sort((a, b) => a[1] - b[1])[0][0]; },
-        view: () => T.map((t, i) => ({ i, name: t.name, big: t.big, v: Math.round(t.v), side: t.side, bus: !!t.bus, card: !!t.card, fest: Math.ceil(t.fest) })),
+        view: () => T.map((t, i) => ({ i, name: t.name, big: t.big, kind: t.kind || '', x: t.x, z: t.z, go: Math.round(go(t) * 100), fit: fit(t) > 0.62 ? 2 : fit(t) > 0.38 ? 1 : 0, v: Math.round(t.v), side: t.side, bus: !!t.bus, card: !!t.card, fest: Math.ceil(t.fest) })),
         costs: () => ({ bus: cost.bus(), fest: cost.fest(), run: cost.run(), tax: E(1500) }),
         save: () => T.map(t => ({ name: t.name, v: Math.round(t.v * 10) / 10, side: t.side, bus: t.bus, card: t.card, fest: Math.round(t.fest * 10) / 10 }))
     };

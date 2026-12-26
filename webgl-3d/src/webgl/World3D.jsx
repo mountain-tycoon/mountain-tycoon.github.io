@@ -1120,6 +1120,7 @@ const arrivalBrief = (level, map) => {
     if (N && wood / N > 0.3) land.push('Viel Wald: für Pisten und Bodenlifte wird gerodet.');
     else if (N && wood / N < 0.1) land.push('Kaum Wald, viel freies Gelände für breite Pisten.');
     if (map?.villages?.length > 1) land.push(`${map.villages.length} Orte liegen im Gebiet – jeder braucht seine Kasse.`);
+    if (map?.valley) land.push(`${map.valley === 5 ? 'Fünf' : map.valley} Orte liegen draußen im Tal. Wohin die Leute fahren, entscheidet dein Angebot.`);
     // Was in diesem Gebiet zum ersten Mal gebaut werden kann (je Gruppe nur ein Eintrag), mit Bild aus dem Baumenü
     const fresh = [], seen = new Set();
     if (Number.isInteger(level?.index) && level.index > 0 && !level.isSandbox) for (const cat of CATEGORIES) for (const it of (cat.items || [])) {
@@ -1293,7 +1294,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         const gridSize = world.gridSize;
         const t1 = performance.now();
         // Spielstände aus der Zeit, als jedes Gebiet mit Bahn und Abfahrt begann, behalten diese Startanlage
-        const api = createScene3D(canvasRef.current, world, gridSize, level?.theme || {}, level || {}, { legacyStart: !!(initialSave && !initialSave.st) });
+        const api = createScene3D(canvasRef.current, world, gridSize, level?.theme || {}, level || {}, { legacyStart: !!(initialSave && !initialSave.st), save: initialSave || null });
         if (import.meta.env.DEV) console.info(`[Welt] Landschaft ${Math.round(t1 - t0)} ms, Szene ${Math.round(performance.now() - t1)} ms`);
         apiRef.current = api;
         // Zwei Bilder abwarten, dann steht die Welt wirklich im Bild – erst dann geht der Ladebildschirm weg.
@@ -1352,6 +1353,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             }
             setMoney(api.getMoney());
         }
+        api.prepareValley?.();        // Orte und Straßennetz im Tal: erst jetzt, weil der Stand ihre Lage kennt
         const saver = saving ? createAutosave(level.id, () => ({ ...api.getSave(), won: wonRef.current })) : null;
         if (saver) api.setOnSaveChange(() => saver.changed());
         setStats(api.getStats());
@@ -1953,7 +1955,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} onTown={(i, k) => apiRef.current?.townAct?.(i, k)} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} onTown={(i, k) => apiRef.current?.townAct?.(i, k)} getValley={() => apiRef.current?.getValley?.()} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
                         more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
