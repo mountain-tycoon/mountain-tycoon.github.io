@@ -30,7 +30,7 @@ import { planEntries, planValleyNet, RING_R } from '../engine/valleyRoads.js';
 import { savePoints, valleyEntries } from '../engine/valleyLand.js';
 import { makeGallery, makeIsland, setValleyDay } from './ValleyParts3D.js';
 import { createValleyDecor } from './ValleyDecor3D.js';
-import { RIVAL_STORY, RIVAL_SITE, TOWNS, TOWN_KINDS } from '../constants/rival.js';
+import { RIVAL_STORY, RIVAL_SITE, TOWNS, TOWN_KINDS, townLabel } from '../constants/rival.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
 import { createRodel, makeSled, RODEL_W } from './Rodel3D.js';
@@ -1780,7 +1780,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     if (!bst) break; geo.hubs[n] = { x: bst.x, y: bst.y, z: bst.z, yaw: bst.yaw };
                 }
                 const q = geo.hubs[n]; q.y = Y(q.x, q.z) ?? q.y; const at = { x: q.x, y: q.y, z: q.z, free: n > 0 }, parts = RIVAL_SITE.filter(e => e.hub === n);
-                if (!n) { rivTower = makeRivalTower(story.resort); rivTower.position.set(q.x, q.y, q.z); rivTower.rotation.y = q.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = q; scene.add(rivTower); nightLit.push(rivTower); cut((x, z) => Math.hypot(x - q.x, z - q.z) < 17); }
+                if (!n) { rivTower = makeRivalTower(story.resort); rivTower.position.set(q.x, q.y, q.z); rivTower.rotation.y = q.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = q; rivTower.userData.setStage(rivalGame.stage()); scene.add(rivTower); nightLit.push(rivTower); cut((x, z) => Math.hypot(x - q.x, z - q.z) < 17); }
                 const site = createRivalResort({ at, heightAt: Y, home, water: wetAll, allow, parts, tower: rivTower, pisteMat, liftOpts, cut, dress: applyGlassEnv, claim: () => {} });
                 scene.add(site); nightLit.push(site); rivHubs.push({ at, site, parts, first: RIVAL_SITE.findIndex(e => e.hub === n), len: parts.length });
                 const P = site.userData.plan; mark(q.x, q.z, n ? 6 : 20); for (const h of site.userData.sites) mark(h.x, h.z, h.r);
@@ -1801,7 +1801,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const c = net.chains.find(q => q.a === net.his[i]), o = c.pts[0], n2 = c.pts[1]; l.yaw = Math.atan2(o.x - n2.x, o.z - n2.z); l.x = o.x + Math.sin(l.yaw) * 5; l.z = o.z + Math.cos(l.yaw) * 5;
             let hi = -1e9; for (const p of [-8, 0, 8]) for (const q of [-5, 0, 5]) hi = Math.max(hi, Y(l.x + Math.cos(l.yaw) * p + Math.sin(l.yaw) * q, l.z - Math.sin(l.yaw) * p + Math.cos(l.yaw) * q) ?? -1e9); l.y = hi + 0.22;
         });
-        const names = TOWNS[level.id] || [], KN = Object.keys(TOWN_KINDS), T = V.towns.map((t, i) => { const [x, z] = V.toXZ(t.a, t.e); return { x, z, a: t.a, name: names[i] || `Ort ${i + 1}`, big: 1 + (i * 2 + idx) % 3, kind: KN[(i + idx) % KN.length] }; });
+        const names = TOWNS[level.id] || [], KN = Object.keys(TOWN_KINDS), T = V.towns.map((t, i) => { const [x, z] = V.toXZ(t.a, t.e); return { x, z, a: t.a, name: names[i] || `Ort ${i + 1}`, big: 1 + (i * 2 + idx) % 3, kind: KN[(i + idx) % KN.length] }; }); for (const t of T) t.label = townLabel(level.id, t.kind);
         rivNet = createNet({ net, heightAt: Y, wet, mats: { road: roadMat, line: roadLineMat, bank: bankMat() }, big: T.map(t => t.big), lots }); scene.add(rivNet); nightLit.push(rivNet);
         // Galerien: hier geht die Stichstraße in die Straße deines Gebiets über
         for (const [i, nd] of net.me.entries()) { const p = net.at(nd), g = makeGallery(), q = net.chains.find(c => c.a === nd).pts[1], yaw = Math.atan2(q.x - p.x, q.z - p.z), ux = Math.sin(yaw), uz = Math.cos(yaw), y1 = Y(p.x + ux * 6, p.z + uz * 6), y0 = Y(p.x - ux * 6, p.z - uz * 6); g.rotation.set(-Math.atan2(y1 - y0, 12), yaw, 0, 'YXZ'); g.position.set(p.x, (y0 + y1) / 2 + 0.1, p.z); scene.add(g); claim(p.x, p.z, 5); valEntries[i].p = [Math.round(p.x), Math.round(p.z)]; }
@@ -1816,11 +1816,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (let a = -half - 60; a <= half + 60; a += 6) { const [x, z] = V.toXZ(a, V.riverE(a)); cut((px, pz) => Math.abs(px - x) + Math.abs(pz - z) < 4); if (a > -half - 54) a += 60; }
         { const L = [...rivNet.userData.lines().flat().map(q => [q[0], q[1], 34]), ...T.map(t => [t.x, t.z, 75])]; sd.hideVillages((x, z) => V.mask(x, z) > 0.4 || L.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < q[2] ** 2)); }
         T.forEach((t, i) => { t.y = rivNet.userData.townY(i); });
-        rivTowns = createTowns({ towns: T.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5 })), heightAt: Y, cut, onRoad }); scene.add(rivTowns); rivTowns.userData.show(!!rivalGame.state.met); nightLit.push(rivTowns); applyGlassEnv(rivTowns); valTowns = T;
+        rivTowns = createTowns({ towns: T.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5, form: (i + idx) % 3 })), heightAt: Y, cut, onRoad, levelId: level.id, axis: V.west ? Math.PI / 2 : 0 }); scene.add(rivTowns); rivTowns.userData.show(!!rivalGame.state.met); nightLit.push(rivTowns); applyGlassEnv(rivTowns); valTowns = T;
         const taken = (x, z, r) => { if (!inMap(x, z)) return false; for (let k = 0; k < 9; k++) { const q = k ? r : 0, gx = Math.round((x + Math.cos(k * 0.785) * q + half) / tile), gy = Math.round((z + Math.sin(k * 0.785) * q + half) / tile); if (gx < 0 || gy < 0 || gx >= gridSize || gy >= gridSize) continue; const oc = occGrid[gy * gridSize + gx]; if ((oc === OCC_BUILD || oc === OCC_ROAD) && occOwner.get(gx + ',' + gy) !== 'tal') return true; } return false; };
         valDecor = createValleyDecor({ V, net: rivNet.userData, towns: T, heightAt: Y, wet, onRoad, taken, cut, tint: 0x3f86c8, seed: idx + 1 }); scene.add(valDecor);
         // Entfernungen auf der Straße, auf eine feste Spanne gebracht: es zählt, wer von beiden näher liegt, nicht wie groß die Karte ist
-        if (story && rivHubs.length) rivalGame.tal.set(T.map((t, i) => { const d = rivNet.userData.dist(i), f = d.me / (d.me + d.his || 1); return { name: t.name, big: t.big, kind: t.kind, x: t.x, z: t.z, v0: Math.round((0.5 - f) * 50), dMe: 120 + f * 320, dHis: 90 + (1 - f) * 300, d0: 90 + (1 - f) * 300 }; }), S.tal || []);
+        if (story && rivHubs.length) rivalGame.tal.set(T.map((t, i) => { const d = rivNet.userData.dist(i), f = d.me / (d.me + d.his || 1); return { name: t.name, big: t.big, kind: t.kind, label: t.label, x: t.x, z: t.z, v0: Math.round((0.5 - f) * 50), dMe: 120 + f * 320, dHis: 90 + (1 - f) * 300, d0: 90 + (1 - f) * 300 }; }), S.tal || []);
         S.land9 = Array.isArray(S.land9) ? S.land9 : []; for (const i of S.land9) if (!S.gone && !landOwned[LAND_V + i]) landHis[LAND_V + i] = 1;
         townOwners(); rivalNear(); landChanged();
     }
@@ -1840,7 +1840,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (S.gone && landHis.some(Boolean)) { landHis.fill(0); S.land9 = []; townOwners(); landChanged(); }      // er ist weg, der Grund ist wieder frei
         if (rivNet) { const v = rivalGame.tal.view(), run = sim.active >= 1 && guestRoutes.some(r => r.kind === 'lift'); rivNet.userData.sync({ go: v.map(q => (on ? q.go / 100 : 1)), flow: on ? rivalGame.tal.flow() : 1, hubs: S.hub, bus: v.map(q => q.bus), lead: v.map(q => (on && !S.gone ? q.side : 1)), me: run, his: on && !S.gone && S.bau > 0 }); rivTowns.userData.show(on); }
         if (rivTower) {
-            rivTower.visible = on; for (const h of rivHubs) h.site.visible = on;
+            rivTower.visible = true; for (const h of rivHubs) h.site.visible = on;
             rivTower.userData.setStage(rivalGame.stage());
             const q = rivalGame.site();
             for (const h of rivHubs) h.site.userData.sync({ ...q, n: Math.max(0, Math.min(h.len, q.n - h.first)), prog: q.n >= h.first && q.n < h.first + h.len ? q.prog : 0, idle: q.n < h.first });
@@ -7871,17 +7871,22 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const valleyShot = (secs, text = '', sub = '') => {
         const V = world.valley; if (!V || !valTowns.length) return null;
         const P = valTowns.map(t => V.toAE(t.x, t.z)[0]), lo = Math.min(...P), hi = Math.max(...P), gate = V.toAE(...(valEntries[0]?.p || [0, 0]))[0];
-        const s = gate >= (lo + hi) / 2 ? 1 : -1, a0 = s > 0 ? lo - 84 : hi + 84, a1 = s > 0 ? hi - 46 : lo + 46;      // Ende auf der Seite, wo die Straße zu dir abzweigt
-        const ground = (a, e) => { const [x, z] = V.toXZ(a, e); return surfaceAt(x, z); };
-        // ruhige Flughöhe: höchster Boden unter und vor der Kamera, weich geglättet
-        const n = 40, raw = Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; let y = -1e9; for (let d = -8; d <= 32; d += 8) for (const e of [72, 82, 92]) y = Math.max(y, ground(a + s * d, e)); return y; });
-        const ys = raw.map((_, i) => { let q = 0, w = 0; for (let d = -6; d <= 6; d++) { q += raw[Math.max(0, Math.min(n, i + d))] * (7 - Math.abs(d)); w += 7 - Math.abs(d); } return q / w; });
+        const s = gate >= (lo + hi) / 2 ? 1 : -1, a0 = s > 0 ? lo - 128 : hi + 128, a1 = s > 0 ? hi - 96 : lo + 96;      // Ende auf der Seite, wo die Straße zu dir abzweigt
+        // Kamera und Blickpunkt gleiten je auf einer GERADEN hoch über dem Fluss: am Boden entlang gerechnet wackelte das Bild bei jeder Welle
+        const Y = (a, e) => surfaceAt(...V.toXZ(a, e)), n = 24, F = Array.from({ length: n + 1 }, (_, i) => V.floorAt(a0 + (a1 - a0) * i / n) * hScale), f0 = F[0], f1 = F[n];
+        let up = 58; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, y = f0 + (f1 - f0) * i / n; for (let e = 86; e <= 132; e += 8) up = Math.max(up, Y(a, e) + 16 - y); }
         const path = (u) => {
-            const a = a0 + (a1 - a0) * u, k = Math.min(n - 0.001, u * n), i = k | 0, [ex, ez] = V.toXZ(a, 84), [lx, lz] = V.toXZ(a + s * 56, 54);
-            return { eye: [ex, ys[i] + (ys[i + 1] - ys[i]) * (k - i) + 25, ez], look: [lx, surfaceAt(lx, lz), lz] };         // Blick etwas tiefer: die Orte stehen über der Sprecherkarte
+            const a = a0 + (a1 - a0) * u, y = f0 + (f1 - f0) * u, [ex, ez] = V.toXZ(a, 108), [lx, lz] = V.toXZ(a + s * 140, 50);
+            return { eye: [ex, y + up, ez], look: [lx, y - 2, lz] };
         };
         const at = (u) => { const q = path(u).look; return { x: q[0], z: q[2], az: 0, pol: 1.2, dist: 70 }; };
         return { key: 'valley', secs, text, sub, path, marks: true, from: at(0), to: at(1) };
+    };
+    /** Blick vom Tal hinüber zum Turm des Rivalen: im Ankunftsfilm ab dem zweiten Gebiet. */
+    const rivalShot = (secs) => {
+        if (!rivTower || !rivHubs.length) return null; const T = rivTower.position, V = world.valley, [ta, te] = V.toAE(T.x, T.z), P = (a, e, h) => { const [x, z] = V.toXZ(a, e); return { x, y: Math.max(T.y + h, rivHubs[0].site.userData.clearY?.({ x, z }, { x, z }) ?? -1e9, surfaceAt(x, z) + 14), z }; };
+        const home = { x: 0, z: 0, az: 0, pol: 1.3, dist: 90 }, L = (dy) => ({ x: T.x, y: T.y + dy, z: T.z });
+        return { key: 'rival', secs, text: rivalGame.view()?.resort || 'Gegenüber', sub: 'Gipfelgold AG', from: home, to: home, eye: [P(ta - 58, te - 72, 34), P(ta + 26, te - 56, 27)], look: [L(5), L(7)] };
     };
     /** Ortsschilder zur laufenden Einstellung: Lage im Bild (0…1) und Sichtbarkeit – das HUD fragt sie je Bild ab. */
     const _mk = new THREE.Vector3();
@@ -7890,30 +7895,31 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         camera.updateMatrixWorld();
         return valTowns.map((t, i) => {
             const d = Math.hypot(t.x - camera.position.x, t.z - camera.position.z);
-            _mk.set(t.x, surfaceAt(t.x, t.z) + 11, t.z).project(camera);
+            _mk.set(t.x, (t.y ?? surfaceAt(t.x, t.z)) + 13, t.z).project(camera);
             const on = _mk.z < 1 && Math.abs(_mk.x) < 1.05 && Math.abs(_mk.y) < 1.05;
-            return { i, name: t.name, kind: t.kind, x: (_mk.x + 1) / 2, y: (1 - _mk.y) / 2, k: on ? Math.max(0, Math.min(1, (215 - d) / 50)) * Math.max(0, Math.min(1, (d - 30) / 14)) : 0 };
+            return { i, name: t.name, kind: t.kind, label: t.label, x: (_mk.x + 1) / 2, y: (1 - _mk.y) / 2, k: on ? Math.max(0, Math.min(1, (300 - d) / 60)) * Math.max(0, Math.min(1, (d - 40) / 20)) : 0 };
         });
     };
     const CINE = {
         /** Talflug einzeln (Knopf in der Gebietsübersicht). */
-        valley: () => { const v = valleyShot(20); return v && { tape: 'gletscher', shots: [v] }; },
+        valley: () => { const v = valleyShot(24); return v && { tape: 'gletscher', shots: [v] }; },
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
         // Die Einstellungen sind lang genug, dass die Betriebsleitung dazu spricht (Texte: `arrivalBrief` in World3D.jsx).
         // Zuerst die Betriebsleitung selbst im Ort, mit langer Brennweite (`fov`) – näher als `minDist` kommt die Kamera nicht.
         arrival: (c) => ({ tape: 'gletscher', boss: c.boss, demo: c.demo, shots: [
             ...(c.boss ? [{ secs: 8, text: c.name, fov: 27, boss: true,
                 from: { x: c.boss.x, z: c.boss.z, az: c.boss.az + 0.28, pol: 1.45, dist: 14 }, to: { x: c.boss.x, z: c.boss.z, az: c.boss.az - 0.1, pol: 1.45, dist: 14 } }] : []),
-            { key: 'hello', secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
+            { key: 'hello', secs: 12, text: c.name, sub: 'Ein Berg, noch unberührt.',
                 from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
-            ...((v) => (v ? [v] : []))(valleyShot(18, 'Das Tal')),
+            ...((v) => (v ? [v] : []))(valleyShot(22, 'Das Tal')),
+            ...((v) => (v ? [v] : []))(rivalShot(12.5)),
             c.demo ? ((dm) => { const az = Math.atan2(dm.a.x - dm.b.x, dm.a.z - dm.b.z), len = Math.hypot(dm.b.x - dm.a.x, dm.b.z - dm.a.z);
-                return { key: 'news', secs: 10, text: 'So kann es hier bald aussehen.', demo: true,
+                return { key: 'news', secs: 11, text: 'So kann es hier bald aussehen.', demo: true,
                     from: { ...mixP(dm.a, dm.b, 0.04), az: az + 1.15, pol: 1.42, dist: 40 }, to: { ...mixP(dm.a, dm.b, Math.min(0.4, 70 / len)), az: az + 0.5, pol: 1.36, dist: 56 } }; })(c.demo)
-            : { key: 'news', secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
+            : { key: 'news', secs: 11, text: 'Kein Lift. Keine Piste. Nur Schnee.',
                 // Talflug: die Kamera steht BERGSEITIG und schaut hinunter (talseitig füllte die Felswand das ganze Bild)
                 from: { ...mixP(c.sm, c.bs, 0.4), az: c.az + Math.PI - 0.35, pol: 1.18, dist: 84 }, to: { ...mixP(c.sm, c.bs, 0.8), az: c.az + Math.PI + 0.1, pol: 1.3, dist: 62 } },
-            { key: 'tasks', secs: 12, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
+            { key: 'tasks', secs: 14, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
                 from: { ...c.bs, az: c.az + 1.0, pol: 1.44, dist: 56 }, to: { ...c.bs, az: c.az + 0.35, pol: 1.47, dist: 38 } },
         ] }),
         /** Die erste Bahn steht: an der Talstation, dann die Trasse hinauf. */
@@ -8004,7 +8010,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         cineBack = null; cineTell();
     }
     function cineStep(dt) {
-        const c = cine; c.t += Math.min(dt, 0.5);
+        const c = cine; c.dt = c.dt == null ? Math.min(dt, 0.05) : c.dt + (Math.min(dt, 0.5) - c.dt) * 0.15; dt = c.dt;      // geglätteter Takt: einzelne lange Bilder rucken nicht
+        c.t += Math.min(dt, 0.5);
         if (c.t >= c.shots[c.i].secs) { c.i++; c.t = 0; if (c.i >= c.shots.length) { endCine(); return; } cineTell(); }
         c.T += Math.min(dt, 0.5);
         if (bossFig) { bossFig.visible = !!c.shots[c.i].boss; if (bossRoom) bossRoom.visible = bossFig.visible; if (bossFig.visible) bossFig.userData.wave(c.T); }
@@ -8019,7 +8026,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             camera.lookAt(m.x + (n.x - m.x) * k, m.y + (n.y - m.y) * k, m.z + (n.z - m.z) * k);
         }
         if (sh.path) {                                           // Flug entlang einer Bahn: gleichmäßig, nur an beiden Enden sanft
-            const w = u < 0.08 ? u * u / 0.16 : u > 0.92 ? 0.92 - (1 - u) * (1 - u) / 0.16 : u - 0.04, q = sh.path(Math.max(0, Math.min(1, w / 0.92)));
+            const E = 0.14, w = u < E ? u * u / (2 * E) : u > 1 - E ? 1 - E - (1 - u) * (1 - u) / (2 * E) : u - E / 2, q = sh.path(Math.max(0, Math.min(1, w / (1 - E))));
             camera.position.set(...q.eye); camera.lookAt(...q.look);
         }
         if (sh.boss && bossFig) {
@@ -10278,6 +10285,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
 
             // ----- Ort zur Zufahrt drehen: das Ortsschild steht am Eingang -----
             v.rotation.y = snapYaw(Math.atan2(plan.entry.x - vgx, plan.entry.y - vgy));
+            clearUnder(v);                                       // erst jetzt stehen die Häuser an ihrem Platz
 
             // ----- Hauptstraße -----
             for (let k = 1; k < plan.mainWay.length; k++) clearForestAlongPath([plan.mainWay[k - 1], plan.mainWay[k]]);
@@ -10323,7 +10331,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 flattenUnderBuilding(B.gx, B.gy, 1.5, stB.minY);
                 bs.position.set(B.gx * tile - half, stB.minY, B.gy * tile - half);
                 bs.rotation.y = B.yaw;
-                scene.add(bs); registerFlags(bs);
+                scene.add(bs); registerFlags(bs); clearUnder(bs);
                 parcelClaim(B.ox, B.oy, B.n, OCC_BUILD, 'busstop');
                 placedBuildings.push({ mesh: bs, cost: 15000,
                     rec: { x: bs.position.x, z: bs.position.z, r: 1.8 }, type: 'busstop',
@@ -12746,7 +12754,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             sim: simOut,
             rival: rivalGame.save(), nv: nearOld.slice(),
             // Lage der Orte und Einfahrten: sie weichen beim ersten Mal dem aus, was schon gebaut ist, und bleiben dann, wo sie sind
-            ...(world.valley ? { vl: { towns: world.valley.towns.map(t => { const [x, z] = world.valley.toXZ(t.a, t.e); return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; }), sp: world.valley.spurs.map(q => ({ a: Math.round(q.a * 10) / 10, k: q.kind })), ein: valEntries.filter(q => !q.main).map(q => ({ a: q.a, d: q.d })) } } : {}),
+            ...(world.valley ? { vl: { towns: world.valley.towns.map(t => { const [x, z] = world.valley.toXZ(t.a, t.e); return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; }), berg: world.valley.spurs.map(q => Math.round(q.a * 10) / 10), ein: valEntries.filter(q => !q.main).map(q => ({ a: q.a, d: q.d })) } } : {}),
             eco: { skiPass: eco.skiPass, ad: { id: eco.ad.id, daysLeft: eco.ad.daysLeft } },
             lots: parkingLots.filter(l => l.price != null).map(l => ({ x: +l.gx.toFixed(1), y: +l.gy.toFixed(1), p: l.price })),
             // Kurzfassung für die Anzeige im Menü: was der Spieler selbst gebaut hat
@@ -13009,7 +13017,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 rodel: guestRoutes.filter(r => r.rodel && r.path).map(r => thin(r.path, 2)),
                 roads: [...roadLines.filter(l => l.samples && l.samples.length > 1).map(l => thin(l.samples, 3)), ...(rivNet ? rivNet.userData.lines().map(l => l.map(p => [(p[0] + half) / tile / G, (p[1] + half) / tile / G])) : [])],
                 villages: villages.map(v => ({ p: n(v), name: v.name, main: !!v.main })),
-                towns: valTowns.map((t, i) => ({ p: [(t.x + half) / tile / G, (t.z + half) / tile / G], name: t.name, kind: t.kind, side: rivalGame.state.met ? rivalGame.tal.towns[i]?.side || 0 : 0 })),
+                towns: valTowns.map((t, i) => ({ p: [(t.x + half) / tile / G, (t.z + half) / tile / G], name: t.name, kind: t.kind, label: t.label, side: rivalGame.state.met ? rivalGame.tal.towns[i]?.side || 0 : 0 })),
                 rival: rivHubs.map(h => { const w = (p) => [(p.x + half) / tile / G, (p.z + half) / tile / G], P = h.site.userData.plan, k = h.site.userData.info(); return { at: w(h.at), lifts: P.lifts.slice(0, k.lifts).map(l => ({ a: w(l.a), b: w(l.b) })), pistes: h.site.userData.open().map(p => p.filter((_, i) => i % 2 === 0).map(w)) }; }),
                 valley: rivTowns ? rivTowns.userData.towns.length : 0,
                 entries: valEntries.filter(q => q.g).map(q => n({ gx: q.g[0], gy: q.g[1] })),

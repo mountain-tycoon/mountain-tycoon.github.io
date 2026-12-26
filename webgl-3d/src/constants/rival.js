@@ -4,36 +4,47 @@
 export const RIVAL = { name: 'Falk Protzmann', short: 'Protzmann', firm: 'Gipfelgold AG', role: 'Gipfelgold AG' };
 
 // Im ersten Level gibt es ihn noch nicht (dort lernt man das Spiel kennen): kein Eintrag = kein Rivale.
+// intro = wie er im Ankunftsfilm vorgestellt wird (die Betriebsleitung spricht), quip = was er selbst dazu ruft
 // resort = sein Haus gegenüber, hello = erster Funkspruch, win = wenn das Gebiet geschafft ist (er zieht ab)
 export const RIVAL_STORY = {
     vorland: { resort: 'Goldrücken',
+        intro: ['Gegenüber baut Falk Protzmann von der Gipfelgold AG.', 'Er will deine Gäste und die Orte im Tal auf seine Seite ziehen.'], quip: 'Der Berg da drüben? Meiner. Bar bezahlt.',
         hello: 'Ach, wie süß, ein Familienbetrieb! Falk Protzmann mein Name, Gipfelgold AG. Der Berg auf der anderen Talseite? Meiner. Bar bezahlt. In vier Wochen fahren deine Gäste bei mir.',
         win: 'Deine Vereinsmeisterschaft war … ganz nett. Ich gehe ins Wallis. Da gibt es richtige Berge, und richtige Berge gehören mir.' },
     schweiz: { resort: 'Goldhorn',
+        intro: ['Schau mal nach drüben: Protzmann ist uns gefolgt.', 'Die Orte im Tal müssen sich für einen von euch entscheiden.'], quip: 'Richtige Berge gehören mir.',
         hello: 'Grüezi! Bei mir gibt es Fondue aus vergoldeten Töpfen. Und bei dir? Eine Bank und ein Mülleimer? Köstlich.',
         win: 'Der Bezirk hat dich genommen? Mich hat noch nie jemand NICHT genommen! Savoyen. Da habe ich Freunde. Teure Freunde.' },
     frankreich: { resort: 'Mont d’Or Palace',
+        intro: ['Protzmann hat hier teure Freunde.', 'Kauf den Grund der Orte, bevor er es tut.'], quip: 'Bonjour, Hobbybergsteiger!',
         hello: 'Bonjour, Hobbybergsteiger. Das Geld im Nachbartal, von dem alle reden? Das bin ich.',
         win: 'Meine teuren Freunde gehen nicht mehr ans Telefon. Egal! In Tirol kennt mich jeder. Leider.' },
     alpen: { resort: 'Goldalm Residenz',
+        intro: ['Zwölf Stockwerke nennt Protzmann eine Almhütte.', 'Überzeug die Orte im Tal, dass es bei dir schöner ist.'], quip: 'Urig, oder?',
         hello: 'Servus! Ich habe hier eine Almhütte gebaut. Zwölf Stockwerke, Hubschrauberdeck. Urig, oder?',
         win: 'Die Tiroler haben bei meiner Eröffnung gelacht. Gelacht! Das merke ich mir. Und dich merke ich mir auch.' },
     italien: { resort: 'Torre d’Oro',
+        intro: ['Protzmann will den Europacup auf seine Talseite holen.', 'Halt ihn auf: mit guten Pisten und zufriedenen Orten.'], quip: 'Der Europacup gehört in ein Haus mit Stil. Also zu mir.',
         hello: 'Ciao, bello! Der Europacup gehört in ein Haus mit Stil. Also zu mir. Schau dir nur den Turm an!',
         win: 'Na gut, dein Europacup hatte … Atmosphäre. Ich habe jetzt Schulden. Schulden sind auch eine Form von Größe!' },
     norwegen: { resort: 'Gullfjell Lodge',
+        intro: ['Ja, auch hier. Protzmann baut gegenüber.', 'Die Leute im Tal mögen es ruhig. Das ist dein Vorteil.'], quip: 'Hier redet keiner mit mir.',
         hello: 'Brr. Hier redet keiner mit mir. Dann rede ich eben mit dir: Dein Schießstand ist schief.',
         win: 'Die Norweger haben mir zum Abschied Fisch geschenkt. War das nett oder böse gemeint? Ach, vergiss es. Amerika wartet!' },
     rockies: { resort: 'Goldrush Tower',
+        intro: ['In Amerika baut Protzmann noch eine Nummer größer.', 'Lass dir die Orte im Tal nicht abnehmen.'], quip: 'HOWDY! Mein Turm hat eine Rutsche!',
         hello: 'HOWDY! Hier versteht man endlich, was groß heißt. Mein Turm hat eine Rutsche. Aus der Suite. In die Suite.',
         win: 'Der Weltcup ist bei dir geblieben, und meine Bank hat angerufen. Dreimal. Sag, wie machst du das eigentlich?' },
     kanada: { resort: 'Golden Moose Lodge',
+        intro: ['Protzmann hat dem Verband eine Mappe über dich geschickt.', 'Antworte mit einem Gebiet, das läuft.'], quip: 'Die meisten Bilder sind sogar echt.',
         hello: 'Generalprobe, soso. Ich habe dem Verband eine Mappe über dich geschickt. Mit Bildern. Die meisten sind sogar echt.',
         win: 'Die Prüfer haben meine Mappe als Untersetzer benutzt. Ich gebe es ungern zu: Dein Laden läuft. Ein Mal noch. Anden!' },
     anden: { resort: 'Cumbre de Oro',
+        intro: ['Protzmann setzt drüben sein letztes Geld ein.', 'Einer von euch beiden fährt danach heim.'], quip: 'Mein letzter Turm. Mein schönster!',
         hello: 'Dünne Luft hier oben. Das ist meine letzte Kreditlinie, mein letzter Turm. Einer von uns fährt danach heim.',
         win: 'Ich habe den Turm verkauft. An ein Lama-Museum. Fahr nach Hokkaidō. Ich … schaue vielleicht mal vorbei.' },
     japan: { resort: 'Kinzan Tower',
+        intro: ['Und natürlich steht Protzmann wieder gegenüber.', 'Diesmal geht es darum, wer die Winterspiele eröffnet.'], quip: 'Der andere trägt die Koffer.',
         hello: 'Du hast gedacht, ich komme nicht? Falk Protzmann kommt immer! Einer von uns eröffnet die Winterspiele. Der andere trägt die Koffer.',
         win: '' }
 };
@@ -74,6 +85,14 @@ export const TOWN_KINDS = {
     hof: { label: 'Bauerndorf', want: 'price', wish: 'Faire Preise' },
     uni: { label: 'Studentenstadt', want: 'action', wish: 'Sprünge, Rodeln, Action' }
 };
+// Je Gebiet heißt (und ist) derselbe Charakter etwas anderes – Aussehen dazu in `webgl/TownStyles3D.js`
+const TOWN_LABELS = {
+    mittelgebirge: { werk: 'Glasbläserort', alt: 'Fachwerkstadt' }, vorland: { werk: 'Brauereiort', alt: 'Marktflecken' }, schweiz: { werk: 'Uhrmacherort', alt: 'Walliser Dorf', hof: 'Sennendorf' },
+    frankreich: { alt: 'Festungsstadt', hof: 'Käsedorf' }, alpen: { alt: 'Silberstadt' }, italien: { werk: 'Marmorort', hof: 'Winzerdorf' }, norwegen: { kur: 'Fjordbad', werk: 'Fischerort', alt: 'Hafenstadt', hof: 'Hofweiler' },
+    rockies: { kur: 'Heiße Quellen', werk: 'Goldgräberort', alt: 'Westernstadt', hof: 'Ranchdorf', uni: 'Collegestadt' }, kanada: { werk: 'Holzfällerort', alt: 'Pelzhändlerort', hof: 'Farmdorf', uni: 'Collegestadt' },
+    anden: { kur: 'Thermalort', werk: 'Kupferort', alt: 'Kolonialstadt', hof: 'Lamadorf' }, japan: { kur: 'Onsen-Ort', werk: 'Sake-Ort', alt: 'Burgstadt', hof: 'Strohdachdorf' }
+};
+export const townLabel = (levelId, kind) => TOWN_LABELS[levelId]?.[kind] || TOWN_KINDS[kind]?.label || '';
 // Orte im Tal zwischen den Gebieten, je Level-Id (erfundene Namen)
 export const TOWNS = {
     mittelgebirge: ['Moosbronn', 'Kaltenzell', 'Birkach', 'Schönmatt', 'Eulengrund'],

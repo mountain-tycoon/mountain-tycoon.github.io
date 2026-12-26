@@ -66,7 +66,7 @@ export function planValleyNet({ V, entries, lots, H, block }) {
     cuts.sort((p, q) => p.a - q.a);
     for (let i = 1; i < cuts.length; i++) {
         const p = cuts[i - 1], q = cuts[i], pts = [pos[p.id]];
-        for (const [a, e] of V.road) { const s = V.passes.find(s => a > p.a && a < q.a && Math.abs(a - s.a) < 36); if (s) { if (!pts[s.a]) { pts[s.a] = 1; for (const [x, y] of s.pts) { const [px, pz] = V.toXZ(x, y); pts.push({ x: px, z: pz }); } } } else if (a > p.a + 4 && a < q.a - 4) { const [x, z] = V.toXZ(a, e); pts.push({ x, z }); } }
+        for (const [a, e] of V.road) { if (a > p.a + 4 && a < q.a - 4) { const [x, z] = V.toXZ(a, e); pts.push({ x, z }); } }
         pts.push(pos[q.id]); chains.push({ a: p.id, b: q.id, pts });
     }
     const deg = new Map(); for (const c of chains) for (const n of [c.a, c.b]) deg.set(n, (deg.get(n) || 0) + 1);

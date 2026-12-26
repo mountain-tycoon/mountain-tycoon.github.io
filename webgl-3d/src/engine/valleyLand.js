@@ -15,6 +15,9 @@ const WEST = new Set(['mittelgebirge', 'frankreich', 'alpen', 'japan']);
 export const valleyTowns = (idx) => (idx < 1 ? 3 : 5);
 export const valleyEntries = (idx) => Math.min(5, 2 + Math.floor((idx + 1) / 3));
 
+/** Einzelne Talberge, durch die die Straße im Tunnel führt – nur in diesen Gebieten (Dez. 2026: die kleinen Hügel zwischen allen Orten
+ *  wirkten künstlich, nicht wieder einführen). gap = zwischen welchen Orten, h = Höhe, ra/re = Halbachsen längs/quer, sharp = Schroffheit */
+const BERG = { schweiz: { gap: 1, h: 40, ra: 66, re: 47, sharp: 1.25 }, italien: { gap: 2, h: 44, ra: 60, re: 45, sharp: 0.85 }, rockies: { gap: 1, h: 36, ra: 72, re: 47, sharp: 1.0 }, anden: { gap: 2, h: 42, ra: 70, re: 48, sharp: 1.35 } };
 const FOOT = 34, PAD = 27, HS = 0.09;                             // Ende des Hangfußes, Halbmesser eines Ortsplatzes, Höhenmaßstab
 export const VALLEY = { road: 62, river: 104, far: 112 };         // Straße, Fluss, Beginn der anderen Seite (Abstand e)
 
@@ -59,10 +62,11 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
     // ----- Orte: gleichmäßig im Tal verteilt; was der Spieler dort schon gebaut hat, bleibt frei -----
     let sd = ((level.terrain?.seed || 7) * 7919 + 101) >>> 0; const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
     const pts = savePoints(save, IN0, half).map(([x, y, r]) => { const [a, e] = toAE(x - half, y - half); return [a, e, r]; }).filter(p => p[1] > -45 && p[1] < 110), room = (a, e) => pts.reduce((d, p) => Math.min(d, Math.hypot(p[0] - a, p[1] - e) - p[2]), 99);
-    const given = Array.isArray(save?.vl?.towns) ? save.vl.towns : null, n = valleyTowns(idx), towns = [];
+    const berg = BERG[level.id], given = Array.isArray(save?.vl?.towns) ? save.vl.towns : null, n = valleyTowns(idx), towns = [];
     if (given) for (const t of given) { const [a, e] = toAE(+t.x, +t.z); towns.push({ a, e }); }
     else for (let k = 0; k < n; k++) {
-        const span = H0 * 1.66, a0 = -span / 2 + span * k / (n - 1) + (rnd() - 0.5) * 24, e0 = 58 + rnd() * 8; let best = null;
+        const span = H0 * (berg ? 1.84 : 1.66), big = berg ? 1.8 : 1, t = berg ? (k + (k > berg.gap ? big - 1 : 0)) / (n - 2 + big) : k / (n - 1);      // für den Talberg bleibt zwischen zwei Orten eine breitere Lücke
+        const a0 = -span / 2 + span * t + (rnd() - 0.5) * (berg ? 8 : 24), e0 = 58 + rnd() * 8; let best = null;
         for (let da = 0; da <= 54; da += 6) for (const s of da ? [1, -1] : [1]) { const a = a0 + da * s, r = Math.min(0, room(a, e0) - 24), q = r * 6 - da; if (!best || q > best.q) best = { a, e: e0, q }; }
         towns.push(best);
     }
@@ -85,15 +89,24 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         // im Ort läuft sie genau über den Platz
         for (const q of road) for (const t of towns) { const w = 1 - sm(3, 34, Math.abs(q[0] - t.a)); q[1] = mix(q[1], t.e, w); }
     }
-    // ----- Zwischen den Orten: mal ein Felsriegel, durch den die Straße im Tunnel führt, mal ein Hügel, über den sie in Kehren klettert -----
-    const spurs = [], TL = 14;                                       // TL = halbe Tunnellänge
-    if (Array.isArray(save?.vl?.sp)) for (const q of save.vl.sp) spurs.push({ a: +q.a, kind: q.k === 'pass' ? 'pass' : 'tunnel' });
-    else {
-        const T = towns.map(t => t.a).sort((p, q) => p - q), gaps = T.slice(1).map((a, i) => ({ a: (a + T[i]) / 2, w: a - T[i], i })).filter(g => g.w > 104 && room(g.a, 62) > 34);
-        gaps.forEach((g, k) => { const m = (k + idx) % 4; if (gaps.length > 2 && m === 3) return; spurs.push({ a: g.a, kind: m % 2 ? 'tunnel' : 'pass' }); });
+    // ----- In einzelnen Gebieten steht zwischen zwei Orten ein richtiger Berg im Tal, die Straße geht im Tunnel hindurch -----
+    const spurs = [];
+    if (Array.isArray(save?.vl?.berg)) { if (berg) for (const a of save.vl.berg) spurs.push({ a: +a }); }
+    else if (berg) {
+        const T = towns.map(t => t.a).sort((p, q) => p - q), G = T.slice(1).map((a, i) => ({ a: (a + T[i]) / 2, w: a - T[i] })).sort((p, q) => q.w - p.w)[0], ein = save?.vl?.ein || [];
+        if (G && G.w > 128 && room(G.a, 50) > 40 && ein.every(q => Math.abs(q.a - G.a) > 50)) spurs.push({ a: G.a });
     }
     const roadLine = () => (a) => { const q = Math.max(0, Math.min(RN - 1.001, (a + RA) / 6)), i = q | 0; return road[i][1] + (road[i + 1][1] - road[i][1]) * (q - i); };
-    for (const s of spurs) { s.e = Math.min(roadLine()(s.a), s.kind === 'pass' ? 58 : 62); for (const q of road) q[1] = mix(q[1], s.e, 1 - sm(TL + 12, TL + 30, Math.abs(q[0] - s.a))); }
+    // Gestalt: vom Gipfel laufen Grate und Rinnen hinunter (Winkel), der Umriss ist unregelmäßig; Höhe in Rastereinheiten
+    const bergH = (s, a, e) => {
+        const x = (a - s.a) / berg.ra, y = (e - 50) / berg.re, d = Math.hypot(x, y); if (d > 1.25) return 0;
+        const w = Math.atan2(y, x), rib = 0.5 + 0.5 * Math.cos(w * 5 + Math.sin(w * 2 + 1) * 1.4 + d * 2.2), q = d * (1 + 0.13 * Math.sin(w * 3 + 1) + 0.16 * rib * Math.min(1, d * 3)) + (vn(a * 0.09, e * 0.09) - 0.5) * 0.16 + (vn(a * 0.24 + 7, e * 0.24) - 0.5) * 0.06;
+        return berg.h / HS * Math.pow(Math.max(0, 1 - Math.max(0, q)), berg.sharp) * sm(4, 26, e) * (1 - sm(86, 97, e));
+    };
+    for (const s of spurs) {
+        s.e = Math.min(roadLine()(s.a), 64); for (const q of road) q[1] = mix(q[1], s.e, 1 - sm(berg.ra * 0.8, berg.ra * 0.8 + 24, Math.abs(q[0] - s.a)));
+        s.tl = [-1, 1].map(k => { let d = 4; while (d < berg.ra && Math.min(bergH(s, s.a + k * (d + 1), s.e - 3), bergH(s, s.a + k * (d + 1), s.e + 3)) > 6.5 / HS) d++; return d; });      // Portal dort, wo noch genug Berg darüber liegt
+    }
     for (const q of road) for (const s of [-1, 1]) { const w = 1 - sm(20, 60, Math.abs(q[0] - s * RA)); q[1] = mix(q[1], 60, w); }
     const roadE = (a) => { const q = Math.max(0, Math.min(RN - 1.001, (a + RA) / 6)), i = q | 0; return road[i][1] + (road[i + 1][1] - road[i][1]) * (q - i); };
 
@@ -111,15 +124,11 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         if (r > 0) { const d = e - FAR, g = inFar(a, e), rel = Math.max(4, nat(-a, -d) - floorAt(-a)); f = mix(natural, f + rel * r, Math.max(g, 1 - r)); return mix(natural, f, w); }
         return mix(natural, f, w);
     };
-    // Hügel zwischen den Orten und an beiden Talenden (dort verschwindet die Straße im Berg); Höhen in Rastereinheiten
+    // Talberg und die beiden Talenden (dort verschwindet die Straße im Berg); Höhen in Rastereinheiten
     const wav = (a, e) => 0.07 * Math.sin(a * 0.31 + e * 0.17) + 0.06 * Math.sin(a * 0.13 - e * 0.29 + 1) + 0.03 * Math.sin(a * 0.71 + e * 0.53);
-    const PASS = 9 / HS, hill = (a, e) => {
+    const hill = (a, e) => {
         let h = 0;
-        for (const s of spurs) {
-            const da = Math.abs(a - s.a), de = e - s.e; if (da > 40 || Math.abs(de) > 40) continue;
-            if (s.kind === 'pass') h = Math.max(h, PASS * (1 - sm(1, 31, da)) * sm(-37, -25, de) * (1 - sm(23, 34, de)) * (1 + wav(a, e)));
-            else { const q = Math.hypot(da / 21, de / 25) + wav(a, e); h = Math.max(h, 14.5 / HS * (1 - sm(0.42, 1, q)) * (da > TL ? 1 - (1 - sm(3.3, 7, Math.abs(de))) * sm(TL, TL + 0.8, da) : 1)); }
-        }
+        for (const s of spurs) { const da = Math.abs(a - s.a), tl = s.tl[a > s.a ? 1 : 0]; if (da < berg.ra * 1.25) h = Math.max(h, bergH(s, a, e) * (da > tl ? 1 - (1 - sm(3.3, 8, Math.abs(e - s.e))) * sm(tl, tl + 0.8, da) : 1)); }
         const o = Math.abs(a) - RA; if (o > -14 && o < 60) { const de = e - 60, q = Math.hypot((o - 20) / 26, de < 0 ? 0 : de / 27) + wav(a, e); h = Math.max(h, 15 / HS * (1 - sm(0.5, 1, q)) * sm(4, 22, e) * (o < 8 ? sm(4.4, 9, Math.abs(de)) : 1)); }
         return h;
     };
@@ -139,9 +148,9 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         if (Math.abs(e - roadE(a)) < 8 && !(hill(a, e) > 60) || towns.some(t => Math.hypot(a - t.a, e - t.e) < PAD + 8)) return 0;
         // Feldgehölze, bewaldete Riegel und Erlen am Fluss
         const n = (vn(a * 0.045, e * 0.05) * 0.7 + vn(a * 0.16 + 40, e * 0.16) * 0.3) * 6 - 2.7, k = hill(a, e);
-        if (k > 25 && spurs.every(s => s.kind !== 'pass' || Math.abs(a - s.a) > 34)) return n > -0.9 ? 1 : 0;
+        if (k > 25) return k < 250 && n > -0.9 + k / 150 ? 1 : 0;      // oben am Talberg nur Fels und Schnee
         const rd = Math.abs(e - riverE(a)) - riverW(a); if (!fjord && rd > 1.5 && rd < 6 && n > 0.75) return 5;
-        return n > 1.75 && spurs.every(s => Math.abs(a - s.a) > 36) ? 1 : 0;
+        return n > 1.75 ? 1 : 0;
     };
     // breite Gewässer im Tal verschwinden, nur schmale Bäche bleiben
     const lake = (x, y) => { let k = 0; for (let dy = -4; dy <= 4; dy += 2) for (let dx = -4; dx <= 4; dx += 2) if (srcL[Math.max(0, Math.min(OG - 1, y + dy)) * OG + Math.max(0, Math.min(OG - 1, x + dx))] === 2) k++; return k > 13; }, lakeC = (x, y) => { for (let dy = -6; dy <= 6; dy += 3) for (let dx = -6; dx <= 6; dx += 3) if (lake(x + dx, y + dy)) return true; return false; };      // samt Ufersaum
@@ -167,22 +176,6 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         for (const [i, q] of near) { if (water && lakeId[i]) continue; O.heightmap[i] = mix(O.heightmap[i], q.h, 1 - sm(r0, r1, q.d)); if (water && q.d < q.w) O.landcover[i] = 2; else if (!water && O.landcover[i] !== 2) O.landcover[i] = 0; }
     };
     const hOf = (a, e) => { const [x, z] = toXZ(a, e); return O.heightmap[Math.round(cl(z + mid)) * OG + Math.round(cl(x + mid))]; };
-    // Kehren: fünf Schenkel quer zum Tal, dazwischen Halbkreise
-    const passes = [];
-    for (const s of spurs) if (s.kind === 'pass') {
-        const P = [], D = 10, W = 20, add = (a, e) => P.push([s.a + a, s.e + e]);
-        add(-34, 0); add(-29, 0);
-        for (let k = -2; k <= 2; k++) {
-            const x = k * D, dir = k % 2 ? 1 : -1, from = k === -2 ? -4 : -dir * (W - 5), to = k === 2 ? 4 : dir * (W - 5);
-            if (k === -2) add(x - 4.5, -0.6);
-            for (let i = 0; i <= 5; i++) add(x, from + (to - from) * i / 5);
-            if (k < 2) for (let i = 1; i < 8; i++) { const w = i / 8 * Math.PI; add(x + D / 2 - Math.cos(w) * D / 2, dir * (W - 5 + Math.sin(w) * D / 2)); } else add(x + 4.5, 0.6);
-        }
-        add(29, 0); add(34, 0);
-        const fine = []; let len = 0; for (let i = 1; i < P.length; i++) { const [a0, e0] = P[i - 1], [a1, e1] = P[i], L = Math.hypot(a1 - a0, e1 - e0), n = Math.max(1, Math.ceil(L)); for (let j = 0; j < n; j++) fine.push({ a: a0 + (a1 - a0) * j / n, e: e0 + (e1 - e0) * j / n, s: len + L * j / n }); len += L; }
-        const h0 = hOf(...P[0]), h1 = hOf(...P[P.length - 1]); for (const q of fine) { const t = q.s / len, u = 1 - Math.abs(t * 2 - 1); q.h = mix(h0, h1, t) + PASS * 0.95 * mix(sm(0, 1, u), u, 0.7); }
-        carve(fine, 2.9, 5.6); s.pts = P; passes.push(s);
-    }
     // Wildbach: vom Bergsee am Hang gegenüber hinunter in den Fluss, nirgends bergauf
     let tarn = null;
     if (!fjord) {
@@ -205,11 +198,11 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
             oceanEase: (px, py) => { const [a, e] = ae(px, py); return ease(px, py) * (e > 3 ? 1 - Math.max(inFar(a, e), e < FAR ? inA(a, e) : 0) : 1); } };
     }
     world.valley = {
-        west, H0, half, FAR, INS, fjord, towns: towns.map(t => ({ a: t.a, e: t.e })), road, roadE, floorAt, riverE, riverW, toXZ, toAE, room, spurs, passes, lake: LK && { ...LK, q: lakeQ }, tarn, down, RA, TL,
+        west, H0, half, FAR, INS, fjord, towns: towns.map(t => ({ a: t.a, e: t.e })), road, roadE, floorAt, riverE, riverW, toXZ, toAE, room, spurs, lake: LK && { ...LK, q: lakeQ }, tarn, down, RA,
         /** Hier führt die Talstraße durch den Berg. */
-        tunnel: (a, e) => (Math.abs(a) > RA + 3 || spurs.some(s => s.kind === 'tunnel' && Math.abs(a - s.a) < TL + 0.4)) && Math.abs(e - roadE(a)) < 4,
-        /** Auf einem der Hügel (kein Platz für Abzweigungen). */
-        onHill: (a, e, m = 0) => spurs.some(s => Math.abs(a - s.a) < 34 + m && Math.abs(e - s.e) < 34 + m),
+        tunnel: (a, e) => (Math.abs(a) > RA + 3 || spurs.some(s => Math.abs(a - s.a) < s.tl[a > s.a ? 1 : 0] + 0.4)) && Math.abs(e - roadE(a)) < 4,
+        /** Am Talberg (kein Platz für Abzweigungen). */
+        onHill: (a, e, m = 0) => spurs.some(s => Math.hypot((a - s.a) / (berg.ra * 0.95 + m), (e - 50) / (berg.re * 0.98 + m)) < 1),
         /** Gehört ein Punkt zur Seite des Rivalen? */
         his: (x, z) => { const [a, e] = toAE(x, z); return e > FAR + 10 && e < FAR + INS - 4 && Math.abs(a) < H0 + 20; },
         /** 0 = hier bleibt die Ferne, wie sie war · 1 = Tal oder andere Seite (dort keine aufgesetzten Bergketten) */

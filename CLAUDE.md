@@ -2144,3 +2144,18 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Zieltyp `loipe_km` (`getStats().loipeKm`, 50 Kacheln = 1 km wie bei Pisten): Schwarzwald 2, Alpenvorland 3, Wallis 3 km. Die Runden am Biathlon-Schießstand (`rec.auto`) zählen NICHT. Die Loipe ist ab dem ersten Level frei.
   `levelcheck --terrain` sucht dafür Runden auf dem Startgrund.
 - Prüfen: `__mtCam.cineAt('arrival', 1, 0…1)`, `__mtCam.loipeWhy(a, b)`; echter Ablauf im Software-Zeichner nur mit `noRender(true)` in Echtzeit.
+
+## Ruhiger Talflug, einzelne Talberge, Orte im Stil des Gebiets, der Rivale im Film (26. Dez. 2026)
+- Urteil des Nutzers: Überflug „wackelig, muss nicht so nah sein“, die Hügel mit Kehren im Tal „künstlich“, Orte „repetitiv, entsprechend des Levels anders“, im Ankunftsfilm „zu viel Text“, der Gegner
+  gehört ab Level 2 hinein. Gilt vor den älteren Absätzen zu Passhügeln/Felsriegeln (`spurs` mit `kind`, `passes`, `vl.sp`), `valleyShot`, `arrivalBrief` und dem Aussehen der Orte.
+- **Talflug:** Kamera und Blickpunkt gleiten je auf einer GERADEN, mindestens 58 Einheiten über dem Talboden. Nie wieder an `surfaceAt` je Bild hängen – jede Bodenwelle wackelt im Bild. `cineStep` glättet den Takt (`c.dt`).
+- **Tal** (`valleyLand.js`): keine Hügel mehr zwischen den Orten. Nur `BERG` (schweiz, italien, rockies, anden) stellt EINEN richtigen Berg (36…44 Einheiten hoch) ins Tal, die Straße geht im Tunnel hindurch
+  (`s.tl` = Tunnellänge je Seite); die Orte rücken dafür auseinander. Stand: `vl.berg`; ältere Stände haben eng stehende Orte und bekommen keinen Berg.
+- **Orte** (`TownStyles3D.js`): `TOWN_STYLE` je Level-Id (Wände, Dachneigung und -farbe, Schneeanteil, Fachwerk, Bohlen, Walm), dazu `CHURCH`, `MARKS` (Wahrzeichen, je Ort ein anderes), `WERK` (Glashütte, Brauerei,
+  Fischerei, Sägewerk, Marmorbruch, Sake …), `HOF`, `CENTRE`; `alt` = Bild der Altstadt (Mauer, Palisade, Western, Plaza, Burg, Hafenzeilen). `form` = Grundriss: rund, Straßendorf, Blöcke. Namen der Ortsart je Gebiet:
+  `townLabel` in `constants/rival.js` (Wunsch und Regeln bleiben die fünf `TOWN_KINDS`). Ein neues Level in `TOWN_STYLE`, `TOWN_LABELS`, `RIVAL_STORY` (`intro`, `quip`) und `story.short` eintragen.
+  Dachfarben sieht man nur, weil der Schnee den unteren Dachrand frei lässt; kräftige Rottöne nicht aufhellen (`hell`), sie werden grell.
+- **Film:** `brief.lines[key]` ist eine LISTE kurzer Zeilen (höchstens rund 75 Zeichen), `CineSay` blendet sie nacheinander ein. Neuheiten und Ziele erscheinen einzeln als Kacheln bzw. Liste. Kein Fließtext mehr.
+  Einstellung `rival` (`rivalShot`, nur mit `RIVAL_STORY`): Blick auf seinen Turm, zuletzt spricht er selbst. Der Turm steht jetzt von Anfang an da (nicht erst ab `met`). Übersicht (`AreaBrief`) nennt „Dein Gegner“,
+  `story.plot` nennt ihn ab Kapitel 2.
+- Bäume im Hauptort und an der Haltestelle: der Ort wird nach dem ersten Roden noch zur Zufahrt gedreht (`v.rotation.y`), deshalb danach ein zweites `clearUnder(v)`.

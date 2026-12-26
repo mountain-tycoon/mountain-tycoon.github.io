@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { PX, draw } from './mapDraw';
 import { evaluateObjective, formatObjectiveValue, objectiveLabel } from '../constants/campaign';
-import { TOWN_KINDS } from '../constants/rival';
+import { RIVAL, RIVAL_STORY, TOWN_KINDS } from '../constants/rival';
 
 /**
  * Gebietsübersicht: Karte mit Ort, Dörfern im Tal und Einfahrten, daneben der Auftrag, die Ziele und die ersten Schritte.
@@ -21,6 +21,7 @@ padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area
 .mt-area h3{font-size:10.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#9fb0c4;margin:0 0 8px}
 .mt-area section{margin-bottom:18px}
 .mt-area p{margin:0;font-size:14px;line-height:1.5}
+.mt-area-riv{display:flex;gap:12px;align-items:center}.mt-area-riv img{flex:none;border-radius:11px;object-fit:cover}
 .mt-area-goal{display:flex;gap:10px;align-items:baseline;font-size:13.5px;line-height:1.4;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)}
 .mt-area-goal span:nth-child(2){flex:1}
 .mt-area-goal b{font-weight:600;color:#9fb0c4;white-space:nowrap;font-size:12.5px}
@@ -47,11 +48,11 @@ export default function AreaBrief({ level, map, first, stats, money, fmt, who, o
     }, [onClose]);
     const go = (p) => onPick(p[0] * map.span - map.half, p[1] * map.span - map.half);
     const tap = (e) => { const r = e.currentTarget.getBoundingClientRect(); go([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]); };
-    const st = level?.story, objs = level?.objectives || [], base = level?.terrain?.baseAltitude;
+    const riv = RIVAL_STORY[level?.id], st = level?.story, objs = level?.objectives || [], base = level?.terrain?.baseAltitude;
     // „deine" Orte zuerst, dann die im Tal; ein Name steht nur einmal da
     const own = map.villages.map((v) => ({ ...v, sub: v.main ? 'Dein Ort: hier fängt alles an' : 'Liegt in deinem Gebiet' }));
     const valley = (map.towns || []).filter((t) => !own.some((v) => v.name === t.name))
-        .map((t) => { const k = TOWN_KINDS[t.kind]; return { ...t, sub: k ? `${k.label} im Tal · wünscht sich: ${k.wish}` : 'Im Tal' }; });
+        .map((t) => { const k = TOWN_KINDS[t.kind]; return { ...t, sub: k ? `${t.label || k.label} im Tal · wünscht sich: ${k.wish}` : 'Im Tal' }; });
     return (
         <div className="mt-area" role="dialog" aria-label="Gebietsübersicht">
             <style>{CSS}</style>
@@ -70,6 +71,15 @@ export default function AreaBrief({ level, map, first, stats, money, fmt, who, o
                             <h3>{who?.name ? `Auftrag von ${who.name}` : 'Auftrag'}</h3>
                             <p>{st ? st.brief : 'Hier gibt es keine Vorgaben. Bau, was dir gefällt.'}</p>
                         </section>
+                        {riv && (
+                            <section>
+                                <h3>Dein Gegner</h3>
+                                <div className="mt-area-riv">
+                                    <img src={`${import.meta.env.BASE_URL || '/'}icons/rival_smug.png`} alt="" width="52" height="52" draggable={false} />
+                                    <p><b>{RIVAL.name}, {RIVAL.firm}.</b> Baut gegenüber „{riv.resort}“, wirbt um die Orte im Tal und will deine Gäste. Halte die Orte auf deiner Seite.</p>
+                                </div>
+                            </section>
+                        )}
                         {first && <section><h3>So fängst du an</h3><p>{STEPS}</p></section>}
                         {objs.length > 0 && (
                             <section>

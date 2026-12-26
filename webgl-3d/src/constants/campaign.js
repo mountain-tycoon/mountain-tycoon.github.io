@@ -239,6 +239,7 @@ export const CAMPAIGN_LEVELS = [
         story: {
             chapter: 1, title: 'Der Hang vom Großonkel',
             plot: 'Dein Großonkel hat dir seinen stillgelegten Hang vermacht – und einen Zettel: „Einmal die Winterspiele ausrichten.“ Der Skiclub im Ort sucht dringend einen Heimathang.',
+            short: ['Dein Großonkel hat dir diesen Hang vermacht.', 'Dazu einen Zettel: „Einmal die Winterspiele ausrichten.“'],
             brief: 'Bring den Hang wieder zum Laufen: zwei Bahnen, Pisten, eine Kasse und eine Langlaufloipe, für die der Schwarzwald bekannt ist. Und fahr deine erste Abfahrt selbst. Wenn hier Betrieb ist, meldet sich der Verband.',
             outro: 'Der Skiclub hat wieder einen Heimathang. Der Verband hat es gehört – im Alpenvorland wartet dein erster Wettkampf.'
         },
@@ -291,7 +292,8 @@ export const CAMPAIGN_LEVELS = [
         index: 1,
         story: {
             chapter: 2, title: 'Die erste Startnummer',
-            plot: 'Der Verband gibt dir eine Chance: eine Vereinsmeisterschaft im Biathlon. Klein, aber es ist dein erster Termin im Kalender.',
+            plot: 'Der Verband gibt dir eine Chance: eine Vereinsmeisterschaft im Biathlon. Klein, aber es ist dein erster Termin im Kalender. Gegenüber hat ein gewisser Falk Protzmann den Nachbarberg gekauft. Er will deine Gäste.',
+            short: ['Hier bekommst du deinen ersten Termin im Kalender:', 'eine Vereinsmeisterschaft im Biathlon.'],
             brief: 'Bau Bahn, Piste und Kasse, dazu eine eigene Loipe zum Üben und den Biathlon-Schießstand – dessen Rundkurs entsteht von selbst und zählt extra. Am Wettkampftag trittst du selbst an: laufen, schießen, Strafrunden.',
             outro: 'Dein erster Wettkampf ist gelaufen, und du standest selbst am Start. Im Wallis wird die Bühne größer.'
         },
@@ -348,8 +350,9 @@ export const CAMPAIGN_LEVELS = [
         index: 2,
         story: {
             chapter: 3, title: 'Stangenwald',
-            plot: 'Im Wallis schaut der Bezirk zu. Zwischen Viertausendern sollst du zeigen, dass du mehr kannst als ein Vereinsfest.',
-            brief: 'Bau ein Gebiet mit roten und schwarzen Pisten steck einen Slalomhang auf extrabreiter Piste und leg eine Höhenloipe an. Richte zwei Wettkämpfe aus und fahr mindestens einen selbst mit.',
+            plot: 'Im Wallis schaut der Bezirk zu. Zwischen Viertausendern sollst du zeigen, dass du mehr kannst als ein Vereinsfest. Falk Protzmann ist auch schon da und baut auf der anderen Talseite.',
+            short: ['Hier schaut der Bezirk zu.', 'Zeig zwischen den Viertausendern, was du kannst.'],
+            brief: 'Bau ein Gebiet mit roten und schwarzen Pisten, steck einen Slalomhang auf extrabreiter Piste und leg eine Höhenloipe an. Richte zwei Wettkämpfe aus und fahr mindestens einen selbst mit.',
             outro: 'Zwei Wettkämpfe, und die Zeitung schreibt deinen Namen richtig. Savoyen ruft – dort geht es um den Landestitel.'
         },
         name: 'Walliser Alpen',
@@ -408,7 +411,8 @@ export const CAMPAIGN_LEVELS = [
         index: 3,
         story: {
             chapter: 4, title: 'Zwischen den Toren',
-            plot: 'Savoyen ist riesig, und die Konkurrenz im Nachbartal hat Geld. Der Verband will sehen, wer die Landesmeisterschaft stemmt.',
+            plot: 'Savoyen ist riesig, und dein Rivale Falk Protzmann gegenüber hat teure Freunde. Der Verband will sehen, wer die Landesmeisterschaft stemmt.',
+            short: ['Savoyen ist riesig.', 'Der Verband sucht jemanden für die Landesmeisterschaft.'],
             brief: 'Bau groß: Riesenslalom-Strecke, Schanze oder Halfpipe, dazu Betten und Tribünen. Richte Wettkämpfe bis zum Bezirkscup aus und tritt bei zweien selbst an.',
             outro: 'Savoyen hat geliefert. In Tirol wartet die Landesmeisterschaft – und ein Publikum, das jede Kurve kennt.'
         },
@@ -468,7 +472,8 @@ export const CAMPAIGN_LEVELS = [
         index: 1,
         story: {
             chapter: 5, title: 'Heimspiel in Tirol',
-            plot: 'Tirol kennt jeden Schwung. Wer hier eine Landesmeisterschaft ausrichtet, ist im Verband kein Unbekannter mehr.',
+            plot: 'Tirol kennt jeden Schwung. Wer hier eine Landesmeisterschaft ausrichtet, ist im Verband kein Unbekannter mehr. Leider auch Falk Protzmann nicht, der gegenüber wieder baut.',
+            short: ['Tirol kennt jeden Schwung.', 'Wer hier besteht, ist im Verband kein Unbekannter mehr.'],
             brief: 'Bring Gäste, Einkehr und Stimmung zusammen und arbeite dich bis zur Landesmeisterschaft hoch. Zwei Wettkämpfe bestreitest du selbst.',
             outro: 'Landesmeisterschaft in Tirol – abgehakt. In den Dolomiten schaut zum ersten Mal Europa zu.'
         },
@@ -528,7 +533,8 @@ export const CAMPAIGN_LEVELS = [
         index: 4,
         story: {
             chapter: 6, title: 'Europa schaut zu',
-            plot: 'Unter den bleichen Türmen der Dolomiten vergibt der Verband den ersten Europacup. Die Abfahrt hier hat Kanten, über die man spricht.',
+            plot: 'Unter den bleichen Türmen der Dolomiten vergibt der Verband den ersten Europacup. Die Abfahrt hier hat Kanten, über die man spricht. Falk Protzmann will ihn auf seine Talseite holen.',
+            short: ['Hier vergibt der Verband den ersten Europacup.', 'Die Abfahrt hat Kanten, über die man spricht.'],
             brief: 'Bau die Abfahrtsstrecke und die Tribünen dazu, hol dir selbst eine Medaille auf einer Rennstrecke und richte einen Europacup aus. Zwei Starts gehen auf dein Konto.',
             outro: 'Der Europacup war ein Fest. Der Verband schickt dich in den Norden – dort entscheidet sich, ob du Weltcup kannst.'
         },
@@ -585,7 +591,8 @@ export const CAMPAIGN_LEVELS = [
         index: 5,
         story: {
             chapter: 7, title: 'Nordlichter',
-            plot: 'Norwegen ist das Land der Loipen. Hier zählt nicht das Spektakel, sondern ob Strecke, Schießstand und Schanze auf den Punkt bereit sind.',
+            plot: 'Norwegen ist das Land der Loipen. Hier zählt nicht das Spektakel, sondern ob Strecke, Schießstand und Schanze auf den Punkt bereit sind. Protzmann baut gegenüber trotzdem goldene Türme.',
+            short: ['Norwegen ist das Land der Loipen.', 'Strecke, Schießstand und Schanze müssen auf den Punkt bereit sein.'],
             brief: 'Bau am Fjord ein ruhiges, gutes Gebiet mit Loipe, Schießstand und Schanze. Halte den Europacup und lauf und spring selbst mit.',
             outro: 'Der Norden nickt anerkennend – das ist dort viel. Jetzt geht es über den Atlantik: Weltcup in den Rocky Mountains.'
         },
@@ -645,7 +652,8 @@ export const CAMPAIGN_LEVELS = [
         index: 6,
         story: {
             chapter: 8, title: 'Weltcup-Zirkus',
-            plot: 'Der Weltcup kommt in die Rockies – mit Fernsehen, Sponsoren und einem Tross, der Betten braucht. Viele Betten.',
+            plot: 'Der Weltcup kommt in die Rockies – mit Fernsehen, Sponsoren und einem Tross, der Betten braucht. Viele Betten. Und mit Falk Protzmann, der auf der anderen Talseite wartet.',
+            short: ['Der Weltcup kommt in die Rockies.', 'Mit Fernsehen, Sponsoren und einem Tross, der Betten braucht.'],
             brief: 'Bau steil und groß, mit Hotels und Tribünen für Zehntausende. Richte einen Weltcup aus und geh bei drei Wettkämpfen selbst an den Start.',
             outro: 'Ein Weltcup in den Rockies, und du mittendrin. In Kanada will der Verband sehen, ob das kein Zufall war.'
         },
@@ -701,7 +709,8 @@ export const CAMPAIGN_LEVELS = [
         index: 7,
         story: {
             chapter: 9, title: 'Die Generalprobe',
-            plot: 'Kanada ist die Generalprobe. Der Verband prüft jedes Detail: Anreise, Betten, Pisten, Ablauf. Wer hier patzt, ist raus aus dem Rennen um die Spiele.',
+            plot: 'Kanada ist die Generalprobe. Der Verband prüft jedes Detail: Anreise, Betten, Pisten, Ablauf. Wer hier patzt, ist raus aus dem Rennen um die Spiele. Und Protzmann hat dem Verband eine Mappe über dich geschickt.',
+            short: ['Kanada ist deine Generalprobe.', 'Der Verband prüft Anreise, Betten, Pisten und Ablauf.'],
             brief: 'Bau ein Gebiet, das auch im Alltag Gewinn macht, und bestätige den Weltcup. Drei Starts und eine Silbermedaille auf der Rennstrecke gehören dazu.',
             outro: 'Generalprobe bestanden. Der Verband gibt dir die Weltmeisterschaft – in den Anden, am Ende der Welt.'
         },
@@ -761,7 +770,8 @@ export const CAMPAIGN_LEVELS = [
         index: 8,
         story: {
             chapter: 10, title: 'Am Ende der Welt',
-            plot: 'Eine Weltmeisterschaft in den Anden: dünne Luft, weite Wege, riesige Hänge. Es ist die letzte Prüfung vor der Vergabe der Winterspiele.',
+            plot: 'Eine Weltmeisterschaft in den Anden: dünne Luft, weite Wege, riesige Hänge. Es ist die letzte Prüfung vor der Vergabe der Winterspiele. Für Protzmann drüben ist es die letzte Kreditlinie.',
+            short: ['Dünne Luft, weite Wege, riesige Hänge.', 'Die Weltmeisterschaft ist die letzte Prüfung vor den Winterspielen.'],
             brief: 'Bau das größte Gebiet deiner Laufbahn und richte die Weltmeisterschaft aus. Bei drei Wettkämpfen stehst du selbst im Starthaus.',
             outro: 'Weltmeisterschaft in den Anden – die Kommission hat entschieden. Die Winterspiele gehen nach Hokkaidō. Zu dir.'
         },
@@ -820,7 +830,8 @@ export const CAMPAIGN_LEVELS = [
         index: 9,
         story: {
             chapter: 11, title: 'Die Winterspiele',
-            plot: 'Hokkaidō, der leichteste Schnee der Welt – und der Zettel deines Großonkels in der Jackentasche. Die Winterspiele kommen zu dir.',
+            plot: 'Hokkaidō, der leichteste Schnee der Welt – und der Zettel deines Großonkels in der Jackentasche. Die Winterspiele kommen zu dir. Falk Protzmann auch.',
+            short: ['Hokkaidō, der leichteste Schnee der Welt.', 'Die Winterspiele kommen zu dir.'],
             brief: 'Bau alles, was du gelernt hast: alle Strecken, tausend Betten, Tribünen für Vierzigtausend. Richte die Winterspiele aus und tritt viermal selbst an.',
             outro: 'Die Flamme ist erloschen, das Tal ist still. Einmal die Winterspiele ausrichten – erledigt. Dein Großonkel hätte gegrinst.'
         },

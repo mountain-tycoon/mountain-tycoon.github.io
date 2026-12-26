@@ -77,7 +77,7 @@ export function createValley({ E, env, onAll }) {
         balance: () => (T.length ? 2 * flow() - 1 : 0), flow, go: (i) => (T[i] ? go(T[i]) : 0.5),
         /** Der Ort, um den er sich als Nächstes bemüht: am liebsten einer, der noch schwankt oder nur knapp bei dir ist. */
         target(rnd) { const c = T.filter(t => t.side !== -1); if (!c.length) return null; return c.map(t => [t, Math.abs(t.v - 10) + t.dHis * 0.08 + rnd() * 30]).sort((a, b) => a[1] - b[1])[0][0]; },
-        view: () => T.map((t, i) => ({ i, name: t.name, big: t.big, kind: t.kind || '', x: t.x, z: t.z, go: Math.round(go(t) * 100), fit: fit(t) > 0.62 ? 2 : fit(t) > 0.38 ? 1 : 0, v: Math.round(t.v), side: t.side, bus: !!t.bus, card: !!t.card, own: t.own || 0, fest: Math.ceil(t.fest) })),
+        view: () => T.map((t, i) => ({ i, name: t.name, big: t.big, kind: t.kind || '', label: t.label || '', x: t.x, z: t.z, go: Math.round(go(t) * 100), fit: fit(t) > 0.62 ? 2 : fit(t) > 0.38 ? 1 : 0, v: Math.round(t.v), side: t.side, bus: !!t.bus, card: !!t.card, own: t.own || 0, fest: Math.ceil(t.fest) })),
         costs: () => ({ bus: cost.bus(), fest: cost.fest(), run: cost.run(), tax: E(1500) }),
         save: () => T.map(t => ({ name: t.name, v: Math.round(t.v * 10) / 10, side: t.side, bus: t.bus, card: t.card, fest: Math.round(t.fest * 10) / 10 }))
     };

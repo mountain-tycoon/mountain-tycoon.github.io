@@ -1,5 +1,5 @@
 import { RivalCard, DuelHud } from '../components/RivalPanel.jsx';
-import { RIVAL, TOWN_KINDS } from '../constants/rival.js';
+import { RIVAL, RIVAL_STORY, TOWN_KINDS } from '../constants/rival.js';
 import { skiSoundWanted } from './SkiSound.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { shapeValley } from '../engine/valleyLand.js';
@@ -1081,11 +1081,16 @@ const CINE_CSS = `
 .mt-cine-h{font-size:clamp(16px,2.4vw,28px);font-weight:300;letter-spacing:0.16em}
 .mt-cine-s{margin-top:8px;font-size:11px;font-weight:700;letter-spacing:0.3em;text-transform:uppercase;color:#c8d2de}
 @keyframes mt-cine-say{0%{opacity:0;transform:translateY(10px)}8%{opacity:1;transform:none}92%{opacity:1}100%{opacity:0}}
-.mt-cine-say{position:absolute;left:50%;bottom:14vh;width:min(720px,calc(100vw - 28px));margin-left:calc(min(720px,calc(100vw - 28px)) / -2);box-sizing:border-box;display:flex;align-items:center;gap:14px;
+.mt-cine-say{position:absolute;left:50%;bottom:14vh;width:min(600px,calc(100vw - 28px));margin-left:calc(min(600px,calc(100vw - 28px)) / -2);box-sizing:border-box;display:flex;align-items:center;gap:14px;
  padding:12px 16px 12px 12px;border-radius:20px;background:rgba(8,12,20,0.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);text-align:left;animation:mt-cine-say var(--secs) ease both}
 .mt-cine-say img{flex:none;width:clamp(64px,11vw,96px);height:clamp(64px,11vw,96px);border-radius:50%;object-fit:cover;background:rgba(255,255,255,0.12);box-shadow:0 0 0 2px #f7c81e}
 .mt-cine-who{font-size:10px;font-weight:800;letter-spacing:0.2em;text-transform:uppercase;color:#f7c81e;margin-bottom:5px}
-.mt-cine-line{font-size:clamp(13px,1.6vw,16px);line-height:1.45}
+.mt-cine-line{font-size:clamp(16px,1.9vw,21px);line-height:1.35;animation:mt-cine-line .45s ease both}
+@keyframes mt-cine-line{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.mt-cine-goals{position:absolute;left:50%;top:14vh;width:min(440px,calc(100vw - 40px));transform:translateX(-50%);display:grid;gap:8px}
+@media (max-height:560px){.mt-cine-goals{width:min(680px,calc(100vw - 40px));grid-template-columns:1fr 1fr;top:12vh}.mt-cine-goals .mt-cine-newh{grid-column:1/-1}}
+.mt-cine-goal{display:flex;align-items:center;gap:11px;padding:10px 14px;border-radius:12px;background:rgba(8,12,20,0.78);font-size:clamp(14px,1.6vw,16px);font-weight:600;opacity:0;animation:mt-cine-tile .5s ease forwards}
+.mt-cine-goal i{flex:none;width:22px;height:22px;border-radius:11px;background:#f7c81e;color:#10141b;font-style:normal;font-size:12px;font-weight:800;line-height:22px;text-align:center}
 @keyframes mt-cine-tile{from{opacity:0;transform:translateY(14px) scale(0.92)}to{opacity:1;transform:none}}
 .mt-cine-new{position:absolute;left:0;right:0;top:15vh;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:0 14px;animation:mt-cine-say var(--secs) ease both}
 .mt-cine-tile{position:relative;width:clamp(86px,12vw,118px);padding:10px 8px 9px;border-radius:16px;background:rgba(8,12,20,0.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;animation:mt-cine-tile 0.6s ease forwards}
@@ -1103,8 +1108,7 @@ const CINE_CSS = `
 const HELLO = { mittelgebirge: 'Grüß dich', vorland: 'Servus', schweiz: 'Grüezi', frankreich: 'Salut', alpen: 'Servus', italien: 'Ciao', norwegen: 'Hei', rockies: 'Howdy',
     kanada: 'Hey', anden: 'Hola', japan: 'Konnichiwa' };
 /**
- * Was die Betriebsleitung bei der Ankunft sagt – je Einstellung ein Absatz: Begrüßung mit Fakten zum Gebiet (Gipfel und
- * Höhen aus der Szene, Text des Levels), dann Gelände, zuletzt die Aufgaben. `map` = api.getMap().
+ * Was die Betriebsleitung bei der Ankunft sagt: Begrüßung, Tal, ab dem zweiten Gebiet der Rivale, Neuheiten, Auftrag. `map` = api.getMap().
  */
 // Gebiete, in denen nichts Neues freigeschaltet wird: Werkzeuge, die für die Aufgaben dort zählen (Schlüssel aus dem Baumenü)
 const FOCUS = {
@@ -1116,21 +1120,8 @@ const FOCUS = {
     japan: ['hotel_mega', 'hospital', 'halfpipe', 'therme']
 };
 const arrivalBrief = (level, map) => {
-    const who = radioPerson(level, 'boss'), pk = map?.peaks?.[0], vil = map?.villages?.find(v => v.main) || map?.villages?.[0];
-    const base = level?.terrain?.baseAltitude, objs = level?.objectives || [];
-    const first = objs.slice(0, 4).map(objectiveLabel);
-    const N = map ? map.lc.length : 0; let ice = 0, wood = 0;
-    for (let i = 0; i < N; i++) { const c = map.lc[i]; if (c === 8) ice++; else if (c === 1 || c === 5 || c === 6) wood++; }
-    const land = [];
-    if (pk && base) land.push(`Vom Ort bis zum Gipfel sind es rund ${Math.round((pk.alt - base) / 50) * 50} Höhenmeter.`);
-    if (N && ice / N > 0.04) land.push('Oben liegt ein Gletscher – dort hält der Schnee die ganze Saison.');
-    if (N && wood / N > 0.3) land.push('Viel Wald: für Pisten und Bodenlifte wird gerodet.');
-    else if (N && wood / N < 0.1) land.push('Kaum Wald, viel freies Gelände für breite Pisten.');
-    if (map?.villages?.length > 1) land.push(`${map.villages.length} Orte liegen im Gebiet – jeder braucht seine Kasse.`);
-    // Talflug: welche Orte unten liegen und was sie sich wünschen (die Namen stehen dazu als Schilder im Bild)
-    const tw = (map?.towns || []).map(t => t.name), nE = map?.entries?.length || 0;
+    const who = radioPerson(level, 'boss'), objs = level?.objectives || [], tw = map?.towns?.length || 0, riv = RIVAL_STORY[level?.id];
     const zahl = (n) => ['null', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs'][n] || n;
-    const valley = tw.length ? `Das ist unser Tal mit ${zahl(tw.length)} Orten. Von hier kommen deine Gäste, und jeder Ort wünscht sich etwas anderes.${level?.index ? ' Gegenüber steht der nächste Skiberg.' : ''}${nE ? ` ${nE === 1 ? 'Zwei' : zahl(nE + 1).replace(/^./, c => c.toUpperCase())} Straßen führen zu dir hinauf.` : ''}` : '';
     // Was in diesem Gebiet zum ersten Mal gebaut werden kann (je Gruppe nur ein Eintrag), mit Bild aus dem Baumenü
     const fresh = [], seen = new Set();
     if (Number.isInteger(level?.index) && level.index > 0 && !level.isSandbox) for (const cat of CATEGORIES) for (const it of (cat.items || [])) {
@@ -1145,20 +1136,16 @@ const arrivalBrief = (level, map) => {
         const nm = it.group || it.name; if (!nm || seen.has(nm)) continue;
         seen.add(nm); fresh.push({ key: it.key, name: nm, icon: it.icon });
     }
-    const names = fresh.slice(0, 5).map(f => f.name);
-    const hello = `${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung. Willkommen in ${level?.name || 'unserem Gebiet'}${level?.country ? ', ' + level.country : ''}.`
-        + (level?.story ? ` ${level.story.plot}` : level?.tagline ? ` ${level.tagline}` : '');
-    const facts = (pk ? `Höchster Punkt ist ${pk.name === 'Dom' ? 'der Dom' : pk.name.startsWith('Gipfel') ? 'der Hauptgipfel' : pk.name} mit ${pk.alt.toLocaleString('de-DE')} m` + (vil && base ? `, ${vil.name} liegt auf ${base.toLocaleString('de-DE')} m. ` : '. ') : '')
-        + (level?.description ? level.description.split('. ')[0].replace(/\.$/, '') + '. ' : '') + (fresh.length ? land[0] || '' : '');
-    const news = isNew
-        ? `So kann es hier bald aussehen. Neu in diesem Gebiet: ${names.join(', ')}${fresh.length > names.length ? ` und ${fresh.length - names.length} weitere` : ''}. Du findest alles im Baumenü.`
-        : fresh.length ? `So kann es hier bald aussehen. Darauf kommt es hier an: ${names.join(', ')}. ${land.slice(1, 3).join(' ')}`.trim()
-        : land.slice(0, 3).join(' ') || 'Schau dir das Gelände in Ruhe an, bevor du baust.';
-    const tasks = level?.story ? `Dein Auftrag: ${level.story.brief} Alle Ziele stehen oben rechts${objs.some(o => o.type === 'comp_join') ? ' – der Verband meldet sich per Funk, sobald Bahn und Piste laufen.' : '.'}`
-        : objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
-        : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.';
-    // Schlüssel wie `key` an den Einstellungen der Szene `arrival`
-    return { who, fresh: fresh.slice(0, 6), head: isNew ? 'Neu in diesem Gebiet' : 'Darauf kommt es hier an', lines: { hello: hello + ' ' + facts, valley, news, tasks } };
+    // Je Einstellung ein paar KURZE Zeilen, die nacheinander erscheinen (Dez. 2026: der lange Absatz war nicht zu schaffen) –
+    // höchstens rund 75 Zeichen je Zeile. Schlüssel wie `key` an den Einstellungen der Szene `arrival`.
+    const lines = {
+        hello: [`${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung.`, ...(level?.story?.short || [`Willkommen in ${level?.name || 'unserem Gebiet'}.`])],
+        valley: tw ? [`Das ist unser Tal mit ${zahl(tw)} Orten.`, 'Von hier kommen deine Gäste.', 'Jeder Ort wünscht sich etwas anderes.', 'Erfüll die Wünsche, dann fahren die Leute zu dir.'] : [],
+        rival: riv ? [...riv.intro, { rival: true, t: riv.quip }] : [],
+        news: isNew ? ['So kann es hier bald aussehen.', 'Das alles kannst du hier neu bauen.'] : ['So kann es hier bald aussehen.', ...(fresh.length ? ['Darauf kommt es hier an.'] : [])],
+        tasks: objs.length ? ['Und das ist dein Auftrag.', 'Fang mit einer Bahn, einer Piste und einer Kasse an.'] : ['Hier gibt es keine Vorgaben.', 'Fang mit einer Bahn, einer Piste und einer Kasse an.']
+    };
+    return { who, foe: radioPerson(level, 'rival'), fresh: fresh.slice(0, 5), goals: objs.slice(0, 5).map(objectiveLabel), more: Math.max(0, objs.length - 5), head: isNew ? 'Neu in diesem Gebiet' : 'Darauf kommt es hier an', lines };
 };
 /** Ortsschilder im Talflug: Name, Art und Wunsch; die Lage kommt je Bild aus der Szene. */
 function CineMarks({ marks }) {
@@ -1168,7 +1155,8 @@ function CineMarks({ marks }) {
         let id = 0;
         const step = () => {
             const el = box.current, m = marks();
-            if (el && m) { const W = el.clientWidth, H = el.clientHeight; m.forEach((q, i) => { const c = el.children[i]; if (!c) return; c.style.opacity = q.k; const w = c.offsetWidth / 2 + 8; c.style.transform = `translate(${Math.max(w, Math.min(W - w, q.x * W))}px,${Math.max(H * 0.11 + 66, q.y * H)}px) translate(-50%,-100%)`; }); }
+            if (el && m) { const W = el.clientWidth, H = el.clientHeight; m.forEach((q, i) => { const c = el.children[i]; if (!c) return; c.style.opacity = q.k * Math.max(0, Math.min(1, (0.64 - q.y) / 0.06));      // hinter der Sprecherkarte aus
+                const w = c.offsetWidth / 2 + 8; c.style.transform = `translate(${Math.max(w, Math.min(W - w, q.x * W))}px,${Math.max(H * 0.11 + 66, q.y * H)}px) translate(-50%,-100%)`; }); }
             id = requestAnimationFrame(step);
         };
         step();
@@ -1176,12 +1164,31 @@ function CineMarks({ marks }) {
     }, [marks]);
     return (
         <div ref={box} className="mt-cine-marks">
-            {towns.map((t) => <div key={t.i} className="mt-cine-mark"><b>{t.name}</b><small>{TOWN_KINDS[t.kind]?.label}</small><small>Wunsch: {TOWN_KINDS[t.kind]?.wish}</small></div>)}
+            {towns.map((t) => <div key={t.i} className="mt-cine-mark"><b>{t.name}</b><small>{t.label || TOWN_KINDS[t.kind]?.label}</small><small>Wunsch: {TOWN_KINDS[t.kind]?.wish}</small></div>)}
+        </div>
+    );
+}
+/** Sprecherkarte: die Zeilen einer Einstellung nacheinander, jede so lange, wie sie zum Lesen braucht. */
+function CineSay({ lines, secs, who, foe }) {
+    const [i, setI] = useState(0);
+    useEffect(() => {
+        const w = lines.map((l) => 24 + (l.t || l).length), sum = w.reduce((a, b) => a + b, 0), total = (secs - 0.6) * 1000; let at = 300;
+        const ids = w.slice(0, -1).map((q, k) => { at += q / sum * total; return setTimeout(() => setI(k + 1), at); });
+        return () => ids.forEach(clearTimeout);
+    }, [lines, secs]);
+    const l = lines[i], p = l.rival ? foe : who;
+    return (
+        <div className="mt-cine-say" style={{ '--secs': secs + 's' }}>
+            <img key={p.icon} src={`${import.meta.env.BASE_URL || '/'}icons/${p.icon}.png`} alt="" draggable={false} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+            <div style={{ minWidth: 0 }}>
+                <div className="mt-cine-who">{p.name} · {p.role}</div>
+                <div key={i} className="mt-cine-line">{l.rival ? `„${l.t}“` : l}</div>
+            </div>
         </div>
     );
 }
 function CineOverlay({ cine, onSkip, brief, marks }) {
-    const say = brief ? (brief.lines[cine.key] || null) : null;
+    const say = brief && brief.lines[cine.key]?.length ? brief.lines[cine.key] : null;
     useEffect(() => {
         const key = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') onSkip(); };
         window.addEventListener('keydown', key);
@@ -1198,7 +1205,7 @@ function CineOverlay({ cine, onSkip, brief, marks }) {
                 <div key="new" className="mt-cine-new" style={{ '--secs': cine.secs + 's' }}>
                     <div className="mt-cine-newh">{brief.head}</div>
                     {brief.fresh.map((f, k) => (
-                        <div key={f.key} className="mt-cine-tile" style={{ animationDelay: (0.5 + k * 0.35) + 's' }}>
+                        <div key={f.key} className="mt-cine-tile" style={{ animationDelay: (0.8 + k * 1.1) + 's' }}>
                             <span>{f.icon}</span>
                             <img src={`${import.meta.env.BASE_URL || '/'}icons/${f.key}.png`} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.previousSibling.style.display = 'block'; }} />
                             <b>{f.name}</b>
@@ -1206,14 +1213,15 @@ function CineOverlay({ cine, onSkip, brief, marks }) {
                     ))}
                 </div>
             )}
-            {say ? (
-                <div key={'s' + cine.i} className="mt-cine-say" style={{ '--secs': cine.secs + 's' }}>
-                    <img src={`${import.meta.env.BASE_URL || '/'}icons/${brief.who.icon}.png`} alt="" draggable={false} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-                    <div style={{ minWidth: 0 }}>
-                        <div className="mt-cine-who">{brief.who.name} · {brief.who.role}</div>
-                        <div className="mt-cine-line">{say}</div>
-                    </div>
+            {say && cine.key === 'tasks' && brief.goals.length > 0 && (
+                <div key="goals" className="mt-cine-goals" style={{ '--secs': cine.secs + 's' }}>
+                    <div className="mt-cine-newh">Dein Auftrag</div>
+                    {brief.goals.map((g, k) => <div key={k} className="mt-cine-goal" style={{ animationDelay: (1 + k * 1.5) + 's' }}><i>{k + 1}</i>{g}</div>)}
+                    {brief.more > 0 && <div className="mt-cine-goal" style={{ animationDelay: (1 + brief.goals.length * 1.5) + 's' }}><i>+</i>{brief.more} {brief.more === 1 ? 'weiteres Ziel' : 'weitere Ziele'}</div>}
                 </div>
+            )}
+            {say ? (
+                <CineSay key={'s' + cine.i} lines={say} secs={cine.secs} who={brief.who} foe={brief.foe} />
             ) : cine.text && (
                 <div key={'t' + cine.i} className="mt-cine-txt" style={{ '--secs': cine.secs + 's' }}>
                     <div className="mt-cine-h">{cine.text}</div>

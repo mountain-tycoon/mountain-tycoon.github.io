@@ -1,6 +1,6 @@
 // Die umkämpften Ortschaften im Umland zwischen deinem Gebiet und dem des Rivalen (Regeln: engine/valley.js, Straßen und
 // Verkehr: RoadNet3D.js). Fünf Charaktere (`TOWN_KINDS`): Kurort, Bergwerksort, Altstadt, Bauerndorf, Studentenstadt – jeder aus
-// eigenen Bauten rund um den Platz, an dem die Straßen zusammenlaufen. Darüber ein Fesselballon in der Farbe dessen, zu dem
+// eigenen Bauten im Stil des Gebiets (`TownStyles3D.js`) rund um den Platz, an dem die Straßen zusammenlaufen. Darüber ein Fesselballon in der Farbe dessen, zu dem
 // der Ort hält (blau = du, gold = er, weiß = offen), mit Namensschild und Zeiger.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -8,6 +8,7 @@ import { buildChalet } from './Houses3D.js';
 import { attachFx } from './Puffs3D.js';
 import { makeFolk, folkTime } from './TownFolk3D.js';
 import { dayGlow } from './ValleyParts3D.js';
+import { TOWN_STYLE, CHURCH, MARKS, WERK, HOF, CENTRE, westHouse, castle } from './TownStyles3D.js';
 
 const ME = 0x55b4f0, HIS = 0xffc238, OPEN = 0xf1f3f6;
 const sideCol = (s) => (s > 0 ? ME : s < 0 ? HIS : OPEN);
@@ -27,7 +28,7 @@ const makeLabel = () => {
 const paint = (g, hex) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(hex); for (let i = 0; i < n; i++) k.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 
 /** Baukasten eines Orts: Teile in Ortskoordinaten sammeln (`at` setzt den Bezugsrahmen), am Ende drei Netze. */
-function townKit(rnd) {
+function townKit(rnd, S) {
     const bins = { solid: [], lit: [], pane: [] }; let F = new THREE.Matrix4();
     const put = (bin, g, c = 0xffffff) => { const q = paint(g, c); q.computeVertexNormals(); q.applyMatrix4(F); bins[bin].push(q); };
     const at = (x, y, z, yaw, fn) => { const o = F; F = o.clone().multiply(new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z)); fn(); F = o; };
@@ -38,32 +39,44 @@ function townKit(rnd) {
     const gable = (c, wall, w, d, y, h, o = 0.28) => {
         const W = w / 2, D = d / 2, tri = (l, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.flat(), 3)); put('solid', g, col); }, k = h / W;
         for (const s of [-1, 1]) tri(s > 0 ? [[-W, y, D], [W, y, D], [0, y + h, D]] : [[W, y, -D], [-W, y, -D], [0, y + h, -D]], wall);
-        for (const s of [-1, 1]) for (const [t, col, e] of [[0.02, c, o], [0.14, 0xf2f5fa, o - 0.07]]) { const a = [s * (W + e), y - e * k + t, D + e], b = [s * (W + e), y - e * k + t, -D - e], f = [0, y + h + t, D + e], g = [0, y + h + t, -D - e]; tri(s > 0 ? [a, b, g, a, g, f] : [b, a, f, b, f, g], col); const q = [s * (W + e), y - e * k + t - 0.12, D + e], r = [s * (W + e), y - e * k + t - 0.12, -D - e]; tri(s > 0 ? [q, r, b, q, b, a] : [r, q, a, r, a, b], col); }
+        for (const s of [-1, 1]) for (const [t, col, e0] of [[0.02, c, o], [0.1, 0xf2f5fa, o - 0.07]]) { const e = col === 0xf2f5fa ? e0 - (W + e0) * (1 - S.snow) : e0;      // unten schaut das Dach heraus
+                 const a = [s * (W + e), y - e * k + t, D + e0], b = [s * (W + e), y - e * k + t, -D - e0], f = [0, y + h + t, D + e0], g = [0, y + h + t, -D - e0]; tri(s > 0 ? [a, b, g, a, g, f] : [b, a, f, b, f, g], col); const q = [s * (W + e), y - e * k + t - 0.12, D + e0], r = [s * (W + e), y - e * k + t - 0.12, -D - e0]; tri(s > 0 ? [q, r, b, q, b, a] : [r, q, a, r, a, b], col); }
+    };
+    /** Fläche aus drei oder vier Punkten, Oberseite nach oben. */
+    const face = (l, col) => { const [a, b, c2] = l.map(p => new THREE.Vector3(...p)), up = b.clone().sub(a).cross(c2.clone().sub(a)).y >= 0, q = up ? l : [...l].reverse(), g = new THREE.BufferGeometry(), o = []; for (let i = 1; i < q.length - 1; i++) o.push(...q[0], ...q[i], ...q[i + 1]); g.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); put('solid', g, col); };
+    /** Walmdach über w × d ab Höhe y; `r` = Länge des Firsts (entlang z). */
+    const hip = (c, w, d, y, h, o = 0.4, r = Math.max(0.2, d - w * 0.75)) => {
+        const X = w / 2 + o, Z = d / 2 + o, R = r / 2; box(c, X * 2, 0.1, Z * 2, 0, y - 0.1, 0);
+        for (const [t0, col, up] of [[0, c, 0], [1 - S.snow, 0xf2f5fa, 0.08]]) { const P = (sx, sz) => [sx * X * (1 - t0), y + h * t0 + up, sz * (Z + (R - Z) * t0)], F0 = [0, y + h + up, R], F1 = [0, y + h + up, -R]; for (const k of [-1, 1]) { face([P(k, -1), P(k, 1), F0, F1], col); face([P(-1, k), P(1, k), k > 0 ? F0 : F1], col); } }
+        if (S.snow > 0.3) box(c, 0.16, 0.14, r + 0.1, 0, y + h, 0);
     };
     /** Haus: `fl` Geschosse, Fensterreihen ringsum. */
-    const house = (w, d, fl, wall, roof, { fh = 0.95, base = 0x9a9da4, rh = w * 0.42, bay = 0.8, ww = 0.34, wh = 0.46, extra = true } = {}) => {
-        const h = fl * fh + 0.25; box(base, w + 0.1, 3.2, d + 0.1, 0, -2.95, 0); box(wall, w, h, d, 0, 0, 0);
-        for (let f = 0; f < fl; f++) { const y = 0.38 + f * fh, n = Math.max(1, Math.round(w / bay)), m = Math.max(1, Math.round(d / bay)); for (let i = 0; i < n; i++) for (const s of [-1, 1]) win(ww, wh, 0.05, (i + 0.5) * w / n - w / 2, y, s * d / 2); for (let i = 0; i < m; i++) for (const s of [-1, 1]) win(0.05, wh, ww, s * w / 2, y, (i + 0.5) * d / m - d / 2); }
+    const house = (w, d, fl, wall, roof, { fh = 0.95, base = 0x9a9da4, rh = w * S.pitch, bay = 0.8, ww = 0.34, wh = 0.46, extra = true, plain = false, over = S.over } = {}) => {
+        const h = fl * fh + 0.25; box(base, w + 0.1, 3.2, d + 0.1, 0, -2.95, 0); if (S.low && !plain && fl > 1) { box(S.low, w, fh + 0.1, d, 0, 0, 0); box(wall, w + 0.06, h - fh - 0.1, d + 0.06, 0, fh + 0.1, 0); } else box(wall, w, h, d, 0, 0, 0);
+        if (!plain && S.beams && w < 4.5) { const n = Math.max(1, Math.round(w / bay)); for (let f = fl > 1 ? 1 : 0; f <= fl; f++) box(S.beams, w + 0.07, 0.09, d + 0.07, 0, Math.min(h - 0.09, f * fh + 0.16), 0); for (let i = 0; i <= n; i++) for (const s of [-1, 1]) box(S.beams, 0.09, h - (fl > 1 ? fh : 0) - 0.16, 0.05, i * w / n - w / 2, (fl > 1 ? fh : 0) + 0.16, s * (d / 2 + 0.01)); }
+        if (!plain && S.logs && w < 4.5) for (let y = S.low && fl > 1 ? fh + 0.3 : 0.3; y < h; y += 0.36) box(S.logs, w + 0.1, 0.05, d + 0.1, 0, y, 0);
+        if (S.trim && !plain && w < 4.5) for (let f = 0; f < fl; f++) { const y = 0.33 + f * fh, n = Math.max(1, Math.round(w / bay)), m = Math.max(1, Math.round(d / bay)); for (let i = 0; i < n; i++) box(S.trim, ww + 0.14, wh + 0.12, d + 0.04, (i + 0.5) * w / n - w / 2, y, 0); for (let i = 0; i < m; i++) box(S.trim, w + 0.04, wh + 0.12, ww + 0.14, 0, y, (i + 0.5) * d / m - d / 2); }
+        for (let f = 0; f < fl; f++) { const y = 0.38 + f * fh, n = Math.max(1, Math.round(w / bay)), m = Math.max(1, Math.round(d / bay)); for (let i = 0; i < n; i++) for (const s of [-1, 1]) win(ww, wh, 0.13, (i + 0.5) * w / n - w / 2, y, s * d / 2); for (let i = 0; i < m; i++) for (const s of [-1, 1]) win(0.13, wh, ww, s * w / 2, y, (i + 0.5) * d / m - d / 2); }
         box(0x4a3524, 0.42, 0.72, 0.08, 0, 0.02, d / 2 + 0.01);
         if (extra) {                                              // Kleinigkeiten, je Haus anders gewürfelt
             box(0xb9bdc4, 0.7, 0.12, 0.36, 0, -0.04, d / 2 + 0.2); if (rnd() < 0.6) { box(roof, 0.8, 0.07, 0.5, 0, 0.92, d / 2 + 0.24); box(0xf2f5fa, 0.76, 0.06, 0.46, 0, 0.99, d / 2 + 0.24); }
-            const sh = [0x3f6a4a, 0x8c3b30, 0x35506a, 0x6b4b30][Math.floor(rnd() * 4)], n = Math.max(1, Math.round(w / bay)); if (rnd() < 0.55) for (let f = 1; f < fl; f++) for (let i = 0; i < n; i++) for (const s of [-1, 1]) box(sh, 0.09, wh, 0.05, (i + 0.5) * w / n - w / 2 + s * (ww / 2 + 0.07), 0.38 + f * fh, d / 2 + 0.03);
+            const q0 = [0x3f6a4a, 0x8c3b30, 0x35506a, 0x6b4b30][Math.floor(rnd() * 4)], sh = S.shutters || q0, n = Math.max(1, Math.round(w / bay)); if (rnd() < 0.55 && !S.trim && !S.hip) for (let f = 1; f < fl; f++) for (let i = 0; i < n; i++) for (const s of [-1, 1]) box(sh, 0.09, wh, 0.05, (i + 0.5) * w / n - w / 2 + s * (ww / 2 + 0.07), 0.38 + f * fh, d / 2 + 0.03);
             if (fl > 1 && rnd() < 0.4) { const y = (fl - 1) * fh + 0.2; box(0x5a3f28, w * 0.7, 0.07, 0.42, 0, y, d / 2 + 0.2); box(0x6b4b30, w * 0.7, 0.3, 0.05, 0, y + 0.07, d / 2 + 0.4); }
             if (rh > 0) { const cx = w * (rnd() < 0.5 ? 0.2 : -0.2), cz = (rnd() - 0.5) * d * 0.5; box(0xa09488, 0.26, rh * 0.75 + 0.35, 0.26, cx, h + rh * 0.35, cz); box(0xf2f5fa, 0.3, 0.06, 0.3, cx, h + rh * 1.1 + 0.35, cz); if (rnd() < 0.35 && w > 1.9) { const s = rnd() < 0.5 ? 1 : -1; box(wall, w * 0.26, 0.6, 0.6, s * w * 0.27, h + rh * 0.2, 0); box(0xf2f5fa, w * 0.32, 0.1, 0.72, s * w * 0.28, h + rh * 0.2 + 0.6, 0); win(0.05, 0.36, 0.34, s * (w * 0.27 + w * 0.13), h + rh * 0.2 + 0.14, 0); } }
         }
-        if (rh > 0) gable(roof, wall, w, d, h, rh); else { box(0xf2f5fa, w + 0.16, 0.14, d + 0.16, 0, h, 0); } return h + Math.max(0, rh);
+        if (rh > 0) { if (S.hip && !plain) hip(roof, w, d, h, rh, over); else gable(roof, wall, w, d, h, rh, over); } else { box(0xf2f5fa, w + 0.16, 0.14, d + 0.16, 0, h, 0); } return h + Math.max(0, rh);
     };
-    return { put, at, box, cyl, win, gable, house, bins, frame: () => F };
+    return { put, at, box, cyl, win, gable, hip, house, bins, S, frame: () => F };
 }
 
 /** Was in jedem Ort steht: `free(x, z, r)` prüft Straße, Nachbarn und Hang und belegt den Platz; `d` ist der Abstand zur Mitte. */
 const BUILD = {
     kur(K, c) {
-        const P = [0xf4e6c8, 0xf2d3cc, 0xdfe9e6, 0xf1efe8], grand = (wall) => { K.house(5.4, 2.9, 4, wall, 0x5d7480, { bay: 0.68, rh: 0.9 }); for (const s of [-1, 1]) K.at(s * 3.5, 0, 0.5, 0, () => { const h = K.house(2.1, 3.7, 3, wall, 0x5d7480, { bay: 0.7 }); K.cyl(0xd9dde2, 0.02, 0.02, 0.8, 0, h, 0, 5); }); K.box(0xffffff, 2.6, 0.14, 1.3, 0, 1.15, 2.0); for (const s of [-1.1, -0.37, 0.37, 1.1]) K.cyl(0xffffff, 0.08, 0.08, 1.15, s, 0, 2.5, 8); for (let f = 1; f < 4; f++) K.box(0xfdfdfb, 4.6, 0.09, 0.45, 0, 0.2 + f * 0.95, 1.62); };
+        const S = K.S, rf = S.roofs[0], P = [0, 1, 2, 3].map(i => S.walls[i % S.walls.length]), grand = (wall) => { K.house(5.4, 2.9, 4, wall, rf, { bay: 0.68, rh: 2.2 * S.pitch, extra: false }); for (const s of [-1, 1]) K.at(s * 3.5, 0, 0.5, 0, () => { const h = K.house(2.1, 3.7, 3, wall, rf, { bay: 0.7, extra: false }); K.cyl(0xd9dde2, 0.02, 0.02, 0.8, 0, h, 0, 5); }); K.box(0xffffff, 2.6, 0.14, 1.3, 0, 1.15, 2.0); for (const s of [-1.1, -0.37, 0.37, 1.1]) K.cyl(0xffffff, 0.08, 0.08, 1.15, s, 0, 2.5, 8); for (let f = 1; f < 4; f++) K.box(0xfdfdfb, 4.6, 0.09, 0.45, 0, 0.2 + f * 0.95, 1.62); };
         c.ring(3, 14, 21, 5.2, (i) => grand(P[i]));
         // Therme: Glaskuppel, dampfende Becken
-        c.one(12, 20, 5, (x, y, z) => { K.cyl(0xe9e4d8, 3.3, 3.3, 1.3, 0, 0, 0, 24); for (let i = 0; i < 16; i++) K.at(0, 0, 0, i * 0.3927, () => K.win(0.8, 0.8, 0.05, 0, 0.3, 3.28)); K.put('lit', new THREE.SphereGeometry(2.7, 20, 8, 0, 6.2832, 0, 1.5708).scale(1, 0.72, 1).translate(0, 1.3, 0)); for (let i = 0; i < 8; i++) K.put('solid', new THREE.TorusGeometry(2.72, 0.05, 4, 16, Math.PI).scale(1, 0.72, 1).rotateY(i * 0.3927).translate(0, 1.3, 0), 0xf4f6f8); for (const s of [-1, 1]) { K.cyl(0xe9e4d8, 1.3, 1.3, 0.3, s * 2.6, 0, 4.0, 20); K.cyl(0x49b6d6, 1.1, 1.1, 0.05, s * 2.6, 0.29, 4.0, 20); } c.fx({ type: 'steam', at: [x, y + 0.5, z] }); });
-        c.ring(5, 9, 25, 2.6, (i) => K.house(2.3, 2.1, 2, P[(i + 1) % 4], 0x6b4a3a));
+        c.one(12, 20, 5, (x, y, z) => { K.cyl(0xe9e4d8, 3.3, 3.3, 1.3, 0, 0, 0, 24); for (let i = 0; i < 16; i++) K.at(0, 0, 0, i * 0.3927, () => K.win(0.8, 0.8, 0.05, 0, 0.3, 3.28)); if (S.hip) K.hip(rf, 5.6, 5.6, 1.3, 1.8, 0.5, 1.2); else K.put('lit', new THREE.SphereGeometry(2.7, 20, 8, 0, 6.2832, 0, 1.5708).scale(1, 0.72, 1).translate(0, 1.3, 0)); if (!S.hip) for (let i = 0; i < 8; i++) K.put('solid', new THREE.TorusGeometry(2.72, 0.05, 4, 16, Math.PI).scale(1, 0.72, 1).rotateY(i * 0.3927).translate(0, 1.3, 0), 0xf4f6f8); for (const s of [-1, 1]) { K.cyl(0xe9e4d8, 1.3, 1.3, 0.3, s * 2.6, 0, 4.0, 20); K.cyl(0x49b6d6, 1.1, 1.1, 0.05, s * 2.6, 0.29, 4.0, 20); } c.fx({ type: 'steam', at: [x, y + 0.5, z] }); });
+        c.marks(1); c.ring(6, 9, 25, 2.3, (i) => c.home(i, 2.3, 2.1, 2));
         // Kurpark mit Eisbahn, Bänken und Lichterketten; Kirche
         c.one(12, 23, 4.2, () => { K.cyl(0xb9bdc4, 3.5, 3.5, 0.3, 0, -0.2, 0, 28); K.cyl(0xcfe6f2, 3.2, 3.2, 0.06, 0, 0.09, 0, 28); for (let i = 0; i < 14; i++) { const a = i * 0.4488; K.cyl(0xffffff, 0.04, 0.04, 0.6, Math.cos(a) * 3.4, 0.05, Math.sin(a) * 3.4, 5); K.at(Math.cos(a + 0.224) * 3.4, 0.55, Math.sin(a + 0.224) * 3.4, Math.PI / 2 - a - 0.224, () => K.box(0xd9a441, 1.5, 0.05, 0.05, 0, 0, 0)); } for (let i = 0; i < 9; i++) { const a = i * 0.9, q = 1 + (i % 3) * 0.8; c.man(Math.cos(a) * q, 0.14, Math.sin(a) * q, a); } });
         c.church(0xf7f3ea, 0x4f7f78);
@@ -72,72 +85,81 @@ const BUILD = {
         c.trees(16);
     },
     werk(K, c) {
-        const BR = 0xb0664e;
+        const S = K.S, mine = S.werk === 'mine', BR = 0xb0664e; if (!mine) WERK[S.werk](K, c, S);
         // Förderturm mit Seilscheibe, Zechenhalle, Schlot, Halde
-        c.one(12, 20, 6, (x, y, z, yaw) => {
+        if (mine) c.one(12, 20, 6, (x, y, z, yaw) => {
             const beam = (a, b, t, col = 0x7d3b34) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); K.put('solid', new THREE.BoxGeometry(t, l, t).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), col); };
             for (const sx of [-1, 1]) { for (const sz of [-1, 1]) beam([sx * 1.1, 0, sz * 1.1 - 2], [sx * 0.7, 9, sz * 0.7 - 2], 0.22); beam([sx * 0.8, 8.6, -1.3], [sx * 1.2, 0, 3.6], 0.26); for (let k = 0; k < 4; k++) { beam([-1.05 + k * 0.09, 1 + k * 2.1, sx - 2], [1.0 - k * 0.09, 3 + k * 2.1, sx * 0.92 - 2], 0.1); beam([sx, 1 + k * 2.1, -3], [sx * 0.94, 3 + k * 2.1, -1.1], 0.1); } }
             K.box(0x7d3b34, 2.1, 0.2, 2.1, 0, 8.9, -2); for (const sx of [-0.45, 0.45]) { K.put('solid', new THREE.TorusGeometry(1.0, 0.1, 6, 20).rotateY(Math.PI / 2).translate(sx, 10.1, -2), 0x2b2f36); for (let k = 0; k < 3; k++) K.put('solid', new THREE.BoxGeometry(0.07, 2, 0.07).rotateX(k * 1.047).translate(sx, 10.1, -2), 0x2b2f36); beam([sx, 10.9, -1.5], [sx, 1.6, 5.2], 0.05, 0x22252a); }
             K.at(0, 0, 5.4, 0, () => { K.box(0x8d9096, 5.2, 3, 3.2, 0, -2.9, 0); K.box(BR, 5, 2.6, 3, 0, 0, 0); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) K.win(0.55, 1.5, 0.05, i - 2, 0.6, s * 1.5); K.gable(0x4b4f57, BR, 5, 3, 2.6, 0.9); });
             const s = Math.sin(yaw), k = Math.cos(yaw), lx = 4.2, lz = 3.5; K.cyl(BR, 0.6, 0.36, 8.5, lx, 0, lz, 14); K.cyl(0xe9e2d6, 0.42, 0.4, 0.5, lx, 7.2, lz, 14); c.fx({ type: 'chimney', at: [x + lx * k + lz * s, y + 8.6, z - lx * s + lz * k] });
         });
-        c.one(18, 26, 5, () => { K.cyl(0x9d968d, 4.6, 0.5, 4.2, 0, -0.4, 0, 14); K.cyl(0xe6ebf1, 2.2, 0.45, 2.0, 0, 1.95, 0, 14); K.cyl(0xa8a198, 2.8, 0.3, 2.4, 3.2, -0.4, 1.6, 10); });
+        if (mine) c.one(18, 26, 5, () => { K.cyl(0x9d968d, 4.6, 0.5, 4.2, 0, -0.4, 0, 14); K.cyl(0xe6ebf1, 2.2, 0.45, 2.0, 0, 1.95, 0, 14); K.cyl(0xa8a198, 2.8, 0.3, 2.4, 3.2, -0.4, 1.6, 10); });
         // Grubenbahn mit Loren, Kohlenbunker
-        c.one(9, 24, 4.6, () => { for (const s of [-0.32, 0.32]) K.box(0x7a808a, 8, 0.07, 0.07, 0, 0.1, s); for (let k = 0; k < 14; k++) K.box(0x4a3a2c, 0.16, 0.08, 1.0, -3.9 + k * 0.6, 0.02, 0); K.box(0xd9a441, 1.3, 0.75, 0.8, -3, 0.25, 0); K.box(0x2b2f36, 0.5, 0.5, 0.7, -3.3, 1.0, 0); for (let k = 0; k < 4; k++) { K.box(0x5b626c, 0.95, 0.5, 0.75, -1.6 + k * 1.25, 0.3, 0); K.box(k % 2 ? 0x2b2622 : 0xf2f5fa, 0.8, 0.12, 0.6, -1.6 + k * 1.25, 0.78, 0); } });
+        if (mine) c.one(9, 24, 4.6, () => { for (const s of [-0.32, 0.32]) K.box(0x7a808a, 8, 0.07, 0.07, 0, 0.1, s); for (let k = 0; k < 14; k++) K.box(0x4a3a2c, 0.16, 0.08, 1.0, -3.9 + k * 0.6, 0.02, 0); K.box(0xd9a441, 1.3, 0.75, 0.8, -3, 0.25, 0); K.box(0x2b2f36, 0.5, 0.5, 0.7, -3.3, 1.0, 0); for (let k = 0; k < 4; k++) { K.box(0x5b626c, 0.95, 0.5, 0.75, -1.6 + k * 1.25, 0.3, 0); K.box(k % 2 ? 0x2b2622 : 0xf2f5fa, 0.8, 0.12, 0.6, -1.6 + k * 1.25, 0.78, 0); } });
         c.church(0xb0664e, 0x4b4f57);
         // Reihenhäuser: Zeilen gleicher Häuser mit bunten Türen
-        c.ring(6, 9, 24, 4.4, (i) => { for (let k = 0; k < 4; k++) K.at((k - 1.5) * 1.75, 0, 0, 0, () => { K.house(1.75, 2.1, 2, k % 2 ? 0xa9614a : BR, 0x4b4f57, { bay: 0.85, rh: 0.8 }); K.box([0x2f6fa8, 0xd9a441, 0x3f7a55, 0xc94f3d][(i + k) % 4], 0.44, 0.74, 0.1, 0, 0.02, 1.07); K.box(BR, 0.28, 0.8, 0.28, 0.5, 2.6, 0); }); });
-        c.ring(4, 8, 24, 3, () => { K.house(3, 2.4, 2, 0xd6cfc0, 0x5a4a40); });
+        c.marks(1); c.ring(4, 9, 24, 4.4, (i) => { for (let k = 0; k < 4; k++) K.at((k - 1.5) * 1.75, 0, 0, 0, () => { if (!mine || S.hip || S.trim) { c.home(i, 1.75, 2.1, 2, { extra: false }); return; } K.house(1.75, 2.1, 2, k % 2 ? 0xa9614a : BR, 0x4b4f57, { bay: 0.85, rh: 0.8 }); K.box([0x2f6fa8, 0xd9a441, 0x3f7a55, 0xc94f3d][(i + k) % 4], 0.44, 0.74, 0.1, 0, 0.02, 1.07); K.box(BR, 0.28, 0.8, 0.28, 0.5, 2.6, 0); }); });
+        c.ring(7, 8, 24, 2.3, (i) => c.home(i + 2, 2.5, 2.2, 2));
     },
     alt(K, c) {
-        c.pave(0xd9d6d0, c.R - 2);
-        const F = [0xe6b85c, 0xcf7d5c, 0x9fb6a4, 0xe9ddc4, 0xc9948c, 0x8fa9bd, 0xd9c08a], R = c.R - 1.5;
-        // Stadtmauer: Stücke mit Zinnen, Rundtürme; wo die Straße hindurchgeht, bleibt ein Tor
-        const n = 30; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = Math.cos(a) * R, z = Math.sin(a) * R, w = 6.2832 * R / n + 0.1; if (c.road(x, z, 2.7)) { K.at(x, c.y(x, z), z, Math.PI / 2 - a, () => { for (const s of [-1, 1]) K.box(0xc2b69e, 1.1, 5.2, 1.7, s * 2.7, -0.4, 0); K.box(0xc2b69e, 6.4, 1.7, 1.6, 0, 3.4, 0); K.gable(0x9c4a34, 0xc2b69e, 6.4, 1.6, 5.1, 1.3); for (const s of [-1, 0, 1]) K.win(0.35, 0.55, 1.66, s * 1.5, 3.9, 0); }); i++; continue; }
-            K.at(x, c.y(x, z), z, Math.PI / 2 - a, () => { K.box(0xb8ad97, w, 3.6, 0.6, 0, -1.6, 0); for (let k = 0; k < 3; k++) K.box(0xb8ad97, w / 6, 0.35, 0.6, (k - 1) * w / 3, 2.0, 0); K.box(0xf2f5fa, w, 0.07, 0.62, 0, 2.0, 0); }); if (i % 6 === 2) K.at(x, c.y(x, z), z, 0, () => { K.cyl(0xb8ad97, 1.15, 1.05, 5.4, 0, -1.4, 0, 12); K.cyl(0x9c4a34, 1.4, 0.04, 1.9, 0, 4.0, 0, 12); K.cyl(0xf2f5fa, 0.8, 0.03, 1.1, 0, 4.84, 0, 12); }); }
+        const S = K.S, A = S.alt, WL = S.wall, RF = S.roofs[0], walled = A === 'wall' || A === 'palisade'; if (A !== 'west') c.pave(A === 'plaza' ? 0xe0cdb0 : 0xd9d6d0, walled ? c.R - 2 : 12.5);
+        const R = c.R - 1.5;
+        // Stadtmauer (oder Palisade): Stücke mit Zinnen, Rundtürme; wo die Straße hindurchgeht, bleibt ein Tor
+        if (walled) {
+        const n = 30; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, x = Math.cos(a) * R, z = Math.sin(a) * R, w = 6.2832 * R / n + 0.1; if (c.road(x, z, 2.7)) { K.at(x, c.y(x, z), z, Math.PI / 2 - a, () => { for (const s of [-1, 1]) K.box(WL, 1.1, 5.2, 1.7, s * 2.7, -0.4, 0); K.box(WL, 6.4, 1.7, 1.6, 0, 3.4, 0); K.gable(RF, WL, 6.4, 1.6, 5.1, 1.3); for (const s of [-1, 0, 1]) K.win(0.35, 0.55, 1.66, s * 1.5, 3.9, 0); }); i++; continue; }
+            K.at(x, c.y(x, z), z, Math.PI / 2 - a, () => { if (S.alt === 'palisade') { for (let k = 0; k < 6; k++) { const q = (k - 2.5) * w / 6; K.cyl(k % 2 ? WL : 0x8a6238, 0.2, 0.2, 3.5 + (k % 3) * 0.12, q, -1.4, 0, 6); K.cyl(0xd9c08a, 0.2, 0.02, 0.35, q, 2.1 + (k % 3) * 0.12, 0, 6); } K.box(0x5a3f28, w, 0.14, 0.2, 0, 1.2, -0.2); return; } K.box(WL, w, 3.6, 0.6, 0, -1.6, 0); for (let k = 0; k < 3; k++) K.box(WL, w / 6, 0.35, 0.6, (k - 1) * w / 3, 2.0, 0); K.box(0xf2f5fa, w, 0.07, 0.62, 0, 2.0, 0); }); if (i % 6 === 2) K.at(x, c.y(x, z), z, 0, () => { K.cyl(WL, 1.15, 1.05, 5.4, 0, -1.4, 0, 12); K.cyl(RF, 1.4, 0.04, 1.9, 0, 4.0, 0, 12); K.cyl(0xf2f5fa, 0.8, 0.03, 1.1, 0, 4.84, 0, 12); }); }
+        }
+        if (A === 'burg') c.one(8, 14, 4.2, () => castle(K));
+        else if (A === 'west') { c.one(8, 13, 3.3, (...p) => MARKS.saloon[1](K, c, p, S)); c.one(11, 23, 2, (...p) => MARKS.wasserturm[1](K, c, p, S)); }
+        else if (A === 'plaza') c.one(8, 13, 3.9, (...p) => MARKS.arkaden[1](K, c, p, S));
         // Rathaus mit Uhrturm
-        c.one(7.5, 11, 3.6, () => { K.house(3.8, 3, 3, 0xefe3c8, 0x9c4a34, { rh: 1.7 }); K.box(0xefe3c8, 1.3, 7.4, 1.3, 0, 0, 1.3); for (const [x, z, r] of [[0, 1.97, 0], [0.67, 1.3, 1.57], [-0.67, 1.3, -1.57]]) K.put('lit', new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16).rotateX(Math.PI / 2).rotateY(r).translate(x, 6.4, z)); K.cyl(0x5d8c7c, 1.0, 0.05, 2.6, 0, 7.4, 1.3, 8); });
-        c.church(0xd8cdb6, 0x9c4a34, 1);
-        // enge Gassen: schmale hohe Giebelhäuser in zwei Ringen
-        c.ring(9, 7, 10, 1.75, (i) => K.house(1.5 + (i % 3) * 0.25, 2.2, 3, F[i % 7], 0x9c4a34, { bay: 0.62, ww: 0.26, rh: 1.3 }));
-        c.ring(16, 12, R - 2.4, 1.7, (i) => K.house(1.5 + (i % 3) * 0.22, 2.1, 3, F[(i * 2 + 3) % 7], 0x9c4a34, { bay: 0.62, ww: 0.26, rh: 1.25 })); c.ring(18, 17, R - 2.2, 1.7, (i) => K.house(1.45 + (i % 4) * 0.2, 2.1, i % 3 ? 3 : 2, F[(i * 3 + 1) % 7], i % 5 ? 0x9c4a34 : 0x6d4438, { bay: 0.62, ww: 0.26, rh: 1.25 }));
+        else if (A !== 'holz' && A !== 'palisade') c.one(7.5, 11, 3.6, () => { const w0 = S.walls[0]; K.house(3.8, 3, 3, w0, RF, { rh: 3.8 * S.pitch }); K.box(w0, 1.3, 7.4, 1.3, 0, 0, 1.3); for (const [x, z, r] of [[0, 1.97, 0], [0.67, 1.3, 1.57], [-0.67, 1.3, -1.57]]) K.put('lit', new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16).rotateX(Math.PI / 2).rotateY(r).translate(x, 6.4, z)); K.cyl(0x5d8c7c, 1.0, 0.05, 2.6, 0, 7.4, 1.3, 8); });
+        c.church(0xd8cdb6, RF, 1); c.marks(A === 'west' || A === 'plaza' ? 0 : 1);
+        // enge Gassen: schmale Häuser dicht an dicht, je Gebiet anders hoch
+        const one = (i, w, d) => (A === 'west' ? westHouse(K, w + 0.5, d, S.walls[i % S.walls.length], S.roofs[i % S.roofs.length], i) : c.home(i, w, A === 'reihe' ? d + 1.2 : d, A === 'plaza' || A === 'burg' ? 1 + i % 2 : A === 'holz' ? 2 : 2 + (i % 3 ? 1 : 0), { bay: 0.62, ww: 0.26 })), q = A === 'west' || A === 'reihe' || A === 'burg' ? 2.0 : 1.75, out = walled ? R - 2.4 : R;
+        c.ring(9, 7, 10, q, (i) => one(i, 1.5 + (i % 3) * 0.25, 2.2)); c.ring(16, 12, out, q, (i) => one(i * 2 + 3, 1.5 + (i % 3) * 0.22, 2.1)); c.ring(18, 17, out, q, (i) => one(i * 3 + 1, 1.45 + (i % 4) * 0.2, 2.1));
     },
     hof(K, c) {
         // Kapelle mit Zwiebelhaube
-        c.one(7.5, 12, 2.6, () => { K.house(2.1, 3.4, 1, 0xf6f1e6, 0x6b4a3a, { fh: 1.8, wh: 0.9, bay: 1.0, rh: 1.4 }); K.box(0xf6f1e6, 1.2, 4.6, 1.2, 0, 0, 2.0); K.put('solid', new THREE.LatheGeometry([[0.72, 0], [0.55, 0.25], [0.74, 0.7], [0.5, 1.15], [0.12, 1.5], [0.05, 2.1]].map(p => new THREE.Vector2(...p)), 12).translate(0, 4.6, 2.0), 0x4f7f6a); });
+        const S = K.S; if (S.church !== 'zwiebel' && S !== TOWN_STYLE.alpen) c.church(0xf6f1e6, S.roofs[0]); else c.one(7.5, 12, 2.6, () => { K.house(2.1, 3.4, 1, 0xf6f1e6, 0x6b4a3a, { fh: 1.8, wh: 0.9, bay: 1.0, rh: 1.4 }); K.box(0xf6f1e6, 1.2, 4.6, 1.2, 0, 0, 2.0); K.put('solid', new THREE.LatheGeometry([[0.72, 0], [0.55, 0.25], [0.74, 0.7], [0.5, 1.15], [0.12, 1.5], [0.05, 2.1]].map(p => new THREE.Vector2(...p)), 12).translate(0, 4.6, 2.0), 0x4f7f6a); });
         // Höfe: Wohnhaus, großer Stadel, Silo, Ballen, Zaun
-        c.ring(4, 14, 25, 6, (i) => {
-            K.at(-2.6, 0, 0, 0, () => c.chalet(K, i));
-            K.at(2.4, 0, -0.6, 0, () => { K.box(0x8f9298, 3.7, 3, 4.9, 0, -2.6, 0); K.box(0x6b4528, 3.6, 2.3, 4.8, 0, 0.4, 0); K.box(0x3f2a1a, 1.7, 1.8, 0.1, 0, 0.4, 2.42); for (const s of [-1, 1]) K.box(0xe9e2d2, 0.09, 1.8, 0.14, s * 0.85, 0.4, 2.43); K.gable(0x5a3d28, 0x6b4528, 3.6, 4.8, 2.7, 1.6, 0.4); });
+        c.marks(1); c.ring(4, 14, 25, 6, (i) => {
+            K.at(-2.6, 0, 0, 0, () => c.chalet(K, i)); if (HOF[S.hof]) K.at(2.4, 0, -0.6, 0, () => HOF[S.hof](K, c.rnd));
+            else K.at(2.4, 0, -0.6, 0, () => { K.box(0x8f9298, 3.7, 3, 4.9, 0, -2.6, 0); K.box(0x6b4528, 3.6, 2.3, 4.8, 0, 0.4, 0); K.box(0x3f2a1a, 1.7, 1.8, 0.1, 0, 0.4, 2.42); for (const s of [-1, 1]) K.box(0xe9e2d2, 0.09, 1.8, 0.14, s * 0.85, 0.4, 2.43); K.gable(0x5a3d28, 0x6b4528, 3.6, 4.8, 2.7, 1.6, 0.4); });
+            if (S.hof === 'lama' || S.hof === 'stroh') return;
             K.cyl(0xc9ced4, 0.75, 0.75, 4.2, 5.1, 0, -1.6, 14); K.put('solid', new THREE.SphereGeometry(0.76, 14, 6, 0, 6.2832, 0, 1.57).translate(5.1, 4.2, -1.6), 0xf2f5fa);
             for (let k = 0; k < 5; k++) K.put('solid', new THREE.CylinderGeometry(0.4, 0.4, 0.75, 12).rotateZ(Math.PI / 2).translate(-1.1 + (k % 3) * 0.85, 0.4 + (k > 2 ? 0.72 : 0), 2.9 + (k > 2 ? 0 : 0)), k % 2 ? 0xe9eef2 : 0xd9c27a);
             for (let k = 0; k < 9; k++) { K.box(0x6d5136, 0.09, 0.75, 0.09, -4.8 + k * 1.2, 0, 4.4); if (k < 8) for (const y of [0.3, 0.55]) K.box(0x7d5f40, 1.2, 0.06, 0.05, -4.2 + k * 1.2, y, 4.4); }
         });
-        c.ring(4, 8, 24, 2.4, (i) => c.chalet(K, i + 1));
+        c.ring(4, 8, 24, 2.4, (i) => c.chalet(K, i + 1)); c.ring(4, 8, 25, 2.2, (i) => c.home(i, 2.4, 2.3, 1 + i % 2));
         // Feuerwehrhaus, Pferdekoppel, Dorflinde
         c.one(9, 22, 2.8, () => { K.house(3.4, 2.6, 1, 0xf6f1e6, 0x6b4a3a, { fh: 1.7, bay: 1.7, rh: 1.1 }); for (const s of [-0.85, 0.85]) K.box(0xb03a2c, 1.2, 1.3, 0.08, s, 0, 1.32); K.box(0xf6f1e6, 0.7, 4.2, 0.7, 1.9, 0, -0.6); K.cyl(0x6b4a3a, 0.6, 0.03, 0.7, 1.9, 4.2, -0.6, 4); });
         c.one(12, 26, 4.2, () => { for (let k = 0; k < 14; k++) { const a = k * 0.4488, x = Math.cos(a) * 3.7, z = Math.sin(a) * 3.7; K.box(0x6d5136, 0.09, 0.85, 0.09, x, -0.1, z); K.at(Math.cos(a + 0.224) * 3.65, 0, Math.sin(a + 0.224) * 3.65, Math.PI / 2 - a - 0.224, () => { for (const y of [0.3, 0.6]) K.box(0x7d5f40, 1.65, 0.06, 0.05, 0, y, 0); }); } for (let k = 0; k < 3; k++) K.at(Math.cos(k * 2.1) * 1.5, 0, Math.sin(k * 2.1) * 1.5, k * 1.4, () => { const h = [0x6e4428, 0x3a2a20, 0xcdbfa8][k]; K.box(h, 0.36, 0.42, 1.05, 0, 0.55, 0); K.box(h, 0.2, 0.62, 0.26, 0, 0.85, 0.55); K.box(h, 0.19, 0.22, 0.5, 0, 1.3, 0.75); for (const x of [-0.12, 0.12]) for (const z of [-0.42, 0.42]) K.box(h, 0.1, 0.6, 0.1, x, 0, z); }); });
     },
     uni(K, c) {
-        c.pave(0xcfd3d8, 15);
-        const ACC = [0xe2574c, 0xf0b429, 0x2fa6a0, 0x4f7fd0, 0x8b5fbf], slab = (w, d, fl, col) => { const h = fl * 0.92; K.box(0x8d9096, w, 3, d, 0, -3, 0); K.box(0xe9ecef, w, h + 0.2, d, 0, 0, 0); for (let f = 0; f < fl; f++) { const m = Math.max(2, Math.round(w / 1.05)); for (const s of [-1, 1]) for (let i = 0; i < m; i++) K.win(w / m - 0.16, 0.5, 0.05, (i + 0.5) * w / m - w / 2, 0.3 + f * 0.92, s * d / 2); K.box(col, w + 0.05, 0.1, d + 0.05, 0, 0.12 + f * 0.92, 0); } K.box(col, 0.6, h + 0.9, d * 0.5, w / 2, 0, 0); K.box(0xf2f5fa, w + 0.15, 0.14, d + 0.15, 0, h + 0.2, 0); };
+        c.pave(0xcfd3d8, 15); c.church(0xf4f1ea, K.S.roofs[0]); c.marks(1);
+        const SW = K.S.walls, SR = K.S.roofs, ACC = [SR[0], SW[1], 0x2fa6a0, SW[0], SR[SR.length - 1]], slab = (w, d, fl, col) => { const h = fl * 0.92; K.box(0x8d9096, w, 3, d, 0, -3, 0); K.box(0xe9ecef, w, h + 0.2, d, 0, 0, 0); for (let f = 0; f < fl; f++) { const m = Math.max(2, Math.round(w / 1.05)); for (const s of [-1, 1]) for (let i = 0; i < m; i++) K.win(w / m - 0.16, 0.5, 0.05, (i + 0.5) * w / m - w / 2, 0.3 + f * 0.92, s * d / 2); K.box(col, w + 0.05, 0.1, d + 0.05, 0, 0.12 + f * 0.92, 0); } K.box(col, 0.6, h + 0.9, d * 0.5, w / 2, 0, 0); K.box(0xf2f5fa, w + 0.15, 0.14, d + 0.15, 0, h + 0.2, 0); };
         // Hauptgebäude: Scheibe mit rundem Hörsaal; zwei Wohntürme; Sportplatz mit Flutlicht
         c.one(11, 17, 5, () => { slab(6.4, 2.2, 5, 0x2fa6a0); K.cyl(0xf4f6f8, 2.2, 2.5, 1.7, -0.6, 0, 3.2, 28); K.cyl(0xf2f5fa, 2.6, 2.6, 0.12, -0.6, 1.7, 3.2, 28); for (let i = 0; i < 12; i++) K.at(-0.6, 0, 3.2, i * 0.5236, () => K.win(0.8, 0.75, 0.05, 0, 0.45, 2.33)); });
-        c.ring(2, 10, 21, 2.9, (i) => slab(2.6, 2.6, 10 + i * 3, ACC[i]));
+        { const T = K.S.hoch || [6, 5]; c.ring(T.length, 10, 21, 2.9, (i) => slab(2.6, 2.6, T[i % T.length], ACC[i])); }
         c.one(15, 25, 5.4, () => { K.box(0x2f8f5f, 8.4, 0.12, 5.2, 0, 0.02, 0); for (const [w, d, x, z] of [[8, 0.09, 0, 2.4], [8, 0.09, 0, -2.4], [0.09, 4.8, 4, 0], [0.09, 4.8, -4, 0], [0.09, 4.8, 0, 0]]) K.box(0xffffff, w, 0.03, d, x, 0.13, z); for (const x of [-4.4, 4.4]) for (const z of [-2.9, 2.9]) { K.cyl(0x9aa2ab, 0.07, 0.05, 4.6, x, 0, z, 6); K.put('lit', new THREE.BoxGeometry(0.8, 0.4, 0.12).rotateY(Math.atan2(-x, -z)).translate(x, 4.7, z)); } });
-        c.ring(6, 8.5, 25, 3.6, (i) => slab(4.4, 1.9, 3 + i % 3, ACC[(i + 2) % 5]));
+        c.ring(4, 8.5, 25, 3.6, (i) => slab(4.4, 1.9, 3 + i % 3, ACC[(i + 2) % 5]));
         // Bibliothek als Würfel mit Glasfuge, bunte Wand mit Rampen
         c.one(9, 24, 3.2, () => { K.box(0x8d9096, 4.2, 2.4, 4.2, 0, -2.4, 0); K.box(0xb7a58c, 4, 1.5, 4, 0, 0, 0); K.win(3.8, 0.7, 3.8, 0, 1.5, 0); K.box(0xb7a58c, 4.6, 1.6, 4.6, 0, 2.2, 0); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) K.win(0.18, 1.1, 0.05, -1.9 + i * 0.76, 2.45, s * 2.31); K.box(0xf2f5fa, 4.4, 0.12, 4.4, 0, 3.8, 0); });
         c.one(9, 25, 2.8, () => { for (let k = 0; k < 6; k++) K.box(ACC[k % 5], 0.75, 1.5, 0.16, -1.9 + k * 0.76, 0, -1.6); K.box(0xc3c8cf, 4.6, 0.08, 3.0, 0, 0, 0); for (const s of [-1, 1]) for (let k = 0; k < 4; k++) K.box(0xaab0b8, 0.3, 0.12 + k * k * 0.09, 2.2, s * (1.1 + k * 0.3), 0.06, 0.2); for (let k = 0; k < 4; k++) c.man(-0.6 + k * 0.5, 0.1, 0.8 - k * 0.4, k); });
-        c.ring(3, 8, 24, 2.2, (i) => { K.box(ACC[i], 2.4, 1.05, 1.1, 0, 0, 0); K.box(ACC[(i + 3) % 5], 2.4, 1.05, 1.1, 0.5, 1.05, 0.1); K.win(1.6, 0.6, 1.16, 0, 0.25, 0); K.win(1.6, 0.6, 1.16, 0.5, 1.3, 0.1); K.box(0xf2f5fa, 2.4, 0.08, 1.1, 0.5, 2.1, 0.1); });
+        c.ring(6, 9, 25, 2.2, (i) => c.home(i, 2.4, 2.2, 2)); c.ring(3, 8, 24, 2.2, (i) => { K.box(ACC[i], 2.4, 1.05, 1.1, 0, 0, 0); K.box(ACC[(i + 3) % 5], 2.4, 1.05, 1.1, 0.5, 1.05, 0.1); K.win(1.6, 0.6, 1.16, 0, 0.25, 0); K.win(1.6, 0.6, 1.16, 0.5, 1.3, 0.1); K.box(0xf2f5fa, 2.4, 0.08, 1.1, 0.5, 2.1, 0.1); });
     }
 };
 
 /**
  * @param o.towns  [{ name, kind, big, x, z, seed, y }]  y = Höhe des Platzes
+ *   form = Grundriss: 0 rund um den Platz · 1 Straßendorf in Zeilen · 2 rechtwinklige Blöcke
+ * @param o.levelId Baustil · o.axis  Richtung der Talstraße
  * @param o.cut(hit)  Bäume fällen · o.onRoad(x, z, r)  liegt dort eine Straße?
  */
-export function createTowns({ towns, heightAt, cut, onRoad }) {
+export function createTowns({ towns, heightAt, cut, onRoad, levelId, axis = 0 }) {
+    const S = TOWN_STYLE[levelId] || TOWN_STYLE._default, ax = Math.cos(axis), az = Math.sin(axis);
     const group = new THREE.Group(), vc = dayGlow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 0.42), lampMat = new THREE.MeshBasicMaterial({ color: 0x8c8674 }), rope = new THREE.LineBasicMaterial({ color: 0x3a3d44 }), out = [];
     const lit = new THREE.MeshStandardMaterial({ color: 0x53667a, roughness: 0.25, emissive: 0xffc56a, emissiveIntensity: 0 }), pane = new THREE.MeshStandardMaterial({ color: 0x46586a, roughness: 0.22, metalness: 0.2 });
     // Wohnhaus im Stil des Gebiets als Vorlage (Höfe im Bauerndorf)
@@ -146,25 +168,34 @@ export function createTowns({ towns, heightAt, cut, onRoad }) {
     { const p = envelope.attributes.position, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, k = Math.floor((Math.atan2(x, z) / 6.2832 + 1) * 10) % 2 ? 1 : 0.72; a.fill(k, i * 3, i * 3 + 9); } envelope.setAttribute('color', new THREE.BufferAttribute(a, 3)); envelope.computeVertexNormals(); }
     const basket = mergeGeometries([paint(new THREE.BoxGeometry(0.8, 0.6, 0.8).translate(0, -1.3, 0), 0x7a5232), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => paint(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 4).translate(x * 0.38, -0.5, z * 0.38), 0x3a3d44))]);
     const folk = [];
-    const buildTown = (t) => {
+    const buildTown = (t, ti) => {
         let sd = (t.seed * 7919 + 17) >>> 0; const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
-        const R = 25, K = townKit(rnd), put = [], bin = new Map(), H = (x, z) => heightAt(t.x + x, t.z + z) ?? t.y; cut((x, z) => (x - t.x) ** 2 + (z - t.z) ** 2 < (R + 4) ** 2);
+        const R = 25, form = t.kind === 'alt' && (S.alt === 'west' || S.alt === 'reihe') ? 1 : t.kind === 'alt' ? (S.alt === 'wall' || S.alt === 'palisade' ? 0 : 2) : t.form || 0, K = townKit(rnd, S), put = [], bin = new Map(), H = (x, z) => heightAt(t.x + x, t.z + z) ?? t.y; cut((x, z) => (x - t.x) ** 2 + (z - t.z) ** 2 < (R + 4) ** 2);
         /** Bauplatz in Ortskoordinaten: frei von Straße und Nachbarn, nicht zu schief. */
         const spot = (r0, r1, r, tries = 260) => {
             for (let k = 0; k < tries; k++) {
-                const a = rnd() * 6.2832, q = r0 + rnd() * Math.min(1, (k + 30) / 120) * (r1 - r0), x = Math.cos(a) * q, z = Math.sin(a) * q; if (q < 7.4 + r * 0.75) continue; if (put.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] + r)) continue;
+                const a = rnd() * 6.2832; let q = r0 + rnd() * Math.min(1, (k + 30) / 120) * (r1 - r0), x = Math.cos(a) * q, z = Math.sin(a) * q, yaw = Math.atan2(-x, -z);
+                if (form) {                                       // u = entlang der Talstraße, v = quer dazu
+                    let u = x * ax + z * az, v = z * ax - x * az; if (form === 1) { const s = v < 0 ? -1 : 1, i = Math.floor(rnd() * 4); v = s * ([4.6, 10.2, 15.8, 21.4][i] + r * 0.5); u = (rnd() * 2 - 1) * r1; yaw = Math.atan2(s * az, -s * ax); } else { u = Math.round(u / 1.3) * 1.3; v = Math.round(v / 1.3) * 1.3; const h = Math.round((yaw + axis) / 1.5708) * 1.5708; yaw = h - axis; }
+                    x = u * ax - v * az; z = u * az + v * ax; q = Math.hypot(x, z); if (q > r1 + 1 || q < r0 * 0.8) continue;
+                }
+                if (q < 7.4 + r * 0.75) continue; if (put.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] + r)) continue;
                 if (onRoad(t.x + x, t.z + z, r * 0.82 + 1.9)) continue; let lo = 1e9, hi = -1e9; for (let i = 0; i < 6; i++) { const h = H(x + Math.cos(i * 1.047) * r * 0.7, z + Math.sin(i * 1.047) * r * 0.7); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (hi - lo > 0.9 + r * 0.3) continue;
-                put.push([x, z, r]); return { x, z, y: lo + (hi - lo) * 0.4, yaw: Math.atan2(-x, -z) };
+                put.push([x, z, r]); return { x, z, y: lo + (hi - lo) * 0.4, yaw };
             } return null;
         };
         const c = { R, rnd, y: H, road: (x, z, r) => onRoad(t.x + x, t.z + z, r), fx: (o) => attachFx(group, { ...o, at: [o.at[0] + t.x, o.at[1], o.at[2] + t.z] }),
             one: (r0, r1, r, fn) => { const s = spot(r0, r1, r); if (s) K.at(s.x, s.y, s.z, s.yaw, () => fn(s.x, s.y, s.z, s.yaw)); return !!s; },
-            ring: (n, r0, r1, r, fn) => { n = Math.round(n * (0.85 + 0.2 * (t.big || 1))); for (let i = 0; i < n; i++) { const s = spot(r0, r1, r, 120); if (s) K.at(s.x, s.y, s.z, s.yaw + (rnd() - 0.5) * 0.3, () => { c.pos = s; fn(i); }); } },
+            ring: (n, r0, r1, r, fn) => { n = Math.round(n * (0.85 + 0.2 * (t.big || 1))); for (let i = 0; i < n; i++) { const s = spot(r0, r1, r, 120); if (s) K.at(s.x, s.y, s.z, s.yaw + (rnd() - 0.5) * (form ? 0.05 : 0.3), () => { c.pos = s; fn(i); }); } },
             chalet: (_, i) => { const m = new THREE.Matrix4(); K.put('pane', new THREE.BoxGeometry(0.01, 0.01, 0.01)); m.copy(K.frame()).premultiply(new THREE.Matrix4().makeTranslation(t.x, 0, t.z)); for (const q of protos[i % 2]) (bin.get(q.mat) || bin.set(q.mat, { l: [], cast: q.cast }).get(q.mat)).l.push(q.geo.clone().applyMatrix4(m)); } };
+        /** Wohnhaus des Gebiets, Wahrzeichen (je Ort ein anderes). */
+        c.home = (i, w, d, fl, o) => K.house(w, d, fl, S.walls[i % S.walls.length], S.roofs[(i * 2 + 1) % S.roofs.length], o);
+        c.marks = (n) => { for (let k = 0; k < n; k++) { const [r, fn] = MARKS[S.marks[(ti + k) % S.marks.length]]; c.one(8, 23, r, (...p) => fn(K, c, p, S)); } };
         /** Figur, stehend. */
         c.man = (x, y, z, k) => { const cs = [0xc94f3d, 0x3f7fb5, 0xe0a63a, 0x3f7a55, 0x8b5fbf, 0xe8eef6]; K.box(0x2b3240, 0.17, 0.3, 0.14, x, y, z, k); K.box(cs[Math.floor(rnd() * 6)], 0.26, 0.34, 0.18, x, y + 0.3, z, k); K.put('solid', new THREE.SphereGeometry(0.09, 6, 5).translate(x, y + 0.75, z), 0xe7bd9c); K.cyl(cs[Math.floor(rnd() * 6)], 0.1, 0.06, 0.1, x, y + 0.79, z, 6); };
         /** Kirche: Langhaus, Chor, Turm mit spitzem Helm, erleuchtete Fenster. */
         c.church = (wall, roof, grand = 0) => c.one(9, 22, grand ? 3.6 : 3.1, () => {
+            if (CHURCH[S.church]) { CHURCH[S.church](K, S); return; } if (S.churchCol) [wall, roof] = S.churchCol;
             const w = grand ? 2.7 : 2.2, d = grand ? 5.2 : 4, h = grand ? 3 : 2.2; K.box(0x9a9da4, w + 0.2, 2.6, d + 0.2, 0, -2.5, 0); K.box(wall, w, h, d, 0, 0, 0); K.gable(roof, wall, w, d, h, w * 0.75, 0.2); K.cyl(wall, w * 0.42, w * 0.42, h * 0.85, 0, 0, -d / 2, 10); K.cyl(roof, w * 0.5, 0.04, 0.9, 0, h * 0.85, -d / 2, 10);
             for (let k = 0; k < 4; k++) for (const s of [-1, 1]) { K.win(0.05, h * 0.5, 0.3, s * w / 2, h * 0.28, -d / 2 + (k + 0.7) * d / 4.6); K.box(wall, 0.24, h * 0.8, 0.24, s * (w / 2 + 0.1), 0, -d / 2 + (k + 0.2) * d / 4.6); }
             for (const x of grand ? [-0.95, 0.95] : [0]) { const H = grand ? 5.6 : 4.8; K.box(wall, 1.15, H, 1.15, x, 0, d / 2 + 0.3); for (const s of [-1, 1]) { K.win(0.3, 0.6, 0.05, x, H - 1, d / 2 + 0.3 + s * 0.58); K.win(0.05, 0.6, 0.3, x + s * 0.58, H - 1, d / 2 + 0.3); } K.cyl(roof, 0.86, 0.02, 2.4, x, H, d / 2 + 0.3, 4 + (grand ? 4 : 0)); K.cyl(0xf2f5fa, 0.5, 0.02, 1.4, x, H + 1.02, d / 2 + 0.3, 4 + (grand ? 4 : 0)); K.box(0xd4af37, 0.05, 0.5, 0.05, x, H + 2.35, d / 2 + 0.3); K.box(0xd4af37, 0.26, 0.05, 0.05, x, H + 2.6, d / 2 + 0.3); }
@@ -172,16 +203,15 @@ export function createTowns({ towns, heightAt, cut, onRoad }) {
         });
         /** Pflaster rund um den Platz, dem Boden nach. */
         c.pave = (col, r1) => { const g = new THREE.RingGeometry(3, r1, 40, 8).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)) + 0.1); K.put('solid', g, col); };
-        c.trees = (n) => { for (let i = 0; i < n; i++) c.one(7, 28, 0.9, () => { const k = 0.8 + rnd() * 0.5; K.cyl(0x5a4634, 0.08, 0.06, 0.8 * k, 0, 0, 0, 5); K.cyl(0x3d6650, 0.6 * k, 0.04, 2.1 * k, 0, 0.6 * k, 0, 7); K.cyl(0xeef3f7, 0.33 * k, 0.03, 1.15 * k, 0, 1.62 * k, 0, 7); }); };
+        c.trees = (n) => { for (let i = 0; i < n; i++) c.one(7, 28, 0.9, () => { const k = 0.8 + rnd() * 0.5; K.cyl(0x5a4634, 0.08, 0.06, 0.8 * k, 0, 0, 0, 5); const b = S.slim ? 0.34 : 0.6; K.cyl(S.tree, b * k, 0.04, (S.slim ? 3 : 2.1) * k, 0, 0.6 * k, 0, 7); if (!S.slim) K.cyl(0xeef3f7, 0.33 * k, 0.03, 1.15 * k, 0, 1.62 * k, 0, 7); }); };
         (BUILD[t.kind] || BUILD.hof)(K, c); if (t.kind !== 'alt') c.trees(14);
         // Platz mit Laternen und Brunnen
         const heads = []; for (let k = 0; k < 8; k++) { const a = k * 0.785 + 0.3, x = Math.cos(a) * 7.7, z = Math.sin(a) * 7.7; if (c.road(x, z, 2.2)) continue; const y = H(x, z); K.cyl(0x2b2f36, 0.06, 0.04, 2.4, x, y - 0.1, z, 6); heads.push(new THREE.SphereGeometry(0.17, 8, 6).translate(t.x + x, y + 2.4, t.z + z)); }
         // Mitte des Kreisels: in jedem Ort etwas anderes
         K.cyl(0xe9edf2, 2.0, 1.9, 0.16, 0, t.y - 0.02, 0, 20);
         K.at(0, t.y, 0, 0.4, () => {
-            if (t.kind === 'hof') { K.cyl(0xf4f6f8, 0.09, 0.05, 7.4, 0, 0, 0, 8); for (let k = 0; k < 14; k++) K.at(0, 0.3 + k * 0.42, 0, k * 0.5, () => K.box(0x3f7fb5, 0.21, 0.13, 0.21, 0, 0, 0)); K.put('solid', new THREE.TorusGeometry(0.75, 0.09, 6, 18).rotateX(Math.PI / 2).translate(0, 5.9, 0), 0x2f6b46); K.cyl(0x2f6b46, 0.45, 0.02, 1.0, 0, 7.0, 0, 7); for (let k = 0; k < 6; k++) K.box([0xb03a2c, 0x3f7fb5, 0xd9a441][k % 3], 0.5, 0.3, 0.05, k % 2 ? 0.4 : -0.4, 2.2 + Math.floor(k / 2) * 0.9, 0); }
+            if (t.kind === 'hof' || t.kind === 'alt') CENTRE[S.centre](K, c, S);
             else if (t.kind === 'werk') { K.cyl(0x8d877c, 1.3, 1.2, 0.35, 0, 0, 0, 14); K.box(0x5b626c, 1.5, 0.75, 1.0, 0, 0.75, 0); K.box(0x4a5059, 1.65, 0.1, 1.12, 0, 1.46, 0); K.put('solid', new THREE.SphereGeometry(0.6, 9, 5, 0, 6.2832, 0, 1.4).scale(1.15, 0.6, 0.75).translate(0, 1.45, 0), 0x2b2622); for (const x of [-0.45, 0.45]) for (const z of [-0.5, 0.5]) K.put('solid', new THREE.CylinderGeometry(0.24, 0.24, 0.1, 12).rotateX(Math.PI / 2).translate(x, 0.58, z), 0x23262b); }
-            else if (t.kind === 'alt') { K.cyl(0xcfc6b4, 1.1, 1.0, 0.5, 0, 0, 0, 8); K.box(0xcfc6b4, 0.6, 0.6, 0.6, 0, 0.5, 0); K.cyl(0xd8d0c0, 0.2, 0.16, 3.6, 0, 1.1, 0, 12); K.box(0xcfc6b4, 0.55, 0.2, 0.55, 0, 4.7, 0); K.cyl(0xd4af37, 0.17, 0.09, 0.8, 0, 4.9, 0, 8); K.put('solid', new THREE.SphereGeometry(0.13, 8, 6).translate(0, 5.8, 0), 0xd4af37); }
             else if (t.kind === 'uni') { for (let k = 0; k < 3; k++) K.put('solid', new THREE.TorusGeometry(1.0 - k * 0.12, 0.09, 8, 28).rotateY(k * 1.05).rotateX(k * 0.7).translate(0, 1.35, 0), [0xe2574c, 0xf0b429, 0x2fa6a0][k]); K.cyl(0x8d9096, 0.6, 0.5, 0.35, 0, 0, 0, 12); }
             else { K.cyl(0xb9bdc4, 1.25, 1.25, 0.45, 0, 0, 0, 18); K.cyl(0x8fd0e6, 1.1, 1.1, 0.04, 0, 0.43, 0, 18); K.cyl(0xb9bdc4, 0.16, 0.1, 1.5, 0, 0, 0, 8); K.cyl(0xb9bdc4, 0.1, 0.55, 0.16, 0, 1.4, 0, 12); K.cyl(0xe4f3fa, 0.5, 0.5, 0.03, 0, 1.55, 0, 12); for (let k = 0; k < 8; k++) K.cyl(0xdff1fa, 0.02, 0.06, 0.8, Math.cos(k * 0.785) * 0.52, 0.72, Math.sin(k * 0.785) * 0.52, 4); }
         });
@@ -215,7 +245,7 @@ export function createTowns({ towns, heightAt, cut, onRoad }) {
         if (heads.length) group.add(new THREE.Mesh(mergeGeometries(heads), lampMat));
     };
     towns.forEach((t, i) => {
-        buildTown(t);
+        buildTown(t, i);
         const bx = t.x + 1.5, bz = t.z + 1.5, y = heightAt(bx, bz) ?? 0, cloth = new THREE.MeshStandardMaterial({ vertexColors: true, color: OPEN, roughness: 0.6, emissive: OPEN, emissiveIntensity: 0.1 });
         const b = new THREE.Group(), e = new THREE.Mesh(envelope, cloth), k = new THREE.Mesh(basket, vc); b.add(e, k); b.position.set(bx, y + 17, bz); b.userData.noLod = true; group.add(b);
         const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(bx, y, bz), new THREE.Vector3(bx, y + 15.4, bz)]), rope); group.add(line);
