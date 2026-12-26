@@ -12,6 +12,7 @@ import { pinnedKeys } from '../constants/levelNeeds.js';
 import { music } from './Music.js';
 import { GameIsland } from '../components/NowPlaying.jsx';
 import MapPanel from '../components/MapPanel.jsx';
+import AreaBrief from '../components/AreaBrief';
 import { canSave, createAutosave } from '../savegames';
 
 // ===== BILDSCHIRM UND EINGABEART =====
@@ -1242,6 +1243,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [, bumpSound] = useState(0);                       // Ton-Schalter im Punkt „•••" neu zeichnen
     const [brief, setBrief] = useState(null);        // Ansprache der Betriebsleitung zur Ankunftsfahrt
     const [mapData, setMapData] = useState(null);    // geöffneter Pistenplan (Momentaufnahme aus getMap)
+    const [area, setArea] = useState(null);          // Gebietsübersicht (Karte, Orte, Auftrag): { map, first }
     const [gfx, setGfx] = useState(null);               // Bildqualität { tier, fix, max }
     const closeLand = () => { setLandOpen(false); apiRef.current?.showLand?.(-1); };
     const [comp, setComp] = useState(null);             // anstehender Wettkampf { need, name, day, today, left, needs, prize, running }
@@ -1304,7 +1306,10 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         // Ankunft: ein neu begonnenes Gebiet stellt sich mit einer Kamerafahrt vor (nicht beim Fortsetzen)
         const direct = import.meta.env.DEV && new URLSearchParams(window.location.search).get('level') && !new URLSearchParams(window.location.search).get('cine');
         bornRef.current = performance.now();
-        const cineT = !initialSave && !direct ? setTimeout(() => apiRef.current?.playCine?.('arrival'), 1400) : 0;
+        // Danach (auch nach dem Überspringen) liegt die Gebietsübersicht offen: wo die Orte sind und was zu tun ist
+        const showArea = () => { const map = apiRef.current?.getMap?.(); if (map) setArea({ map, first: true }); };
+        let arrival = false;
+        const cineT = !initialSave && !direct ? setTimeout(() => { if (!apiRef.current?.playCine?.('arrival')) showArea(); }, 1400) : 0;
         if (import.meta.env.DEV) window.__mtApi = api;      // nur beim Entwickeln: Szene von der Konsole aus prüfen
         setMoney(api.getMoney());
         api.setOnMoney((m) => setMoney(m));
@@ -1315,7 +1320,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnRival?.((r) => setRival(r));
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
-        api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c && c.i === 0 && c.tape) music.play(c.tape); });
+        api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c) arrival = c.kind === 'arrival'; else if (arrival) { arrival = false; showArea(); } if (c && c.i === 0 && c.tape) music.play(c.tape); });
         api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 11000); });
         api.setOnToast?.((m) => { setToast(m); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setToast(''), 25000); });
         api.setOnSelect?.((info) => setSelInfo(info));
@@ -1539,6 +1544,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {mapData && !skiing && <MapPanel map={mapData} title={level?.name} money={money} fmt={fmt} onClose={() => setMapData(null)}
                 onBuy={(i) => { const ok = apiRef.current?.buyLand?.(i); if (ok) setMapData(apiRef.current.getMap()); return ok; }}
                 onPick={(x, z) => { setMapData(null); apiRef.current?.focusAt?.(x, z); }} />}
+            {area && !skiing && !cine && <AreaBrief level={level} map={area.map} first={area.first} stats={stats} money={money} fmt={fmt} compact={compact}
+                who={radioPerson(level, 'boss')} onClose={() => setArea(null)} onPick={(x, z) => { setArea(null); apiRef.current?.focusAt?.(x, z); }} />}
             {landOpen && !skiing && <LandPanel land={land} money={money} fmt={fmt} compact={compact}
                 onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}
 
@@ -1958,7 +1965,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
             {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} onTown={(i, k) => apiRef.current?.townAct?.(i, k)} land={land} getValley={() => apiRef.current?.getValley?.()} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
-                        more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
+                        more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onArea: () => { const map = apiRef.current?.getMap?.(); if (map) setArea({ map, first: false }); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
                         pos={skiing ? { left: 0, right: 0, top: `calc(${compact ? 104 : 64}px + ${SAFE_T})`, padding: `0 calc(8px + ${SAFE_R}) 0 calc(8px + ${SAFE_L})` }
@@ -1969,7 +1976,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                                             onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />}
             <RivalCard rival={rival} compact={compact} bottom={compact ? aboveBar : 24} onAnswer={(i) => apiRef.current?.rivalAnswer?.(i)}
                        busy={!!pendingAct || !!active} onOpen={clearTool}
-                       hidden={skiing || picking || !!cine || (won && !wonDismissed) || (compact && (!!openCat || !!selInfo))} />
+                       hidden={skiing || picking || !!cine || !!area || (won && !wonDismissed) || (compact && (!!openCat || !!selInfo))} />
             {skiing && ski.duel && <DuelHud duel={ski.duel} touch={touch} compact={compact} top={`calc(${compact ? 104 : 64}px + ${SAFE_T})`} bottom={`calc(14px + ${SAFE_B})`}
                                             onAgain={() => apiRef.current?.rivalDuel?.(true)} onEnd={() => apiRef.current?.rivalDuelEnd?.()} onHome={stopSki} />}
             <div style={{ position: 'fixed', left: 0, right: 0, bottom: skiing ? `calc(96px + ${SAFE_B})` : compact ? aboveBar : 20, zIndex: 13, boxSizing: 'border-box',

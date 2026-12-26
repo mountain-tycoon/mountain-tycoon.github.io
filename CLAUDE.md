@@ -2126,3 +2126,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Leute in den Orten (`TownFolk3D.js`, `makeFolk(wege, rnd)`): 25…60 je Ort gehen die geräumten Wege ab, zu zweit oder mit Kind, verschwinden an der Haustür und kommen wieder; nachts fast niemand. Ein Netz je Ort, alles rechnet
   der Shader (Wege als Textur), weit weg ausgeblendet. Altstadt und Studentenstadt nehmen freie Sichtlinien zwischen den Häusern. Neue Bauten in `BUILD` über `spot` setzen, dann bleiben die Wege frei.
 - `dayGlow(material, k)` (`ValleyParts3D.js`): Eigenlicht in der eigenen Farbe, nur am Tag – ohne waren die Häuser auf der Schattenseite fast schwarz.
+
+## Roden nach Grundriss, Gebietsübersicht zum Start (26. Dez. 2026)
+- Klage des Nutzers: „manchmal sind noch Bäume dort, wo Gebäude gebaut wurden“. Ursache: kleine und mittlere Gebäude rodeten nur einen gut fünf Kacheln breiten Streifen, Bahnstationen nur ihre
+  Mittellinie; gemessen steckten an 21 Gebäudearten und 11 Bahnen rund 1.000 Bäume. Jetzt `clearUnder(obj, { r, keep })` in `Scene3D.js`: `footprintOf` rastert das MODELL (Zellen von einer Einheit),
+  `treesOn` findet jeden Baum, der hineinragt. Gerufen für Gebäude, Stationen und Stützen, Mittelstation, Tribünen- und Schanzenausbau, Ortschaften – auch beim Laden, alte Stände sind also mit bereinigt.
+  Wer ein neues Bauwerk in die Szene stellt, ruft `clearUnder` (nach dem Setzen von Ort und Drehung). Prüfen: `__mtCam.treesIn()` muss leer sein.
+- Wunsch: „am Anfang von jedem Level eine Übersicht, wo die Ortschaften sind und was man machen soll“. `components/AreaBrief.jsx`: Karte, Auftrag, erste Schritte, Ziele, Orte (Antippen = hinsehen). Öffnet sich in
+  jedem neu begonnenen Gebiet nach der Ankunftsfahrt, auch wenn man sie überspringt; später über „•••“ → „Auftrag und Orte“. Gezeichnet wird mit `components/mapDraw.js` (gemeinsam mit dem Pistenplan).

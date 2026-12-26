@@ -295,6 +295,11 @@ export function GameIsland({ pos, radio, event, comp, rival, onDuel, onRivalLook
                         )}
                         {view === 'more' && (
                             <>
+                                {more.onArea && (
+                                    <button className="mt-isl-btn" onClick={() => { setSel(null); more.onArea(); }} style={{ width: '100%', textAlign: 'left', marginBottom: 8 }}>
+                                        Auftrag und Orte
+                                    </button>
+                                )}
                                 {more.onMap && (
                                     <button className="mt-isl-btn" onClick={() => { setSel(null); more.onMap(); }} style={{ width: '100%', textAlign: 'left', marginBottom: 12 }}>
                                         Pistenplan

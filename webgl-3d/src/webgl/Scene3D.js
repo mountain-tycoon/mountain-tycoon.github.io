@@ -6196,7 +6196,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         flattenUnderBuilding(cx, cy, R, b.mesh.position.y - 0.1);
         for (let oy = -R; oy <= R + 0.01; oy += 2.2) { const hw = Math.sqrt(Math.max(0, R * R - oy * oy)); clearForestAlongPath([{ gx: cx - hw, gy: cy + oy }, { gx: cx + hw, gy: cy + oy }]); }
         if (rocks?.userData?.clearAlong) rocks.userData.clearAlong([{ gx: cx - R * 0.5, gy: cy }, { gx: cx + R * 0.5, gy: cy }], R * 0.9);
-        b.mesh.scale.setScalar(S.k); b.mesh.userData.hillLv = lv; b.mesh.userData.hillK = S.k; b.rec.r = R; b.radius = R;
+        b.mesh.scale.setScalar(S.k); clearUnder(b.mesh); b.mesh.userData.hillLv = lv; b.mesh.userData.hillK = S.k; b.rec.r = R; b.radius = R;
         if (log) logAction({ a: 'ju', x: +b.rec.x.toFixed(2), z: +b.rec.z.toFixed(2) });
         compShown = '';
         return true;
@@ -6205,7 +6205,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const lv = (b.mesh.userData.stand | 0) + 1;
         if (!STANDS[lv] || !b.mesh.userData.setStand) return false;
         b.mesh.userData.setStand(lv);
-        standClear(b);
+        standClear(b); clearUnder(b.mesh);
         if (ev && ev.comp && ev.comp.d.need === b.type) b.mesh.userData.setCrowd(true);
         if (log) logAction({ a: 'su', x: +b.rec.x.toFixed(2), z: +b.rec.z.toFixed(2) });
         compShown = '';
@@ -8351,6 +8351,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             wearAll: (g = 0) => { for (const bed of pisteBeds) if (bed.groom && !bed.noWear) bed.groom.fill(g); },
             venue: (type, on = true, dark = 1) => { compCrowd(type, on, 'TEST'); setEventNight(dark); return venueKits.length; },
             placeWhy: (t, x, y) => placeWhy(t, x, y), grade: (x, y) => gradeAt(x, y), ownLand: (x, y) => landOK(x, y), height: (x, y) => yAtSmooth(x, y) / hScale, buildDefs: () => BUILD_DEFS, gridN: () => gridSize, inner: () => ({ IN0, IN1 }),
+            treesIn: () => { const o = []; for (const b of placedBuildings) { if (!b.mesh || !b.mesh.isObject3D) continue; const n = treesOn(footprintOf(b.mesh)).length; if (n) o.push([b.type, n]); } for (const rt of guestRoutes) if (rt.rm?.lift) { const e = [rt.bottom, rt.top].map(q => worldPosSmooth(q.gx, q.gy)); const n = treesOn(footprintOf(rt.rm.lift.group || rt.rm.lift, (x, z) => e.some(p => Math.hypot(p.x - x, p.z - z) < 9))).length; if (n) o.push(['bahn ' + rt.liftKind, n]); } if (rivTowns) { const n = treesOn(footprintOf(rivTowns)).length; if (n) o.push(['orte im tal', n]); } for (const v of scene.children) if (v.userData && v.userData.layout) { const n = treesOn(footprintOf(v)).length; if (n) o.push(['dorf', n]); } return o; }, defs: () => BUILD_DEFS, foot: (m) => footprintOf(m).size, pay: (n) => { money += n; },
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
             // Lift ohne Dialog bauen (Prüfungen): Art, Tal- und Bergpunkt in Weltkoordinaten
@@ -9129,9 +9130,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (valDecor && pts.length) valDecor.userData.clear((x, z, r) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], px = (x + half) / tile, pz = (z + half) / tile, dx = b.gx - a.gx, dy = b.gy - a.gy, t = Math.max(0, Math.min(1, ((px - a.gx) * dx + (pz - a.gy) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(a.gx + dx * t - px, a.gy + dy * t - pz) < r + 1.6) return true; } return false; });
         if (!forest || !forest.userData.spots) return;
         const rad = 2.6;
-        let changed = false;
+        let changed = false, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const q of pts) { x0 = Math.min(x0, q.gx); x1 = Math.max(x1, q.gx); y0 = Math.min(y0, q.gy); y1 = Math.max(y1, q.gy); }
         for (const sp of forest.userData.spots) {
-            if (sp.cut) continue;
+            if (sp.cut || sp.gx < x0 - rad || sp.gx > x1 + rad || sp.gy < y0 - rad || sp.gy > y1 + rad) continue;
             let near = false;
             for (let seg = 0; seg < pts.length - 1 && !near; seg++) {
                 const a = pts[seg], b = pts[seg + 1];
@@ -9148,6 +9150,58 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             }
         }
         if (changed) forest.instanceMatrix.needsUpdate = true;
+    };
+    /**
+     * GRUNDRISS EINES BAUWERKS als Raster (Weltkoordinaten, Zellen von einer Einheit): jede Zelle, über der ein Teil des
+     * Modells liegt. Damit wird gerodet, was wirklich im Weg steht – der Radius der Bauliste ist nur ein grobes Maß, und
+     * viele Häuser ragen darüber hinaus. `keep(x, z)` begrenzt es auf eine Gegend (Stationen einer langen Bahn).
+     */
+    const footprintOf = (obj, keep = null) => {
+        const cells = new Set(), v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        const put = (x, z) => { if (!keep || keep(x, z)) cells.add(Math.floor(x) * 65536 + Math.floor(z)); };
+        obj.updateWorldMatrix(true, true);
+        const walk = (o) => {
+            if (o.isLight || o.isSprite || o.isPoints || o.isLine || o.isInstancedMesh) return;
+            const m = Array.isArray(o.material) ? o.material[0] : o.material;
+            if (o.isMesh && o.geometry?.attributes?.position && !(m && (m.blending === THREE.AdditiveBlending || (m.transparent && m.opacity < 0.2)))) {
+                const pos = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : pos.count;
+                for (let i = 0; i + 2 < n; i += 3) {
+                    for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, ix ? ix.getX(i + k) : i + k).applyMatrix4(o.matrixWorld);
+                    const [a, b, c] = v, L = Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z), Math.abs(a.x - c.x), Math.abs(a.z - c.z), Math.abs(b.x - c.x), Math.abs(b.z - c.z));
+                    if (!(L < 400)) continue;
+                    const q = Math.ceil(L / 0.8) || 1;                            // große Flächen (Dächer, Platten) fein genug abtasten
+                    for (let e = 0; e <= q; e++) for (let f = 0; f <= q - e; f++) { const s = e / q, t = f / q; put(a.x + (b.x - a.x) * s + (c.x - a.x) * t, a.z + (b.z - a.z) * s + (c.z - a.z) * t); }
+                }
+            }
+            for (const ch of o.children) walk(ch);
+        };
+        walk(obj);
+        return cells;
+    };
+    /** Bäume, deren Stamm oder Krone in den Grundriss (oder in den Umkreis `disc` = { x, z, r }) ragt. */
+    const treesOn = (cells, disc = null) => {
+        const out = [], ud = forest && forest.userData;
+        if (!ud || !ud.spots || !ud.posOf) return out;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const c of cells) { const z = ((c % 65536) + 65536 + 32768) % 65536 - 32768, x = (c - z) / 65536; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+        if (disc) { x0 = Math.min(x0, disc.x - disc.r); x1 = Math.max(x1, disc.x + disc.r); z0 = Math.min(z0, disc.z - disc.r); z1 = Math.max(z1, disc.z + disc.r); }
+        for (const sp of ud.spots) {
+            if (sp.cut) continue;
+            const wx = sp.gx * tile - half, wz = sp.gy * tile - half;
+            if (wx < x0 - 5 || wx > x1 + 6 || wz < z0 - 5 || wz > z1 + 6) continue;
+            const p = ud.posOf(sp.gx, sp.gy);
+            let hit = !!disc && Math.hypot(p[0] - disc.x, p[2] - disc.z) < disc.r;
+            for (let j = -1; j <= 1 && !hit; j++) for (let i = -1; i <= 1 && !hit; i++) hit = cells.has(Math.floor(p[0] + i) * 65536 + Math.floor(p[2] + j));
+            if (hit) out.push(sp);
+        }
+        return out;
+    };
+    /** Alles roden, was in ein Bauwerk ragt; `r` rodet zusätzlich den Umkreis. */
+    const clearUnder = (obj, { r = 0, keep = null } = {}) => {
+        const list = treesOn(footprintOf(obj, keep), r ? { x: obj.position.x, z: obj.position.z, r } : null);
+        for (const sp of list) cutTree(sp);
+        if (list.length) forest.instanceMatrix.needsUpdate = true;
+        return list.length;
     };
     // Färbt den Terrain-BODEN entlang der Piste weiß (Schnee) — nicht nur das Band,
     // damit gerodeter Wald-/Wiesenboden nicht grün durchscheint.
@@ -10153,6 +10207,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // Linien decken die runde Ortsfläche zuverlässig ab.
             clearForestAlongPath([{ gx: sp.gx - vRad, gy: sp.gy }, { gx: sp.gx + vRad, gy: sp.gy }]);
             clearForestAlongPath([{ gx: sp.gx, gy: sp.gy - vRad }, { gx: sp.gx, gy: sp.gy + vRad }]);
+            clearUnder(v);                                       // und jedes Haus, das zwischen den Linien steht
             // Bei einem Straßendorf reichen zwei Linien nicht — die Diagonalen
             // decken die längliche Fläche mit ab.
             if (v.userData.layout === 'strasse') {
@@ -10713,7 +10768,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         scene.add(m);
         const g = worldToGrid(p.x, p.z);
         rt.mid = { t: f, gx: g.gx, gy: g.gy, mesh: m };
-        clearForestAlongPath([{ gx: g.gx - 3, gy: g.gy }, { gx: g.gx + 3, gy: g.gy }]);
+        clearForestAlongPath([{ gx: g.gx - 3, gy: g.gy }, { gx: g.gx + 3, gy: g.gy }]); clearUnder(m);
         if (log) logAction({ a: 'ms', x: +rt.rm.a.x.toFixed(2), z: +rt.rm.a.z.toFixed(2), f: +f.toFixed(3) });
         return true;
     };
@@ -11168,6 +11223,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const dl = Math.hypot(grE.gx - start.gx, grE.gy - start.gy) || 1, dx = (grE.gx - start.gx) / dl, dy = (grE.gy - start.gy) / dl;
             for (const [q, s] of [[start, 1], [grE, -1]]) clearForestAlongPath([{ gx: q.gx - dx * 3 * s, gy: q.gy - dy * 3 * s }, { gx: q.gx + dx * 3.5 * s, gy: q.gy + dy * 3.5 * s }]);
         }
+        // … und alles, was sonst noch in Stationshallen, Bahnsteige oder Stützen ragt
+        clearUnder(lift.group, { keep: (x, z) => Math.hypot(x - start.pt.x, z - start.pt.z) < 13 || Math.hypot(x - pt.x, z - pt.z) < 13 || (lift.masts || []).some(m => Math.abs(m.x - x) < 1.6 && Math.abs(m.z - z) < 1.6) });
         // Beide Stationen im Raster sperren
         for (const q of [start.pt, pt]) {
             const g9 = worldToTile(q.x, q.z);
@@ -11603,8 +11660,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 { gx: cg.gx - rr * 0.5, gy: cg.gy },
                 { gx: cg.gx + rr * 0.5, gy: cg.gy }
             ]);
-            // Große Anlagen (Eisbahn, Schießstand …): ein Streifen in der Mitte genügt nicht – die ganze
-            // Kreisfläche roden, sonst stehen Bäume auf dem Eis oder in der Schussbahn.
+            // Der Streifen oben ist nur gut fünf Kacheln breit: dazu der ganze Umkreis und der wirkliche Grundriss des
+            // Modells (Dachüberstand, Vorplatz, Flügel) – sonst wachsen Fichten durch die Hausecken.
+            clearUnder(g, { r: DIRECTED[type] ? 0 : def.steep ? def.r : def.r + 2 });
+            // Große Anlagen (Eisbahn, Schießstand …): die ganze Kreisfläche roden, sonst stehen Bäume in der Schussbahn.
             if (def.r > 4.5) {
                 for (let oy = -rr; oy <= rr + 0.01; oy += 2.2) {
                     const hw = Math.sqrt(Math.max(0, rr * rr - oy * oy));
@@ -12909,7 +12968,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 rodel: guestRoutes.filter(r => r.rodel && r.path).map(r => thin(r.path, 2)),
                 roads: [...roadLines.filter(l => l.samples && l.samples.length > 1).map(l => thin(l.samples, 3)), ...(rivNet ? rivNet.userData.lines().map(l => l.map(p => [(p[0] + half) / tile / G, (p[1] + half) / tile / G])) : [])],
                 villages: villages.map(v => ({ p: n(v), name: v.name, main: !!v.main })),
-                towns: valTowns.map((t, i) => ({ p: [(t.x + half) / tile / G, (t.z + half) / tile / G], name: t.name, side: rivalGame.state.met ? rivalGame.tal.towns[i]?.side || 0 : 0 })),
+                towns: valTowns.map((t, i) => ({ p: [(t.x + half) / tile / G, (t.z + half) / tile / G], name: t.name, kind: t.kind, side: rivalGame.state.met ? rivalGame.tal.towns[i]?.side || 0 : 0 })),
                 rival: rivHubs.map(h => { const w = (p) => [(p.x + half) / tile / G, (p.z + half) / tile / G], P = h.site.userData.plan, k = h.site.userData.info(); return { at: w(h.at), lifts: P.lifts.slice(0, k.lifts).map(l => ({ a: w(l.a), b: w(l.b) })), pistes: h.site.userData.open().map(p => p.filter((_, i) => i % 2 === 0).map(w)) }; }),
                 valley: rivTowns ? rivTowns.userData.towns.length : 0,
                 entries: valEntries.filter(q => q.g).map(q => n({ gx: q.g[0], gy: q.g[1] })),
