@@ -9,6 +9,7 @@ import { evaluateObjective, objectiveLabel, formatObjectiveValue, markLevelCompl
 import { rewardsAt } from './SkiOutfits.js';
 import { UNLOCK, lockedUntil, CATEGORIES } from '../constants/buildMenu.js';
 import { pinnedKeys } from '../constants/levelNeeds.js';
+import { createRadioQueue } from '../engine/radioQueue.js';
 import { music } from './Music.js';
 import { GameIsland } from '../components/NowPlaying.jsx';
 import MapPanel from '../components/MapPanel.jsx';
@@ -1292,6 +1293,9 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [gameEvent, setGameEvent] = useState(null);   // laufendes Ereignis { name, goal, left }
     const [radioMsg, setRadioMsg] = useState(null);     // Funkspruch der Betriebsleitung { tone, text }
     const radioAt = useRef(0);
+    const [radioQ] = useState(() => createRadioQueue(setRadioMsg));       // Sprüche der Reihe nach, jeder lesbar lang
+    useEffect(() => { radioQ.start(); return () => radioQ.stop(); }, [radioQ]);
+    useEffect(() => { if (radioMsg) radioAt.current = Date.now(); }, [radioMsg]);
     const [rival, setRival] = useState(null);           // der Rivale: Zustand aus engine/rivalGame.js (`view`)
     const [toast, setToast] = useState('');
     // Funk, Teil zwei: ist länger nichts gemeldet worden, erinnert die Leitung an das nächste offene Ziel –
@@ -1300,7 +1304,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const doneRef = useRef(null);
     useEffect(() => {
         if (!level?.objectives?.length) return undefined;
-        const say = (m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 11000); };
+        const say = (m) => radioQ.push(m);
         const iv = setInterval(() => {
             const st = statsRef.current;
             if (!st) return;
@@ -1319,7 +1323,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             say({ tone: 'tip', text: `${near ? 'Fast geschafft' : 'Nächstes Ziel'}: ${objectiveLabel(open.o)} – Stand ${formatObjectiveValue(open.o, open.r.current)}.` });
         }, 9000);
         return () => clearInterval(iv);
-    }, [level]);           // kurze Meldung (Diagnose), verschwindet nach 25 s
+    }, [level, radioQ]);           // kurze Meldung (Diagnose), verschwindet nach 25 s
     const rvGoals = useReveal(false);
     // Aufgaben starten eingeklappt — sie öffnen sich nur per Klick aufs Symbol
     const [goalsOpen, setGoalsOpen] = useState(false); // Aufgaben-Panel auf/zu
@@ -1358,8 +1362,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnRival?.((r) => setRival(r));
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
-        api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c) arrival = c.kind === 'arrival'; else if (arrival) { arrival = false; showArea(); } if (c && c.i === 0 && c.tape) music.play(c.tape); });
-        api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), (m?.secs || 11) * 1000); });
+        api.setOnCine?.((c) => { radioQ.hold(!!c); if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c) arrival = c.kind === 'arrival'; else if (arrival) { arrival = false; showArea(); } if (c && c.i === 0 && c.tape) music.play(c.tape); });
+        api.setOnRadio?.((m) => radioQ.push(m));
         api.setOnToast?.((m) => { setToast(m); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setToast(''), 25000); });
         api.setOnSelect?.((info) => setSelInfo(info));
         api.setOnPending?.((p) => setPendingAct(p));
@@ -1373,13 +1377,13 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 wonRef.current = true;
                 setWon(prev => {
                     if (!prev) { setTimeout(() => music.stinger('win'), 200); setTimeout(() => apiRef.current?.playCine?.('victory'), 1600); apiRef.current?.celebrate?.(); }
-                    if (!prev && level?.story?.outro && !level.isSandbox) setTimeout(() => { radioAt.current = Date.now(); setRadioMsg({ tone: 'good', who: 'boss', text: level.story.outro }); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 16000); }, 22000);
+                    if (!prev && level?.story?.outro && !level.isSandbox) setTimeout(() => radioQ.push({ tone: 'good', who: 'boss', text: level.story.outro, secs: 16 }), 22000);
                     if (!prev && !level?.isSandbox) setTimeout(() => apiRef.current?.rivalLevelWon?.(), 40000);          // danach gibt der Rivale hier auf
                     if (!prev && level?.id && !level.isSandbox) {
                         const before = loadProgress().completed.length;
                         markLevelCompleted(level.id);
                         const now = loadProgress().completed.length, got = now > before ? rewardsAt(now) : [];
-                        if (got.length) setTimeout(() => { radioAt.current = Date.now(); setRadioMsg({ tone: 'good', who: 'boss', text: `Gebiet geschafft! Dafür gibt es neue Ausrüstung in der Garderobe: ${got.join(', ')}.` }); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 16000); }, 1500);
+                        if (got.length) setTimeout(() => radioQ.push({ tone: 'good', who: 'boss', text: `Gebiet geschafft! Dafür gibt es neue Ausrüstung in der Garderobe: ${got.join(', ')}.`, secs: 16 }), 1500);
                     }
                     return true;
                 });
@@ -2012,7 +2016,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                             : { top: 12, left: 120, right: 110 }}
                         radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who, radioMsg.face), canJump: !!radioMsg.at && !skiing,
                                             onJump: () => { if (!radioMsg.cine || !apiRef.current?.playCine?.(radioMsg.cine)) apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z); },
-                                            onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />}
+                                            onClose: () => radioQ.close() } : null} />}
             <RivalCard rival={rival} compact={compact} bottom={compact ? aboveBar : 24} onAnswer={(i) => apiRef.current?.rivalAnswer?.(i)}
                        busy={!!pendingAct || !!active} onOpen={clearTool}
                        hidden={skiing || picking || !!cine || !!area || (won && !wonDismissed) || (compact && (!!openCat || !!selInfo))} />

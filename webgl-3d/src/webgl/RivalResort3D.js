@@ -74,7 +74,7 @@ export function planResort({ at, heightAt, home, water, allow, quick = false }) 
 /**
  * @param o.tower   Turm aus Rival3D.js (sein Gold- und Fenstermaterial wird mitbenutzt)
  * @param o.pisteMat, o.rgb   Pistenmaterial der Szene, Farben je Schwierigkeit
- * @param o.cut(hit)  Bäume fällen, für die hit(x, z) gilt · o.dress(gruppe) Glas und Spiegelung der Szene anhängen
+ * @param o.cut(hit, box)  Bäume fällen, für die hit(x, z) gilt (gesucht nur in box = [x0, z0, x1, z1]) · o.dress(gruppe) Glas und Spiegelung der Szene anhängen
  */
 export function createRivalResort({ at, heightAt, home, water, allow, parts = RIVAL_SITE.filter(e => !e.hub), tower, pisteMat, liftOpts = {}, cut, dress, claim = () => {} }) {
     const group = new THREE.Group(), plan = planResort({ at, heightAt, home, water, allow });
@@ -140,7 +140,11 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
         const m = new THREE.Mesh(geo, pisteMat); m.renderOrder = 1; group.add(m);
         bands[k] = { mesh: m, pts: P, len: along, open: false };
     };
-    const clear = (pts, r) => cut((x, z) => { for (const p of pts) { const dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz < r * r) return true; } return false; });
+    const clear = (pts, r) => {
+        const b = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const p of pts) { b[0] = Math.min(b[0], p.x - r); b[1] = Math.min(b[1], p.z - r); b[2] = Math.max(b[2], p.x + r); b[3] = Math.max(b[3], p.z + r); }
+        cut((x, z) => { for (const p of pts) { const dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz < r * r) return true; } return false; }, b);
+    };
     const line = (l) => { const o = []; for (let i = 0; i <= 40; i++) o.push({ x: l.a.x + (l.b.x - l.a.x) * i / 40, z: l.a.z + (l.b.z - l.a.z) * i / 40 }); return o; };
 
     // ----- Bahnen -----
@@ -244,8 +248,9 @@ export function createRivalResort({ at, heightAt, home, water, allow, parts = RI
         sync(s) {
             const was = st.gone; st = s;
             if (!plan.lifts.length) return;
+            const was0 = built;
             for (let k = 0; k < 2 && built < s.n; k++) { dropSite(); step(built++); }
-            if (built === s.n) { if (s.gone) { dropSite(); siteFor = -1; } else if (s.idle) dropSite(); else if (siteFor !== built) openSite(built); }
+            if (built === s.n && was0 === built) { if (s.gone) { dropSite(); siteFor = -1; } else if (s.idle) dropSite(); else if (siteFor !== built) openSite(built); }
             for (const L of lifts) L.v = s.gone || s.weak && L.k % 2 === 1 ? 0 : 1;
             if (was !== s.gone) setNight(dark);
         },

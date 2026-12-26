@@ -6,6 +6,9 @@
 import { RIVAL_STORY, RIVAL_SITE, RIVAL_END, TAUNT } from '../constants/rival.js';
 import { createValley } from './valley.js';
 
+// Banner hinter seinem Werbeflugzeug, wenn er gerade nichts Besonderes vorhat (wechselt mit jedem Neubau)
+const PLANE = ['GIPFELGOLD – DRÜBEN IST MEHR LOS', 'PROTZMANN: WARUM NOCH HIER?', 'GIPFELGOLD – JETZT NOCH GOLDENER', 'BEI MIR IST DER SITZ BEHEIZT', 'GRÜSSE VON GEGENÜBER! – F. P.'];
+
 export const ASK_SECS = 75;
 const FIRST_ASK = 55, GAP = [105, 165], DUEL_COOL = 120, GONE_AT = 8;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -229,7 +232,7 @@ export function createRival({ levelId = '', idx = 0, last = false, rec = null, e
         /** Zustand seines Gebiets für die Szene: fertige Teile, Baufortschritt des nächsten, Betrieb 0 (zu) … 1. */
         site: () => ({ n: s.bau, hub: s.hub, prog: s.pow < WEAK || s.gone ? 0 : s.prog, busy: s.gone ? 0 : clamp(0.25 + s.pow / 75, 0.25, 1), weak: s.pow < WEAK, gone: !!s.gone }),
         tal, townAct: (i, k) => (s.met ? tal.act(i, k) : { ok: false }),
-        plane: () => (ask && ask.plane) || (s.eff.some(e => e.txt === 'Protzmanns Rabattschlacht') ? MOVES.dump.plane : ''),
+        plane: () => (ask && ask.plane) || (s.eff.some(e => e.txt === 'Protzmanns Rabattschlacht') ? MOVES.dump.plane : s.met && !s.gone && s.pow >= 25 && s.bau >= 3 ? PLANE[s.bau % PLANE.length] : ''),        // sonst sein eigenes Banner, solange es ihm gut geht
         save: () => ({ ...s, day: null, tal: tal.towns.length ? tal.save() : s.tal || [], rec: { ...all } }),
         load(d) {
             if (!d || typeof d !== 'object' || !story) return;                                        // Gebiet ohne ihn (das erste Level)

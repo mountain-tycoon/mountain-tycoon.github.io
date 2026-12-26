@@ -2172,3 +2172,17 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - Wunsch des Nutzers: der Stand zwischen dir und Protzmann über den Orten soll von weitem nicht eingeblendet sein. Schilder jetzt nur bis `NEAR` (165 Einheiten) in `Valley3D.js`, aus der Ferne zeigt der Ballon die Seite.
 - „Beim Gegenspieler sehe ich nie jemanden fahren“: sie fuhren, aber höchstens 16 je Piste, der Vorrat (150) war mit dem ersten Sessellift verbraucht, und sie waren dunkle Punkte von ein bis zwei Bildpunkten. Jetzt 44 je Piste
   (`PER`), Vorrat 460, Eigenlicht am Tag, Sessel ohne Haube (`bubble: false`), und aus der Ferne wird jede Figur bis zum 3,2-Fachen vergrößert (`F_PX` = Mindesthöhe in Bildpunkten; `update(t, camera)`). Kosten rund 0,3 ms je Bild.
+
+## Was von selbst kommen soll, kommt auch: Langzeitlauf, Funk der Reihe nach (26. Dez. 2026)
+- Anlass: die Fackelabfahrt, die nie kam. `tools/soak.cjs <level> <klein|gross> <spielsekunden>` (Dev-Server nötig, 600 s ≈ 2 Min.) baut ein Gebiet und schreibt mit, was ohne Zutun passiert.
+  Nach jeder Änderung an Ereignissen, Funk, Rivale, Luftverkehr, Raupen oder Rettung laufen lassen; `n: 0` in der Zusammenfassung heißt „kam nie“.
+- Gefunden und behoben: `weather.fall` gab es nie (richtig: `weather.snowfall`; ab `STORM` 0,8 fliegt nichts und es gibt keine Fackelabfahrt); das Banner des Rivalen flog nur während EINES Zuges
+  (jetzt `PLANE` in `rivalGame.js`, seltener als die eigene Werbung, nur tagsüber); der Massensturz zählte jeden Verletzten im Gebiet mit (jetzt nur `crashed`, und nur mit Bergrettung); Zufallspannen
+  während einer Lawine verdarben deren Erfolg.
+- Ereignisse kommen reihum (`evSeen`: am längsten nicht dran zuerst), nicht mehr gewürfelt.
+- Verband: ohne passende Anlage wird ein Termin höchstens zweimal vergeben (`COMP_PATIENCE`, `sim.compMiss`), dann wartet er, bis eine steht, und nimmt deren Disziplin. Artikel und Beugung der Klassen: `compForms`.
+- **Funk** (`engine/radioQueue.js`): Sprüche ersetzen sich nicht mehr sofort (ein Drittel stand unter fünf Sekunden da), jeder bleibt lesbar lang, der nächste rückt nach; Warnungen aus Ereignissen und Sprüche mit
+  `cine` dürfen nach 3 s ablösen, nach 50 s ist ein wartender Spruch überholt. In der Oberfläche nur über `radioQ.push`, nie direkt `setRadioMsg`. Tipps wiederholen sich frühestens nach sieben Minuten.
+  Prüfen: `__mtApi.__say([...])`.
+- Ruckler etwa einmal je Minute (170 ms): jeder Bauabschnitt des Rivalen durchsuchte alle Bäume. `cut(hit, box)` und `cutTrees(hit, box)` suchen nur noch im Rechteck – bei neuen Rodungen die `box` immer mitgeben.
+  Seine nächste Baustelle entsteht einen Takt nach dem fertigen Teil. Gefunden über „LANGE BILDER“ in `tools/soak.cjs`; Rest: eine neue Bahn aufzubauen kostet einmalig rund 80 ms.

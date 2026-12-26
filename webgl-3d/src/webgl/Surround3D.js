@@ -525,9 +525,9 @@ export function buildSurround(world, gridSize, opts = {}) {
             geo.computeVertexNormals(); geo.attributes.normal.array.set(n0); geo.attributes.normal.needsUpdate = geo.attributes.position.needsUpdate = true;
         },
         /** Bäume fällen, für die `hit(x, z)` gilt (Gebiet des Rivalen). */
-        cutTrees: (hit) => {
+        cutTrees: (hit, box = null) => {
             let n = 0;
-            for (const im of treeMeshes) { const e = im.instanceMatrix.array; let ch = false; for (let i = 0; i < im.count; i++) { const o = i * 16; if (e[o + 5] && hit(e[o + 12], e[o + 14])) { e.fill(0, o, o + 12); e[o + 13] = -9999; ch = true; n++; } } if (ch) im.instanceMatrix.needsUpdate = true; }
+            for (const im of treeMeshes) { const e = im.instanceMatrix.array; let ch = false; for (let i = 0; i < im.count; i++) { const o = i * 16; if (box && (e[o + 12] < box[0] || e[o + 14] < box[1] || e[o + 12] > box[2] || e[o + 14] > box[3])) continue; if (e[o + 5] && hit(e[o + 12], e[o + 14])) { e.fill(0, o, o + 12); e[o + 13] = -9999; ch = true; n++; } } if (ch) im.instanceMatrix.needsUpdate = true; }
             return n;
         },
         setSnowLoad: (load) => { treeUniforms.uTreeSnow.value = Math.min(0.9, Math.max(0, load) * 1.25); },

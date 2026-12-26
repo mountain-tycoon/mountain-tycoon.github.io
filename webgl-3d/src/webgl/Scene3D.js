@@ -63,7 +63,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { COMP_DISC, COMP_TIERS, compCapFor } from '../constants/competitions.js';
+import { COMP_DISC, COMP_TIERS, compCapFor, compForms } from '../constants/competitions.js';
 import { LIFT_SEATS } from '../constants/buildMenu.js';
 
 const _winDay = new THREE.Color(0x50626f);
@@ -618,6 +618,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         treeLoad: 0.65,                 // Startwetter ist Schneefall -> Kronen tragen schon
         timer: 55                       // Sekunden bis zum nächsten Wetterwechsel
     };
+    const STORM = 0.8;                       // ab diesem Schneefall bleibt alles am Boden, was fliegt (gewöhnlicher Schneefall liegt darunter)
     let _snowLine = _maxH * SNOWLINE_NORM;   // Schneegrenze in Höheneinheiten
     let _lastPaintedLine = -1;               // zuletzt gemalter Stand
     // Zentrale Bebaubarkeits-Prüfung: kein Wasser(2)/Fels(3), nicht felsig-steil.
@@ -1758,7 +1759,21 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const MA = H0 + 60, NA = Math.ceil(MA * 2 / 3) + 1, NE = Math.ceil((V.INS + 60) / 3), mask = new Uint8Array(NA * NE), ca = (a) => Math.floor((a + MA) / 3), ce = (e) => Math.floor((e - V.FAR + 20) / 3);
         const mark = (x, z, r) => { const [a, e] = V.toAE(x, z); for (let j = ce(e - r); j <= ce(e + r); j++) for (let i = ca(a - r); i <= ca(a + r); i++) if (i >= 0 && j >= 0 && i < NA && j < NE && Math.hypot(i * 3 + 1.5 - MA - a, j * 3 + 1.5 + V.FAR - 20 - e) < r + 1.5) mask[j * NA + i] = 1; };
         const busyAE = (a, e) => { const i = ca(a), j = ce(e); return i >= 0 && j >= 0 && i < NA && j < NE && !!mask[j * NA + i]; }, busy = (x, z) => busyAE(...V.toAE(x, z)), allow = (x, z) => V.his(x, z) && !busy(x, z);
-        const cut = (hit) => { sd.cutTrees(hit); for (const w of [forest, forestBelt]) if (w && w.userData.spots) for (const sp of w.userData.spots) if (!sp.cut) { const q = w.userData.posOf(sp.gx, sp.gy); if (hit(q[0], q[2])) cutTree(sp, w); } };
+        // `box` = [x0, z0, x1, z1]: nur dort wird gesucht. Ohne ihn ging jeder Bauabschnitt des Rivalen alle 75.000 Bäume durch –
+        // ein Ruckler von rund 100 ms, etwa einmal je Minute. Die Standorte (x, z) werden dafür einmal je Wald gemerkt.
+        const cut = (hit, box = null) => {
+            sd.cutTrees(hit, box);
+            for (const w of [forest, forestBelt]) {
+                const S0 = w && w.userData.spots; if (!S0) continue;
+                let P = w.userData._xz;
+                if (!P || P.length !== S0.length * 2) { P = w.userData._xz = new Float32Array(S0.length * 2); for (let i = 0; i < S0.length; i++) { const q = w.userData.posOf(S0[i].gx, S0[i].gy); P[i * 2] = q[0]; P[i * 2 + 1] = q[2]; } }
+                for (let i = 0; i < S0.length; i++) {
+                    const x = P[i * 2], z = P[i * 2 + 1];
+                    if (box && (x < box[0] || z < box[1] || x > box[2] || z > box[3])) continue;
+                    if (!S0[i].cut && hit(x, z)) cutTree(S0[i], w);
+                }
+            }
+        };
         const claim = (x, z, r) => { const gx = (x + half) / tile, gy = (z + half) / tile; for (let y = Math.floor(gy - r); y <= gy + r; y++) for (let q = Math.floor(gx - r); q <= gx + r; q++) if (q >= 0 && y >= 0 && q < gridSize && y < gridSize && Math.hypot(q - gx, y - gy) <= r && occGrid[y * gridSize + q] === OCC_FREE) { occGrid[y * gridSize + q] = OCC_BUILD; occOwner.set(q + ',' + y, 'tal'); } };
         // ----- Sein Gebiet: drei Standorte nebeneinander am Fuß seines Bergs -----
         const lots = [];
@@ -1813,7 +1828,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         cut((x, z) => (onRoad(x, z, 5.5) && !net.tunnel(x, z)) || lots.some(l => Math.hypot(x - l.x, z - l.z) < 12));
         for (const c of rivNet.userData.chains) for (const q of c.P) if (inMap(q.x, q.z)) claim(q.x, q.z, q.tun ? 9 : 2.7);
         for (const t of T) claim(t.x, t.z, 27);
-        for (let a = -half - 60; a <= half + 60; a += 6) { const [x, z] = V.toXZ(a, V.riverE(a)); cut((px, pz) => Math.abs(px - x) + Math.abs(pz - z) < 4); if (a > -half - 54) a += 60; }
+        for (let a = -half - 60; a <= half + 60; a += 6) { const [x, z] = V.toXZ(a, V.riverE(a)); cut((px, pz) => Math.abs(px - x) + Math.abs(pz - z) < 4, [x - 4, z - 4, x + 4, z + 4]); if (a > -half - 54) a += 60; }
         { const L = [...rivNet.userData.lines().flat().map(q => [q[0], q[1], 34]), ...T.map(t => [t.x, t.z, 75])]; sd.hideVillages((x, z) => V.mask(x, z) > 0.4 || L.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < q[2] ** 2)); }
         T.forEach((t, i) => { t.y = rivNet.userData.townY(i); });
         rivTowns = createTowns({ towns: T.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5, form: (i + idx) % 3 })), heightAt: Y, cut, onRoad, levelId: level.id, axis: V.west ? Math.PI / 2 : 0 }); scene.add(rivTowns); rivTowns.userData.show(!!rivalGame.state.met); nightLit.push(rivTowns); applyGlassEnv(rivTowns); valTowns = T;
@@ -5647,7 +5662,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         if (!breakdown) {
             breakWait -= dt;
-            if (breakWait > 0) return;
+            if (breakWait > 0 || (ev && ev.key === 'avalanche')) return;          // während einer Lawine nicht auch noch eine Zufallspanne: sie verdarb den Erfolg
             const cand = guestRoutes.filter(r => r.kind === 'lift' && r.ready && !r.broken);
             if (!cand.length || sim.active < 10) { breakWait = 40; return; }
             breakWait = BREAK.every + Math.random() * BREAK.spread;
@@ -5984,7 +5999,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 show.wait = 1;
                 if (show.party) { show.party = false; show.night = true; partyFireworks(); }
                 else if (show.rest) { show.rest = false; show.night = true; }          // nur jede zweite Nacht
-                else if (!ev && (weather.fall || 0) < 0.5 && sim.active >= 15 && guestRoutes.some(r => r.kind === 'lift') && startTorches()) { show.night = true; show.rest = true; }
+                else if (!ev && weather.snowfall < STORM && sim.active >= 15 && guestRoutes.some(r => r.kind === 'lift') && startTorches()) { show.night = true; show.rest = true; }
             }
         }
         nightShow.update(dt, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), 1 - dayNow);
@@ -5993,7 +6008,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (replaying) return;
         heliState.bases = placedBuildings.filter(b => b.type === 'heliski').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y + (b.mesh.userData.padY || 0.3), yaw: b.mesh.rotation.y }));
         if (heliState.bases.length || heliSki.state().riders) {
-            heliState.day = dayNow > 0.45; heliState.guests = sim.active; heliState.storm = (weather.fall || 0) > 0.6;
+            heliState.day = dayNow > 0.45; heliState.guests = sim.active; heliState.storm = weather.snowfall > STORM;
             heliState.pickDrop = heliDrop;
             heliState.blocked = (x, z) => { const ix = Math.round((x + half) / tile), iy = Math.round((z + half) / tile); return ix < 4 || iy < 4 || ix > gridSize - 5 || iy > gridSize - 5 || world.landcover[iy * gridSize + ix] === 2 || occAt(ix, iy) === OCC_BUILD; };
             heliState.onPiste = (x, z) => !!pisteRouteAt((x + half) / tile, (z + half) / tile);
@@ -6002,9 +6017,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         }
         const v = villages.find(q => q.main) || villages[0];
         airState.adText = eco.ad && eco.ad.daysLeft > 0 ? `SKI ${(v && v.name) || 'ALPIN'} – JETZT!`.toUpperCase() : rivalGame.plane();
+        airState.adRival = !(eco.ad && eco.ad.daysLeft > 0);
         airState.launches = placedBuildings.filter(b => b.type === 'paraglide').map(b => ({ x: b.rec.x, z: b.rec.z }));
         if (v) { const wp = worldPosSmooth(v.gx, v.gy); airState.land.x = wp.x; airState.land.z = wp.z; }
-        airState.day = dayNow > 0.45; airState.guests = sim.active; airState.storm = (weather.fall || 0) > 0.6;
+        airState.day = dayNow > 0.45; airState.guests = sim.active; airState.storm = weather.snowfall > STORM;
         airState.onLanded = () => { money += 45; sim.revenue += 45; sim.dayRevenue += 45; if (onMoney) onMoney(money); };
         airState.heliports = placedBuildings.filter(b => b.type === 'heliport').map(b => ({ x: b.rec.x, z: b.rec.z, y: b.mesh.position.y + (b.mesh.userData.padY || 0.3), yaw: b.mesh.rotation.y }));
         { const sp = worldPosSmooth(RSX, RSY); airState.summit = { x: sp.x, z: sp.z }; }
@@ -6076,7 +6092,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const WHO = { hurtWait: 'rescue', hurtMany: 'rescue', medic: 'rescue', groom: 'piste', powder: 'piste' };
         if (ev) { radio.wait = 6; return; }                        // während eines Ereignisses spricht nur das Ereignis
         for (const [id, cond, tone, text] of msgs) {
-            if (!cond || radio.t - (radio.last[id] ?? -1e9) < (tone === 'good' || id === 'groom' ? 420 : 170)) continue;      // der Pistenzustand schwankt ständig – nicht dauernd darüber funken
+            if (!cond || radio.t - (radio.last[id] ?? -1e9) < (tone !== 'warn' || id === 'groom' ? 420 : 170)) continue;      // der Pistenzustand schwankt ständig – nicht dauernd darüber funken
             radio.last[id] = radio.t; radio.wait = 28;
             onRadio({ id, tone, text, who: WHO[id] || 'boss', at: radioSpot(id) });
             return;
@@ -6087,7 +6103,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Alle paar Minuten passiert etwas im Gebiet: ein Ansturm, ein Schneesturm, ein Massensturz, Besuch von der
     // Presse. Jedes Ereignis hat eine Frist und ein Ziel; wer es schafft, bekommt eine Prämie. Der Funk kündigt
     // es an und meldet den Ausgang, das HUD zeigt Ziel und Restzeit.
-    let ev = null, evWait = 140;
+    let ev = null, evWait = 140, crashed = [];
     const evSay = (tone, text, who = 'boss', venue = '') => { const vb = venue && placedBuildings.find(b => b.type === venue); if (onRadio) onRadio({ id: 'event', tone, text, who, at: vb ? { x: vb.rec.x, z: vb.rec.z } : radioSpot(avalanche ? 'avalanche' : ev && ev.def === EVENTS.accident ? 'hurtWait' : ev && ev.def === EVENTS.race ? 'race' : ev && ev.def === EVENTS.storm ? 'groom' : '') }); radio.wait = 25; };
     const evPay = (sum) => { money += sum; sim.revenue += sum; sim.dayRevenue += sum; if (onMoney) onMoney(money); };
     const EVENTS = {
@@ -6109,12 +6125,16 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         },
         accident: {
             name: 'Massensturz', secs: 160, goal: 'Alle Verletzten versorgen, bevor die Zeit abläuft',
-            ok() { return guestPool.filter(g => g.state === 'piste' && !g.hurt && g.mesh && g.mesh.visible).length >= 3; },
+            // nur mit Bergrettung (sonst käme niemand), und es zählen nur die Leute aus diesem Sturz – wer daneben stolpert, gehört nicht dazu
+            ok() { return built.medical + built.hospital > 0 && guestPool.filter(g => g.state === 'piste' && !g.hurt && g.mesh && g.mesh.visible).length >= 3; },
             start() { const list = guestPool.filter(g => g.state === 'piste' && !g.hurt && g.mesh && g.mesh.visible).slice(0, 3);
                 for (const g of list) startFall(g, worldToGrid(g.mesh.position.x, g.mesh.position.z));
+                crashed = list;
                 evSay('warn', `Massensturz auf der Piste, ${list.length} Verletzte! Alles, was Kufen und Rotoren hat, raus – du kannst selbst mitfahren.`, 'rescue'); },
-            tick() { if (ev.left < ev.secs - 6 && injured.length === 0 && rescues.length === 0) ev.left = 0; },
-            end() { const ok = injured.length === 0 && rescues.length === 0;
+            tick() { crashed = crashed.filter(g => g.hurt); const n = crashed.length;
+                ev.goal = n > 1 ? `Noch ${n} Verletzte bergen, bevor die Zeit abläuft` : 'Noch ein Verletzter, bevor die Zeit abläuft';
+                if (!n) ev.left = 0; },
+            end() { const ok = !crashed.some(g => g.hurt);
                 if (ok) evPay(5000);
                 evSay(ok ? 'good' : 'warn', ok ? 'Alle versorgt, niemand ernsthaft verletzt. Saubere Arbeit – 5.000 € von der Versicherung.' : 'Die Zeit ist um und es liegen noch Leute draußen. Das spricht sich herum.', 'rescue');
                 if (!ok) sim.satisfaction = Math.max(10, sim.satisfaction - 6); }
@@ -6132,7 +6152,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         },
         race: {
             name: 'Vereinsrennen', secs: 150, goal: 'Selbst auf der Rennstrecke eine Medaillenzeit fahren',
-            ok() { return built.racecourse > 0; },
+            ok() { return built.racecourse + built.race_sl + built.race_gs + built.race_dh > 0; },
             start() { eventBoost = 1.25; evSay('tip', 'Heute ist Vereinsrennen auf unserer Strecke! Zuschauer kommen – und wenn du selbst eine Medaille holst, legt der Skiclub ordentlich was drauf.'); },
             tick() { if (ev.rank >= 3) ev.left = Math.min(ev.left, 0.5); },
             end() { eventBoost = 1; const rk = ev0rank; const sum = [1500, 3000, 5000, 8000][rk] || 1500;
@@ -6219,6 +6239,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         compShown = '';
         return true;
     }
+    const COMP_PATIENCE = 2;         // so oft wird ein Termin ohne Anlage vergeben, danach wartet der Verband, bis eine steht
     const COMP_LEAD = 15, COMP_SECS = 200, COMP_GROOM = 55;
     // Der Spieler tritt selbst an: zählt einmal je Wettkampf (`sim.compJoin`, Zieltyp `comp_join`), die beste Platzierung bleibt
     const COMP_HOW = {
@@ -6231,7 +6252,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         ev.joined = true; ev.rank = Math.max(ev.rank || 0, rank || 0);
         if (first) {
             sim.compJoin = (sim.compJoin || 0) + 1;
-            evSay('good', `Du bist bei der ${ev.comp.name} selbst angetreten${rank ? ` – ${['', 'Bronze', 'Silber', 'Gold'][rank]}!` : ' – gewertet!'} Das Publikum feiert den Chef auf der Strecke.`);
+            evSay('good', `Du bist ${ev.comp.f.bei} selbst angetreten${rank ? ` – ${['', 'Bronze', 'Silber', 'Gold'][rank]}!` : ' – gewertet!'} Das Publikum feiert den Chef auf der Strecke.`);
             if (onEvent) onEvent({ kind: 'comp', name: ev.def.name, goal: 'Du bist gewertet. Noch ein Versuch? Die beste Platzierung zählt.', left: ev.left });
             emitStats();
         }
@@ -6252,7 +6273,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const crowd = Math.round(d.race ? Math.min(Math.max(seats, 300), want * 1.25) : want * 0.4), gate = crowd * tier.ticket;
         if (d.need === 'skijump') { const want = ti >= 5 ? 2 : ti >= 3 ? 1 : 0; if (want) needs.push({ label: `${JUMP_STAGES[want].name} (Schanze ausbauen)`, ok: jumpStage() >= want }); }
         needs.push({ label: `Pistenzustand mindestens ${COMP_GROOM} % (jetzt ${Math.round(sim.groom)} %)`, ok: sim.groom >= COMP_GROOM });
-        return { d, tier, ti, needs, crowd, gate, name: `${tier.name} ${d.name}` };
+        return { d, tier, ti, needs, crowd, gate, name: `${tier.name} ${d.name}`, f: compForms(tier, d.name) };
     }
     // Anlagen ohne eigene Strecke (Schießstand, Halfpipe, Schanze) bekommen am Wettkampftag einen Ring aus Zuschauern,
     // Banden, Fahnen und Flutlicht (`makeVenueDressing`) – er steht in der Szene und verschwindet danach wieder.
@@ -6291,7 +6312,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (miss.length) {
             sim.reput = Math.max(0, (sim.reput || 0) - 0.05); sim.satisfaction = Math.max(10, sim.satisfaction - 4);
             sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
-            evSay('warn', `Der Verband hat uns die ${c.name} wieder entzogen – es fehlte: ${miss.map(n => n.label).join(', ')}. Das kostet Ansehen. Der nächste Termin kommt bestimmt.`);
+            sim.compMiss = c.needs[0].ok ? 0 : (sim.compMiss || 0) + 1;
+            evSay('warn', `Der Verband hat uns ${c.f.akk} wieder entzogen – es fehlte: ${miss.map(n => n.label).join(', ')}. Das kostet Ansehen. ${sim.compMiss >= COMP_PATIENCE ? 'Er meldet sich erst wieder, wenn hier eine Wettkampfanlage steht.' : 'Der nächste Termin kommt bestimmt.'}`);
             return;
         }
         const def = {
@@ -6304,14 +6326,24 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 evPay(sum); sim.reput = Math.min(1, (sim.reput || 0) + 0.04);
                 sim.compTop = Math.max(sim.compTop || 0, c.ti + 1);
                 show.party = true; sim.compWon = (sim.compWon || 0) + 1; sim.compN = (sim.compN || 0) + 1; sim.compDay = 0;
-                evSay('good', `Die ${c.name} ist gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : joined ? ' (und du warst selbst am Start)' : ' – nur du hast am Start gefehlt; beim nächsten Mal trittst du selbst an'}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
+                evSay('good', `${c.f.nom} gelaufen – ein voller Erfolg${rk ? ` (und du mit ${['', 'Bronze', 'Silber', 'Gold'][rk]} dabei)` : joined ? ' (und du warst selbst am Start)' : ' – nur du hast am Start gefehlt; beim nächsten Mal trittst du selbst an'}. ${c.crowd.toLocaleString('de-DE')} Zuschauer, ${eur(sum)} aus Eintritt, Preis- und Fernsehgeldern, und unser Ruf steigt.`);
             }
         };
         ev = { def, key: 'comp', comp: c, left: def.secs, secs: def.secs };
         def.start();
         if (onEvent) onEvent({ kind: 'comp', name: def.name, goal: def.goal, left: def.secs });
     }
+    /** Zweimal abgesagt, weil gar keine Anlage stand: der Verband wartet, bis eine steht, und nimmt dann deren Disziplin. */
+    function compWaits() {
+        if (sim.compDay || (ev && ev.comp) || (sim.compMiss || 0) < COMP_PATIENCE) return false;
+        const el = Object.keys(COMP_DISC).filter(k => COMP_DISC[k].min <= compLvl()), n0 = sim.compN || 0;
+        const i = el.findIndex((_, j) => built[COMP_DISC[el[(n0 + j) % el.length]].need] > 0);
+        if (i >= 0) { sim.compN = n0 + i; sim.compMiss = 0; return false; }
+        if (compShown !== 'wartet') { compShown = 'wartet'; if (onComp) onComp(null); }
+        return true;
+    }
     function compTick() {
+        if (compWaits()) return;
         const c = compNow();
         if (!c) return;
         const day = sim.dayNo || 0, running = !!(ev && ev.comp);
@@ -6320,7 +6352,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             sim.compDay = day + (compLvl() <= 2 ? 8 : compLvl() <= 4 ? 11 : COMP_LEAD) + (sim.compN ? 0 : 2);      // frühe Gebiete: kürzere Fristen, man soll zügig durchkommen
             compSaid = -1;
             const miss = c.needs.filter(n => !n.ok);
-            evSay('tip', `Post vom Skiverband: am Tag ${sim.compDay}, in ${sim.compDay - day} Tagen, sollen wir die ${c.name} ausrichten. ${miss.length ? 'Bis dahin brauchen wir: ' + miss.map(n => n.label).join(', ') + '.' : 'Es steht schon alles – nur die Pisten in Schuss halten.'} Zu holen: ${eur(c.tier.prize + c.gate)} mit Eintritt.`);
+            evSay('tip', `Post vom Skiverband: am Tag ${sim.compDay}, in ${sim.compDay - day} Tagen, sollen wir ${c.f.akk} ausrichten. ${miss.length ? 'Bis dahin brauchen wir: ' + miss.map(n => n.label).join(', ') + '.' : 'Es steht schon alles – nur die Pisten in Schuss halten.'} Zu holen: ${eur(c.tier.prize + c.gate)} mit Eintritt.`);
         }
         const left = running ? 0 : sim.compDay - day;
         if (onComp) {
@@ -6333,7 +6365,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             if ((left === 5 || left === 1) && compSaid !== left) {
                 compSaid = left;
                 const miss = c.needs.filter(n => !n.ok);
-                evSay(miss.length ? 'warn' : 'good', miss.length ? `Noch ${left === 1 ? 'ein Tag' : left + ' Tage'} bis zur ${c.name} – es fehlt noch: ${miss.map(n => n.label).join(', ')}.` : `Noch ${left === 1 ? 'ein Tag' : left + ' Tage'} bis zur ${c.name}. Alles bereit, der Verband ist zufrieden.`);
+                evSay(miss.length ? 'warn' : 'good', miss.length ? `Noch ${left === 1 ? 'ein Tag' : left + ' Tage'} bis ${c.f.zu} – es fehlt noch: ${miss.map(n => n.label).join(', ')}.` : `Noch ${left === 1 ? 'ein Tag' : left + ' Tage'} bis ${c.f.zu}. Alles bereit, der Verband ist zufrieden.`);
             }
         } else if (!ev) compStart(c);
     }
@@ -6354,14 +6386,17 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (rivalGame.ask) { evWait = 8; return; }                 // erst die Antwort an den Rivalen, dann das nächste Ereignis
         const lifts = guestRoutes.some(r => r.kind === 'lift'), pistes = guestRoutes.some(r => r.kind === 'piste');
         if (!lifts || !pistes || sim.active < 15) { evWait = 30; return; }      // erst wenn das Gebiet läuft
+        // reihum statt gewürfelt: zuerst, was am längsten nicht dran war – sonst kam in einer halben Stunde dreimal dasselbe und nie ein Sturm
         const keys = Object.keys(EVENTS).filter(k => k !== lastEvent && (!EVENTS[k].ok || EVENTS[k].ok()));
-        const key = keys[Math.floor(Math.random() * keys.length)];
+        const least = Math.min(...keys.map(k => evSeen[k] || 0)), pick = keys.filter(k => (evSeen[k] || 0) === least);
+        const key = pick[Math.floor(Math.random() * pick.length)];
         if (!key) { evWait = 30; return; }
-        lastEvent = key;
+        lastEvent = key; evSeen[key] = least + 1;
         ev = { def: EVENTS[key], key, left: EVENTS[key].secs, secs: EVENTS[key].secs };
         ev.def.start();
         if (onEvent) onEvent({ kind: ev.key || '', name: ev.def.name, goal: ev.def.goal, left: ev.secs });
     }
+    const evSeen = {};
     let lastEvent = '', ev0rank = 0, ev0joined = false;
     /** Alle Pisten- und Loipenbänder im Umkreis (Rasterkoordinaten) frisch walzen; liefert die Zahl der Abschnitte. */
     function groomAround(gx, gy, rad) {
@@ -12602,7 +12637,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                       // eigene Einsätze des Spielers (Levelziele)
                       'aSki', 'aLoipe', 'aGroom', 'aRescue', 'aBiath', 'aGoals', 'aFlights', 'aLoops', 'aTricks', 'aRace', 'aJump',
                       // Kalender: laufender Tag, Wettkämpfe (Zahl der Termine, nächster Termin, ausgerichtete)
-                      'dayNo', 'compN', 'compDay', 'compWon', 'compTop', 'compJoin', 'aBiaRace'];
+                      'dayNo', 'compN', 'compDay', 'compWon', 'compTop', 'compJoin', 'compMiss', 'aBiaRace'];
     /** Aktueller Spielstand als schlichtes Objekt (JSON-tauglich). */
     /**
      * ===== GRUNDSTÜCKE =====
@@ -12965,6 +13000,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         getMoney(){ return money; },
         getStats(){ return getStats(); },
         /** Nur für Tests: Blick auf innere Zustände (kein Spiel-API). */
+        __say(list){ for (const m of list) if (onRadio) onRadio(m); },
         __dbg(){ return { placedBuildings, selectables, clickableGuests, guestPool, rescues, sledFleet, heliFleet, injured, startFall, built, sim, half, tile, worldToGrid, worldPosSmooth, walkers: _dbgWalkers, guestRoutes, pisteRunAt, yAtSmooth, buildPistePath, setPisteWidth: (w) => { pisteWidth = w; }, placeBuildingAt, demolishIndex, setMoney: (m) => { money = m; }, terrain, heightmap, gridSize }; },
         setOnMoney(cb){ onMoney = cb; },
         setOnStats(cb){ onStats = cb; },
@@ -12998,7 +13034,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         rivalLevelWon(){ return rivalGame.levelWon(); },
         // Bildqualität: fix = -1 regelt sich selbst, sonst feste Stufe 0…Q_MAX.
         /** Stimmung für die Musik: Tageslicht 0…1 und Schneefall 0…1. */
-        getMood(){ return { day: dayNow, fall: weather.fall || 0 }; },
+        getMood(){ return { day: dayNow, fall: weather.snowfall }; },
         setOnQuality(cb){ onQuality = cb; if (cb) cb({ tier: qTier, fix: qFix, max: Q_MAX }); },
         setQualityFix(n){
             qFix = (n >= 0 && n <= Q_MAX) ? (n | 0) : -1;

@@ -1,6 +1,6 @@
 /**
  * Luftverkehr als Kulisse:
- *  - Werbeflugzeug mit Banner – fliegt von Zeit zu Zeit quer übers Gebiet, solange eine Werbekampagne läuft.
+ *  - Werbeflugzeug mit Banner – fliegt von Zeit zu Zeit quer übers Gebiet: für die eigene Kampagne, sonst für den Rivalen.
  *  - Gäste am Gleitschirm – starten ab und zu an einem gebauten Startplatz, gleiten ins Tal und landen beim Ort.
  *  - Rundflug-Heli – startet am gebauten Heliport, dreht eine Schleife um den Gipfel und landet wieder.
  * Alles rein optisch (Gleitschirm-Gäste und Rundflüge bringen Geld); die Szene ruft `update(t, dt, lage)`.
@@ -76,6 +76,7 @@ export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) 
         if (st.adText !== lastAd) { lastAd = st.adText; if (lastAd) planeWait = Math.min(planeWait, 3); }       // neue Werbung fliegt gleich los
         if (!st.adText) { if (plane && !leg) { scene.remove(plane); plane.userData.dispose(); plane = null; } if (!leg) return; }
         if (!leg) {
+            if (!st.day || st.storm) return;                    // Sichtflug: nicht nachts und nicht im Schneesturm
             planeWait -= dt;
             if (planeWait > 0) return;
             if (!plane || planeText !== st.adText) {
@@ -94,7 +95,7 @@ export function createAirTraffic({ scene, half, heightAt, topY, makeTourHeli }) 
         plane.position.set(x, leg.y + Math.sin(t * 0.5) * 1.2, z);
         plane.rotation.set(0, Math.atan2(leg.dx, leg.dz), Math.sin(t * 0.8) * 0.05);
         plane.userData.update(t);
-        if (leg.s >= leg.len) { leg = null; plane.visible = false; planeWait = 70 + Math.random() * 80; }
+        if (leg.s >= leg.len) { leg = null; plane.visible = false; planeWait = (70 + Math.random() * 80) * (st.adRival ? 1.8 : 1); }       // der Rivale fliegt seltener als die eigene Werbung
     };
 
     // ---------- Gäste am Gleitschirm ----------
