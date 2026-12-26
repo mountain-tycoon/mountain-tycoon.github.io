@@ -1,3 +1,4 @@
+import { peakLine } from './peakLine.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { DIFF, PX, draw } from './mapDraw';
 
@@ -102,7 +103,7 @@ export default function MapPanel({ map, title, money, fmt, onClose, onPick, onBu
                 {sel >= 0 && L ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '0 4px', minHeight: 44 }}>
                         <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.4 }}>
-                            {L.buyable[sel] ? <>{L.names?.[sel] ? <><b>{L.names[sel]}</b> im Tal, {fmt(L.rent[sel])} Pacht am Tag</> : 'Grundstück'} · <b>{L.sizes[sel]} %</b> eines mittleren Stücks · <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}</>
+                            {L.buyable[sel] ? <>{sel === L.peak ? <><b>{L.names[sel]}</b>, der höchste Gipfel. {peakLine(L)}</> : L.names?.[sel] ? <><b>{L.names[sel]}</b> im Tal, {fmt(L.rent[sel])} Pacht am Tag</> : 'Grundstück'} · <b>{L.sizes[sel]} %</b> eines mittleren Stücks · <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}</>
                                 : L.his?.[sel] ? `${L.names?.[sel] ? 'Der Grund von ' + L.names[sel] : 'Dieses Stück'} gehört Protzmann. Wer zuerst kauft, hat den Platz.`
                                 : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
                         </div>

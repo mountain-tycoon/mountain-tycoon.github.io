@@ -76,7 +76,7 @@ export default function AreaBrief({ level, map, first, stats, money, fmt, who, o
                                 <h3>Dein Gegner</h3>
                                 <div className="mt-area-riv">
                                     <img src={`${import.meta.env.BASE_URL || '/'}icons/rival_smug.png`} alt="" width="52" height="52" draggable={false} />
-                                    <p><b>{RIVAL.name}, {RIVAL.firm}.</b> Baut gegenüber „{riv.resort}“, wirbt um die Orte im Tal und will deine Gäste. Halte die Orte auf deiner Seite.</p>
+                                    <p><b>{RIVAL.name}, {RIVAL.firm}.</b> Baut gegenüber „{riv.resort}“, wirbt um die Orte im Tal und will deine Gäste. Halte die Orte auf deiner Seite.{map.peak ? ` Und kauf den ${map.peak}, bevor er es tut: Wer den höchsten Gipfel hat, zieht Gäste an.` : ''}</p>
                                 </div>
                             </section>
                         )}

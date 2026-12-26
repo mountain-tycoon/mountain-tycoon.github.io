@@ -27,12 +27,14 @@ function writePng(file, w, h, rgb) {
 const COL = { 0: [236, 240, 248], 1: [46, 92, 62], 2: [44, 96, 150], 3: [128, 124, 122], 4: [70, 72, 78], 5: [84, 122, 60], 6: [120, 138, 150], 7: [128, 160, 92], 8: [170, 214, 238] };
 const AREA_F = 1.75, HS = 0.09;
 
-function render(id, level) {
+async function render(id, level) {
     const baseSize = level.gridSize || 192;
     const t0 = performance.now();
     let world;
     if (buildLevelWorld) world = buildLevelWorld(level, MASSIFS[id]);
     else world = upsampleWorld(generateWorldData(baseSize, { ...(level.terrain || {}), theme: level.theme, massif: MASSIFS[id] }), baseSize, AREA_F, { seed: level.terrain?.seed || 7 });
+    // RELIEF_TAL=1: mit dem Tal zwischen den beiden Skigebieten, wie es das Spiel baut (engine/valleyLand.js)
+    if (process.env.RELIEF_TAL && id !== 'sandbox') { const { shapeValley } = await import(`${base}/src/engine/valleyLand.js`), V = shapeValley(world, level, { idx: CAMPAIGN_LEVELS.findIndex(l => l.id === id) }), T = V.towns.map(t => V.floorAt(t.a) * HS); let top = 0; const I = world.inner; for (let y = I.off; y < I.off + I.size; y++) for (let x = I.off; x < I.off + I.size; x++) top = Math.max(top, world.heightmap[y * world.gridSize + x] * HS); console.log(`  Tal ${V.west ? 'West' : 'Nord'} halbe Länge ${V.H0} FAR ${V.FAR} Boden ${Math.min(...T).toFixed(0)}…${Math.max(...T).toFixed(0)} Gipfel ${top.toFixed(0)} Orte ${V.towns.map(t => Math.round(t.a) + '/' + Math.round(t.e)).join(' ')}` + (V.peak ? ` Streitberg ${(V.peak.y * HS).toFixed(0)} bei ${Math.round(V.peak.a)}/${Math.round(V.peak.e)}` : '')); }
     const ms = performance.now() - t0;
     const play = world.gridSize || Math.round(baseSize * AREA_F);
     const src = world.outer || { heightmap: world.heightmap, landcover: world.landcover, gridSize: play, offset: 0 };
@@ -85,4 +87,4 @@ function render(id, level) {
 }
 
 const levels = [...CAMPAIGN_LEVELS.map(l => [l.id, l]), ['sandbox', { ...SANDBOX_DEFAULTS, id: 'sandbox' }]];
-for (const [id, level] of levels) { if (only.length && !only.includes(id)) continue; render(id, level); }
+for (const [id, level] of levels) { if (only.length && !only.includes(id)) continue; await render(id, level); }

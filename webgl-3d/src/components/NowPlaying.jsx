@@ -347,7 +347,7 @@ export function GameIsland({ pos, radio, event, comp, rival, onDuel, onRivalLook
                                 ))}
                             </>
                         )}
-                        {view === 'rival' && <RivalInfo rival={rival} onDuel={() => { setSel(null); onDuel(); }} onLook={() => { setSel(null); onRivalLook(); }} onTown={(i, k) => { if (k === 'look') setSel(null); onTown(i, k); }} money={money} valley={getValley?.()} land={land} />}
+                        {view === 'rival' && <RivalInfo rival={rival} onDuel={() => { setSel(null); onDuel(); }} onLook={() => { setSel(null); onRivalLook(); }} onTown={(i, k) => { if (k === 'look' || k === 'gipfelLook') setSel(null); onTown(i, k); }} money={money} valley={getValley?.()} land={land} />}
                         {view === 'event' && (
                             <>
                                 <Head>Ereignis</Head>

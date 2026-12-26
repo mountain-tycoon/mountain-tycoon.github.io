@@ -11,6 +11,7 @@ import { UNLOCK, lockedUntil, CATEGORIES } from '../constants/buildMenu.js';
 import { pinnedKeys } from '../constants/levelNeeds.js';
 import { createRadioQueue } from '../engine/radioQueue.js';
 import { music } from './Music.js';
+import { peakLine } from '../components/peakLine.js';
 import { GameIsland } from '../components/NowPlaying.jsx';
 import MapPanel from '../components/MapPanel.jsx';
 import AreaBrief from '../components/AreaBrief';
@@ -1047,8 +1048,8 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
             <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.45, opacity: .92 }}>
                 {land.all ? 'Das ganze Gebiet gehört dir.'
                     : sel < 0 ? 'Grün ist dein Gebiet – gelbe Pfähle im Gelände zeigen die Grenze. Die Stücke rundherum folgen dem Gelände und sind verschieden groß: tippe ein gelbes an, um es dir anzusehen.'
-                    : land.owned[sel] ? (land.names?.[sel] ? `Der Grund von ${land.names[sel]} gehört dir und bringt ${fmt(land.rent[sel])} Pacht am Tag.` : 'Dieses Stück gehört dir bereits.')
-                    : land.buyable[sel] ? <>{land.names?.[sel] ? <><b>{land.names[sel]}</b>, neutraler Grund im Tal. Bringt {fmt(land.rent[sel])} Pacht am Tag{land.his ? ' und bindet den Ort an dich' : ''}.<br /></> : null}Größe: <b>{land.sizes[sel]} %</b> eines mittleren Stücks · Preis: <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
+                    : land.owned[sel] ? (sel === land.peak ? `Der ${land.names[sel]} gehört dir. Deine Fahne lockt Gäste aus dem ganzen Tal an.` : land.names?.[sel] ? `Der Grund von ${land.names[sel]} gehört dir und bringt ${fmt(land.rent[sel])} Pacht am Tag.` : 'Dieses Stück gehört dir bereits.')
+                    : land.buyable[sel] ? <>{sel === land.peak ? <><b>{land.names[sel]}</b>, der höchste Gipfel. {peakLine(land)}<br /></> : land.names?.[sel] ? <><b>{land.names[sel]}</b>, neutraler Grund im Tal. Bringt {fmt(land.rent[sel])} Pacht am Tag{land.his ? ' und bindet den Ort an dich' : ''}.<br /></> : null}Größe: <b>{land.sizes[sel]} %</b> eines mittleren Stücks · Preis: <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />{sel === land.peak ? 'Jeder Besitzerwechsel macht ihn teurer.' : 'Jedes weitere Stück wird teurer.'}</>
                     : land.his?.[sel] ? `${land.names?.[sel] ? 'Der Grund von ' + land.names[sel] : 'Dieses Stück'} gehört ${RIVAL.short}. Wer zuerst kauft, hat den Platz.`
                     : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
             </div>
@@ -1142,6 +1143,7 @@ const arrivalBrief = (level, map) => {
     const lines = {
         hello: [`${HELLO[level?.id] || 'Grüß dich'}, ich bin ${who.name}, deine Betriebsleitung.`, ...(level?.story?.short || [`Willkommen in ${level?.name || 'unserem Gebiet'}.`])],
         valley: tw ? [`Das ist unser Tal mit ${zahl(tw)} Orten.`, 'Von hier kommen deine Gäste.', 'Jeder Ort wünscht sich etwas anderes.', 'Erfüll die Wünsche, dann fahren die Leute zu dir.'] : [],
+        peak: map?.peak ? [`Ganz hinten steht der ${map.peak}, der höchste Gipfel weit und breit.`, 'Er gehört noch niemandem.', 'Wer ihn zuerst kauft, zieht die Gäste an.'] : [],
         rival: riv ? [...riv.intro, { rival: true, t: riv.quip }] : [],
         news: isNew ? ['So kann es hier bald aussehen.', 'Das alles kannst du hier neu bauen.'] : ['So kann es hier bald aussehen.', ...(fresh.length ? ['Darauf kommt es hier an.'] : [])],
         tasks: objs.length ? ['Und das ist dein Auftrag.', 'Fang mit einer Bahn, einer Piste und einer Kasse an.'] : ['Hier gibt es keine Vorgaben.', 'Fang mit einer Bahn, einer Piste und einer Kasse an.']

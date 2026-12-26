@@ -415,7 +415,9 @@ export function buildWater(world, gridSize, info, opts = {}) {
                 sg.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
                 sg.setAttribute('aFlow', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
                 sg.setIndex(si);
-                const sea = new THREE.Mesh(sg, mat);
+                // ohne Tiefenversatz: aus großer Entfernung schöbe er die Fläche sonst über flaches Land
+                const far = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, transparent: true, depthWrite: false, fog: true }); far.uniforms = uniforms;
+                const sea = new THREE.Mesh(sg, far);
                 sea.frustumCulled = false; sea.renderOrder = 2;
                 group.add(sea);
                 group.userData.seaLevel = y;

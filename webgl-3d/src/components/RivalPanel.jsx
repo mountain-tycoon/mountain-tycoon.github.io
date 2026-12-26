@@ -68,8 +68,8 @@ export function RivalCard({ rival, compact, bottom, hidden, busy, onOpen, onAnsw
 const HALT = { 1: ['hält zu dir', '#7dd3fc'], 0: ['noch offen', '#c8ced8'], [-1]: ['hält zu Protzmann', GOLD] };
 const FIT = [['fehlt ihnen bei dir', '#fca5a5'], ['bietest du ordentlich', '#c8ced8'], ['bietest du ausgezeichnet', '#86efac']];
 /** Talkarte: unten dein Gebiet mit den Einfahrten, in der Mitte Talstraße und Orte (Farbe = zu wem sie halten), oben sein Berg. Antippen öffnet den Ort. */
-function ValleyMap({ valley: v, list, open, onPick, hub }) {
-    const R = (p) => (v.west ? [-p[1], p[0]] : [p[0], p[1]]), H = v.home, w = H * 2 + 70, y0 = -H - v.far - H * 0.62, y1 = -H + 105, u = Math.max(w / 300, (y1 - y0) / 205);      // immer so gedreht, dass das Tal quer liegt
+function ValleyMap({ valley: v, list, open, onPick, hub, peak }) {
+    const R = (p) => (v.west ? [-p[1], p[0]] : [p[0], p[1]]), H = v.home, w = H * 2 + (v.peak ? 260 : 70), y0 = -H - v.far - H * 0.62, y1 = -H + 105, u = Math.max(w / 300, (y1 - y0) / 205);      // immer so gedreht, dass das Tal quer liegt
     const line = v.roads.map(r => 'M' + r.map(p => R(p).join(' ')).join('L')).join('');
     return (
         <svg viewBox={`${-w / 2} ${y0} ${w} ${y1 - y0}`} style={{ display: 'block', width: '100%', maxHeight: 'min(215px, 28vh)', marginTop: 9, borderRadius: 12, background: 'rgba(255,255,255,0.05)' }} role="group" aria-label="Karte des Tals">
@@ -77,15 +77,17 @@ function ValleyMap({ valley: v, list, open, onPick, hub }) {
             <rect x={-H} y={-H - v.far - H * 2} width={H * 2} height={H * 2} rx={10 * u} fill="rgba(212,175,55,0.13)" stroke={GOLD} strokeWidth={1.2 * u} />
             <text x={0} y={y1 - 9 * u} textAnchor="middle" fontSize={12 * u} fontWeight="700" fill="#7dd3fc">Dein Gebiet</text>
             <text x={0} y={y0 + 16 * u} textAnchor="middle" fontSize={12 * u} fontWeight="700" fill={GOLD}>{RIVAL.short}</text>
+            {v.river && <g stroke="#3f7fb5" fill="#3f7fb5"><path d={'M' + v.river.l.map(p => R(p).join(' ')).join('L')} fill="none" strokeWidth={Math.max(v.river.w, 2 * u)} strokeLinejoin="round" />{v.river.lakes.map((q, i) => { const [x, y] = R(q); return <ellipse key={i} cx={x} cy={y} rx={q[2]} ry={q[3]} stroke="none" />; })}</g>}
             <path d={line} fill="none" stroke="#8d97a6" strokeWidth={2.4 * u} strokeLinecap="round" strokeLinejoin="round" />
             {v.gates.map(([a, b], i) => { const p = R(a), q = b ? R(b) : [p[0], p[1] + 34]; return <g key={i} stroke="#8d97a6" strokeWidth={2.4 * u} fill="#0d1118"><path d={`M${p.join(' ')}L${q.join(' ')}`} /><circle cx={q[0]} cy={q[1]} r={3.6 * u} strokeWidth={1.8 * u} /></g>; })}
+            {v.peak && peak && (() => { const [x, y] = R(v.peak), c = HALT[peak.own][1]; return <g><path d={`M${x} ${y - 15 * u}l${13 * u} ${22 * u}h${-26 * u}z`} fill={c} stroke="#0d1118" strokeWidth={1.2 * u} /><text x={x} y={y + 19 * u} textAnchor="middle" fontSize={9.5 * u} fontWeight="700" fill={c}>{peak.name}</text></g>; })()}
             {v.hubs.map((h, i) => { const [x, y] = R(h); return <path key={i} d={`M${x} ${y - 8 * u}l${7 * u} ${13 * u}h${-14 * u}z`} fill={i < hub ? GOLD : 'none'} stroke={i < hub ? '#0d1118' : GOLD} strokeWidth={u} />; })}
             {list.map(t => { const [x, y] = R([t.x, t.z]); return <g key={t.name} onClick={() => onPick(t.i)} style={{ cursor: 'pointer' }}><circle cx={x} cy={y} r={16 * u} fill="transparent" />{t.own !== 0 && <circle cx={x} cy={y} r={(6.6 + t.big) * u} fill="none" stroke={HALT[t.own][1]} strokeWidth={1.3 * u} />}<circle cx={x} cy={y} r={(3.6 + t.big) * u} fill={HALT[t.side][1]} stroke={open === t.i ? '#fff' : '#0d1118'} strokeWidth={(open === t.i ? 2 : 1.2) * u} /><text x={x} y={y + (t.i % 2 ? -11 : 18) * u} textAnchor="middle" fontSize={9.5 * u} fontWeight="600" fill={TXT}>{t.name}</text></g>; })}
         </svg>
     );
 }
 /** Die Orte im Tal: wer dort wohnt, wohin sie fahren und was du dort tun kannst. */
-function Towns({ list, cost, onTown, money, flow, valley, land, hub }) {
+function Towns({ list, cost, onTown, money, flow, valley, land, hub, peak }) {
     const [open, setOpen] = useState(-1);
     const row = (label, sub, price, off, on, go) => (
         <button className="rv-opt" disabled={off} onClick={go} style={{ minHeight: 42, padding: '6px 12px', ...(on ? { borderColor: '#7dd3fc', background: 'rgba(125,211,252,0.14)' } : {}) }}>
@@ -96,7 +98,7 @@ function Towns({ list, cost, onTown, money, flow, valley, land, hub }) {
     const mine = list.filter(t => t.side > 0).length, his = list.filter(t => t.side < 0).length;
     return (
         <>
-            {valley && <ValleyMap valley={valley} hub={hub} list={list} open={open} onPick={(i) => setOpen(open === i ? -1 : i)} />}
+            {valley && <ValleyMap valley={valley} hub={hub} peak={peak} list={list} open={open} onPick={(i) => setOpen(open === i ? -1 : i)} />}
             <div style={{ fontSize: 12.5, lineHeight: 1.4, opacity: 0.75, textAlign: 'left', margin: '10px 0 6px', whiteSpace: 'normal' }}>{flow} % der Skifahrer aus dem Tal fahren zu dir. {mine} {mine === 1 ? 'Ort hält' : 'Orte halten'} fest zu dir, {his} zu ihm; deine zahlen Kurtaxe.</div>
             <div className="mt-noscrollbar" style={{ maxHeight: valley ? 'min(270px, 30vh)' : 'min(330px, 46vh)', overflowY: 'auto', touchAction: 'pan-y' }}>
                 {list.map((t) => { const [txt, col] = HALT[t.side]; return (
@@ -136,7 +138,7 @@ export function RivalInfo({ rival: r, onDuel, onLook, onTown, money, valley, lan
             {tal.length > 0 && <div role="tablist" style={{ display: 'flex', gap: 4, marginTop: 11, padding: 3, borderRadius: 999, background: 'rgba(255,255,255,0.08)' }}>
                 {[['er', RIVAL.short], ['orte', `Orte ${tal.filter(t => t.side > 0).length} : ${tal.filter(t => t.side < 0).length}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{ flex: 1, height: 32, border: 'none', borderRadius: 999, cursor: 'pointer', font: 'inherit', fontSize: 13, fontWeight: 700, color: TXT, background: tab === k ? 'rgba(255,255,255,0.18)' : 'transparent' }}>{l}</button>)}
             </div>}
-            {tab === 'orte' && tal.length > 0 ? <Towns list={tal} flow={r.flow} valley={valley} land={land} hub={r.hub} cost={r.talCost} onTown={onTown} money={money} /> : <>
+            {tab === 'orte' && tal.length > 0 ? <Towns list={tal} peak={r.peak} flow={r.flow} valley={valley} land={land} hub={r.hub} cost={r.talCost} onTown={onTown} money={money} /> : <>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, margin: '12px 0 5px' }}><span>Du {r.share} %</span><span style={{ opacity: 0.55, fontWeight: 500 }}>Gäste im Tal</span><span style={{ color: GOLD }}>{RIVAL.short} {100 - r.share} %</span></div>
             <div style={{ height: 7, borderRadius: 4, background: GOLD, overflow: 'hidden' }}><div style={{ width: r.share + '%', height: '100%', background: '#7dd3fc', borderRight: '2px solid #000', transition: 'width .5s' }} /></div>
             <div style={{ display: 'flex', fontSize: 12.5, padding: '9px 0 2px' }}><span style={{ flex: 1, textAlign: 'left', opacity: 0.6 }}>Duelle hier{r.tw + r.tl > r.w + r.l ? ` · insgesamt ${r.tw} : ${r.tl}` : ''}</span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{r.w} : {r.l}</b></div>
@@ -147,6 +149,12 @@ export function RivalInfo({ rival: r, onDuel, onLook, onTown, money, valley, lan
                     : s.wait && !r.gone ? <div style={{ padding: '2px 0' }}>Gerade ist Baupause.</div>
                     : s.next && <><div style={{ padding: '2px 0 4px' }}>Baut gerade: {s.next}</div><div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}><div style={{ width: s.prog + '%', height: '100%', background: GOLD, transition: 'width 1s linear' }} /></div></>}
             </div>
+            {r.peak && <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', marginTop: 7, paddingTop: 7, fontSize: 12.5, textAlign: 'left' }}>
+                <div style={{ display: 'flex', gap: 8 }}><span style={{ flex: 1, opacity: 0.6 }}>Höchster Gipfel</span><b>{r.peak.name}</b></div>
+                <div style={{ color: r.peak.own > 0 ? '#86efac' : r.peak.own < 0 ? GOLD : TXT, padding: '2px 0' }}>{r.peak.own > 0 ? 'Gehört dir und zieht Gäste an.' : r.peak.own < 0 ? 'Gehört ihm und zieht Gäste von dir ab.' : 'Gehört noch niemandem.'}</div>
+                <div style={{ display: 'flex', gap: 7, marginTop: 5 }}><button className="mt-isl-btn" onClick={() => onTown(-1, 'gipfelLook')} style={{ flex: 1 }}>Ansehen</button>
+                    {r.peak.own < 1 && r.peak.can && <button className="mt-isl-btn" disabled={money < r.peak.price} onClick={() => onTown(-1, 'gipfel')} style={{ flex: 2, ...(money < r.peak.price ? { opacity: 0.5, cursor: 'default' } : {}) }}>{r.peak.own < 0 ? 'Abkaufen' : 'Kaufen'} · {eur(r.peak.price)}</button>}</div>
+            </div>}
             {r.eff.map((e, i) => <div key={i} style={{ display: 'flex', fontSize: 12.5, padding: '2px 0', color: e.good ? '#86efac' : '#fca5a5' }}><span style={{ flex: 1, textAlign: 'left' }}>{e.txt}</span><span>noch {e.left} {e.left === 1 ? 'Tag' : 'Tage'}</span></div>)}
             {r.log.length > 0 && <div style={{ fontSize: 12, lineHeight: 1.4, opacity: 0.7, textAlign: 'left', borderTop: '1px solid rgba(255,255,255,0.12)', marginTop: 7, paddingTop: 7 }}>{r.log[0]}</div>}
             <button className="mt-isl-btn" onClick={onLook} style={{ width: '100%', marginTop: 11 }}>Sein Gebiet ansehen</button>

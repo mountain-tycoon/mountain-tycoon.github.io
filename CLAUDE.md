@@ -2186,3 +2186,16 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Prüfen: `__mtApi.__say([...])`.
 - Ruckler etwa einmal je Minute (170 ms): jeder Bauabschnitt des Rivalen durchsuchte alle Bäume. `cut(hit, box)` und `cutTrees(hit, box)` suchen nur noch im Rechteck – bei neuen Rodungen die `box` immer mitgeben.
   Seine nächste Baustelle entsteht einen Takt nach dem fertigen Teil. Gefunden über „LANGE BILDER“ in `tools/soak.cjs`; Rest: eine neue Bahn aufzubauen kostet einmalig rund 80 ms.
+
+## Jedes Tal anders, der umkämpfte Gipfel (26. Dez. 2026)
+- Wunsch des Nutzers: Täler „zu ähnlich und repetitiv … mal schmaler und tiefer, mal weiter, mal nicht so lang … auch mal ne Sackgasse mit einem hohen Berg, den potentiell beide kaufen können … und sich wieder abkaufen“.
+  Gilt vor den älteren Angaben zu festen Abständen im Tal (Straße 62, Fluss 104, Berg ab 112), zur Zahl der Orte (jetzt 3…5) und zu `land9`/`vl`.
+- **Gestalt** je Level-Id in der Tabelle `TAL` (`engine/valleyLand.js`): Breite `far`, Fluss `river`/`amp`/`len`, Straße `road`, Windungen `bend`, Kürzung je Talende `ends`, Engstellen `narrow`/`klus`, steile Wände `wall`, Orte am
+  anderen Ufer `over`, See `lake`, Streitberg `peak`, Inselberg `berg`. Ein neues Level dort eintragen. Wer etwas ins Tal stellt, fragt `V.roadE(a)`, `V.riverE(a)`, `V.farE(a)`, `V.open(a, abstand)`, `V.END`, `V.lakes` – keine festen
+  Zahlen und nicht `V.half`. Bei einer Sackgasse gibt es nur EIN Tor im Straßennetz.
+- **Alte Stände:** `vl.f` = 2 heißt neue Gestalt. Stände ohne das Feld, in denen der Spieler im Tal gebaut oder Grund gekauft hat, behalten ihr altes Tal (`KLASSISCH`, `V.old`, ohne Streitberg); alle anderen bekommen das neue. `state.geo.f` ebenso.
+- **Streitberg** (`V.peak`, in frankreich, italien, kanada, anden): höher als dein Gipfel und seiner, eigenes Grundstück `LAND_P` (letzte Nummer). Preis 80 % des Startgelds, je Besitzerwechsel ein Viertel mehr (`state.pkN`). Besitzer
+  `state.pk` (1 du, −1 er): Zustrom ±7 %, Ruf beim Kauf. Sein Besitz sperrt den Kauf hier NICHT. Züge `gipfel` und `gipfelAb` in `rivalGame.js`; verkaufen geht nur, solange nichts von dir oben steht (`peakFree`).
+  Spielstand-Aktionen `ld` (Kauf) und `ls` (Verkauf). Kaufen: Land-Menü, Pistenplan, Punkt „Rivale“ (`townAct(-1, 'gipfel')`). Aussehen `Peak3D.js`, Einstellung `peakShot` im Ankunftsfilm.
+- Meeresfläche hinter dem erzeugten Gebiet hat ein eigenes Material OHNE Tiefenversatz (`Water3D.js`) – mit Versatz lag sie von weit oben über flachem Land. In der Ferne (`world.far.forestAt`) endet der Wald ausgefranst, nie an fester Kante.
+- Prüfen: `RELIEF_TAL=1 node tools/relief.mjs <ordner> <level>` (Landschaft mit Tal), `__mtCam.peakTo(1 | -1)`, `.landPeak()`, `.peakFree()`, `.peakMark()`, `cineAt('arrival', 2, 0…1)`, `node tools/rivaltest.mjs`.

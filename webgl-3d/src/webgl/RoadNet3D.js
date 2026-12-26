@@ -127,7 +127,7 @@ export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
     const start = (c) => {
         const T = c.hn, my = c.bus > 0 ? 1 : c.bus < 0 ? 0 : S.go[c.t] ?? S.flow ?? 0.5; let to = R() < my ? 'me' : 'his';
         if (to === 'his' && !S.his) to = 'me'; if (to === 'me' && !S.me) to = S.his && !c.bus ? 'his' : 'town'; if (!c.bus && R() < 0.12) to = 'town';
-        const o = c.t < 0 && R() < 0.5 ? net.gates.find(g => g !== T) : net.towns[Math.floor(R() * net.towns.length)].node, dst = to === 'me' ? near(T, net.me) : to === 'his' ? near(T, net.his.slice(0, S.hubs || 1)) : o; if (dst === T || c.bus && to === 'town') { c.wait = 8; return; }
+        const o = c.t < 0 && R() < 0.5 ? (net.gates.find(g => g !== T) ?? net.towns[0].node) : net.towns[Math.floor(R() * net.towns.length)].node, dst = to === 'me' ? near(T, net.me) : to === 'his' ? near(T, net.his.slice(0, S.hubs || 1)) : o; if (dst === T || c.bus && to === 'town') { c.wait = 8; return; }
         const r = route(T, dst); if (!r) { c.wait = 30; return; }
         if (to !== 'town') sent[to]++; c.to = to; c.dst = dst; go(c, r);
     };

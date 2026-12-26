@@ -73,18 +73,20 @@ export function createValleyDecor({ V, net, towns, heightAt, wet, onRoad, taken,
     function addRaw(x, z) { const l = K.take(); if (!l.length) return; const k = Math.floor(V.toAE(x, z)[0] / 90), b = bins.get(k) || bins.set(k, { l: [], n: 0 }).get(k), g = mergeGeometries(l); b.n += g.attributes.position.count; b.l.push(g); }
 
     // ----- Telegrafenmasten mit durchhängenden Drähten auf der Bergseite der Talstraße -----
-    { let last = null; for (let a = -V.half - 20; a <= V.half + 20; a += 15) { const e = V.roadE(a) - 11, [x, z] = XZ(a, e); if (V.onHill(a, e, 3) || !ok(x, z, 0.6, 0.6)) { last = null; continue; } const y = Y(x, z), tip = (s) => { const [tx, tz] = XZ(a, e + s * 0.7); return [tx - x, 4.05, tz - z]; }, from = last; felled.push([x, z, 1.5]);
+    { let last = null; for (let a = 14 - V.END[0]; a <= V.END[1] - 14; a += 15) { if (!V.open(a, 14)) { last = null; continue; } const e = V.roadE(a) - 11, [x, z] = XZ(a, e); if (V.onHill(a, e, 3) || !ok(x, z, 0.6, 0.6)) { last = null; continue; } const y = Y(x, z), tip = (s) => { const [tx, tz] = XZ(a, e + s * 0.7); return [tx - x, 4.05, tz - z]; }, from = last; felled.push([x, z, 1.5]);
         add(x, z, 1.2, 0, () => { K.cyl(0x5a4634, 0.1, 0.07, 4.6, 0, -0.3, 0, 6); K.box(0x5a4634, 0.1, 0.1, 1.7, 0, 3.9, 0, V.west ? Math.PI / 2 : 0); for (const s of [-1, 1]) { const t = tip(s); K.cyl(0xdfe6ec, 0.05, 0.05, 0.12, t[0], 3.95, t[2], 5); if (from) for (let k = 0; k < 4; k++) { const f = (u) => { const g = from.tip(s), wx = from.x + g[0], wy = from.y + g[1], wz = from.z + g[2]; return [wx + (x + t[0] - wx) * u - x, wy + (y + t[1] - wy) * u - Math.sin(u * Math.PI) * 0.45 - y, wz + (z + t[2] - wz) * u - z]; }; K.beam(0x2b2f36, f(k / 4), f((k + 1) / 4), 0.035); } } }, y); last = { x, y, z, tip }; } }
 
     // ----- Zwischen den Orten: Höfe, Weiden mit Zaun und Heustadel, Ballen, Marterl -----
     const T = V.towns.map(t => t.a).sort((p, q) => p - q);
     for (let i = -1; i < T.length; i++) {
-        const a0 = i < 0 ? -V.half + 10 : T[i] + 34, a1 = i === T.length - 1 ? V.half - 10 : T[i + 1] - 34; if (a1 - a0 < 14) continue; const n = Math.max(1, Math.round((a1 - a0) / 34));
-        for (let k = 0; k < n; k++) { const a = a0 + (k + 0.5) * (a1 - a0) / n, up = (k + i) % 2 ? 1 : -1; const e = up > 0 ? 82 : 40;
-            if ((k + i * 2 + seed) % 3 === 0) place('hof', a, up > 0 ? 80 : 42, 5.6, { da: 12, de: 5 }); else weide(a, e, 11 + rnd() * 5, 6 + rnd() * 3);
-            if (rnd() < 0.7) place('stadel', a + 9, 122 - e, 2.4, { da: 12, de: 6 }); if (rnd() < 0.5) place('ballen', a - 8, 122 - e, 1.9, { da: 10, de: 5 });
+        const a0 = i < 0 ? 24 - V.END[0] : T[i] + 34, a1 = i === T.length - 1 ? V.END[1] - 24 : T[i + 1] - 34; if (a1 - a0 < 14) continue; const n = Math.max(1, Math.round((a1 - a0) / 34));
+        for (let k = 0; k < n; k++) { const a = a0 + (k + 0.5) * (a1 - a0) / n, up = (k + i) % 2 ? 1 : -1, er = V.roadE(a); if (!V.open(a, 24)) continue; const e = V.old ? (up > 0 ? 82 : 40) : er + up * 19, e2 = V.old ? 122 - e : er - up * 18;
+            if ((k + i * 2 + seed) % 3 === 0) place('hof', a, e, 5.6, { da: 12, de: 5 }); else weide(a, e, 11 + rnd() * 5, 6 + rnd() * 3);
+            if (rnd() < 0.7) place('stadel', a + 9, e2, 2.4, { da: 12, de: 6 }); if (rnd() < 0.5) place('ballen', a - 8, e2, 1.9, { da: 10, de: 5 });
         }
     }
+    // Weite Täler: auch drüben zwischen Fluss und Berg liegen Höfe und Weiden
+    if (!V.old && !V.fjord) for (let a = 30 - V.END[0], k = 0; a < V.END[1] - 30; a += 38, k++) { const r = V.riverE(a) + V.riverW(a) + 6, w = V.farE(a) - r; if (w < 30 || !V.open(a, 24)) continue; const e = r + w * (0.35 + rnd() * 0.3); if (k % 3 === 1) place('hof', a, e, 5.6, { da: 12, de: w * 0.15 }); else weide(a, e, 11 + rnd() * 5, 6 + rnd() * 3); if (rnd() < 0.6) place('stadel', a + 14, r + w * rnd(), 2.4, { da: 10, de: 6 }); }
     function weide(a, e, w, h) {                                    // Rundholzzaun, dem Boden nach, mit Stadel in der Ecke
         const c = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([p, q]) => [a + p * w, e + q * h * (1 + 0.15 * p)]); const [mx, mz] = XZ(a, e); if (!ok(mx, mz, 4) || c.some(q => { const [x, z] = XZ(...q); return !ok(x, z, 0.8, 0.8); })) return;
         for (let k = 1; k < 5; k++) { const [a0, e0] = c[k - 1], [a1, e1] = c[k], L = Math.hypot(a1 - a0, e1 - e0), n = Math.round(L / 2.6); let last = null; for (let i = 0; i <= n; i++) { const [x, z] = XZ(a0 + (a1 - a0) * i / n, e0 + (e1 - e0) * i / n); if (wet(x, z) || onRoad(x, z, 3.2) || (k === 3 && i === (n >> 1))) { last = null; continue; } const y = Y(x, z), was = last; add(x, z, 0.8, 0, () => { K.cyl(0x6d5136, 0.07, 0.06, 1.0, 0, -0.15, 0, 5); K.cyl(SNOW, 0.09, 0.04, 0.09, 0, 0.84, 0, 5); if (was) for (const q of [0.35, 0.68]) K.beam(0x7d5f40, [was[0] - x, was[1] - y + q, was[2] - z], [0, q, 0], 0.07); }, y); last = [x, y, z]; } }
@@ -101,16 +103,16 @@ export function createValleyDecor({ V, net, towns, heightAt, wet, onRoad, taken,
     // ----- Fluss, Wildbach, See -----
     const bed = (x, z) => Y(x, z) + 0.12;
     if (!V.fjord) {
-        for (let a = -V.half; a < V.half; a += 9 + rnd() * 9) { const s = rnd() < 0.5 ? -1 : 1, [x, z] = XZ(a, V.riverE(a) + s * (V.riverW(a) + rnd() * 0.8)); if (onRoad(x, z, 4)) continue; if (rnd() < 0.72) put('fels', x, z, 1.4, 0, bed(x, z)); else put('schilf', x, z, 1.2, rnd() * 3, bed(x, z)); }
+        for (let a = -V.END[0]; a < V.END[1]; a += 9 + rnd() * 9) { if (!V.open(a) || V.lakes.some(l => V.lakeQ(l, a, V.riverE(a)) < 1.15)) continue; const s = rnd() < 0.5 ? -1 : 1, [x, z] = XZ(a, V.riverE(a) + s * (V.riverW(a) + rnd() * 0.8)); if (onRoad(x, z, 4)) continue; if (rnd() < 0.72) put('fels', x, z, 1.4, 0, bed(x, z)); else put('schilf', x, z, 1.2, rnd() * 3, bed(x, z)); }
         for (const q of V.tarn.path.filter((_, i) => i % 7 === 3)) { const s = rnd() < 0.5 ? -1 : 1, [x, z] = XZ(q.a + s * (q.w + 0.7), q.e + s * 0.5); put('fels', x, z, 1.2, 0, bed(x, z)); }
         // Mühle am ersten Ort, Holzstege bei den anderen
-        V.towns.forEach((t, i) => { for (const d of [6, -8, 14, -16]) { const a = t.a + d, e = V.riverE(a), w = V.riverW(a); if (onRoad(...XZ(a, e), 6)) continue; const [x0, z0] = XZ(a, e - w - 1.8), [x1, z1] = XZ(a, e + w + 1.8), y0 = Y(x0, z0) + 0.35, y1 = Y(x1, z1) + 0.35;
+        V.towns.forEach((t, i) => { for (const d of [6, -8, 14, -16]) { const a = t.a + d; if (V.lakes.some(l => V.lakeQ(l, a, V.riverE(a)) < 1.3)) continue; const e = V.riverE(a), w = V.riverW(a); if (onRoad(...XZ(a, e), 6)) continue; const [x0, z0] = XZ(a, e - w - 1.8), [x1, z1] = XZ(a, e + w + 1.8), y0 = Y(x0, z0) + 0.35, y1 = Y(x1, z1) + 0.35;
             if (i % 3 === 0) { const [x, z] = XZ(a, e - w - 2.0); felled.push([x, z, 4]); put('muehle', x, z, 2.6, V.west ? Math.PI : Math.PI / 2, Y(...XZ(a, e - w - 2.4)) + 0.1); }
             else { const f = (u) => [(x1 - x0) * u, y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * 0.9, (z1 - z0) * u], nx = -(z1 - z0), nz = x1 - x0, l = Math.hypot(nx, nz); add(x0, z0, 1, 0, () => { for (let k = 0; k < 10; k++) { const p = f(k / 10), q = f((k + 1) / 10); K.beam(k % 2 ? 0x7d5f40 : 0x6b4b30, p, q, 1.2, 0.1); for (const s of [-1, 1]) { const o = (v, h) => [v[0] + nx / l * 0.58 * s, v[1] + h, v[2] + nz / l * 0.58 * s]; K.beam(DARK, o(p, 0.75), o(q, 0.75), 0.08); if (k % 2) K.beam(DARK, o(p, 0), o(p, 0.75), 0.08); } } }, 0); }
             break; } });
     }
-    if (V.lake) {
-        const L = V.lake, side = -V.down, edge = (t) => { let r = 0.5; for (; r < 1.6; r += 0.02) { const [x, z] = XZ(L.a + Math.cos(t) * L.ra * r, L.e + Math.sin(t) * L.re * r); if (!wet(x, z)) break; } return XZ(L.a + Math.cos(t) * L.ra * r, L.e + Math.sin(t) * L.re * r); }, [cx, cz] = XZ(L.a, L.e);
+    for (const L of V.lakes) {
+        const side = -V.down, edge = (t) => { let r = 0.5; for (; r < 1.6; r += 0.02) { const [x, z] = XZ(L.a + Math.cos(t) * L.ra * r, L.e + Math.sin(t) * L.re * r); if (!wet(x, z)) break; } return XZ(L.a + Math.cos(t) * L.ra * r, L.e + Math.sin(t) * L.re * r); }, [cx, cz] = XZ(L.a, L.e);
         if (wet(cx, cz)) {
             const t0 = side > 0 ? -0.75 : Math.PI + 0.75, [px, pz] = edge(t0), yaw = yawTo(px, pz, cx, cz), top = Y(px, pz) + 0.12, sx = Math.sin(yaw), sz = Math.cos(yaw);
             felled.push([px, pz, 9]);
