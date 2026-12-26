@@ -4,9 +4,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide });
-// im Gegenlicht wirkte Mauerwerk schwarz: ein Hauch Eigenlicht in der eigenen Farbe
-mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16 * uGlow;').replace('void main() {', 'uniform float uGlow;\nvoid main() {'); sh.uniforms.uGlow = glow; };
 const glow = { value: 1 };
+/** Hauch Eigenlicht in der eigenen Farbe, nur am Tag (`setValleyDay`): Gegenlicht macht Mauerwerk sonst schwarz. Helles (Schnee) bekommt weniger. */
+export const dayGlow = (m, k) => {
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.uniforms.uGlow = glow; sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${k.toFixed(3)} * uGlow * (1.0 - 0.75 * dot(diffuseColor.rgb, vec3(0.33)));`).replace('void main() {', 'uniform float uGlow;\nvoid main() {'); };
+    m.customProgramCacheKey = () => key() + '|day' + k;
+    return m;
+};
+dayGlow(mat, 0.22);
 export const setValleyDay = (d) => { glow.value = d; };
 const col = (g, hex) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex), n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 const join = (l) => { const m = new THREE.Mesh(mergeGeometries(l), mat); m.castShadow = m.receiveShadow = true; return m; };

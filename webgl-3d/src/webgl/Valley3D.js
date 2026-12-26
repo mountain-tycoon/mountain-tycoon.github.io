@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildChalet } from './Houses3D.js';
 import { attachFx } from './Puffs3D.js';
+import { makeFolk, folkTime } from './TownFolk3D.js';
+import { dayGlow } from './ValleyParts3D.js';
 
 const ME = 0x55b4f0, HIS = 0xffc238, OPEN = 0xf1f3f6;
 const sideCol = (s) => (s > 0 ? ME : s < 0 ? HIS : OPEN);
@@ -136,13 +138,14 @@ const BUILD = {
  * @param o.cut(hit)  Bäume fällen · o.onRoad(x, z, r)  liegt dort eine Straße?
  */
 export function createTowns({ towns, heightAt, cut, onRoad }) {
-    const group = new THREE.Group(), vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), lampMat = new THREE.MeshBasicMaterial({ color: 0x8c8674 }), rope = new THREE.LineBasicMaterial({ color: 0x3a3d44 }), out = [];
+    const group = new THREE.Group(), vc = dayGlow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 0.42), lampMat = new THREE.MeshBasicMaterial({ color: 0x8c8674 }), rope = new THREE.LineBasicMaterial({ color: 0x3a3d44 }), out = [];
     const lit = new THREE.MeshStandardMaterial({ color: 0x53667a, roughness: 0.25, emissive: 0xffc56a, emissiveIntensity: 0 }), pane = new THREE.MeshStandardMaterial({ color: 0x46586a, roughness: 0.22, metalness: 0.2 });
     // Wohnhaus im Stil des Gebiets als Vorlage (Höfe im Bauerndorf)
     const protos = [buildChalet('small', 5), buildChalet('small', 12)].map(p => { const l = []; p.group.updateMatrixWorld(true); p.group.traverse(m => { if (m.isMesh) l.push({ mat: m.material, geo: m.geometry.clone().applyMatrix4(m.matrixWorld), cast: m.castShadow }); }); return l; });
     const envelope = new THREE.LatheGeometry([[0.02, 0], [0.55, 0.05], [0.7, 0.5], [1.7, 1.9], [2.35, 3.4], [2.45, 4.6], [2.05, 5.8], [1.1, 6.6], [0.01, 6.85]].map(p => new THREE.Vector2(...p)), 20).toNonIndexed();
     { const p = envelope.attributes.position, a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, k = Math.floor((Math.atan2(x, z) / 6.2832 + 1) * 10) % 2 ? 1 : 0.72; a.fill(k, i * 3, i * 3 + 9); } envelope.setAttribute('color', new THREE.BufferAttribute(a, 3)); envelope.computeVertexNormals(); }
     const basket = mergeGeometries([paint(new THREE.BoxGeometry(0.8, 0.6, 0.8).translate(0, -1.3, 0), 0x7a5232), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => paint(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 4).translate(x * 0.38, -0.5, z * 0.38), 0x3a3d44))]);
+    const folk = [];
     const buildTown = (t) => {
         let sd = (t.seed * 7919 + 17) >>> 0; const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
         const R = 25, K = townKit(rnd), put = [], bin = new Map(), H = (x, z) => heightAt(t.x + x, t.z + z) ?? t.y; cut((x, z) => (x - t.x) ** 2 + (z - t.z) ** 2 < (R + 4) ** 2);
@@ -186,18 +189,27 @@ export function createTowns({ towns, heightAt, cut, onRoad }) {
         { const y0 = (x, z) => H(x, z) + 0.02; let tree = 0, st = 0; for (let k = 0; k < 16; k++) { const a = k * 0.3927 + 0.15, x = Math.cos(a) * 9.1, z = Math.sin(a) * 9.1; if (c.road(x, z, 3.1) || put.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] * 0.75 + 1.1)) continue; put.push([x, z, 1.2, 1]);
             if (!tree) { tree = 1; K.at(x, y0(x, z), z, 0, () => { K.cyl(0x5a4634, 0.14, 0.1, 0.8, 0, -0.1, 0, 6); for (let q = 0; q < 6; q++) { K.cyl(0x2c5a40, 1.35 - q * 0.21, 0.2 - q * 0.02, 0.95, 0, 0.5 + q * 0.62, 0, 10); for (let n = 0; n < 7 - q; n++) { const b = n / (7 - q) * 6.2832 + q, rr = 1.32 - q * 0.2; K.put('lit', new THREE.SphereGeometry(0.075, 5, 4).translate(Math.cos(b) * rr, 0.56 + q * 0.62, Math.sin(b) * rr)); } } K.put('lit', new THREE.OctahedronGeometry(0.24).translate(0, 4.95, 0)); }); continue; }
             const kind = st++; K.at(x, y0(x, z), z, Math.atan2(-x, -z), () => { if (kind % 3 < 2) { const col = [0xb03a2c, 0x2f6b46, 0x35608a][kind % 3 + (kind > 3 ? 1 : 0)]; K.box(0x7a5839, 1.5, 0.75, 1.0, 0, -0.1, 0); for (const s of [-0.7, 0.7]) K.box(0x5a3f28, 0.08, 1.6, 0.08, s, 0, 0.45); K.box(0x6b4b30, 1.5, 1.6, 0.06, 0, 0, -0.5); K.put('lit', new THREE.BoxGeometry(1.3, 0.07, 0.07).translate(0, 1.45, 0.42)); K.gable(col, 0x7a5839, 1.5, 1.2, 1.6, 0.5, 0.18); for (let q = 0; q < 3; q++) c.man(-0.45 + q * 0.45, 0, 0.95 + (q % 2) * 0.25, q); } else { K.box(0x5a3f28, 1.2, 0.07, 0.34, 0, 0.34, 0); K.box(0x5a3f28, 1.2, 0.3, 0.06, 0, 0.45, -0.17); for (const s of [-0.5, 0.5]) K.box(0x2b2f36, 0.07, 0.36, 0.32, s, 0, 0); c.man(0.3, 0.12, 0.05, 0); c.man(1.0, 0, 0.5, 1); } }); } }
+        const walk = [];              // Wege der Spaziergänger (TownFolk3D.js)
         // Wege: jedes Haus hängt über einen geräumten Weg am Platz oder am Nachbarn; daran Laternen, Autos, Schneemänner, Holzstöße
         if (t.kind !== 'alt') {
             const done = [[0, 0, 7]], todo = put.filter(o => o[2] >= 1.5 && !o[3]).sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1])), way = []; const clear = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = a[2] * 0.8; s < L - b[2] * 0.8; s += 0.7) { const x = a[0] + (b[0] - a[0]) * s / L, z = a[1] + (b[1] - a[1]) * s / L; if (put.some(o => o !== a && o !== b && o[2] >= 1.5 && !o[3] && Math.hypot(o[0] - x, o[1] - z) < o[2] * 0.72 + 0.4)) return false; } return true; };
             for (const o of todo) { let b = null; for (const q of done) { const d = Math.hypot(q[0] - o[0], q[1] - o[1]) - q[2]; if ((!b || d < b.d) && clear(o, q)) b = { d, q }; } done.push(o); if (b) way.push([o, b.q]); }
-            const P = [], I = []; for (const [a, b] of way) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), s0 = a[2] * 0.62, s1 = L - (b[2] === 7 ? 6.6 : b[2] * 0.62), n = Math.max(2, Math.ceil((s1 - s0) / 0.8)), nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L, bend = (rnd() - 0.5) * Math.min(1.6, L * 0.14); if (s1 - s0 < 0.6) continue;
-                for (let i = 0; i <= n; i++) { const u = i / n, s = s0 + (s1 - s0) * u, w = Math.sin(u * Math.PI) * bend, x = a[0] + (b[0] - a[0]) * s / L + nx * w, z = a[1] + (b[1] - a[1]) * s / L + nz * w; for (const q of [0.55, -0.55]) P.push(x + nx * q, H(x + nx * q, z + nz * q) + 0.09, z + nz * q); if (i) { const v = P.length / 3; I.push(v - 4, v - 2, v - 3, v - 3, v - 2, v - 1); }
-                    if (i === Math.round(n * 0.6) && L > 9) { const lx = x + nx * 0.95, lz = z + nz * 0.95; if (!c.road(lx, lz, 2.2)) { const y = H(lx, lz); K.cyl(0x2b2f36, 0.05, 0.035, 1.9, lx, y - 0.1, lz, 5); heads.push(new THREE.SphereGeometry(0.14, 7, 5).translate(t.x + lx, y + 1.85, t.z + lz)); } } if (i === Math.round(n * 0.3) && rnd() < 0.5) c.man(x, H(x, z) + 0.1, z, rnd() * 6); } }
+            const P = [], I = []; for (const [a, b] of way) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), s0 = a[2] * 0.62, s1 = L - (b[2] === 7 ? 6.6 : b[2] * 0.62), n = Math.max(2, Math.ceil((s1 - s0) / 0.8)), nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L, bend = (rnd() - 0.5) * Math.min(1.6, L * 0.14); if (s1 - s0 < 0.6) continue; const trail = []; walk.push({ p: trail, door: true });
+                for (let i = 0; i <= n; i++) { const u = i / n, s = s0 + (s1 - s0) * u, w = Math.sin(u * Math.PI) * bend, x = a[0] + (b[0] - a[0]) * s / L + nx * w, z = a[1] + (b[1] - a[1]) * s / L + nz * w; trail.push([t.x + x, H(x, z) + 0.1, t.z + z]); for (const q of [0.55, -0.55]) P.push(x + nx * q, H(x + nx * q, z + nz * q) + 0.09, z + nz * q); if (i) { const v = P.length / 3; I.push(v - 4, v - 2, v - 3, v - 3, v - 2, v - 1); }
+                    if (i === Math.round(n * 0.6) && L > 9) { const lx = x + nx * 0.95, lz = z + nz * 0.95; if (!c.road(lx, lz, 2.2)) { const y = H(lx, lz); K.cyl(0x2b2f36, 0.05, 0.035, 1.9, lx, y - 0.1, lz, 5); heads.push(new THREE.SphereGeometry(0.14, 7, 5).translate(t.x + lx, y + 1.85, t.z + lz)); } } } }
             if (I.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); K.put('solid', g, t.kind === 'uni' ? 0xb4b9c0 : 0xc9c2b6); }
             const CC = [0xb03a2c, 0x35608a, 0xd9dde2, 0x3f6a4a, 0xd9a441, 0x2f343c];
-            for (const o of todo) { const y = (x, z) => H(x, z), f = Math.atan2(-o[0], -o[1]); for (let k = 0; k < 3; k++) { const a = f + (k === 0 ? 1.25 : k === 1 ? -1.3 : 2.6) + (rnd() - 0.5) * 0.4, x = o[0] + Math.sin(a) * (o[2] + 0.7), z = o[1] + Math.cos(a) * (o[2] + 0.7); if (rnd() < 0.35 || c.road(x, z, 2.9) || put.some(q => q !== o && Math.hypot(q[0] - x, q[1] - z) < q[2] * 0.8 + 0.7)) continue; put.push([x, z, 0.7, 1]);
+            for (const o of todo) { const y = (x, z) => H(x, z), f = Math.atan2(-o[0], -o[1]); for (let k = 0; k < 3; k++) { const a = f + (k === 0 ? 1.25 : k === 1 ? -1.3 : 2.6) + (rnd() - 0.5) * 0.4, x = o[0] + Math.sin(a) * (o[2] + 0.7), z = o[1] + Math.cos(a) * (o[2] + 0.7); if (rnd() < 0.35 || c.road(x, z, 2.9) || walk.some(w => w.p.some(q => Math.hypot(q[0] - t.x - x, q[2] - t.z - z) < 1.75)) || put.some(q => q !== o && Math.hypot(q[0] - x, q[1] - z) < q[2] * 0.8 + 0.7)) continue; put.push([x, z, 0.7, 1]);
                 K.at(x, y(x, z), z, a + 1.57, () => { const w = rnd(); if (w < 0.38) { const cc = CC[Math.floor(rnd() * 6)]; K.box(cc, 0.78, 0.34, 1.7, 0, 0.18, 0); K.box(0x24303c, 0.68, 0.3, 0.9, 0, 0.52, -0.1); K.box(rnd() < 0.5 ? 0xf2f5fa : cc, 0.7, 0.07, 0.86, 0, 0.82, -0.1); for (const s of [-1, 1]) for (const q of [-0.5, 0.5]) K.put('solid', new THREE.CylinderGeometry(0.17, 0.17, 0.1, 8).rotateZ(1.5708).translate(s * 0.38, 0.17, q), 0x1a1d21); } else if (w < 0.6) { for (const [r1, h1] of [[0.36, 0.28], [0.26, 0.76], [0.18, 1.12]]) K.put('solid', new THREE.SphereGeometry(r1, 9, 7).translate(0, h1, 0), 0xf7f9fc); K.cyl(0x23262b, 0.17, 0.17, 0.05, 0, 1.26, 0, 8); K.cyl(0x23262b, 0.11, 0.11, 0.2, 0, 1.3, 0, 8); K.put('solid', new THREE.ConeGeometry(0.04, 0.2, 5).rotateX(Math.PI / 2).translate(0, 1.12, 0.24), 0xe8792b); } else if (w < 0.82) { for (let q = 0; q < 9; q++) K.put('solid', new THREE.CylinderGeometry(0.11, 0.11, 0.8, 6).rotateX(Math.PI / 2).translate((q % 3 - 1) * 0.23, 0.12 + Math.floor(q / 3) * 0.2, 0), q % 2 ? 0x8a6a48 : 0x74563a); K.box(0xf2f5fa, 0.76, 0.08, 0.8, 0, 0.62, 0); } else { K.cyl(0x5a4634, 0.08, 0.06, 0.6, 0, 0, 0, 5); K.cyl(0x3d6650, 0.55, 0.04, 1.7, 0, 0.45, 0, 7); K.cyl(0xeef3f7, 0.3, 0.03, 0.95, 0, 1.22, 0, 7); } }); } }
         }
+        // Dazu Bögen rund um den Platz, wo weder Straße noch Bude noch Haus im Weg ist
+        for (const rr of t.kind === 'alt' ? [8.3, 10.4, 13.2] : [8.3]) { const M = 60, ok = (k) => { const a = k / M * 6.2832, x = Math.cos(a) * rr, z = Math.sin(a) * rr; return !c.road(x, z, 2.1) && !put.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] * (o[3] ? 0.55 : 0.8) + 0.3); };
+            let k = 0; while (k < M && ok(k)) k++; const k0 = k % M; for (let i = 0, run = []; i <= M; i++) { const j = (k0 + i) % M, a = j / M * 6.2832; if (i < M && ok(j)) run.push([t.x + Math.cos(a) * rr, H(Math.cos(a) * rr, Math.sin(a) * rr) + 0.11, t.z + Math.sin(a) * rr]); else { if (run.length > 4) walk.push({ p: run, door: false }); run = []; } } }
+        // Altstadt und Studentenstadt haben Pflaster statt Wege: kurze freie Sichtlinien zwischen den Häusern
+        if (t.kind === 'alt' || t.kind === 'uni') for (let k = 0, m = 0; k < 900 && m < 16; k++) { const a = rnd() * 6.2832, q = 7.6 + rnd() * 11, b = rnd() * 6.2832, L = 4.5 + rnd() * 8, x0 = Math.cos(a) * q, z0 = Math.sin(a) * q, p = [], n = Math.ceil(L / 0.7); let ok = true;
+            for (let i = 0; i <= n && ok; i++) { const x = x0 + Math.cos(b) * L * i / n, z = z0 + Math.sin(b) * L * i / n; ok = Math.hypot(x, z) < (t.kind === 'uni' ? 14.6 : R - 3) && Math.hypot(x, z) > 7.4 && !c.road(x, z, 1.9) && !put.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] * (o[3] ? 0.55 : 0.78) + 0.3); p.push([t.x + x, H(x, z) + 0.11, t.z + z]); }
+            if (ok) { walk.push({ p, door: false }); m++; } }
+        const people = makeFolk(walk, rnd); if (people) { group.add(people); folk.push(people); }
         for (const [mat, q] of bin) { const m = new THREE.Mesh(mergeGeometries(q.l, false), mat); m.castShadow = q.cast; m.receiveShadow = true; group.add(m); }
         for (const [k, mat] of [['solid', vc], ['lit', lit], ['pane', pane]]) if (K.bins[k].length) { const m = new THREE.Mesh(mergeGeometries(K.bins[k]), mat); m.position.set(t.x, 0, t.z); m.castShadow = k === 'solid'; m.receiveShadow = true; group.add(m); }
         if (heads.length) group.add(new THREE.Mesh(mergeGeometries(heads), lampMat));
@@ -212,14 +224,14 @@ export function createTowns({ towns, heightAt, cut, onRoad }) {
     });
     let dark = 0, last = null;
     group.userData = {
-        towns: out,
+        towns: out, folk,
         setNight: (d) => { dark = d; lampMat.color.setHex(d > 0.25 ? 0xffe2a0 : 0x8c8674); lit.emissiveIntensity = Math.min(1, d * 1.5); },
         /** Stand der Regeln übernehmen (jede Sekunde). */
         sync: (view) => view.forEach((v, i) => out[i] && out[i].set(v.v, v.side)),
         /** Bis zum ersten Auftritt des Rivalen gibt es weder Ballons noch Schilder. */
         show: (on) => { for (const o of out) { o.b.visible = o.line.visible = on; o.on = on; } },
         update(t, cam, labels = true) {
-            const dt = last == null ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t;
+            const dt = last == null ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t; folkTime(t, dark); for (const m of folk) m.visible = cam.position.distanceTo(m.boundingSphere.center) * Math.tan(cam.fov * 0.00873) < 105;      // weiter weg nur noch Punkte
             out.forEach((o, i) => {
                 const sx = Math.sin(t * 0.4 + i * 1.9) * 0.7, sz = Math.cos(t * 0.31 + i) * 0.7; o.b.position.set(o.bx + sx, o.y + 17 + Math.sin(t * 0.55 + i) * 0.35, o.bz + sz); o.b.rotation.y = t * 0.06 + i;
                 const p = o.line.geometry.attributes.position; p.setXYZ(1, o.b.position.x, o.b.position.y - 1.6, o.b.position.z); p.needsUpdate = true;

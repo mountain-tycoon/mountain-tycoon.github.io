@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { createGuestSki } from './GuestSki.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE, TREE_WIND, setTreeFx } from './TerrainMesh.js';
+import { buildTerrainMesh, buildForest, buildRocks, buildGlacier, FOREST_MIX_TABLE, TREE_WIND, setTreeFx, FAR_LOD } from './TerrainMesh.js';
 import { createSnowUniforms, matchSnowLook, makePisteMaterial, FRESH_BINS, makeIceLook } from './SnowSurface.js';
 import { buildSurround } from './Surround3D.js';
 import { prepareWater, buildWater } from './Water3D.js';
@@ -2746,7 +2746,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
         const cell = (w) => Math.max(0, Math.min(rockGridN - 1, Math.floor((w + half) / ROCK_CELL)));
         rocks.traverse((o) => {
-            if (!o.isInstancedMesh) return;
+            if (!o.isInstancedMesh || o.userData.chunk) return;
             if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
             const r0 = o.geometry.boundingSphere.radius;
             for (let i = 0; i < o.count; i++) {
@@ -4656,7 +4656,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         scene.fog.near = near; scene.fog.far = near + FOG_DEPTH;
     };
     updateFog();
-    if (import.meta.env.DEV) window.__mtCam = { ao: () => aoPass, orbit, camera, surfaceAt, solidAt, terrain, surround, snowU, rocks, forest, scene, sun, renderer, THREE, half, world, heightmap, hScale, gridSize, weather };   // nur beim Entwickeln: Kamera und Szene prüfen
+    if (import.meta.env.DEV) window.__mtCam = { farLod: FAR_LOD, ao: () => aoPass, orbit, camera, surfaceAt, solidAt, terrain, surround, snowU, rocks, forest, scene, sun, renderer, THREE, half, world, heightmap, hScale, gridSize, weather };   // nur beim Entwickeln: Kamera und Szene prüfen
 
     // Punkte werden nah an der Kamera riesig (Größe ~ 1/Abstand) – hier bei `px` Bildpunkten (mal Pixeldichte) gedeckelt.
     const capPoints = (m, px) => { m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n gl_PointSize = min(gl_PointSize, ${px.toFixed(1)} * ${Math.min(2, window.devicePixelRatio || 1).toFixed(2)});`); }; return m; };
@@ -8448,7 +8448,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         updateAtmo(t, dt);
         const pfG = performance.now();
         snowJobStep(false);
-        lod.step(rawDt, false);          // Lastausgleich: Kleinteile und ferne Gäste vereinfachen (Lod3D.js)
+        lod.step(rawDt, false); FAR_LOD.load = lod.state().load;          // Lastausgleich: Kleinteile und ferne Gäste vereinfachen (Lod3D.js)
         const pf1 = performance.now();
         if (skipRender) { /* nur rechnen (Zeitmessung beim Entwickeln) */ }
         else if (composer) {

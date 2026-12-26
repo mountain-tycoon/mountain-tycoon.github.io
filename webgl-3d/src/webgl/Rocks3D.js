@@ -41,9 +41,10 @@ function join(list) {
 // Block, Quader, liegende Platte, gespaltener Block, Keil – [halbe Maße, Verjüngung]
 const FORMS = [[[0.62, 0.5, 0.52], 0.3], [[0.7, 0.42, 0.48], 0.12], [[0.82, 0.26, 0.6], 0.2], [[0.46, 0.56, 0.6], 0.2], [[0.55, 0.6, 0.45], 0.6]];
 
-/** Fünf Blockformen. Ursprung = Bodenpunkt, y nach oben. */
-export function rockGeos() {
+/** Fünf Blockformen. Ursprung = Bodenpunkt, y nach oben. `far` = nur der Block mit wenigen Flächen (für die Ferne und grobe Schatten) */
+export function rockGeos(far) {
     return FORMS.map(([b, taper], i) => {
+        if (far) { const q = rng(0x51f3 + i * 977); return join([hull(q, 9, [b[0] * 1.12, b[1] * 1.1, b[2] * 1.12], [0, b[1] * 0.42, 0], taper, q() * 3)]); }
         const r = rng(0x51f3 + i * 977), y = b[1] * 0.42, out = [hull(r, 26, b, [0, y, 0], taper, r() * 3)];
         const a0 = r() * 6.283;
         // abgespaltenes Stück: lehnt am Block, schmaler Spalt dazwischen
@@ -53,7 +54,8 @@ export function rockGeos() {
     });
 }
 /** Felszahn: aufragende, leicht geneigte Platten mit Trümmern am Fuß (statt der früheren Nadel) */
-export function spireGeo() {
+export function spireGeo(far) {
+    if (far) { const q = rng(0x8c31), g = hull(q, 8, [0.66, 0.9, 0.48], [0, 0.48, 0], 0.5, 0.3); g.rotateZ(0.12); return join([g]); }
     const r = rng(0x8c31), a = hull(r, 18, [0.62, 0.85, 0.44], [0, 0.5, 0], 0.5, 0.3), b = hull(r, 16, [0.44, 0.55, 0.36], [0.5, 0.22, 0.16], 0.45, 0.9), c = hull(r, 11, [0.3, 0.42, 0.26], [-0.45, 0.16, -0.18], 0.5, 2.0);
     a.rotateZ(0.12); return join([a, b, c, hull(r, 7, [0.18, 0.12, 0.15], [0.15, 0.02, 0.62], 0.2), hull(r, 7, [0.14, 0.1, 0.16], [-0.2, 0.02, -0.6], 0.2)]);
 }

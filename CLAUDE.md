@@ -2115,3 +2115,14 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Je 90 Einheiten Tal EIN Netz mit Eckfarben (`valleyMat`, Eigenlicht über `setValleyDay`). Ein Teil liegt auf kaufbarem Grund: `userData.clear` nimmt weg, wo gebaut wird (hängt in `clearForestAlongPath`).
 - **Orte** (`Valley3D.js`): Wege von jedem Haus zum Platz, Kamine, Läden, Balkone, Gauben, Autos, Schneemänner, Holzstöße, Christbaum und Buden am Platz; die Mitte des Kreisels ist je Ortsart anders (Maibaum, Lore, Säule, Skulptur, Brunnen).
 - Prüfen: `__mtCam.valDecor()` (`items`, `tris`), `roadNet().userData.portals`. Der Boden darf nirgends über der Straße liegen (gemessen: 0 in allen Leveln). `node tools/levelcheck.mjs --terrain` nach jeder Änderung am Tal.
+
+## Fernformen für Wald, Fels und Gelände, Leute in den Orten (26. Dez. 2026)
+- Anlass: „weiter geht's“; gemessen, was das neue Tal kostet. Netz, Orte und Deko sind klein (zusammen rund 0,8 Mio. Dreiecke), teuer waren Wald, Gelände und die Felsblöcke (Japan: 53.000 Zeichnungen je Bild, allein
+  5 Mio. Dreiecke). Dreiecke je Bild vorher → nachher: Japan 29 → 12 Mio. (Übersicht), 19 → 8,5 (Hang); Schweiz 10,5 → 5,4; Tirol 12,7 → 5,9. Echte Bildrate am Handy NICHT gemessen.
+- `TerrainMesh.js`: `chunkInstances(big, keys, farGeo, …)` teilt ein Instanz-Netz in Kacheln (Wald 8 × 8, Fels 4 × 4), `tileTerrain` das Gelände (6 × 6). Die großen Netze bleiben Datenträger auf Ebene 1: weiter über sie ändern
+  (`setMatrixAt`, `terrain.geometry.attributes…`), die Kacheln lesen dieselben Felder. Kacheln tragen `userData.chunk` – wer alle Felsen durchgeht, überspringt sie, sonst zählt alles doppelt.
+- Jedes Netz trägt die volle und eine einfache Form hintereinander, `drawRange` wählt kurz vor dem Zeichnen: im Bild nach Größe (`FAR_LOD.px`, unter Last bis doppelt so früh), im Schatten, sobald die Karte grob ist
+  (`SHADOW_COARSE`; nah am Boden und beim Fahren volle Schatten). Einfache Baumkronen sind etwas breiter und dunkler als die volle Form, sonst wirkt der ferne Wald lichter. Vergleichen: `__mtCam.farLod.on = false`.
+- Leute in den Orten (`TownFolk3D.js`, `makeFolk(wege, rnd)`): 25…60 je Ort gehen die geräumten Wege ab, zu zweit oder mit Kind, verschwinden an der Haustür und kommen wieder; nachts fast niemand. Ein Netz je Ort, alles rechnet
+  der Shader (Wege als Textur), weit weg ausgeblendet. Altstadt und Studentenstadt nehmen freie Sichtlinien zwischen den Häusern. Neue Bauten in `BUILD` über `spot` setzen, dann bleiben die Wege frei.
+- `dayGlow(material, k)` (`ValleyParts3D.js`): Eigenlicht in der eigenen Farbe, nur am Tag – ohne waren die Häuser auf der Schattenseite fast schwarz.

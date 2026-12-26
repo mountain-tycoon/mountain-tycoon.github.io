@@ -87,7 +87,75 @@ export function buildTerrainMesh(world, gridSize, theme = {}, opts = {}) {
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     mesh.userData = { minZ, maxZ, hScale, gridSize, tile, groundAt };
+    tileTerrain(mesh, gridSize, tile, hScale, heightmap);
     return mesh;
+}
+
+// ===== FERNFORMEN =====
+// Ein Netz trägt zwei Formen hintereinander, die volle und eine einfache; welche gezeichnet wird, stellt `drawRange` kurz vor dem
+// Zeichnen – je Netz, für Bild und Schatten getrennt. Kein Umschalten von Geometrien, nichts wird neu hochgeladen.
+export const FAR_LOD = { px: 15, load: 0, on: true };             // px: Baumhöhe im Bild, unter der die einfache Form reicht (unter Last mehr)
+const SHADOW_COARSE = 110;                                        // halbe Breite der Schattenkarte, ab der einfache Formen Schatten werfen
+const shadowIsCoarse = (cam) => FAR_LOD.on && cam.right > SHADOW_COARSE;
+
+/**
+ * Instanz-Netz in Kacheln: `big` bleibt Datenträger (Ebene 1 = nie gezeichnet), je Kachel zeichnet ein eigenes Netz mit eigener
+ * Hüllkugel über Ausschnitte DERSELBEN Felder. `keys` = Kachel je Instanz (die Instanzen müssen danach sortiert stehen), `size` = Höhe
+ * eines Stücks (entscheidet über die Fernform), `pad` = Zuschlag zur Hüllkugel. Wer Matrizen ändert, tut das weiter am großen Netz.
+ */
+function chunkInstances(big, keys, farGeo, { size, pad }) {
+    const chunks = big.userData.chunks = [], full = big.geometry.index ? big.geometry.toNonIndexed() : big.geometry;
+    const n = full.attributes.position.count, nf = farGeo.attributes.position.count, g = new THREE.BufferGeometry();
+    for (const k in full.attributes) { const A = full.attributes[k], B = farGeo.attributes[k], z = A.itemSize, a = new Float32Array((n + nf) * z); a.set(A.array); if (B) a.set(B.array, n * z); g.setAttribute(k, new THREE.BufferAttribute(a, z)); }
+    g.boundingSphere = big.geometry.boundingSphere;
+    big.layers.set(1);
+    if (!keys.length) return;
+    const near = () => g.setDrawRange(0, n), far = () => g.setDrawRange(n, nf), M = big.instanceMatrix.array;
+    const pass = (attr, key) => Object.defineProperty(attr, 'needsUpdate', { configurable: true, set(v) { if (v) for (const m of chunks) m[key].needsUpdate = true; } });
+    for (let a = 0, b; a < keys.length; a = b) {
+        const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        for (b = a; b < keys.length && keys[b] === keys[a]; b++) for (let q = 0; q < 3; q++) { const v = M[b * 16 + 12 + q]; if (v < lo[q]) lo[q] = v; if (v > hi[q]) hi[q] = v; }
+        const m = new THREE.InstancedMesh(g, big.material, 1);
+        m.count = b - a;
+        m.instanceMatrix = new THREE.InstancedBufferAttribute(M.subarray(a * 16, b * 16), 16);
+        if (big.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(big.instanceColor.array.subarray(a * 3, b * 3), 3);
+        m.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + pad);
+        m.castShadow = big.castShadow; m.receiveShadow = big.receiveShadow; m.matrixAutoUpdate = false; m.userData.chunk = true;
+        m.onBeforeRender = (r, sc, cam) => {
+            const S = m.boundingSphere, d = Math.max(1, S.center.distanceTo(cam.position) - S.radius);
+            if (FAR_LOD.on && cam.isPerspectiveCamera && size / (d * 2 * Math.tan(cam.fov * 0.008727)) * r.domElement.height < FAR_LOD.px * (1 + FAR_LOD.load)) far(); else near();
+        };
+        m.onBeforeShadow = (r, ob, cam, sc) => { if (shadowIsCoarse(sc)) far(); else near(); };
+        big.add(m); chunks.push(m);
+    }
+    pass(big.instanceMatrix, 'instanceMatrix');
+    if (big.instanceColor) pass(big.instanceColor, 'instanceColor');
+}
+
+/**
+ * Gelände in Kacheln: das große Netz bleibt Datenträger (Ebene 1 = nie gezeichnet, Orte und Farben wie bisher ändern), gezeichnet
+ * werden 6 × 6 Netze mit eigener Eckenliste über DENSELBEN Eckwerten – was nicht im Bild oder Schattenausschnitt liegt, fällt weg.
+ * Hinter der Eckenliste jeder Kachel steht eine mit halber Auflösung: sie wirft den Schatten, wenn die Karte ohnehin grob ist.
+ */
+function tileTerrain(mesh, G, tile, hScale, hm) {
+    const K = 6, N = G - 1, half = N * tile / 2, src = mesh.geometry, cut = (k) => Math.round(k * N / K / 2) * 2, edge = Array.from({ length: K + 1 }, (_, k) => (k === K ? N : cut(k)));
+    const Idx = G * G > 65535 ? Uint32Array : Uint16Array;
+    mesh.layers.set(1);
+    for (let cy = 0; cy < K; cy++) for (let cx = 0; cx < K; cx++) {
+        const x0 = edge[cx], x1 = edge[cx + 1], y0 = edge[cy], y1 = edge[cy + 1], w = x1 - x0, h = y1 - y0, wc = Math.ceil(w / 2), hc = Math.ceil(h / 2), fine = w * h * 6, coarse = wc * hc * 6;
+        const ix = new Idx(fine + coarse); let o = 0, lo = Infinity, hi = -Infinity;
+        const quad = (ax, ay, bx, by) => { const a = ay * G + ax, b = by * G + ax, c = by * G + bx, d = ay * G + bx; ix[o++] = a; ix[o++] = b; ix[o++] = d; ix[o++] = b; ix[o++] = c; ix[o++] = d; };
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) quad(x, y, x + 1, y + 1);
+        for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) quad(x, y, Math.min(x + 2, x1), Math.min(y + 2, y1));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const v = hm[y * G + x] || 0; if (v < lo) lo = v; if (v > hi) hi = v; }
+        const g = new THREE.BufferGeometry(); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+        g.setIndex(new THREE.BufferAttribute(ix, 1)); g.setDrawRange(0, fine);
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2 * tile - half, (lo + hi) / 2 * hScale, (y0 + y1) / 2 * tile - half), Math.hypot(w * tile, h * tile, (hi - lo) * hScale) / 2 + 10);   // + Spielraum für Erdarbeiten
+        const m = new THREE.Mesh(g, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.matrixAutoUpdate = false; m.userData.noLod = true;
+        m.onBeforeShadow = (r, ob, cam, sc) => { if (shadowIsCoarse(sc)) g.setDrawRange(fine, coarse); };
+        m.onAfterShadow = () => g.setDrawRange(0, fine);
+        mesh.add(m);
+    }
 }
 
 /**
@@ -678,38 +746,19 @@ export function buildForest(world, gridSize, opts = {}) {
     // fällt weg. Die großen Netze bleiben als DATENTRÄGER (Ebene 1 = wird nie gezeichnet): die Kacheln
     // lesen als Ausschnitte dieselben Felder, wer `setMatrixAt` am großen Netz ruft und `needsUpdate`
     // setzt (Roden, Nachsetzen, Schneelast), erreicht sie also wie bisher.
-    const split = (big, list) => {
-        const chunks = big.userData.chunks = [];
-        big.layers.set(1);
-        if (!list.length) return;
-        const pass = (attr, key) => Object.defineProperty(attr, 'needsUpdate',
-            { configurable: true, set(v) { if (v) for (const m of chunks) m[key].needsUpdate = true; } });
-        for (let a = 0; a < list.length;) {
-            const c = chunkOf(list[a]);
-            let b = a, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
-            for (; b < list.length && chunkOf(list[b]) === c; b++) {
-                const tp = treePos(list[b].gx, list[b].gy);
-                if (tp[0] < x0) x0 = tp[0]; if (tp[0] > x1) x1 = tp[0];
-                if (tp[1] < y0) y0 = tp[1]; if (tp[1] > y1) y1 = tp[1];
-                if (tp[2] < z0) z0 = tp[2]; if (tp[2] > z1) z1 = tp[2];
-            }
-            const m = new THREE.InstancedMesh(big.geometry, big.material, 1);
-            m.count = b - a;
-            m.instanceMatrix = new THREE.InstancedBufferAttribute(big.instanceMatrix.array.subarray(a * 16, b * 16), 16);
-            if (big.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(big.instanceColor.array.subarray(a * 3, b * 3), 3);
-            m.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
-                Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 7);           // + Baumhöhe und Spielraum fürs Nachsetzen
-            m.castShadow = big.castShadow; m.receiveShadow = big.receiveShadow;
-            m.matrixAutoUpdate = false;
-            big.add(m); chunks.push(m);
-            a = b;
-        }
-        pass(big.instanceMatrix, 'instanceMatrix');
-        if (big.instanceColor) pass(big.instanceColor, 'instanceColor');
-    };
+    const split = (big, list, farGeo) => chunkInstances(big, list.map(chunkOf), farGeo, { size: 2.6, pad: 7 });
     if (opts.shadow === false) { inst.castShadow = false; instFir.castShadow = false; instBroad.castShadow = false; }
-    split(inst, groups[0]); split(instFir, groups[1]); split(instBroad, groups[2]); split(instTrunk, groups[2]);
-    snowInsts.forEach((si, mi) => split(si, groups[mi]));
+    // Einfache Formen für die Ferne: zwei dreizackige Kränze statt vier fünfzackiger (12 statt rund 50 Dreiecke), ein Ballen statt drei,
+    // Stamm mit drei Ästen statt zwölf. Umriss und Helligkeit wie die volle Form.
+    const farStick = (len, r0, y, yaw, tilt) => { const c = new THREE.CylinderGeometry(r0 * 0.4, r0, len, 3, 1, true).toNonIndexed(); c.translate(0, len / 2, 0); c.rotateZ(-tilt); c.rotateY(yaw); c.translate(0, y, 0); return c; };
+    const broadFar = mergeGeos([lump(0.72, 0.02, 1.27, 0, 0, 1.3)]);
+    broadFar.setAttribute('color', new THREE.BufferAttribute(new Float32Array(broadFar.attributes.position.count * 3).map((_, i) => 0.72 + 0.4 * Math.max(0, Math.min(1, (broadFar.attributes.position.getY(Math.floor(i / 3)) - 0.7) / 1.1))), 3));
+    const ST = [[0.72, 1.4, 0.4, 0.2], [0.48, 1.55, 1.28, 1.2]], FT = [[1.02, 1.25, 0.38, 0.3], [0.7, 1.2, 1.2, 1.3]];
+    const farTiers = (T, cap) => mergeGeos(T.map(([a, h, y, rot], k) => treeTier(a, h, y, 3, { rot, notch: 0.8, shade: 0.8 + k * 0.12, cap })));
+    split(inst, groups[0], farTiers(ST)); split(instFir, groups[1], farTiers(FT)); split(instBroad, groups[2], broadFar);
+    split(instTrunk, groups[2], mergeGeos([farStick(1.9, 0.12, 0, 0, 0.03), farStick(0.95, 0.06, 0.7, 0.4, 0.85), farStick(0.9, 0.06, 0.8, 2.5, 0.85), farStick(0.8, 0.06, 0.95, 4.6, 0.75)]));
+    const broadCapFar = new THREE.ConeGeometry(0.5, 0.26, 5, 1, true).toNonIndexed(); broadCapFar.translate(0, 1.78, 0);
+    [farTiers(ST, 0.36), farTiers(FT, 0.36), broadCapFar].forEach((f, mi) => split(snowInsts[mi], groups[mi], f));
     // Zusatz-Meshes am Hauptobjekt mitführen (Szene hängt sie mit ein)
     inst.userData.extraMeshes = [instFir, instBroad, instTrunk, ...snowInsts];
 
@@ -985,17 +1034,20 @@ export function buildRocks(world, gridSize, opts = {}) {
     };
     // Formen und Material: Rocks3D.js (gebrochene Blöcke mit Trümmern am Fuß, Schnee auf den flachen Seiten)
     const rockLoad = { value: 0 }, mat = rockMaterial(roughF, opts.snowUniforms, rockLoad);
-    const addRocks = (geo, list, tall, variant) => {
+    const rockTile = (s) => ((s.gx * 4 / gridSize) | 0) + 4 * ((s.gy * 4 / gridSize) | 0);
+    const addRocks = (geo, list, tall, variant, far) => {
         if (!list.length) return;
+        list.sort((p, q) => rockTile(p) - rockTile(q));
         const inst = new THREE.InstancedMesh(geo, mat, list.length);
         inst.castShadow = true; inst.receiveShadow = true;
         list.forEach((sp, i) => { sp._mesh = inst; sp._i = i; setInstance(inst, sp, i, tall, variant); });
         inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        inst.computeBoundingSphere();
+        chunkInstances(inst, list.map(rockTile), far, { size: 1.3, pad: 5 });
         group.add(inst);
     };
-    if (boulders.length) rockGeos().forEach((geo, bi, all) => addRocks(geo, boulders.filter((b) => (b.hsh >>> 7) % all.length === bi), false, bi));
-    if (spikes.length) addRocks(spireGeo(), spikes, true, 0);
+    const farRocks = rockGeos(true);
+    if (boulders.length) rockGeos().forEach((geo, bi, all) => addRocks(geo, boulders.filter((b) => (b.hsh >>> 7) % all.length === bi), false, bi, farRocks[bi]));
+    if (spikes.length) addRocks(spireGeo(), spikes, true, 0, spireGeo(true));
 
     /**
      * FELSEN ENTLANG EINER TRASSE ENTFERNEN.
