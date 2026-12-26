@@ -4,6 +4,9 @@
 // auf die Höhe des Talbodens gesetzt. Das Startgebiet bleibt Kachel für Kachel gleich, alte Spielstände passen also weiter.
 // Reine Rechnung ohne three.js. Ortsangaben „a“ = längs des Tals, „e“ = Abstand von der Kante des Startgebiets (nach außen).
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Weiches Zufallsrauschen 0…1. */
+const vh = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = sm(0, 1, x - i), v = sm(0, 1, y - j); return mix(mix(vh(i, j), vh(i + 1, j), u), mix(vh(i, j + 1), vh(i + 1, j + 1), u), v); };
 const mix = (a, b, t) => a + (b - a) * t;
 
 /** Auf welcher Seite das Tal liegt: dort, wo die Zufahrt des Hauptorts das Startgebiet seit jeher verlässt (sonst Norden). */
@@ -82,10 +85,20 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         // im Ort läuft sie genau über den Platz
         for (const q of road) for (const t of towns) { const w = 1 - sm(3, 34, Math.abs(q[0] - t.a)); q[1] = mix(q[1], t.e, w); }
     }
+    // ----- Zwischen den Orten: mal ein Felsriegel, durch den die Straße im Tunnel führt, mal ein Hügel, über den sie in Kehren klettert -----
+    const spurs = [], TL = 14;                                       // TL = halbe Tunnellänge
+    if (Array.isArray(save?.vl?.sp)) for (const q of save.vl.sp) spurs.push({ a: +q.a, kind: q.k === 'pass' ? 'pass' : 'tunnel' });
+    else {
+        const T = towns.map(t => t.a).sort((p, q) => p - q), gaps = T.slice(1).map((a, i) => ({ a: (a + T[i]) / 2, w: a - T[i], i })).filter(g => g.w > 104 && room(g.a, 62) > 34);
+        gaps.forEach((g, k) => { const m = (k + idx) % 4; if (gaps.length > 2 && m === 3) return; spurs.push({ a: g.a, kind: m % 2 ? 'tunnel' : 'pass' }); });
+    }
+    const roadLine = () => (a) => { const q = Math.max(0, Math.min(RN - 1.001, (a + RA) / 6)), i = q | 0; return road[i][1] + (road[i + 1][1] - road[i][1]) * (q - i); };
+    for (const s of spurs) { s.e = Math.min(roadLine()(s.a), s.kind === 'pass' ? 58 : 62); for (const q of road) q[1] = mix(q[1], s.e, 1 - sm(TL + 12, TL + 30, Math.abs(q[0] - s.a))); }
+    for (const q of road) for (const s of [-1, 1]) { const w = 1 - sm(20, 60, Math.abs(q[0] - s * RA)); q[1] = mix(q[1], 60, w); }
     const roadE = (a) => { const q = Math.max(0, Math.min(RN - 1.001, (a + RA) / 6)), i = q | 0; return road[i][1] + (road[i + 1][1] - road[i][1]) * (q - i); };
 
     // ----- Fluss am Fuß der anderen Seite, in Norwegen ein Fjord -----
-    const fjord = ocean && !west, riverE = (a) => VALLEY.river + 4.5 * Math.sin(a * 0.017 + 1) + 2.5 * Math.sin(a * 0.041) + 1.5 * Math.sin(a * 0.097 + 2), riverW = (a) => (fjord ? 15 + 4 * Math.sin(a * 0.011) : 2.5 + 0.7 * Math.sin(a * 0.053));
+    const fjord = ocean && !west, riverE = (a) => Math.max(fjord ? 0 : 97, VALLEY.river + 4.5 * Math.sin(a * 0.017 + 1) + (fjord ? 2.5 * Math.sin(a * 0.041) : 3.6 * Math.sin(a * 0.047)) + 1.5 * Math.sin(a * 0.097 + 2)), riverW = (a) => (fjord ? 15 + 4 * Math.sin(a * 0.011) : 2.6 + 0.8 * Math.sin(a * 0.053) + 0.5 * Math.sin(a * 0.137 + 1));
     const FAR = fjord ? VALLEY.far + 16 : VALLEY.far;
     /** Anteil des Tals (längs auslaufend) und der anderen Seite. */
     // am Meer ausgefranst, sonst läge drüben eine rechteckige Insel
@@ -98,19 +111,41 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         if (r > 0) { const d = e - FAR, g = inFar(a, e), rel = Math.max(4, nat(-a, -d) - floorAt(-a)); f = mix(natural, f + rel * r, Math.max(g, 1 - r)); return mix(natural, f, w); }
         return mix(natural, f, w);
     };
+    // Hügel zwischen den Orten und an beiden Talenden (dort verschwindet die Straße im Berg); Höhen in Rastereinheiten
+    const wav = (a, e) => 0.07 * Math.sin(a * 0.31 + e * 0.17) + 0.06 * Math.sin(a * 0.13 - e * 0.29 + 1) + 0.03 * Math.sin(a * 0.71 + e * 0.53);
+    const PASS = 9 / HS, hill = (a, e) => {
+        let h = 0;
+        for (const s of spurs) {
+            const da = Math.abs(a - s.a), de = e - s.e; if (da > 40 || Math.abs(de) > 40) continue;
+            if (s.kind === 'pass') h = Math.max(h, PASS * (1 - sm(1, 31, da)) * sm(-37, -25, de) * (1 - sm(23, 34, de)) * (1 + wav(a, e)));
+            else { const q = Math.hypot(da / 21, de / 25) + wav(a, e); h = Math.max(h, 14.5 / HS * (1 - sm(0.42, 1, q)) * (da > TL ? 1 - (1 - sm(3.3, 7, Math.abs(de))) * sm(TL, TL + 0.8, da) : 1)); }
+        }
+        const o = Math.abs(a) - RA; if (o > -14 && o < 60) { const de = e - 60, q = Math.hypot((o - 20) / 26, de < 0 ? 0 : de / 27) + wav(a, e); h = Math.max(h, 15 / HS * (1 - sm(0.5, 1, q)) * sm(4, 22, e) * (o < 8 ? sm(4.4, 9, Math.abs(de)) : 1)); }
+        return h;
+    };
+    // ----- Unten im Tal mündet der Fluss in einen See, oben kommt er als Wildbach aus einem Bergsee vom Hang gegenüber -----
+    const LK = fjord ? null : { a: down * (half + 48), e: 108, ra: 38, re: 17 }, lakeH = LK ? floorAt(down * (half + 8)) - 5 : 0, up = -down;
+    const lakeQ = (a, e) => { const x = (a - LK.a) / LK.ra, y = (e - LK.e) / LK.re, t = Math.atan2(y, x); return Math.hypot(x, y) / (1 + 0.11 * Math.sin(t * 3 + 1) + 0.07 * Math.sin(t * 5 + 2)); };
     const height = (a, e, natural) => {
-        let h = ground(a, e, natural);
+        let h = ground(a, e, natural) + hill(a, e);
         for (const t of towns) { const d = Math.hypot(a - t.a, e - t.e); if (d < PAD + 14) h = mix(h, floorAt(t.a) + 3, 1 - sm(PAD, PAD + 14, d)); }
         return h;
     };
     const cover = (a, e, natural) => {
         const w = sm(3, FOOT, e) * inA(a, e); if (w < 0.5) return natural;
-        if (e > FAR + 14) { if (inFar(a, e) < 0.5) return natural === 2 ? 0 : natural; const c = natL(-a, -(e - FAR)); return c === 2 ? 0 : c; }
+        if (e > FAR + 14 + (fjord ? 0 : 16 * vn(a * 0.05, 9) * vn(a * 0.21, 4) + 6 * vn(a * 0.4, 2))) { if (inFar(a, e) < 0.5) return natural === 2 ? 0 : natural; const c = natL(-a, -(e - FAR)); return c === 2 ? 0 : c; }
         if (natural === 2 && !ocean && e < VALLEY.river && towns.every(t => Math.hypot(a - t.a, e - t.e) > PAD + 6)) return 2;      // Bach von deinem Berg läuft bis in den Fluss
-        return e < 24 && natural !== 2 && natural !== 3 ? natural : 0;            // der Wald hört am Hangfuß auf, unten sind Wiesen
+        if (e < 24 + 7 * Math.sin(a * 0.09) + 4 * Math.sin(a * 0.23 + 1) && natural !== 2 && natural !== 3) return natural;            // der Wald hört am Hangfuß auf, unten sind Wiesen
+        if (Math.abs(e - roadE(a)) < 8 && !(hill(a, e) > 60) || towns.some(t => Math.hypot(a - t.a, e - t.e) < PAD + 8)) return 0;
+        // Feldgehölze, bewaldete Riegel und Erlen am Fluss
+        const n = (vn(a * 0.045, e * 0.05) * 0.7 + vn(a * 0.16 + 40, e * 0.16) * 0.3) * 6 - 2.7, k = hill(a, e);
+        if (k > 25 && spurs.every(s => s.kind !== 'pass' || Math.abs(a - s.a) > 34)) return n > -0.9 ? 1 : 0;
+        const rd = Math.abs(e - riverE(a)) - riverW(a); if (!fjord && rd > 1.5 && rd < 6 && n > 0.75) return 5;
+        return n > 1.75 && spurs.every(s => Math.abs(a - s.a) > 36) ? 1 : 0;
     };
     // breite Gewässer im Tal verschwinden, nur schmale Bäche bleiben
-    const lake = (x, y) => { let k = 0; for (let dy = -4; dy <= 4; dy += 2) for (let dx = -4; dx <= 4; dx += 2) if (srcL[Math.max(0, Math.min(OG - 1, y + dy)) * OG + Math.max(0, Math.min(OG - 1, x + dx))] === 2) k++; return k > 13; };
+    const lake = (x, y) => { let k = 0; for (let dy = -4; dy <= 4; dy += 2) for (let dx = -4; dx <= 4; dx += 2) if (srcL[Math.max(0, Math.min(OG - 1, y + dy)) * OG + Math.max(0, Math.min(OG - 1, x + dx))] === 2) k++; return k > 13; }, lakeC = (x, y) => { for (let dy = -6; dy <= 6; dy += 3) for (let dx = -6; dx <= 6; dx += 3) if (lake(x + dx, y + dy)) return true; return false; };      // samt Ufersaum
+    const lakeId = new Uint8Array(OG * OG); O.lakeId = lakeId;
     for (let y = 0; y < OG; y++) for (let x = 0; x < OG; x++) {
         const [a, e] = toAE(x - mid, y - mid), i = y * OG + x;
         // flache Mulden am Rand deines Gebiets knapp über die Schneegrenze heben, sonst liegt dort ein aperer Fleck
@@ -119,11 +154,45 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
         const l0 = srcL[i], w = sm(3, FOOT, e) * inA(a, e); if (w <= 0) continue;
         const bay = 8 * Math.sin(a * 0.047 + 1) + 5 * Math.sin(a * 0.121);                       // Buchten statt schnurgerader Uferlinie
         if (ocean && l0 === 2 && sm(3, FOOT, e + bay) * inA(a, e) * (e > riverE(a) ? inFar(a, e) : 1) < 0.5) continue;                       // offenes Meer bleibt Meer
-        let h = height(a, e, src[i]), c = cover(a, e, l0 === 2 && !ocean && lake(x, y) ? 0 : l0);
+        let h = height(a, e, src[i]), c = cover(a, e, l0 === 2 && !ocean && lakeC(x, y) ? 0 : l0);
         if (ocean) { if (c === 2) c = 0; h = Math.max(h, sea + 14); }
         const rd = Math.abs(e - riverE(a)), rw = riverW(a);
-        if (w > 0.5 && rd < rw) { c = 2; if (fjord) h = sea; } else if (fjord && rd < rw + 7) h = mix(sea + 6, h, sm(rw, rw + 7, rd));
+        if ((fjord ? w > 0.5 : a * down < LK.a * down && a * up < half + 16) && rd < rw) { c = 2; if (fjord) h = sea; } else if (fjord && rd < rw + 7) h = mix(sea + 6, h, sm(rw, rw + 7, rd));
+        if (LK && Math.abs(a - LK.a) < 70 && Math.abs(e - LK.e) < 36) { const q = lakeQ(a, e); if (q < 1) { h = lakeH; c = 2; lakeId[i] = 1; } else if (q < 1.7) { if (!(c === 2 && rd < rw)) { h = Math.max(lakeH + 4, mix(lakeH + 4, h, sm(1, 1.7, q))); if (c === 2) c = 0; } else h = Math.max(h, lakeH + 1); } }
         O.heightmap[i] = h; O.landcover[i] = c;
+    }
+    /** Weg ins Gelände schneiden: Punkte { a, e, h } im Abstand von höchstens einer Einheit; bis `r0` eben, bis `r1` auslaufend. */
+    const carve = (pts, r0, r1, water) => {
+        const near = new Map(); for (const p of pts) { const [x, z] = toXZ(p.a, p.e), gx = x + mid, gy = z + mid, R = p.r1 || r1; for (let y = Math.ceil(gy - R); y <= gy + R; y++) for (let q = Math.ceil(gx - R); q <= gx + R; q++) if (q > 0 && y > 0 && q < OG - 1 && y < OG - 1) { const d = Math.hypot(q - gx, y - gy), i = y * OG + q, o = near.get(i); if (d < R && (!o || d < o.d)) near.set(i, { d, h: p.h, w: p.w }); } }
+        for (const [i, q] of near) { if (water && lakeId[i]) continue; O.heightmap[i] = mix(O.heightmap[i], q.h, 1 - sm(r0, r1, q.d)); if (water && q.d < q.w) O.landcover[i] = 2; else if (!water && O.landcover[i] !== 2) O.landcover[i] = 0; }
+    };
+    const hOf = (a, e) => { const [x, z] = toXZ(a, e); return O.heightmap[Math.round(cl(z + mid)) * OG + Math.round(cl(x + mid))]; };
+    // Kehren: fünf Schenkel quer zum Tal, dazwischen Halbkreise
+    const passes = [];
+    for (const s of spurs) if (s.kind === 'pass') {
+        const P = [], D = 10, W = 20, add = (a, e) => P.push([s.a + a, s.e + e]);
+        add(-34, 0); add(-29, 0);
+        for (let k = -2; k <= 2; k++) {
+            const x = k * D, dir = k % 2 ? 1 : -1, from = k === -2 ? -4 : -dir * (W - 5), to = k === 2 ? 4 : dir * (W - 5);
+            if (k === -2) add(x - 4.5, -0.6);
+            for (let i = 0; i <= 5; i++) add(x, from + (to - from) * i / 5);
+            if (k < 2) for (let i = 1; i < 8; i++) { const w = i / 8 * Math.PI; add(x + D / 2 - Math.cos(w) * D / 2, dir * (W - 5 + Math.sin(w) * D / 2)); } else add(x + 4.5, 0.6);
+        }
+        add(29, 0); add(34, 0);
+        const fine = []; let len = 0; for (let i = 1; i < P.length; i++) { const [a0, e0] = P[i - 1], [a1, e1] = P[i], L = Math.hypot(a1 - a0, e1 - e0), n = Math.max(1, Math.ceil(L)); for (let j = 0; j < n; j++) fine.push({ a: a0 + (a1 - a0) * j / n, e: e0 + (e1 - e0) * j / n, s: len + L * j / n }); len += L; }
+        const h0 = hOf(...P[0]), h1 = hOf(...P[P.length - 1]); for (const q of fine) { const t = q.s / len, u = 1 - Math.abs(t * 2 - 1); q.h = mix(h0, h1, t) + PASS * 0.95 * mix(sm(0, 1, u), u, 0.7); }
+        carve(fine, 2.9, 5.6); s.pts = P; passes.push(s);
+    }
+    // Wildbach: vom Bergsee am Hang gegenüber hinunter in den Fluss, nirgends bergauf
+    let tarn = null;
+    if (!fjord) {
+        const a0 = up * (half + 14), e0 = riverE(a0), pts = [], N = 78; for (let i = 0; i <= N; i++) { const t = i / N; pts.push({ a: a0 + up * (t * 40 - 9 * Math.sin(t * 3.14)) + Math.sin(i * 0.21) * 3.2 * sm(0, 0.15, t), e: e0 + 62 * Math.pow(t, 1.25) + Math.sin(i * 0.33 + 1) * 2 * sm(0, 0.15, t), w: mix(riverW(a0), 1.25, sm(0, 0.35, t)) }); }
+        const f = []; for (let i = 1; i < pts.length; i++) for (let j = 0; j < 2; j++) f.push({ a: mix(pts[i - 1].a, pts[i].a, j / 2), e: mix(pts[i - 1].e, pts[i].e, j / 2), w: pts[i].w });
+        let y = -1e9; for (const q of f) { q.h = Math.max(y, hOf(q.a, q.e)); y = q.h; } y = 1e9; for (let i = f.length - 1; i >= 0; i--) { y = Math.min(y, hOf(f[i].a, f[i].e)); f[i].h = Math.min(f[i].h, y + 6); }
+        for (let i = 1; i < f.length; i++) f[i].h = Math.max(f[i].h, f[i - 1].h);
+        const top = f[f.length - 1]; tarn = { a: top.a + up * 4, e: top.e + 6, r: 8 };
+        for (let y1 = -14; y1 <= 14; y1++) for (let x1 = -14; x1 <= 14; x1++) { const [x, z] = toXZ(tarn.a, tarn.e), q = Math.round(x + mid) + x1, w = Math.round(z + mid) + y1, d = Math.hypot(x1, y1) + Math.sin(Math.atan2(y1, x1) * 3) * 0.9; if (q < 1 || w < 1 || q > OG - 2 || w > OG - 2 || d > 14) continue; const i = w * OG + q; if (d < tarn.r) { O.heightmap[i] = top.h + 2; O.landcover[i] = 2; lakeId[i] = 2; } else { O.heightmap[i] = Math.max(top.h + 5, mix(top.h + 5, O.heightmap[i], sm(tarn.r, 14, d))); if (O.landcover[i] === 2) O.landcover[i] = 0; } }
+        carve(f, 1.6, 4.5, true); tarn.path = f;
     }
     for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const i = y * G + x, j = (y + OFF) * OG + x + OFF; world.heightmap[i] = O.heightmap[j]; world.landcover[i] = O.landcover[j]; }
     // ----- Ferne (Formel): dieselbe Umformung hinter dem erzeugten Gebiet -----
@@ -136,7 +205,11 @@ export function shapeValley(world, level, { idx = 0, save = null } = {}) {
             oceanEase: (px, py) => { const [a, e] = ae(px, py); return ease(px, py) * (e > 3 ? 1 - Math.max(inFar(a, e), e < FAR ? inA(a, e) : 0) : 1); } };
     }
     world.valley = {
-        west, H0, half, FAR, INS, fjord, towns: towns.map(t => ({ a: t.a, e: t.e })), road, roadE, floorAt, riverE, riverW, toXZ, toAE, room,
+        west, H0, half, FAR, INS, fjord, towns: towns.map(t => ({ a: t.a, e: t.e })), road, roadE, floorAt, riverE, riverW, toXZ, toAE, room, spurs, passes, lake: LK && { ...LK, q: lakeQ }, tarn, down, RA, TL,
+        /** Hier führt die Talstraße durch den Berg. */
+        tunnel: (a, e) => (Math.abs(a) > RA + 3 || spurs.some(s => s.kind === 'tunnel' && Math.abs(a - s.a) < TL + 0.4)) && Math.abs(e - roadE(a)) < 4,
+        /** Auf einem der Hügel (kein Platz für Abzweigungen). */
+        onHill: (a, e, m = 0) => spurs.some(s => Math.abs(a - s.a) < 34 + m && Math.abs(e - s.e) < 34 + m),
         /** Gehört ein Punkt zur Seite des Rivalen? */
         his: (x, z) => { const [a, e] = toAE(x, z); return e > FAR + 10 && e < FAR + INS - 4 && Math.abs(a) < H0 + 20; },
         /** 0 = hier bleibt die Ferne, wie sie war · 1 = Tal oder andere Seite (dort keine aufgesetzten Bergketten) */

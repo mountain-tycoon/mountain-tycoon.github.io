@@ -32,7 +32,7 @@ export function prepareWater(world, gridSize, opts = {}) {
     const h0 = Float32Array.from(heightmap);              // Höhen vor dem Eingraben
     const groupOf = new Int32Array(N).fill(-1);
     const groups = [];
-    const stack = [];
+    const stack = [], lid = opts.lakeId || new Uint8Array(N);      // Seen im Tal gelten als eigenes Gewässer, auch wenn ein Bach hineinläuft
     for (let s = 0; s < N; s++) {
         if (landcover[s] !== WATER || groupOf[s] >= 0) continue;
         const id = groups.length, pts = [];
@@ -47,7 +47,7 @@ export function prepareWater(world, gridSize, opts = {}) {
                 if (nx < 0 || ny < 0 || nx >= G || ny >= G) continue;
                 const j = ny * G + nx;
                 if (landcover[j] !== WATER) { const r = h0[j] * hScale; if (r < rimLo) rimLo = r; continue; }
-                if (groupOf[j] < 0) { groupOf[j] = id; stack.push(j); }
+                if (groupOf[j] < 0 && lid[j] === lid[s]) { groupOf[j] = id; stack.push(j); }
             }
         }
         const lake = pts.length >= 6 && (hi - lo) <= LAKE_SPAN;

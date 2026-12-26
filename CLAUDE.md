@@ -2103,3 +2103,15 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
 - **Spielstand:** `land: 4`, `vl: { towns, ein }` = Lage der Orte und Einfahrten; ältere Stände bekommen neue Plätze, Einfahrten weichen vorhandenen Bauten aus (`savePoints`), alte Käufe werden umgelegt (über 50 % Überdeckung). Was beim Umzug nicht mehr stehen kann, wird in `loadSave` voll erstattet.
 - **Level 1** (`mittelgebirge`) hat keinen Rivalen (kein Eintrag in `RIVAL_STORY`), aber Tal, drei Orte und Straße; die erste Begegnung ist im Alpenvorland.
 - Prüfen: `__mtCam.valley()` (`entries`, `towns`, `V`), `roadNet().userData` (`big` = höchster Damm), `roads().tiles`, Regeln `node tools/rivaltest.mjs`.
+
+## Serpentinen, Tunnel, Brücken, Talsee und Kleinigkeiten im Tal (26. Dez. 2026)
+- Wunsch des Nutzers: Straßennetz bleibt, aber „kleine Serpentinen, die Brücken, mal Tunnel … der Fluss soll nicht im Nichts enden, sondern in einem kleinen See“, Orte „liebevoller und abwechslungsreicher“.
+- **Gelände** (`valleyLand.js`): zwischen den Orten stehen reihum Felsriegel (`spurs`, `kind: 'tunnel'`) und Passhügel (`'pass'`, Kehrenweg `passes[].pts`), an beiden Talenden verschwindet die Straße im Berg. Unten mündet der
+  Fluss in den Talsee (`V.lake`), oben kommt er als Wildbach aus einem Bergsee (`V.tarn`); Norwegen hat den Fjord, Japan mündet ins Meer. Die Riegel stehen im Stand (`vl.sp`), Stände ohne das Feld bekommen sie neu.
+  `world.outer.lakeId` trennt Seen von Bächen (`prepareWater`), sonst gräbt sich der Bach in den See.
+- **Straßen** (`valleyRoads.js`, `RoadNet3D.js`): Stiche ab 5 Einheiten Höhenunterschied fahren Kehren (`kehren`), Punkte im Berg tragen `p.tun` (kein Band, Portal an der genauen Stelle). `net.mouth` = Zone vor dem Talende: dort ist das
+  Ringnetz grob, die Straße hält sich an `net.base` und das Portal (`makePortal(k, tiefe)`) hat einen Vorbau. Brücken `makeBridge`: Stein, Stahlbogen, gedeckte Holzbrücke, Beton, reihum.
+- **`ValleyDecor3D.js`**: Leitpfosten, Leitplanken, Alleen, Telegrafenmasten, Weiden mit Heustadel, Höfe, Marterl, Haltestellen, Ruine/Kapelle auf den Riegeln, Gasthof am Pass, Mühle, Stege, Boote, Schilf. Ein neues Ding = ein Eintrag in `MAKE`.
+  Je 90 Einheiten Tal EIN Netz mit Eckfarben (`valleyMat`, Eigenlicht über `setValleyDay`). Ein Teil liegt auf kaufbarem Grund: `userData.clear` nimmt weg, wo gebaut wird (hängt in `clearForestAlongPath`).
+- **Orte** (`Valley3D.js`): Wege von jedem Haus zum Platz, Kamine, Läden, Balkone, Gauben, Autos, Schneemänner, Holzstöße, Christbaum und Buden am Platz; die Mitte des Kreisels ist je Ortsart anders (Maibaum, Lore, Säule, Skulptur, Brunnen).
+- Prüfen: `__mtCam.valDecor()` (`items`, `tris`), `roadNet().userData.portals`. Der Boden darf nirgends über der Straße liegen (gemessen: 0 in allen Leveln). `node tools/levelcheck.mjs --terrain` nach jeder Änderung am Tal.

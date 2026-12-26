@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeCar, makeBus } from './Cars3D.js';
+import { makeBridge, makePortal } from './ValleyParts3D.js';
 
 const HW = 1.9, LANE = 0.85;                                      // halbe Fahrbahnbreite, Abstand zur Mitte
 
@@ -32,8 +33,8 @@ const curve = (pts) => {
  */
 export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
     const group = new THREE.Group(), ground = (x, z) => heightAt(x, z) ?? 0;
-    const cross = (p, tx, tz) => { if (wet(p.x, p.z)) return null; let y = -1e9; for (const o of [-HW - 0.3, -HW * 0.5, 0, HW * 0.5, HW + 0.3]) y = Math.max(y, ground(p.x - tz * o, p.z + tx * o)); return y + 0.2; };
-    const nodeY = new Map(), ny = (i) => { if (!nodeY.has(i)) { const c = net.at(i); let y = ground(c.x, c.z); for (let k = 0; k < 8; k++) y = Math.max(y, ground(c.x + Math.cos(k * 0.785) * 2.6, c.z + Math.sin(k * 0.785) * 2.6)); nodeY.set(i, y + 0.2); } return nodeY.get(i); };
+    const cross = (p, tx, tz) => { if (!net.tunnel(p.x, p.z) && net.mouth(p.x, p.z)) { const b = net.base(p.x, p.z); let y = b; for (const o of [-HW, 0, HW]) y = Math.max(y, Math.min(b + 1.4, ground(p.x - tz * o, p.z + tx * o))); return y + 0.2; } if (net.tunnel(p.x, p.z)) { p.tun = 1; return null; } if (wet(p.x, p.z)) return null; let y = -1e9; for (const o of [-HW - 0.3, -HW * 0.5, 0, HW * 0.5, HW + 0.3]) y = Math.max(y, ground(p.x - tz * o, p.z + tx * o)); return y + 0.2; };
+    const nodeY = new Map(), ny = (i) => { if (!nodeY.has(i)) { const c = net.at(i); if (net.gates.includes(i)) { nodeY.set(i, net.base(c.x, c.z) + 0.2); return nodeY.get(i); } let y = ground(c.x, c.z); for (let k = 0; k < 8; k++) y = Math.max(y, ground(c.x + Math.cos(k * 0.785) * 2.6, c.z + Math.sin(k * 0.785) * 2.6)); nodeY.set(i, y + 0.2); } return nodeY.get(i); };
     // ----- Höhenprofil: über dem Boden, Buckel geglättet, über Wasser und Senken als Damm -----
     const chains = net.chains.map((c0) => { const c = { ...c0 };
         const { P, L } = curve(c.pts), n = P.length, y = new Array(n);
@@ -41,7 +42,7 @@ export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
         const ya = ny(c.a), yb = ny(c.b); let last = ya, from = 0;
         for (let i = 0; i < n; i++) { const g = i === n - 1 ? yb : i ? P[i].g : ya; if (g == null) continue; for (let k = from + 1; k < i; k++) if (P[k].g == null) y[k] = last + (g - last) * (k - from) / (i - from); y[i] = g; last = g; from = i; }
         // über Wasser: Brücke, in der Mitte leicht gewölbt; die Auflager reichen je zwei Punkte aufs Ufer
-        const dry = P.map(p => p.g != null); for (let i = 1; i < n - 1; i++) if (!dry[i] && dry[i - 1]) { let j = i; while (j < n - 1 && !dry[j]) j++; const s = Math.max(0, i - 2), e = Math.min(n - 1, j + 1), up = Math.min(2.6, 0.5 + (e - s) * 0.09); for (let k = s + 1; k < e; k++) { y[k] += Math.sin((k - s) / (e - s) * Math.PI) * up; if (!dry[k]) P[k].wet = 1; } i = j; }
+        const dry = P.map(p => p.g != null || p.tun); for (let i = 1; i < n - 1; i++) if (!dry[i] && dry[i - 1]) { let j = i; while (j < n - 1 && !dry[j]) j++; const s = Math.max(0, i - 2), e = Math.min(n - 1, j + 1), up = Math.min(2.6, 0.5 + (e - s) * 0.09); for (let k = s + 1; k < e; k++) { y[k] += Math.sin((k - s) / (e - s) * Math.PI) * up; if (!dry[k]) P[k].wet = 1; } i = j; }
         c.y = y; c.lo = P.map((p, i) => (p.g == null ? y[i] : p.g));
         return { a: c.a, b: c.b, P, L, n, y, lo: c.lo };
     });
@@ -50,9 +51,9 @@ export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
     ease(); for (const { y, lo, n } of chains) for (let k = 0; k < 26; k++) { const o = y.slice(); for (let i = 1; i < n - 1; i++) y[i] = Math.max(lo[i], (o[i - 1] + 2 * o[i] + o[i + 1]) / 4); } ease();
     for (const c of chains) c.P.forEach((p, i) => { p.y = c.y[i]; });
     // Hohe Dämme werden zum Viadukt: ab 3,4 Einheiten über dem Boden stehen Pfeiler statt einer Böschung
-    for (const { P, y, lo, n } of chains) for (let i = 2; i < n - 2; i++) if (!P[i].wet && y[i] - lo[i] > 3.4) P[i].wet = 1;
+    for (const { P, y, lo, n } of chains) for (let i = 2; i < n - 2; i++) if (!P[i].wet && !P[i].tun && y[i] - lo[i] > 3.4) P[i].wet = 1;
     // ----- Fahrbahn, Mittellinie, geräumter Rand mit Böschung -----
-    const rp = [], ri = [], lp = [], li = [], bp = [], bi = [], ends = chains.flatMap(c => [[c.a, c, 0], [c.b, c, 1]]);
+    const portals = [], cp = [], ci = []; const rp = [], ri = [], lp = [], li = [], bp = [], bi = [], ends = chains.flatMap(c => [[c.a, c, 0], [c.b, c, 1]]);
     const town = new Set(net.towns.map(t => t.node)), PLAZA = 7;
     const open = (x, z, c, i) => { if (parks.some(l => Math.hypot(l.x - x, l.z - z) < 9.5)) return true; for (const nd of [c.a, c.b]) if (town.has(nd) && Math.hypot(net.at(nd).x - x, net.at(nd).z - z) < PLAZA + 0.2) return true; const s = i * c.L / (c.n - 1); for (const [nd, end] of [[c.a, s], [c.b, c.L - s]]) { if (end > 60) continue; for (const [m, q, e] of ends) { if (m !== nd || q === c) continue; for (let k = 0; k < Math.min(q.n, 32); k++) { const p = q.P[e ? q.n - 1 - k : k]; if (Math.hypot(p.x - x, p.z - z) < HW + 0.5) return true; } } if (net.deg(nd) > 2 && Math.hypot(net.at(nd).x - x, net.at(nd).z - z) < 3.1) return true; } return false; };
     for (const c of chains) {
@@ -62,12 +63,14 @@ export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
             const cut = [];
             for (const s of [1, -1]) {
                 const at = (o) => [p.x + nx * o * s, p.z + nz * o * s], [gx, gz] = at(HW + 1.1), h = Math.max(0, p.y - ground(gx, gz)), w = HW + 1.1 + Math.min(9, h * 1.1), [fx, fz] = at(w), [ax, az] = at(HW - 0.05), [mx, mz] = at(HW + 0.4);
-                bp.push(ax, p.y - 0.06, az, mx, p.y + 0.24, mz, gx, p.y + 0.02, gz, fx, Math.min(p.y - 0.1, ground(fx, fz) - 0.35), fz); cut.push(!!p.wet || open(mx, mz, c, i));
+                bp.push(ax, p.y - 0.06, az, mx, p.y + 0.24, mz, gx, p.y + 0.02, gz, fx, Math.min(p.y - 0.1, ground(fx, fz) - 0.35), fz); cut.push(!!p.wet || !!p.tun || open(mx, mz, c, i)); (p.drop ||= []).push(h);
             }
             p.cut = cut; p.plaza = [c.a, c.b].some(nd => town.has(nd) && Math.hypot(net.at(nd).x - p.x, net.at(nd).z - p.z) < PLAZA);
             if (!i) return;
             const a = r0 + i * 2; ri.push(a - 2, a - 1, a, a - 1, a + 1, a); if (i % 3 && !p.plaza) { const l = l0 + i * 2; li.push(l - 2, l - 1, l, l - 1, l + 1, l); }
             const q = b0 + i * 8, o = c.P[i - 1].cut; for (let s = 0; s < 2; s++) if (!cut[s] && !o[s]) for (let k = 0; k < 3; k++) { const e = q + s * 4 + k; bi.push(e - 8, e - 7, e, e - 7, e + 1, e); }
+            // offene Enden der Böschung (an Brücken) schließen
+            for (let s = 0; s < 2; s++) if (!!cut[s] !== !!o[s]) { const e = q + s * 4 - (cut[s] ? 8 : 0), v = cp.length / 3; for (let k = 0; k < 4; k++) cp.push(bp[(e + k) * 3], bp[(e + k) * 3 + 1], bp[(e + k) * 3 + 2]); cp.push(bp[e * 3], bp[(e + 3) * 3 + 1] - 0.6, bp[e * 3 + 2]); for (const [a, b] of [[0, 1], [1, 2], [2, 3]]) ci.push(v + 4, v + a, v + b, v + 4, v + b, v + a); }
         });
     }
     const mesh = (p, i, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(i); g.computeVertexNormals(); const q = new THREE.Mesh(g, m); q.receiveShadow = true; group.add(q); return q; };
@@ -75,15 +78,19 @@ export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
     const disc = (x, y, z, r) => { const o = rp.length / 3; rp.push(x, y, z); for (let k = 0; k <= 24; k++) rp.push(x + Math.cos(k / 24 * 6.2832) * r, y, z + Math.sin(k / 24 * 6.2832) * r); for (let k = 0; k < 24; k++) ri.push(o, o + k + 2, o + k + 1); };
     for (const [i, y] of nodeY) { const p = net.at(i), t = town.has(i); if (t) disc(p.x, y + 0.01, p.z, PLAZA); else if (net.deg(i) > 2) disc(p.x, y + 0.01, p.z, 2.7); }
     for (const lot of parks) { const s = Math.sin(lot.yaw), k = Math.cos(lot.yaw), o = rp.length / 3; for (const [a, b] of [[-8, -4], [8, -4], [8, 4], [-8, 4]]) rp.push(lot.x + k * a + s * b, lot.y, lot.z - s * a + k * b); ri.push(o, o + 2, o + 1, o, o + 3, o + 2); }
-    mesh(rp, ri, mats.road); mesh(lp, li, mats.line); mesh(bp, bi, mats.bank);
-    // Brücken: Betonträger mit Brüstung je Seite, Pfeiler im Wasser
+    mesh(rp, ri, mats.road); mesh(lp, li, mats.line); mesh(bp, bi, mats.bank); if (ci.length) mesh(cp, ci, mats.bank);
+    // Brücken: jede in eigener Bauart; hohe Dämme als gemauertes Viadukt. Tunnelportale, wo die Straße im Berg verschwindet
     {
-        const g = [], conc = new THREE.MeshStandardMaterial({ color: 0xb9bfc7, roughness: 0.85 }), bar = (a, b, o, h0, h1) => { const L = Math.hypot(b.x - a.x, b.z - a.z), q = new THREE.BoxGeometry(0.28, h1 - h0, L + 0.12); q.rotateX(-Math.atan2(b.y - a.y, L)); q.rotateY(Math.atan2(b.x - a.x, b.z - a.z)); const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L; return q.translate((a.x + b.x) / 2 + nx * o, (a.y + b.y) / 2 + (h0 + h1) / 2, (a.z + b.z) / 2 + nz * o); };
-        for (const { P } of chains) for (let i = 1; i < P.length; i++) if (P[i].wet || P[i - 1].wet) {
-            for (const o of [-HW - 0.1, HW + 0.1]) g.push(bar(P[i - 1], P[i], o, -0.75, 0.55));
-            if (i % 4 === 0 && P[i].wet) for (const o of [-1.1, 1.1]) { const px = P[i].x - P[i].tz * o, pz = P[i].z + P[i].tx * o, H = Math.max(7, P[i].y - ground(px, pz) + 1); g.push(new THREE.CylinderGeometry(0.34, 0.42, H, 9).translate(px, P[i].y - 0.6 - H / 2, pz)); }
+        const kinds = ['stone', 'wood', 'arch', 'stone', 'beton'], tints = [0xb4493c, 0x3f7f8c, 0x4f7a55]; let nb = net.seed || 0, np = 0;
+        for (const { P } of chains) for (let i = 1; i < P.length; i++) {
+            if (P[i].wet && !P[i - 1].wet) {
+                let j = i; while (j < P.length - 1 && P[j].wet) j++; const seg = P.slice(i - 1, j + 1), river = seg.some(p => p.g == null), len = (j - i + 1) * 2;
+                const k = !river ? 'stone' : len > 26 ? 'beton' : kinds[nb % kinds.length]; if (river) nb++; group.add(makeBridge(seg, k, ground, { hw: HW + 0.08, tint: tints[nb % 3] })); i = j;
+            } else if (!!P[i].tun !== !!P[i - 1].tun) {                  // genaue Stelle suchen
+                let a = P[i - 1], b = P[i]; if (a.tun) [a, b] = [b, a]; const out = a, inn = b; let t0 = 0, t1 = 1; for (let k = 0; k < 8; k++) { const t = (t0 + t1) / 2; if (net.tunnel(out.x + (inn.x - out.x) * t, out.z + (inn.z - out.z) * t)) t1 = t; else t0 = t; }
+                const m = makePortal(np++, net.mouth(inn.x, inn.z) ? 9 : 0); const yaw = Math.atan2(inn.x - out.x, inn.z - out.z), fw = net.mouth(inn.x, inn.z) ? 3.4 : 1.1; m.position.set(out.x + (inn.x - out.x) * t1 - Math.sin(yaw) * fw, out.y - 0.05, out.z + (inn.z - out.z) * t1 - Math.cos(yaw) * fw); m.rotation.y = yaw; group.add(m); portals.push(m);      // am Talende ist das Geländenetz gröber, dort steht das Portal weiter vorn
+            }
         }
-        if (g.length) { const m = new THREE.Mesh(mergeGeometries(g), conc); m.castShadow = m.receiveShadow = true; group.add(m); }
     }
 
     // ===== VERKEHR =====
@@ -132,7 +139,7 @@ export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
     const park = (c) => { const h = c.at === 'home' ? (c.t < 0 ? null : ring(c.t, c.k)) : c.at === 'his' ? c.slot : null; const on = h && !(c.bus > 0 && !S.bus[c.t] || c.bus < 0 && S.lead[c.t] >= 0); put(c, h ? h.x : 0, h ? h.y : -9999, h ? h.z : 0, h ? h.yaw : 0, 0, on ? 1 : 0); };
     cars.forEach(park);
     group.userData = {
-        chains, cars, net, sent, route,
+        chains, cars, net, portals, sent, route,
         /** Straßenlänge von einem Ort zu beiden Gebieten. */
         dist: (i) => { const L = (l) => Math.min(600, ...l.map(q => route(net.towns[i].node, q)?.L ?? 600)); return { me: L(net.me), his: L(net.his) }; },
         big: Math.max(0, ...chains.flatMap(c => c.y.map((v, i) => v - c.lo[i]))),
