@@ -7,7 +7,7 @@
 export const UNLOCK = {
     // ab dem 2. Level
     chair6: 1, chair8: 3, lift4: 1, lift: 1, piste_xw: 1, piste_lit: 1, bergrest: 1, apres: 1, hotel: 1, chalet_l: 1,
-    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, loipe: 1, rodel: 1, biathlon: 1, paraglide: 1, skijump: 3,
+    garage2: 1, garage5_1: 1, medical: 1, snowcannon: 1, ticket_l: 1, sauna: 1, funpark_s: 1, kicker: 1, rodel: 1, biathlon: 1, paraglide: 1, skijump: 3,
     // ab dem 3. Level
     lift8: 2, tram: 2, panorama: 2, partyzelt: 2, hotel_mid: 2, parkgarage: 2, garage4: 2, garage5_2: 2,
     garage6_1: 2, cannon_l: 2, reservoir_l: 2, eisbahn: 2, funpark: 2, halfpipe: 2, racecourse: 2, race_sl: 2, race_gs: 3, race_dh: 5, stand: 2,

@@ -23,7 +23,7 @@ export const OBJECTIVE_NEEDS = {
     lift_count: { any: LIFTS }, lift_capacity: { any: (t) => LIFTS.filter(k => seatsOf(k) >= t) },
     piste_km_total: { any: PISTES }, piste_km_blue: { any: PISTES }, piste_km_red: { any: PISTES }, piste_km_black: { any: PISTES },
     gastro_count: { any: GASTRO }, hotel_beds: { any: BEDS }, shop_count: { any: ['shop', 'souvenir', 'skirental'] },
-    self_loipe_km: { any: ['loipe'], pin: true }, self_groom_m: { any: GARAGES }, self_rescues: { any: ['medical', 'hospital'], pin: true },
+    loipe_km: { any: ['loipe'], pin: true }, self_loipe_km: { any: ['loipe'], pin: true }, self_groom_m: { any: GARAGES }, self_rescues: { any: ['medical', 'hospital'], pin: true },
     biathlon_hits: { any: ['biathlon'], pin: true }, hockey_goals: { any: ['eisbahn'], pin: true },
     glider_flights: { any: ['paraglide'], pin: true }, glider_loops: { any: ['paraglide'], pin: true },
     trick_points: { any: ['kicker', 'funpark_s', 'funpark', 'funpark_l', 'halfpipe'], pin: true },

@@ -75,6 +75,19 @@ if (terrain) {
             if (all < need) bad.push(`${name} Pisten ${km} km: im ganzen Feld nur ${all} steile Kacheln (≈ ${(all / 300).toFixed(1)} km)`);
             else if (own < need) warn.push(`${name} Pisten ${km} km: auf dem Startgrund nur ≈ ${(own / 300).toFixed(1)} km, mit Zukauf ≈ ${(all / 300).toFixed(1)} km`);
         }
+        // Loipe: gibt es auf dem Startgrund Runden der verlangten Länge (50 Kacheln je km), auf denen kein Abschnitt gesperrt ist?
+        const lk = tgt('loipe_km');
+        if (lk) {
+            res.loipe = await page.evaluate((km) => {
+                const c = window.__mtCam, N = c.gridN(), R = km * 50 / (2 * Math.PI) * 1.05; let ok = 0;
+                for (let y = 8; y < N - 8; y += 6) for (let x = 8; x < N - 8; x += 6) for (const f of [1, 1.5, 0.67]) {
+                    const q = Array.from({ length: 17 }, (_, i) => ({ gx: x + Math.cos(i / 8 * Math.PI) * R * f, gy: y + Math.sin(i / 8 * Math.PI) * R / f }));
+                    if (q.every((p, i) => c.ownLand(p.gx, p.gy) && (!i || !c.loipeWhy(q[i - 1], p)))) { ok++; break; }
+                }
+                return ok;
+            }, lk);
+            if (res.loipe < 3) bad.push(`Loipe ${lk} km: auf dem Startgrund nur ${res.loipe} mögliche Runden`);
+        }
         // Rennstrecken: ECHTER Bauversuch – längste gerade Trasse auf eigenem Grund suchen (je 8 Kacheln höchstens leicht bergauf,
         // insgesamt bergab), extrabreite Piste anlegen, Strecke darauf prüfen. (Nur der Falllinie zu folgen war zu streng: Pisten
         // dürfen schräg über den Hang laufen.)
@@ -109,7 +122,7 @@ if (terrain) {
         for (const k of races) if (res.race[k] !== 'ok') bad.push(`${ITEM[k]?.name || k} ${ITEM[k]?.variant || ''}: auf dem Startgrund nicht baubar (${res.race[k]})`);
         if (errs.length) bad.push('Fehler beim Laden: ' + errs[0]);
         console.log(`${String(l.index + 1).padStart(2)} ${l.name.padEnd(22)} ${bad.length ? 'FEHLER' : 'ok'}  ` +
-            want.map(k => `${k}:${res.spots[k]}`).join(' ') + (races.length ? `  Strecken ${races.map(k => k + ':' + res.race[k]).join(' ')}` : '') + `  rot ${res.red[0]}/${res.red[1]}  schwarz ${res.black[0]}/${res.black[1]}`);
+            want.map(k => `${k}:${res.spots[k]}`).join(' ') + (races.length ? `  Strecken ${races.map(k => k + ':' + res.race[k]).join(' ')}` : '') + `  rot ${res.red[0]}/${res.red[1]}  schwarz ${res.black[0]}/${res.black[1]}${lk ? '  Loipenrunden ' + res.loipe : ''}`);
         for (const b of bad) console.log('     · ' + b);
         for (const w of warn) console.log('     ~ ' + w);
         fails += bad.length;

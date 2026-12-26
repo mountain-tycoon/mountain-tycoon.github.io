@@ -128,6 +128,7 @@ export const OBJECTIVE_TYPES = {
     piste_km_blue:  { label: (t) => `${t} km blaue Pisten`, unit: 'km' },
     piste_km_red:   { label: (t) => `${t} km rote Pisten`, unit: 'km' },
     piste_km_black: { label: (t) => `${t} km schwarze Pisten`, unit: 'km' },
+    loipe_km:       { label: (t) => `${t} km Langlaufloipe bauen`, unit: 'km' },
     lift_count:     { label: (t) => `${t} Lifte bauen`, unit: '' },
     lift_capacity:  { label: (t) => `Lift mit ${t}+ Personen Kapazität`, unit: '' },
     satisfaction:   { label: (t) => `${t}% Gästezufriedenheit`, unit: '%' },
@@ -173,6 +174,7 @@ export function evaluateObjective(obj, stats) {
         case 'piste_km_blue':  current = stats.pisteKmBlue; break;
         case 'piste_km_red':   current = stats.pisteKmRed; break;
         case 'piste_km_black': current = stats.pisteKmBlack; break;
+        case 'loipe_km':       current = stats.loipeKm || 0; break;
         case 'lift_count':     current = stats.liftCount; break;
         case 'lift_capacity':  current = stats.maxLiftCapacity; break;
         case 'satisfaction':
@@ -237,7 +239,7 @@ export const CAMPAIGN_LEVELS = [
         story: {
             chapter: 1, title: 'Der Hang vom Großonkel',
             plot: 'Dein Großonkel hat dir seinen stillgelegten Hang vermacht – und einen Zettel: „Einmal die Winterspiele ausrichten.“ Der Skiclub im Ort sucht dringend einen Heimathang.',
-            brief: 'Bring den Hang wieder zum Laufen: zwei Bahnen, Pisten, eine Kasse – und fahr deine erste Abfahrt selbst. Wenn hier Betrieb ist, meldet sich der Verband.',
+            brief: 'Bring den Hang wieder zum Laufen: zwei Bahnen, Pisten, eine Kasse und eine Langlaufloipe, für die der Schwarzwald bekannt ist. Und fahr deine erste Abfahrt selbst. Wenn hier Betrieb ist, meldet sich der Verband.',
             outro: 'Der Skiclub hat wieder einen Heimathang. Der Verband hat es gehört – im Alpenvorland wartet dein erster Wettkampf.'
         },
         name: 'Schwarzwald',
@@ -277,6 +279,7 @@ export const CAMPAIGN_LEVELS = [
             { type: 'poi_summit', target: 5 },
             { type: 'lift_count', target: 2 },
             { type: 'piste_km_total', target: 2.5 },
+            { type: 'loipe_km', target: 2 },
             { type: 'guests_total', target: 60 },
             { type: 'revenue_total', target: 60000 },
             // eigener Einsatz: das schafft nur, wer selbst fährt
@@ -289,7 +292,7 @@ export const CAMPAIGN_LEVELS = [
         story: {
             chapter: 2, title: 'Die erste Startnummer',
             plot: 'Der Verband gibt dir eine Chance: eine Vereinsmeisterschaft im Biathlon. Klein, aber es ist dein erster Termin im Kalender.',
-            brief: 'Bau Bahn, Piste und Kasse, dann den Biathlon-Schießstand – der Rundkurs entsteht mit ihm. Am Wettkampftag trittst du selbst an: laufen, schießen, Strafrunden.',
+            brief: 'Bau Bahn, Piste und Kasse, dazu eine eigene Loipe zum Üben und den Biathlon-Schießstand – dessen Rundkurs entsteht von selbst und zählt extra. Am Wettkampftag trittst du selbst an: laufen, schießen, Strafrunden.',
             outro: 'Dein erster Wettkampf ist gelaufen, und du standest selbst am Start. Im Wallis wird die Bühne größer.'
         },
         name: 'Alpenvorland',
@@ -329,6 +332,7 @@ export const CAMPAIGN_LEVELS = [
             { type: 'poi_summit', target: 8 },
             { type: 'lift_count', target: 3 },
             { type: 'piste_km_total', target: 5 },
+            { type: 'loipe_km', target: 3 },
             { type: 'guests_total', target: 100 },
             { type: 'gastro_count', target: 1 },
             { type: 'revenue_total', target: 130000 },
@@ -345,7 +349,7 @@ export const CAMPAIGN_LEVELS = [
         story: {
             chapter: 3, title: 'Stangenwald',
             plot: 'Im Wallis schaut der Bezirk zu. Zwischen Viertausendern sollst du zeigen, dass du mehr kannst als ein Vereinsfest.',
-            brief: 'Bau ein Gebiet mit roten und schwarzen Pisten und steck einen Slalomhang auf extrabreiter Piste. Richte zwei Wettkämpfe aus und fahr mindestens einen selbst mit.',
+            brief: 'Bau ein Gebiet mit roten und schwarzen Pisten steck einen Slalomhang auf extrabreiter Piste und leg eine Höhenloipe an. Richte zwei Wettkämpfe aus und fahr mindestens einen selbst mit.',
             outro: 'Zwei Wettkämpfe, und die Zeitung schreibt deinen Namen richtig. Savoyen ruft – dort geht es um den Landestitel.'
         },
         name: 'Walliser Alpen',
@@ -387,6 +391,7 @@ export const CAMPAIGN_LEVELS = [
             { type: 'piste_km_total', target: 9 },
             { type: 'piste_km_red', target: 2 },
             { type: 'piste_km_black', target: 1 },
+            { type: 'loipe_km', target: 3 },
             { type: 'guests_total', target: 250 },
             { type: 'lift_capacity', target: 12 },
             { type: 'hotel_beds', target: 30 },

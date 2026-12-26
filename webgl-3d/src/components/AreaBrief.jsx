@@ -29,6 +29,7 @@ padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area
 .mt-area-town span{flex:1;min-width:0}
 .mt-area-town small{display:block;font-size:12px;color:#9fb0c4;margin-top:1px}
 .mt-area-town i{font-style:normal;color:#9fb0c4;font-size:12px}
+.mt-area-fly{min-height:40px;padding:0 16px;margin-bottom:8px;border:none;border-radius:10px;background:rgba(255,255,255,0.1);color:#e8eef6;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .mt-area-foot{display:flex;align-items:center;gap:14px;padding:12px 18px 16px;border-top:1px solid rgba(255,255,255,0.1)}
 .mt-area-foot div{flex:1;font-size:12px;line-height:1.4;color:#9fb0c4}
 .mt-area-go{flex:none;min-height:44px;padding:0 24px;border:none;border-radius:10px;background:#f7c81e;color:#10141b;font-size:15px;font-weight:700;cursor:pointer}
@@ -37,7 +38,7 @@ padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area
 
 const STEPS = 'Eine Bahn vom Ort den Hang hinauf, eine Piste zurück zur Talstation und eine Kasse am Ort. Dann kommen die ersten Gäste.';
 
-export default function AreaBrief({ level, map, first, stats, money, fmt, who, onClose, onPick }) {
+export default function AreaBrief({ level, map, first, stats, money, fmt, who, onClose, onPick, onFly }) {
     const cv = useRef(null);
     useEffect(() => { if (cv.current && map) draw(cv.current, map, -1, 1); }, [map]);
     useEffect(() => {
@@ -88,6 +89,7 @@ export default function AreaBrief({ level, map, first, stats, money, fmt, who, o
                         {own.length + valley.length > 0 && (
                             <section>
                                 <h3>Orte</h3>
+                                {valley.length > 0 && onFly && <button className="mt-area-fly" onClick={onFly}>Tal abfliegen</button>}
                                 {[...own, ...valley].map((t) => (
                                     <button key={t.name} className="mt-area-town" onClick={() => go(t.p)}>
                                         <span>{t.name}<small>{t.sub}</small></span><i>Hinsehen</i>

@@ -2134,3 +2134,13 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Wer ein neues Bauwerk in die Szene stellt, ruft `clearUnder` (nach dem Setzen von Ort und Drehung). Prüfen: `__mtCam.treesIn()` muss leer sein.
 - Wunsch: „am Anfang von jedem Level eine Übersicht, wo die Ortschaften sind und was man machen soll“. `components/AreaBrief.jsx`: Karte, Auftrag, erste Schritte, Ziele, Orte (Antippen = hinsehen). Öffnet sich in
   jedem neu begonnenen Gebiet nach der Ankunftsfahrt, auch wenn man sie überspringt; später über „•••“ → „Auftrag und Orte“. Gezeichnet wird mit `components/mapDraw.js` (gemeinsam mit dem Pistenplan).
+
+## Talflug und Loipen-Ziel (26. Dez. 2026)
+- Wunsch des Nutzers: „in den Intro-Videos einmal das ganze Tal fliegen und sagen, wo die Orte sind“; „in den ersten Levels Langlaufloipen bauen müssen“.
+- `valleyShot(secs)` in `Scene3D.js` (Block vor `CINE`): Flug über dem Fluss die Talstraße entlang, Ende dort, wo die Straße zu dir abzweigt. Zweite Einstellung der Ankunft, auch in `tour`, einzeln als `CINE.valley`
+  (Knopf „Tal abfliegen“ in der Gebietsübersicht). Einstellungen dürfen statt `from`/`to` eine Bahn haben: `path(u)` → `{ eye, look }`. Ohne Tal (Sandbox) entfällt sie.
+- Ortsschilder (Name, Art, Wunsch) sind HTML (`CineMarks` in `World3D.jsx`), ihre Lage liefert `api.cineMarks()` je Bild. Der Blick ist so tief, dass die Orte ÜBER der Sprecherkarte stehen – steiler fehlt der Horizont.
+- Texte der Ankunft hängen jetzt am Schlüssel `key` der Einstellung (`hello`, `valley`, `news`, `tasks` → `brief.lines`), nicht mehr an ihrer Nummer. Gilt vor den älteren Angaben zu `lines3`/`lines4`.
+- Zieltyp `loipe_km` (`getStats().loipeKm`, 50 Kacheln = 1 km wie bei Pisten): Schwarzwald 2, Alpenvorland 3, Wallis 3 km. Die Runden am Biathlon-Schießstand (`rec.auto`) zählen NICHT. Die Loipe ist ab dem ersten Level frei.
+  `levelcheck --terrain` sucht dafür Runden auf dem Startgrund.
+- Prüfen: `__mtCam.cineAt('arrival', 1, 0…1)`, `__mtCam.loipeWhy(a, b)`; echter Ablauf im Software-Zeichner nur mit `noRender(true)` in Echtzeit.

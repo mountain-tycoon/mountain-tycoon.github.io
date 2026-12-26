@@ -1816,7 +1816,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         for (let a = -half - 60; a <= half + 60; a += 6) { const [x, z] = V.toXZ(a, V.riverE(a)); cut((px, pz) => Math.abs(px - x) + Math.abs(pz - z) < 4); if (a > -half - 54) a += 60; }
         { const L = [...rivNet.userData.lines().flat().map(q => [q[0], q[1], 34]), ...T.map(t => [t.x, t.z, 75])]; sd.hideVillages((x, z) => V.mask(x, z) > 0.4 || L.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < q[2] ** 2)); }
         T.forEach((t, i) => { t.y = rivNet.userData.townY(i); });
-        rivTowns = createTowns({ towns: T.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5 })), heightAt: Y, cut, onRoad }); scene.add(rivTowns); nightLit.push(rivTowns); applyGlassEnv(rivTowns); valTowns = T;
+        rivTowns = createTowns({ towns: T.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5 })), heightAt: Y, cut, onRoad }); scene.add(rivTowns); rivTowns.userData.show(!!rivalGame.state.met); nightLit.push(rivTowns); applyGlassEnv(rivTowns); valTowns = T;
         const taken = (x, z, r) => { if (!inMap(x, z)) return false; for (let k = 0; k < 9; k++) { const q = k ? r : 0, gx = Math.round((x + Math.cos(k * 0.785) * q + half) / tile), gy = Math.round((z + Math.sin(k * 0.785) * q + half) / tile); if (gx < 0 || gy < 0 || gx >= gridSize || gy >= gridSize) continue; const oc = occGrid[gy * gridSize + gx]; if ((oc === OCC_BUILD || oc === OCC_ROAD) && occOwner.get(gx + ',' + gy) !== 'tal') return true; } return false; };
         valDecor = createValleyDecor({ V, net: rivNet.userData, towns: T, heightAt: Y, wet, onRoad, taken, cut, tint: 0x3f86c8, seed: idx + 1 }); scene.add(valDecor);
         // Entfernungen auf der Straße, auf eine feste Spanne gebracht: es zählt, wer von beiden näher liegt, nicht wie groß die Karte ist
@@ -1985,6 +1985,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             // das Ziel „Lift mit 12+ Personen" war damit unerfüllbar)
             maxLiftCapacity: guestRoutes.reduce((m, r) => (r.kind === 'lift' ? Math.max(m, LIFT_SEATS[r.liftKind] || r.cap || 1) : m), 0),
             gastroCount: totalGastro(),
+            // selbst gebaute Loipen (die Runden am Biathlon-Schießstand entstehen von allein und zählen nicht); Maßstab wie bei den Pisten
+            loipeKm: +(loipen.list().reduce((s, r) => s + (r.auto ? 0 : r.len), 0) * 0.02).toFixed(2),
             hotelBeds: Math.round(sim.beds || totalBeds()),
             bedsUsed: Math.round(sim.bedsUsed || 0),
             hotelFull: sim.hotelFull || 0,
@@ -7864,22 +7866,54 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const BOSS_UP = 16;
     const bossSpot = (sm, bs) => ({ x: bs.x, z: bs.z, az: Math.atan2(sunDir.x, sunDir.z) + 0.3 });
     const mixP = (a, b, u) => ({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u });
+    // TALFLUG (Dez. 2026, Wunsch: „einmal das ganze Tal fliegen und sagen, wo die Orte sind"): die Kamera fliegt über dem Fluss
+    // die Talstraße entlang, den Blick schräg voraus zu Straße und Orten. Die Namen setzt das HUD aus `cineMarks` darüber.
+    const valleyShot = (secs, text = '', sub = '') => {
+        const V = world.valley; if (!V || !valTowns.length) return null;
+        const P = valTowns.map(t => V.toAE(t.x, t.z)[0]), lo = Math.min(...P), hi = Math.max(...P), gate = V.toAE(...(valEntries[0]?.p || [0, 0]))[0];
+        const s = gate >= (lo + hi) / 2 ? 1 : -1, a0 = s > 0 ? lo - 84 : hi + 84, a1 = s > 0 ? hi - 46 : lo + 46;      // Ende auf der Seite, wo die Straße zu dir abzweigt
+        const ground = (a, e) => { const [x, z] = V.toXZ(a, e); return surfaceAt(x, z); };
+        // ruhige Flughöhe: höchster Boden unter und vor der Kamera, weich geglättet
+        const n = 40, raw = Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; let y = -1e9; for (let d = -8; d <= 32; d += 8) for (const e of [72, 82, 92]) y = Math.max(y, ground(a + s * d, e)); return y; });
+        const ys = raw.map((_, i) => { let q = 0, w = 0; for (let d = -6; d <= 6; d++) { q += raw[Math.max(0, Math.min(n, i + d))] * (7 - Math.abs(d)); w += 7 - Math.abs(d); } return q / w; });
+        const path = (u) => {
+            const a = a0 + (a1 - a0) * u, k = Math.min(n - 0.001, u * n), i = k | 0, [ex, ez] = V.toXZ(a, 84), [lx, lz] = V.toXZ(a + s * 56, 54);
+            return { eye: [ex, ys[i] + (ys[i + 1] - ys[i]) * (k - i) + 25, ez], look: [lx, surfaceAt(lx, lz), lz] };         // Blick etwas tiefer: die Orte stehen über der Sprecherkarte
+        };
+        const at = (u) => { const q = path(u).look; return { x: q[0], z: q[2], az: 0, pol: 1.2, dist: 70 }; };
+        return { key: 'valley', secs, text, sub, path, marks: true, from: at(0), to: at(1) };
+    };
+    /** Ortsschilder zur laufenden Einstellung: Lage im Bild (0…1) und Sichtbarkeit – das HUD fragt sie je Bild ab. */
+    const _mk = new THREE.Vector3();
+    const cineMarks = () => {
+        const sh = cine && cine.shots[cine.i]; if (!sh || !sh.marks) return null;
+        camera.updateMatrixWorld();
+        return valTowns.map((t, i) => {
+            const d = Math.hypot(t.x - camera.position.x, t.z - camera.position.z);
+            _mk.set(t.x, surfaceAt(t.x, t.z) + 11, t.z).project(camera);
+            const on = _mk.z < 1 && Math.abs(_mk.x) < 1.05 && Math.abs(_mk.y) < 1.05;
+            return { i, name: t.name, kind: t.kind, x: (_mk.x + 1) / 2, y: (1 - _mk.y) / 2, k: on ? Math.max(0, Math.min(1, (215 - d) / 50)) * Math.max(0, Math.min(1, (d - 30) / 14)) : 0 };
+        });
+    };
     const CINE = {
+        /** Talflug einzeln (Knopf in der Gebietsübersicht). */
+        valley: () => { const v = valleyShot(20); return v && { tape: 'gletscher', shots: [v] }; },
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */
         // Die Einstellungen sind lang genug, dass die Betriebsleitung dazu spricht (Texte: `arrivalBrief` in World3D.jsx).
         // Zuerst die Betriebsleitung selbst im Ort, mit langer Brennweite (`fov`) – näher als `minDist` kommt die Kamera nicht.
         arrival: (c) => ({ tape: 'gletscher', boss: c.boss, demo: c.demo, shots: [
             ...(c.boss ? [{ secs: 8, text: c.name, fov: 27, boss: true,
                 from: { x: c.boss.x, z: c.boss.z, az: c.boss.az + 0.28, pol: 1.45, dist: 14 }, to: { x: c.boss.x, z: c.boss.z, az: c.boss.az - 0.1, pol: 1.45, dist: 14 } }] : []),
-            { secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
+            { key: 'hello', secs: 10, text: c.name, sub: 'Ein Berg, noch unberührt.',
                 from: { ...c.sm, az: c.az + 0.9, pol: 1.44, dist: 120 }, to: { ...c.sm, az: c.az + 0.35, pol: 1.38, dist: 92 } },
+            ...((v) => (v ? [v] : []))(valleyShot(18, 'Das Tal')),
             c.demo ? ((dm) => { const az = Math.atan2(dm.a.x - dm.b.x, dm.a.z - dm.b.z), len = Math.hypot(dm.b.x - dm.a.x, dm.b.z - dm.a.z);
-                return { secs: 10, text: 'So kann es hier bald aussehen.', demo: true,
+                return { key: 'news', secs: 10, text: 'So kann es hier bald aussehen.', demo: true,
                     from: { ...mixP(dm.a, dm.b, 0.04), az: az + 1.15, pol: 1.42, dist: 40 }, to: { ...mixP(dm.a, dm.b, Math.min(0.4, 70 / len)), az: az + 0.5, pol: 1.36, dist: 56 } }; })(c.demo)
-            : { secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
+            : { key: 'news', secs: 10, text: 'Kein Lift. Keine Piste. Nur Schnee.',
                 // Talflug: die Kamera steht BERGSEITIG und schaut hinunter (talseitig füllte die Felswand das ganze Bild)
                 from: { ...mixP(c.sm, c.bs, 0.4), az: c.az + Math.PI - 0.35, pol: 1.18, dist: 84 }, to: { ...mixP(c.sm, c.bs, 0.8), az: c.az + Math.PI + 0.1, pol: 1.3, dist: 62 } },
-            { secs: 12, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
+            { key: 'tasks', secs: 12, text: 'Hier fängt alles an.', sub: 'Bau die erste Bahn, eine Piste und eine Kasse.',
                 from: { ...c.bs, az: c.az + 1.0, pol: 1.44, dist: 56 }, to: { ...c.bs, az: c.az + 0.35, pol: 1.47, dist: 38 } },
         ] }),
         /** Die erste Bahn steht: an der Talstation, dann die Trasse hinauf. */
@@ -7921,6 +7955,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         tour: (c) => {
             const shots = [{ secs: 6.5, text: c.name,
                 from: { ...mixP(c.sm, c.bs, 0.6), az: c.az + 0.7, pol: 1.36, dist: 150 }, to: { ...mixP(c.sm, c.bs, 0.65), az: c.az + 0.2, pol: 1.4, dist: 110 } }];
+            { const v = valleyShot(15, 'Das Tal'); if (v) shots.push(v); }
             const big = placedBuildings.filter(b => b.type !== 'lift' && b.rec && BUILD_DEFS[b.type]).sort((p, q) => (q.cost || 0) - (p.cost || 0)).slice(0, 2);
             c.lifts.slice(-3).forEach((L, i) => {
                 const az = Math.atan2(L.a.x - L.b.x, L.a.z - L.b.z), len = Math.hypot(L.b.x - L.a.x, L.b.z - L.a.z), sg = i % 2 ? -1 : 1;
@@ -7939,7 +7974,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         },
     };
     let cineBack = null;
-    const cineTell = () => { if (onCine) { const sh = cine && cine.shots[cine.i]; onCine(cine ? { kind: cine.kind, tape: cine.tape, i: cine.i, n: cine.shots.length, text: sh.text || '', sub: sh.sub || '', secs: sh.secs } : null); } };
+    const cineTell = () => { if (onCine) { const sh = cine && cine.shots[cine.i]; onCine(cine ? { kind: cine.kind, tape: cine.tape, i: cine.i, n: cine.shots.length, key: sh.key || '', marks: !!sh.marks, text: sh.text || '', sub: sh.sub || '', secs: sh.secs } : null); } };
     const playCine = (kind) => {
         if (cine || !CINE[kind] || (skiRun && skiRun.active())) return false;
         const def = CINE[kind](cineCtx());
@@ -7982,6 +8017,10 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const [p, q] = sh.eye, [m, n] = sh.look, x = p.x + (q.x - p.x) * k, z = p.z + (q.z - p.z) * k;
             camera.position.set(x, Math.max(p.y + (q.y - p.y) * k, surfaceAt(x, z) + 3.5), z);
             camera.lookAt(m.x + (n.x - m.x) * k, m.y + (n.y - m.y) * k, m.z + (n.z - m.z) * k);
+        }
+        if (sh.path) {                                           // Flug entlang einer Bahn: gleichmäßig, nur an beiden Enden sanft
+            const w = u < 0.08 ? u * u / 0.16 : u > 0.92 ? 0.92 - (1 - u) * (1 - u) / 0.16 : u - 0.04, q = sh.path(Math.max(0, Math.min(1, w / 0.92)));
+            camera.position.set(...q.eye); camera.lookAt(...q.look);
         }
         if (sh.boss && bossFig) {
             // Nahaufnahme: die Kamera steht direkt vor der Figur (näher, als die Orbit-Steuerung es zulässt). Der Blick zielt
@@ -8350,7 +8389,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             why: () => runFailReason,
             wearAll: (g = 0) => { for (const bed of pisteBeds) if (bed.groom && !bed.noWear) bed.groom.fill(g); },
             venue: (type, on = true, dark = 1) => { compCrowd(type, on, 'TEST'); setEventNight(dark); return venueKits.length; },
-            placeWhy: (t, x, y) => placeWhy(t, x, y), grade: (x, y) => gradeAt(x, y), ownLand: (x, y) => landOK(x, y), height: (x, y) => yAtSmooth(x, y) / hScale, buildDefs: () => BUILD_DEFS, gridN: () => gridSize, inner: () => ({ IN0, IN1 }),
+            placeWhy: (t, x, y) => placeWhy(t, x, y), loipeWhy: (a, b) => { const w0 = pisteWidth; pisteWidth = 'loipe'; const r = segmentWhy(a, b); pisteWidth = w0; return r; }, grade: (x, y) => gradeAt(x, y), ownLand: (x, y) => landOK(x, y), height: (x, y) => yAtSmooth(x, y) / hScale, buildDefs: () => BUILD_DEFS, gridN: () => gridSize, inner: () => ({ IN0, IN1 }),
             treesIn: () => { const o = []; for (const b of placedBuildings) { if (!b.mesh || !b.mesh.isObject3D) continue; const n = treesOn(footprintOf(b.mesh)).length; if (n) o.push([b.type, n]); } for (const rt of guestRoutes) if (rt.rm?.lift) { const e = [rt.bottom, rt.top].map(q => worldPosSmooth(q.gx, q.gy)); const n = treesOn(footprintOf(rt.rm.lift.group || rt.rm.lift, (x, z) => e.some(p => Math.hypot(p.x - x, p.z - z) < 9))).length; if (n) o.push(['bahn ' + rt.liftKind, n]); } if (rivTowns) { const n = treesOn(footprintOf(rivTowns)).length; if (n) o.push(['orte im tal', n]); } for (const v of scene.children) if (v.userData && v.userData.layout) { const n = treesOn(footprintOf(v)).length; if (n) o.push(['dorf', n]); } return o; }, defs: () => BUILD_DEFS, foot: (m) => footprintOf(m).size, pay: (n) => { money += n; },
             place: (type, gx, gy) => { try { return placeBuildingAt(type, { gx, gy }); } finally { for (const c of constructions) c.t = c.dur; } },
             placeSlow: (type, gx, gy) => placeBuildingAt(type, { gx, gy }), con: () => constructions,      // Baustelle ansehen: c.t setzen, c.dur groß
@@ -10540,6 +10579,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const toW = (rec, pts) => (rec ? rec.mid : pts).map(q => ({ x: q.gx * tile - half, z: q.gy * tile - half }));
         const close = (P) => { P.push({ x: P[0].x, z: P[0].z }); return P; };
         const lapRec = best.sc < 4 ? buildLoipePath(best.pts) : null, penRec = buildLoipePath(penPts);
+        for (const r of [lapRec, penRec]) if (r) r.auto = true;
         b.bia = { lap: close(toW(lapRec, lapRec ? null : penPts)), pen: close(toW(penRec, penPts)), recs: [lapRec, penRec] };
     }
     /** Loipe abreißen: Band, Spuren, Schilder und Läufer verschwinden; 30 % Erstattung. */
@@ -12908,6 +12948,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         setOnCine(cb){ onCine = cb; },
         playCine(kind){ return playCine(kind); },
         stopCine(){ endCine(); },
+        cineMarks: () => cineMarks(),
         /** Feuerwerk über dem Ort, sobald es das nächste Mal dunkel ist. */
         celebrate(){ show.party = true; },
         setOnEvent(cb){ onEvent = cb; },

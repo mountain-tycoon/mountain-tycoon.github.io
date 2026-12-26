@@ -1,5 +1,5 @@
 import { RivalCard, DuelHud } from '../components/RivalPanel.jsx';
-import { RIVAL } from '../constants/rival.js';
+import { RIVAL, TOWN_KINDS } from '../constants/rival.js';
 import { skiSoundWanted } from './SkiSound.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { shapeValley } from '../engine/valleyLand.js';
@@ -1093,6 +1093,11 @@ const CINE_CSS = `
 .mt-cine-tile span{display:none;font-size:34px;line-height:1.5}
 .mt-cine-tile img{position:relative;width:clamp(48px,7vw,68px);height:clamp(48px,7vw,68px);object-fit:contain}
 .mt-cine-tile b{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;text-align:center;line-height:1.25}
+.mt-cine-marks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.mt-cine-mark{position:absolute;left:0;top:0;opacity:0;padding:7px 12px 8px;border-radius:10px;background:rgba(8,12,20,0.78);text-align:center;white-space:nowrap;will-change:transform}
+.mt-cine-mark::after{content:'';position:absolute;left:50%;top:100%;width:1px;height:26px;background:rgba(232,238,246,0.75)}
+.mt-cine-mark b{display:block;font-size:15px;font-weight:700}
+.mt-cine-mark small{display:block;font-size:11.5px;line-height:1.35;color:#c8d2de}
 .mt-cine-skip{position:absolute;right:20px;bottom:calc(3.4vh + env(safe-area-inset-bottom,0px));font-size:10px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:rgba(232,238,246,0.6)}
 `;
 const HELLO = { mittelgebirge: 'Grüß dich', vorland: 'Servus', schweiz: 'Grüezi', frankreich: 'Salut', alpen: 'Servus', italien: 'Ciao', norwegen: 'Hei', rockies: 'Howdy',
@@ -1103,7 +1108,7 @@ const HELLO = { mittelgebirge: 'Grüß dich', vorland: 'Servus', schweiz: 'Grüe
  */
 // Gebiete, in denen nichts Neues freigeschaltet wird: Werkzeuge, die für die Aufgaben dort zählen (Schlüssel aus dem Baumenü)
 const FOCUS = {
-    mittelgebirge: ['tbar', 'piste', 'ticket', 'huette'],
+    mittelgebirge: ['tbar', 'piste', 'ticket', 'loipe', 'huette'],
     alpen: ['medical', 'biathlon', 'bergrest', 'liftmega'],
     rockies: ['liftmega', 'funpark', 'medical', 'piste_xw'],
     kanada: ['paraglide', 'eisbahn', 'racecourse', 'hotel_resort'],
@@ -1122,7 +1127,10 @@ const arrivalBrief = (level, map) => {
     if (N && wood / N > 0.3) land.push('Viel Wald: für Pisten und Bodenlifte wird gerodet.');
     else if (N && wood / N < 0.1) land.push('Kaum Wald, viel freies Gelände für breite Pisten.');
     if (map?.villages?.length > 1) land.push(`${map.villages.length} Orte liegen im Gebiet – jeder braucht seine Kasse.`);
-    if (map?.valley) land.push(`${map.valley === 5 ? 'Fünf' : map.valley} Orte liegen unten an der Talstraße${level?.index ? ', gegenüber steht der nächste Skiberg. Wohin die Leute fahren, entscheidet dein Angebot' : ''}.${map.entries?.length ? ` ${map.entries.length === 1 ? 'Eine zweite Straße führt' : map.entries.length + 1 + ' Straßen führen'} vom Tal ins Gebiet; an ${map.entries.length === 1 ? 'ihrem Kreisverkehr' : 'den Kreisverkehren'} schließt du Parkplätze an.` : ''}`);
+    // Talflug: welche Orte unten liegen und was sie sich wünschen (die Namen stehen dazu als Schilder im Bild)
+    const tw = (map?.towns || []).map(t => t.name), nE = map?.entries?.length || 0;
+    const zahl = (n) => ['null', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs'][n] || n;
+    const valley = tw.length ? `Das ist unser Tal mit ${zahl(tw.length)} Orten. Von hier kommen deine Gäste, und jeder Ort wünscht sich etwas anderes.${level?.index ? ' Gegenüber steht der nächste Skiberg.' : ''}${nE ? ` ${nE === 1 ? 'Zwei' : zahl(nE + 1).replace(/^./, c => c.toUpperCase())} Straßen führen zu dir hinauf.` : ''}` : '';
     // Was in diesem Gebiet zum ersten Mal gebaut werden kann (je Gruppe nur ein Eintrag), mit Bild aus dem Baumenü
     const fresh = [], seen = new Set();
     if (Number.isInteger(level?.index) && level.index > 0 && !level.isSandbox) for (const cat of CATEGORIES) for (const it of (cat.items || [])) {
@@ -1149,11 +1157,31 @@ const arrivalBrief = (level, map) => {
     const tasks = level?.story ? `Dein Auftrag: ${level.story.brief} Alle Ziele stehen oben rechts${objs.some(o => o.type === 'comp_join') ? ' – der Verband meldet sich per Funk, sobald Bahn und Piste laufen.' : '.'}`
         : objs.length ? `Deine Aufgaben: ${first.join(' · ')}${objs.length > first.length ? ` – und ${objs.length - first.length} weitere, sie stehen oben rechts.` : '.'} Fang mit einer Bahn, einer Piste und einer Kasse an.`
         : 'Hier gibt es keine Vorgaben – bau, was dir gefällt. Fang mit einer Bahn, einer Piste und einer Kasse an.';
-    // Reihenfolge wie die Einstellungen der Szene `arrival`; ohne Figur im Bild (n = 3) rücken Gruß und Fakten zusammen
-    return { who, fresh: fresh.slice(0, 6), head: isNew ? 'Neu in diesem Gebiet' : 'Darauf kommt es hier an', lines4: [hello, facts, news, tasks], lines3: [hello + ' ' + facts, news, tasks] };
+    // Schlüssel wie `key` an den Einstellungen der Szene `arrival`
+    return { who, fresh: fresh.slice(0, 6), head: isNew ? 'Neu in diesem Gebiet' : 'Darauf kommt es hier an', lines: { hello: hello + ' ' + facts, valley, news, tasks } };
 };
-function CineOverlay({ cine, onSkip, brief }) {
-    const say = brief ? ((cine.n === 4 ? brief.lines4 : brief.lines3)[cine.i] || null) : null;
+/** Ortsschilder im Talflug: Name, Art und Wunsch; die Lage kommt je Bild aus der Szene. */
+function CineMarks({ marks }) {
+    const box = useRef(null);
+    const [towns] = useState(() => marks() || []);
+    useEffect(() => {
+        let id = 0;
+        const step = () => {
+            const el = box.current, m = marks();
+            if (el && m) { const W = el.clientWidth, H = el.clientHeight; m.forEach((q, i) => { const c = el.children[i]; if (!c) return; c.style.opacity = q.k; const w = c.offsetWidth / 2 + 8; c.style.transform = `translate(${Math.max(w, Math.min(W - w, q.x * W))}px,${Math.max(H * 0.11 + 66, q.y * H)}px) translate(-50%,-100%)`; }); }
+            id = requestAnimationFrame(step);
+        };
+        step();
+        return () => cancelAnimationFrame(id);
+    }, [marks]);
+    return (
+        <div ref={box} className="mt-cine-marks">
+            {towns.map((t) => <div key={t.i} className="mt-cine-mark"><b>{t.name}</b><small>{TOWN_KINDS[t.kind]?.label}</small><small>Wunsch: {TOWN_KINDS[t.kind]?.wish}</small></div>)}
+        </div>
+    );
+}
+function CineOverlay({ cine, onSkip, brief, marks }) {
+    const say = brief ? (brief.lines[cine.key] || null) : null;
     useEffect(() => {
         const key = (e) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') onSkip(); };
         window.addEventListener('keydown', key);
@@ -1165,7 +1193,8 @@ function CineOverlay({ cine, onSkip, brief }) {
             <div className="mt-cine-vig" />
             <div key={'c' + cine.i} className="mt-cine-cut" />
             <div className="mt-cine-bar t" /><div className="mt-cine-bar b" />
-            {say && brief.fresh.length > 0 && cine.i === cine.n - 2 && (
+            {cine.marks && <CineMarks key={'m' + cine.i} marks={marks} />}
+            {say && brief.fresh.length > 0 && cine.key === 'news' && (
                 <div key="new" className="mt-cine-new" style={{ '--secs': cine.secs + 's' }}>
                     <div className="mt-cine-newh">{brief.head}</div>
                     {brief.fresh.map((f, k) => (
@@ -1233,6 +1262,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
     const [openCat, setOpenCat] = useState(null);    // geöffnete Kategorie
     const [stats, setStats] = useState(null);
     const bornRef = useRef(0);
+    const [getMarks] = useState(() => () => apiRef.current?.cineMarks?.());      // Ortsschilder des Talflugs
     const [cine, setCine] = useState(null);       // laufende Kamerafahrt: { kind, i, n, text, sub, secs }
     const [won, setWon] = useState(false);
     const [wonDismissed, setWonDismissed] = useState(false);
@@ -1511,7 +1541,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                       touchAction: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none',
                       WebkitTouchCallout: 'none', WebkitTapHighlightColor: 'transparent' }}>
             <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', cursor: active || picking ? 'crosshair' : 'grab' }} />
-            {cine && <CineOverlay cine={cine} brief={cine.kind === 'arrival' ? brief : null} onSkip={() => apiRef.current?.stopCine?.()} />}
+            {cine && <CineOverlay cine={cine} brief={cine.kind === 'arrival' ? brief : null} marks={getMarks} onSkip={() => apiRef.current?.stopCine?.()} />}
 
             {/* Kopfzeile: nur der Rückweg ins Menü; alle Zahlen sitzen zentriert oben */}
             {skiing ? (
@@ -1545,7 +1575,8 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                 onBuy={(i) => { const ok = apiRef.current?.buyLand?.(i); if (ok) setMapData(apiRef.current.getMap()); return ok; }}
                 onPick={(x, z) => { setMapData(null); apiRef.current?.focusAt?.(x, z); }} />}
             {area && !skiing && !cine && <AreaBrief level={level} map={area.map} first={area.first} stats={stats} money={money} fmt={fmt} compact={compact}
-                who={radioPerson(level, 'boss')} onClose={() => setArea(null)} onPick={(x, z) => { setArea(null); apiRef.current?.focusAt?.(x, z); }} />}
+                who={radioPerson(level, 'boss')} onClose={() => setArea(null)} onPick={(x, z) => { setArea(null); apiRef.current?.focusAt?.(x, z); }}
+                onFly={() => { const back = area; setArea(null); if (!apiRef.current?.playCine?.('valley')) setArea(back); }} />}
             {landOpen && !skiing && <LandPanel land={land} money={money} fmt={fmt} compact={compact}
                 onPick={(i) => apiRef.current?.showLand?.(i)} onBuy={(i) => apiRef.current?.buyLand?.(i)} onClose={closeLand} />}
 
