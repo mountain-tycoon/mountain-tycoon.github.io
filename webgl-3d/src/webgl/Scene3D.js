@@ -1834,7 +1834,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     const prepareValley = () => { if (rivTried || !surround || !world.valley) return; rivTried = true; const t0 = performance.now(); valleySetup(); if (import.meta.env.DEV) console.info(`[Tal] ${Math.round(performance.now() - t0)} ms, Damm bis ${rivNet.userData.big.toFixed(1)}, Einfahrten ${valEntries.length}, Standorte ${rivHubs.length}`); };
     let rentDay = null;
     function rivalTick(dt) {
-        rivalGame.tick(dt, { day: sim.dayNo || 0, quiet: !!ev || !!cine || !!avalanche || replaying || !!(skiRun && skiRun.active()) });
+        rivalGame.tick(dt, { day: sim.dayNo || 0, quiet: !!ev || !!cine || nightShow.busy() || !!avalanche || replaying || !!(skiRun && skiRun.active()) });
         const on = !!rivalGame.state.met, S = rivalGame.state;
         if (valTowns.length) { const d = sim.dayNo || 0; if (rentDay != null && d > rentDay) { let r = 0; for (let i = 0; i < valTowns.length; i++) if (landOwned[LAND_V + i]) r += townRent(i); if (r) { money += r * Math.min(5, d - rentDay); if (onMoney) onMoney(money); } } rentDay = d; }
         if (S.gone && landHis.some(Boolean)) { landHis.fill(0); S.land9 = []; townOwners(); landChanged(); }      // er ist weg, der Grund ist wieder frei
@@ -5949,7 +5949,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             _shV.set(s.x, s.y, s.z); const dist = _shV.distanceTo(camera.position); _shV.sub(camera.position).normalize();
             showSound.shell({ ...s, dist, pan: _shV.dot(_shR.setFromMatrixColumn(camera.matrixWorld, 0)), whistle: Math.random() < 0.45 });
         } });
-    const show = { night: false, n: 0, party: false };
+    const show = { night: false, wait: 0, rest: false, party: false };
     /** Piste für die Fackelabfahrt: lang, und sie endet möglichst nah am Ort. */
     const torchPiste = () => {
         const v = villages.find(q => q.main) || villages[0];
@@ -5968,18 +5968,24 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const ok = nightShow.torches(r.path.map(q => ({ x: q.gx * tile - half, z: q.gy * tile - half })), { wide: Math.min(1.7, (r.snowW || 2.5) * 0.5),
             onEnd: () => { sim.satisfaction = Math.min(100, sim.satisfaction + 3); sim.reput = Math.min(1, (sim.reput || 0) + 0.01); } });
         const m = r.path[Math.floor(r.path.length * 0.6)], w = worldPosSmooth(m.gx, m.gy);
-        if (ok && onRadio && !ev) { onRadio({ id: 'torch', tone: 'good', who: 'piste', text: 'Fackelabfahrt! Unsere Skilehrer kommen gerade mit Licht den Hang herunter, unten wartet das Feuerwerk. Schau dir das an.', at: { x: w.x, z: w.z } }); radio.wait = Math.max(radio.wait, 28); }
+        if (ok && onRadio && !ev) { onRadio({ id: 'torch', tone: 'good', who: 'piste', text: 'Fackelabfahrt! Unsere Skilehrer kommen gerade mit Licht den Hang herunter, unten wartet das Feuerwerk. Tipp hier drauf und schau zu.', secs: 26, cine: 'torch', at: { x: w.x, z: w.z } }); radio.wait = Math.max(radio.wait, 28); }
         return ok;
     };
-    const partyFireworks = () => { const v = villages.find(q => q.main) || villages[0]; if (!v) return; const w = worldPosSmooth(v.gx, v.gy); nightShow.fireworks(w.x, w.z, 26, 1.15); };
+    const partyFireworks = () => { const v = villages.find(q => q.main) || villages[0]; if (!v) return; const w = worldPosSmooth(v.gx, v.gy); nightShow.fireworks(w.x, w.z, 26, 1.15);
+        if (onRadio && !ev) { onRadio({ id: 'party', tone: 'good', who: 'boss', text: 'Heute wird gefeiert! Über dem Ort steigt gerade das Feuerwerk. Tipp hier drauf und schau zu.', secs: 20, cine: 'party', at: { x: w.x, z: w.z } }); radio.wait = Math.max(radio.wait, 28); } };
     function updateShow(dt) {
         if (replaying) return;
         if (dayNow > 0.5) show.night = false;
-        else if (dayNow < 0.3 && !show.night) showSound.warm();
-        else if (dayNow < 0.06 && !show.night) {
-            show.night = true;
-            if (show.party) { show.party = false; partyFireworks(); }
-            else if ((weather.fall || 0) < 0.5 && sim.active >= 15 && guestRoutes.some(r => r.kind === 'lift') && show.n++ % 2 === 0) startTorches();
+        else if (!show.night) {
+            if (dayNow < 0.3) showSound.warm();
+            show.wait -= dt;
+            // erste Nachthälfte; passt es gerade nicht (Ereignis, Sturm, zu wenig Gäste), wird jede Sekunde neu gefragt
+            if (dayNow < 0.06 && show.wait <= 0 && (clock.getElapsedTime() / CYCLE) % 1 < 0.54) {
+                show.wait = 1;
+                if (show.party) { show.party = false; show.night = true; partyFireworks(); }
+                else if (show.rest) { show.rest = false; show.night = true; }          // nur jede zweite Nacht
+                else if (!ev && (weather.fall || 0) < 0.5 && sim.active >= 15 && guestRoutes.some(r => r.kind === 'lift') && startTorches()) { show.night = true; show.rest = true; }
+            }
         }
         nightShow.update(dt, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)), 1 - dayNow);
     }
@@ -7901,6 +7907,19 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         });
     };
     const CINE = {
+        /** Fackelabfahrt aus der Nähe, solange sie läuft (Antippen des Funkspruchs). Ohne Musikwechsel, damit man das Feuerwerk hört. */
+        torch: () => {
+            let q = nightShow.watch(); if (!q) return null; const home = { x: 0, z: 0, az: 0, pol: 1.3, dist: 90 };
+            return { shots: [{ secs: nightShow.left(), text: 'Fackelabfahrt', sub: 'Deine Skilehrer kommen ins Tal.', from: home, to: home, path: () => { q = nightShow.watch() || q; return q; } }] };
+        },
+        /** Feuerwerk über dem Ort: steht auf der Seite, wo der Blick frei ist, und zieht langsam vorbei. */
+        party: () => {
+            const v = villages.find(q => q.main) || villages[0]; if (!v || !nightShow.busy()) return null;
+            const w = worldPosSmooth(v.gx, v.gy), y0 = surfaceAt(w.x, w.z), home = { x: 0, z: 0, az: 0, pol: 1.3, dist: 90 };
+            const P = (a) => { let y = -1e9; for (let r = 20; r <= 62; r += 6) y = Math.max(y, surfaceAt(w.x + Math.cos(a) * r, w.z + Math.sin(a) * r)); return { x: w.x + Math.cos(a) * 58, y: Math.max(y0 + 8, y + 7), z: w.z + Math.sin(a) * 58 }; };
+            let a0 = 0, best = 1e9; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, h = P(a).y + P(a + 0.45).y; if (h < best) { best = h; a0 = a; } }
+            return { shots: [{ secs: 24, text: 'Feuerwerk', sub: 'Heute wird gefeiert.', from: home, to: home, eye: [P(a0), P(a0 + 0.45)], look: [{ x: w.x, y: y0 + 18, z: w.z }, { x: w.x, y: y0 + 19, z: w.z }] }] };
+        },
         /** Talflug einzeln (Knopf in der Gebietsübersicht). */
         valley: () => { const v = valleyShot(24); return v && { tape: 'gletscher', shots: [v] }; },
         /** Ankunft in einem neuen Gebiet: vom Gipfel hinunter in den Ort. Tief und nah am Gelände – von weit oben wirkt es wie eine Karte. */

@@ -240,7 +240,7 @@ export function GameIsland({ pos, radio, event, comp, rival, onDuel, onRivalLook
                                      onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
                                 <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                                     <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#9aa0a8', ...ellip }}>
-                                        Funk · {radio.person.name} · {radio.person.role}{radio.canJump && <span style={{ color: '#fff' }}> · antippen: hinspringen</span>}
+                                        Funk · {radio.person.name} · {radio.person.role}{radio.canJump && <span style={{ color: '#fff' }}> · antippen: {radio.msg.cine ? 'zuschauen' : 'hinspringen'}</span>}
                                     </div>
                                     <div style={{ fontSize: 13, lineHeight: 1.4 }}>{radio.msg.text}</div>
                                 </div>

@@ -1359,7 +1359,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         api.setOnLand?.((l) => setLand(l));
         api.setOnQuality?.((q) => setGfx(q));
         api.setOnCine?.((c) => { if (c && c.kind === 'arrival' && c.i === 0) setBrief(arrivalBrief(level, api.getMap?.())); setCine(c); if (c) arrival = c.kind === 'arrival'; else if (arrival) { arrival = false; showArea(); } if (c && c.i === 0 && c.tape) music.play(c.tape); });
-        api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), 11000); });
+        api.setOnRadio?.((m) => { radioAt.current = Date.now(); setRadioMsg(m); clearTimeout(window.__radioT); window.__radioT = setTimeout(() => setRadioMsg(null), (m?.secs || 11) * 1000); });
         api.setOnToast?.((m) => { setToast(m); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setToast(''), 25000); });
         api.setOnSelect?.((info) => setSelInfo(info));
         api.setOnPending?.((p) => setPendingAct(p));
@@ -2011,7 +2011,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
                             : compact ? { top: `calc(8px + ${SAFE_T})`, left: `calc(54px + ${SAFE_L})`, right: `calc(58px + ${SAFE_R})` }
                             : { top: 12, left: 120, right: 110 }}
                         radio={radioMsg ? { msg: radioMsg, person: radioPerson(level, radioMsg.who, radioMsg.face), canJump: !!radioMsg.at && !skiing,
-                                            onJump: () => apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z),
+                                            onJump: () => { if (!radioMsg.cine || !apiRef.current?.playCine?.(radioMsg.cine)) apiRef.current?.focusAt?.(radioMsg.at.x, radioMsg.at.z); },
                                             onClose: () => { clearTimeout(window.__radioT); setRadioMsg(null); } } : null} />}
             <RivalCard rival={rival} compact={compact} bottom={compact ? aboveBar : 24} onAnswer={(i) => apiRef.current?.rivalAnswer?.(i)}
                        busy={!!pendingAct || !!active} onOpen={clearTool}

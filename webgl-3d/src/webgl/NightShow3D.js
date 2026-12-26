@@ -201,8 +201,25 @@ export function createNightShow({ scene, groundAt, makeBearer, onShell = null })
         if (out <= 0) stop();
     };
 
+    /** Weg weich gemittelt (Knicke der Piste wackeln sonst im Bild), unten geradeaus verlängert. */
+    const soft = (s, w = 14) => {
+        let x = 0, z = 0, y = 0; const e = run.pts[run.pts.length - 1];
+        for (let k = -4; k <= 4; k++) { const v = Math.max(0, s + k * w / 4), over = Math.max(0, v - run.len); sample(Math.min(v, run.len)); let px = at0.x, pz = at0.z; if (over) { sample(run.len); px = e.x + at0.dx * over; pz = e.z + at0.dz * over; } x += px / 9; z += pz / 9; y += groundAt(px, pz) / 9; }
+        return { x, y, z };
+    };
+    /** Kamera für die laufende Abfahrt: fährt vor der Schlange her und schaut zu ihr hinauf, unten weicht sie zurück für das Feuerwerk. */
+    const watch = () => {
+        if (!run) return null;
+        const h = Math.max(0, run.t * run.v), lead = Math.min(h, run.len), u0 = Math.max(0, Math.min(1, (h - run.len + 6) / 40)), u = u0 * u0 * (3 - 2 * u0);
+        const E = soft(lead + 17 + 34 * u), A = soft(Math.max(0, lead - 7) * (1 - u) + (run.len + 4) * u), sx = E.z - A.z, sz = A.x - E.x, l = Math.hypot(sx, sz) || 1, off = 5 + 3 * u;
+        const x = E.x + sx / l * off, z = E.z + sz / l * off;
+        return { eye: [x, Math.max(E.y + 6 + 3 * u, groundAt(x, z) + 4), z], look: [A.x, A.y + 1 + 15 * u, A.z] };
+    };
+    /** Sekunden bis zum Ende der laufenden Abfahrt samt Feuerwerk. */
+    const left = () => (run ? Math.max(4, (run.len + 6 + (N - 1) * GAP) / run.v + 20 - run.t) : 0);
+
     return {
-        torches, fireworks, stop,
+        torches, fireworks, stop, watch, left,
         busy: () => !!run || jobs.length > 0,
         state: () => run && { t: run.t, len: run.len, v: run.v, hold: run.hold, end: run.pts[run.pts.length - 1], lead: { ...sample(Math.min(run.len, run.t * run.v)) } },
         /** Je Bild. `px` = Bildhöhe in Bildpunkten / (2·tan(halber Bildwinkel)), `dark` 0…1. */

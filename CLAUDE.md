@@ -2159,3 +2159,11 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   Einstellung `rival` (`rivalShot`, nur mit `RIVAL_STORY`): Blick auf seinen Turm, zuletzt spricht er selbst. Der Turm steht jetzt von Anfang an da (nicht erst ab `met`). Übersicht (`AreaBrief`) nennt „Dein Gegner“,
   `story.plot` nennt ihn ab Kapitel 2.
 - Bäume im Hauptort und an der Haltestelle: der Ort wird nach dem ersten Roden noch zur Zufahrt gedreht (`v.rotation.y`), deshalb danach ein zweites `clearUnder(v)`.
+
+## Fackelabfahrt, die nie kam (26. Dez. 2026)
+- Klage des Nutzers: „diese Fackelabfahrt noch nie gesehen“. In `updateShow` stand der Start hinter `else if (dayNow < 0.3 …)` und war dadurch unerreichbar – weder Fackelabfahrt noch Feuerwerk liefen je von selbst; geprüft
+  worden war nur über `__mtCam.torches()`. Wer etwas einbaut, das von selbst kommt, prüft es über den ECHTEN Auslöser, nicht nur über den Prüfhaken.
+- Jetzt: erste passende Nacht je Sitzung, dann jede zweite; passt es gerade nicht (Ereignis, Sturm, unter 15 Gäste), wird in der ersten Nachthälfte jede Sekunde neu gefragt. Der Rivale schweigt solange.
+- Aus der Übersicht ist die Lichterkette nur ein paar Punkte groß. Funksprüche dürfen deshalb `cine: '<Szene>'` (Antippen spielt die Kamerafahrt) und `secs` (Anzeigedauer) tragen. `CINE.torch` fährt vor der Schlange her
+  (`nightShow.watch()`, unten Schwenk zum Feuerwerk), `CINE.party` zeigt das Feuerwerk über dem Ort. Beide ohne Musikwechsel.
+- Prüfen: Uhr auf 0,30 des Zyklus stellen (`clock.getElapsedTime` überschreiben), `sim().active` ≥ 15, Bahn und Piste (ab 35 Kacheln, 5 Einheiten Gefälle) bauen, warten.
