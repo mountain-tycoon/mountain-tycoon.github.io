@@ -25,7 +25,10 @@ import { createRival } from '../engine/rivalGame.js';
 import { makeRivalTower, rivalSpots } from './Rival3D.js';
 import { createRivalResort, planResort } from './RivalResort3D.js';
 import { createTowns } from './Valley3D.js';
-import { planNet, createNet } from './RoadNet3D.js';
+import { createNet } from './RoadNet3D.js';
+import { planEntries, planValleyNet, RING_R } from '../engine/valleyRoads.js';
+import { savePoints, valleyEntries } from '../engine/valleyLand.js';
+import { makeGallery, makeIsland } from './ValleyParts3D.js';
 import { RIVAL_STORY, RIVAL_SITE, TOWNS, TOWN_KINDS } from '../constants/rival.js';
 import { makeBoss, makeOffice } from './Boss3D.js';
 import { createLoipen, LOIPE_W } from './Loipe3D.js';
@@ -104,6 +107,7 @@ const ROCK_STYLES = {
  * opts.groundAt(wx, wz)  Höhe der Oberfläche an einem Weltpunkt (Karte + Umland)
  * opts.solidAt(wx, wz)   wie groundAt, zusätzlich mit allem Festen darüber (Felsblöcke)
  * opts.bound             der Drehpunkt bleibt innerhalb ±bound (Kartenrand)
+ * opts.far               { x, d } – auf der Talseite (x: im Westen, sonst im Norden) darf er bis `d` hinter das Startgebiet: Berg des Rivalen
  * opts.maxRadius         so weit darf die Kamera seitlich vom Kartenmittelpunkt weg –
  *                        sie bleibt damit VOR der Bergkulisse und fliegt nicht hindurch
  */
@@ -138,13 +142,14 @@ function attachOrbit(camera, dom, target, span = 300, opts = {}) {
     };
     const apply = () => {
         if (groundAt) {
-            target.x = clamp(target.x, -bound, bound);
-            target.z = clamp(target.z, -bound, bound);
+            target.x = clamp(target.x, opts.far?.x ? -bound - opts.far.d : -bound, bound);
+            target.z = clamp(target.z, opts.far && !opts.far.x ? -bound - opts.far.d : -bound, bound);
         }
         const sp = Math.sin(pol), cp = Math.cos(pol);
         const ux = sp * Math.sin(az), uz = sp * Math.cos(az);      // seitliche Richtung je Abstandseinheit
         eff = dist;
         if (maxRadius < Infinity) {
+            const maxRadius = (opts.maxRadius ?? Infinity) + (opts.far ? Math.max(0, -bound * 0.5 - (opts.far.x ? target.x : target.z)) : 0);
             // größter Abstand e, bei dem die Kamera noch im Kreis bleibt: |Ziel + e·u| = maxRadius
             const a = ux * ux + uz * uz;
             if (a > 1e-9) {
@@ -760,7 +765,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const kandidaten = lot.entryKey ? ziele.filter(z => z.key === lot.entryKey) : ziele;
             let best = null;
             for (const z of (kandidaten.length ? kandidaten : ziele)) {
-                const p = bfsRoad(lk, z.key);
+                const p = bfsRoad(lk, z.key) || bfsRoad(lot._dock, z.key);      // kurze schräge Stiche hängen im Raster manchmal nur über Eck an der Straße
                 if (p && p.length >= 2 && (!best || p.length < best.length)) best = p;
             }
             if (best) {
@@ -1683,7 +1688,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Falk Protzmann (Regeln in engine/rivalGame.js, Texte in constants/rival.js, Turm in Rival3D.js, Duell in Duel3D.js + SkiRun.js).
     // Er zieht Gäste ab (`guestF` im Zustrom), macht Züge, auf die der Spieler im HUD antwortet, und fährt gegen ihn. Nur in der Kampagne.
     const RIV_KEY = (() => { try { const u = localStorage.getItem('mt.user'); return u ? 'mt.rival:' + u : 'mt.rival'; } catch { return 'mt.rival'; } })();
-    let onRival = null, rivShown = '', rivTower = null, rivTried = false, rivTowns = null, rivCtx = null, rivNet = null, outRoad = null;      // outRoad = wo und wohin die Zufahrt das Startgebiet verlässt
+    let onRival = null, rivShown = '', rivTower = null, rivTried = false, rivTowns = null, rivNet = null, outRoad = null, valEntries = [], valTowns = [], valRoadAt = null;      // outRoad = wo und wohin die Zufahrt das Startgebiet verlässt
     const rivHubs = [];                                          // seine Standorte: { at, site, first, len }
     const rivalGame = createRival({
         levelId: level && !level.isSandbox ? level.id : '', idx: Number.isFinite(level?.index) ? level.index : 0, last: level?.id === 'japan',
@@ -1707,9 +1712,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 if (k === 'action') return soft(built.kicker * 1.5 + built.halfpipe * 2 + built.funpark_s + built.funpark * 1.6 + built.funpark_l * 2.4 + built.racecourse + built.skijump * 2 + built.eisbahn + built.paraglide + guestRoutes.filter(r => r.rodel).length * 1.5, 3 * L);
                 return 0.5;
             },
-            hub: (n) => { const q = rivCtx && rivCtx.find(n); return q ? { land: q.land, price: q.land ? landPrice(q.p) : 0, can: q.land && landBuyable(q.p) } : null; },
-            openHub: (n) => { if (rivCtx) rivCtx.open(n); },
-            buyHub: () => { const q = rivCtx && rivCtx.cur; if (q && q.land && landBuyable(q.p)) buyLand(q.p, true); if (rivCtx) rivCtx.cur = null; },
+            hub: (n) => !!rivHubs[n],
+            openHub: () => rivalNear(),
+            /** Grund eines Ortes: zu haben? Kaufen – du (`buyTown`) oder er (`hisTown`). */
+            townLand: (i) => { const p = LAND_V + i; return valTowns[i] && !landOwned[p] && !landHis[p] && landArea[p] ? { price: landPrice(p), can: landBuyable(p) } : null; },
+            buyTown: (i) => { buyLand(LAND_V + i, true); }, hisTown: (i) => { landHis[LAND_V + i] = 1; const S = rivalGame.state; S.land9 = [...(S.land9 || []), i]; townOwners(); landChanged(); },
             news: (tone, text, at) => { radio.wait = Math.max(radio.wait, 12); if (onRadio) onRadio({ id: 'tal', tone, text, who: 'boss', at: { x: at.x, z: at.z } }); },
             say: (tone, text, face) => { radio.wait = Math.max(radio.wait, 16); if (onRadio) onRadio({ id: 'rival', tone, text, who: 'rival', face }); },
             changed: () => { rivalTell(); try { localStorage.setItem(RIV_KEY, JSON.stringify(rivalGame.rec)); } catch { /* privater Modus */ } if (onSaveChange && !replaying) onSaveChange(); }
@@ -1737,131 +1744,100 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         return ok;
     }
     /**
-     * Sein Gebiet und die Orte dazwischen. Drei Standorte: der Turm gegenüber, dann zwei weitere, die an dein Gebiet
-     * heranrücken – im Landring, also dort, wo auch du Grund kaufen kannst. Was er hat (`landHis`), ist für dich weg, und was du
-     * vorher kaufst, bekommt er nicht. Gespeichert wird nur die Lage (`state.geo`: Standorte, Orte); Trassen und Häuser
-     * entstehen daraus jedes Mal gleich, weil seine Planung nur eigene Stücke und das Umland benutzt.
+     * Das Tal: Orte, Talstraße, Stichstraßen – und auf der anderen Seite sein Gebiet (engine/valleyLand.js, engine/valleyRoads.js). Alles steht
+     * ab dem Laden fest; von ihm sieht man etwas, sobald er sich gemeldet hat. Er hat drei Standorte auf SEINEM Berg gegenüber, der so groß
+     * ist wie deiner. Gespeichert wird nur die Lage (`state.geo.hubs`, `vl` im Stand), der Rest entsteht jedes Mal gleich daraus.
      */
-    function rivalSetup() {
-        const v = villages.find(q => q.main) || villages[0], hw = v ? worldPosSmooth(v.gx, v.gy) : { x: 0, z: 0 }, O = world.outer, S = rivalGame.state, inHalf = INS / 2 * tile;
-        const wet = (x, z) => { if (!O || !O.landcover) return false; const n = O.gridSize || Math.round(Math.sqrt(O.landcover.length)), gx = Math.round((x + half) / tile + (O.offset || 0)), gy = Math.round((z + half) / tile + (O.offset || 0)); return gx >= 0 && gy >= 0 && gx < n && gy < n && O.landcover[gy * n + gx] === 2; };
-        const Y = (x, z) => (Math.abs(x) <= half && Math.abs(z) <= half ? surfaceAt(x, z) : surround.userData.heightAt(x, z)), home = { x: hw.x, y: surfaceAt(hw.x, hw.z), z: hw.z };
-        const parcel = (x, z) => (Math.abs(x) <= half && Math.abs(z) <= half ? landIdx((x + half) / tile, (z + half) / tile) : -1);       // −1 = jenseits der Karte
-        const edge = (x, z) => Math.max(Math.abs(x), Math.abs(z)), R = half * 1.32;
-        // Belegt durch seine bisherigen Standorte und die Orte: Raster aus 3er-Zellen
-        const MN = Math.ceil(R * 2 / 3) + 2, mask = new Uint8Array(MN * MN), cell = (q) => Math.floor((q + R) / 3);
-        const mark = (x, z, r) => { for (let b = cell(z - r); b <= cell(z + r); b++) for (let a = cell(x - r); a <= cell(x + r); a++) if (a >= 0 && b >= 0 && a < MN && b < MN && Math.hypot(a * 3 + 1.5 - R - x, b * 3 + 1.5 - R - z) < r + 1.5) mask[b * MN + a] = 1; };
-        const busy = (x, z) => { const a = cell(x), b = cell(z); return a < 0 || b < 0 || a >= MN || b >= MN || !!mask[b * MN + a]; };
-        const allowOn = (own) => (x, z) => { const e = edge(x, z); if (e > R - 4 || e < inHalf + 7 || busy(x, z)) return false; const p = parcel(x, z); return p < 0 || own(p); };
-        const cut = (hit) => { surround.userData.cutTrees(hit); for (const w of [forest, forestBelt]) if (w && w.userData.spots) for (const sp of w.userData.spots) if (!sp.cut) { const q = w.userData.posOf(sp.gx, sp.gy); if (hit(q[0], q[2])) cutTree(sp, w); } };
-        const claim = (p, r) => { const gx = (p.x + half) / tile, gy = (p.z + half) / tile; for (let y = Math.floor(gy - r); y <= gy + r; y++) for (let x = Math.floor(gx - r); x <= gx + r; x++) if (x >= 0 && y >= 0 && x < gridSize && y < gridSize && Math.hypot(x - gx, y - gy) <= r && occGrid[y * gridSize + x] === OCC_FREE) { occGrid[y * gridSize + x] = OCC_BUILD; occOwner.set(x + ',' + y, 'rival'); } };
-        const geo = S.geo && Array.isArray(S.geo.hubs) && S.geo.hubs.length ? S.geo : { hubs: [], towns: null };
-        const towns = () => (geo.towns || []);
-        /** Bester Platz unter den Kandidaten: der erste, an dem Bahnen und Pisten wirklich zusammenkommen. */
-        const best = (spots, allowFor, want) => {
-            const tried = []; let bestQ = null, bn = 0, full = 0;
-            for (const c of spots) {
-                if (tried.length >= 12 || full >= 4) break; if (tried.some(t => Math.hypot(t.x - c.x, t.z - c.z) < 45)) continue; tried.push(c);
-                const o = { at: { x: c.x, y: c.y, z: c.z, free: want < 3 }, heightAt: Y, home, water: wet, allow: allowFor(c) };
-                if (planResort({ ...o, quick: true }).lifts.length < 2) continue;      // grobe Probe zuerst, gezählt wird mit der echten Planung
-                full++; const P = planResort(o), n = P.lifts.length + P.pistes.filter(Boolean).length;
-                if (n > bn && P.lifts.length > 1) { bn = n; bestQ = c; } if (P.lifts.length >= 3 && n >= 6) break;
+    function valleySetup() {
+        const V = world.valley, S = rivalGame.state, idx = level.index || 0, story = RIVAL_STORY[level.id], sd = surround.userData, H0 = V.H0;
+        const inMap = (x, z) => Math.abs(x) <= half && Math.abs(z) <= half, Y = (x, z) => (inMap(x, z) ? surfaceAt(x, z) : sd.heightAt(x, z)), Yae = (a, e) => { const [x, z] = V.toXZ(a, e); return Y(x, z) ?? 0; };
+        const wet = (x, z) => (inMap(x, z) ? isWaterAt((x + half) / tile, (z + half) / tile) : sd.wetAt(x, z)), wetAll = (x, z) => { if (wet(x, z)) return true; const [a, e] = V.toAE(x, z); return Math.abs(e - V.riverE(a)) < V.riverW(a) + 1; };
+        const v = villages.find(q => q.main) || villages[0], hw = v ? worldPosSmooth(v.gx, v.gy) : { x: 0, z: 0 }, home = { x: hw.x, y: surfaceAt(hw.x, hw.z), z: hw.z };
+        // Belegt durch seine Bahnen, Pisten und Häuser: Raster aus 3er-Zellen über seiner Seite, in Talkoordinaten
+        const MA = H0 + 60, NA = Math.ceil(MA * 2 / 3) + 1, NE = Math.ceil((V.INS + 60) / 3), mask = new Uint8Array(NA * NE), ca = (a) => Math.floor((a + MA) / 3), ce = (e) => Math.floor((e - V.FAR + 20) / 3);
+        const mark = (x, z, r) => { const [a, e] = V.toAE(x, z); for (let j = ce(e - r); j <= ce(e + r); j++) for (let i = ca(a - r); i <= ca(a + r); i++) if (i >= 0 && j >= 0 && i < NA && j < NE && Math.hypot(i * 3 + 1.5 - MA - a, j * 3 + 1.5 + V.FAR - 20 - e) < r + 1.5) mask[j * NA + i] = 1; };
+        const busyAE = (a, e) => { const i = ca(a), j = ce(e); return i >= 0 && j >= 0 && i < NA && j < NE && !!mask[j * NA + i]; }, busy = (x, z) => busyAE(...V.toAE(x, z)), allow = (x, z) => V.his(x, z) && !busy(x, z);
+        const cut = (hit) => { sd.cutTrees(hit); for (const w of [forest, forestBelt]) if (w && w.userData.spots) for (const sp of w.userData.spots) if (!sp.cut) { const q = w.userData.posOf(sp.gx, sp.gy); if (hit(q[0], q[2])) cutTree(sp, w); } };
+        const claim = (x, z, r) => { const gx = (x + half) / tile, gy = (z + half) / tile; for (let y = Math.floor(gy - r); y <= gy + r; y++) for (let q = Math.floor(gx - r); q <= gx + r; q++) if (q >= 0 && y >= 0 && q < gridSize && y < gridSize && Math.hypot(q - gx, y - gy) <= r && occGrid[y * gridSize + q] === OCC_FREE) { occGrid[y * gridSize + q] = OCC_BUILD; occOwner.set(q + ',' + y, 'tal'); } };
+        // ----- Sein Gebiet: drei Standorte nebeneinander am Fuß seines Bergs -----
+        const lots = [];
+        if (story) {
+            // Lagen aus der Zeit vor dem Tal (geo.v < 3) gelten nicht mehr; was er gebaut hat, behält er
+            const geo = S.geo && S.geo.v === 3 && Array.isArray(S.geo.hubs) ? S.geo : { v: 3, hubs: [] }; S.geo = geo;
+            const main = V.toAE(home.x, home.z)[0], side = main > 0 ? -1 : 1, goal = [main * 0.4, side * H0 * 0.58, -side * H0 * 0.62];
+            for (let n = 0; n < 3; n++) {
+                if (!geo.hubs[n]) {
+                    const [gx, gz] = V.toXZ(goal[n], V.FAR - 20), t = { x: gx, y: Y(gx, gz) ?? 0, z: gz };
+                    const spots = rivalSpots({ heightAt: Y, home: t, water: wetAll, allow, r0: 0, r1: H0 + V.FAR + V.INS, view: n ? 0 : 1, pull: 0.32, away: rivHubs.map(h => ({ ...h.at, r: 105 })) }), tried = [], up = (c) => c.y - V.floorAt(V.toAE(c.x, c.z)[0]) * hScale;
+                    spots.sort((p, q) => Math.max(0, Math.ceil((up(p) - 16) / 8)) - Math.max(0, Math.ceil((up(q) - 16) / 8)));      // unten am Fuß zuerst – hoch oben bräuchte die Straße ein riesiges Viadukt
+                    let bst = null, bn = 0, full = 0;
+                    for (const c of spots) {
+                        if (tried.length >= 9 || full >= 3) break; if (tried.some(q => Math.hypot(q.x - c.x, q.z - c.z) < 42)) continue; tried.push(c);
+                        const o = { at: { x: c.x, y: c.y, z: c.z, free: n > 0 }, heightAt: Y, home, water: wetAll, allow }; if (planResort({ ...o, quick: true }).lifts.length < 2) continue;
+                        full++; const P = planResort(o), k = P.lifts.length + P.pistes.filter(Boolean).length; if (k > bn && P.lifts.length > 1) { bn = k; bst = c; } if (P.lifts.length >= 3 && k >= 6) break;
+                    }
+                    if (!bst) break; geo.hubs[n] = { x: bst.x, y: bst.y, z: bst.z, yaw: bst.yaw };
+                }
+                const q = geo.hubs[n], at = { x: q.x, y: q.y, z: q.z, free: n > 0 }, parts = RIVAL_SITE.filter(e => e.hub === n);
+                if (!n) { rivTower = makeRivalTower(story.resort); rivTower.position.set(q.x, q.y, q.z); rivTower.rotation.y = q.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = q; scene.add(rivTower); nightLit.push(rivTower); cut((x, z) => Math.hypot(x - q.x, z - q.z) < 17); }
+                const site = createRivalResort({ at, heightAt: Y, home, water: wetAll, allow, parts, tower: rivTower, pisteMat, liftOpts, cut, dress: applyGlassEnv, claim: () => {} });
+                scene.add(site); nightLit.push(site); rivHubs.push({ at, site, parts, first: RIVAL_SITE.findIndex(e => e.hub === n), len: parts.length });
+                const P = site.userData.plan; mark(q.x, q.z, n ? 6 : 20); for (const h of site.userData.sites) mark(h.x, h.z, h.r);
+                for (const l of P.lifts) for (let i = 0; i <= 60; i++) mark(l.a.x + (l.b.x - l.a.x) * i / 60, l.a.z + (l.b.z - l.a.z) * i / 60, i % 60 ? 5 : 9);
+                for (const p of P.pistes) if (p) for (const c of p.pts) mark(c.x, c.z, 5);
             }
-            return bestQ;
-        };
-        const addHub = (q, n) => {
-            const at = { x: q.x, y: q.y, z: q.z, free: n > 0 }, parts = RIVAL_SITE.filter(e => e.hub === n), mine = geo.hubs.slice(0, n + 1).map(h => h.p);
-            if (q.p > 0) landHis[q.p] = 1;
-            if (!n) { rivTower = makeRivalTower(RIVAL_STORY[level.id].resort); rivTower.position.set(q.x, q.y, q.z); rivTower.rotation.y = q.yaw; rivTower.scale.setScalar(1.25); rivTower.userData.at = q; scene.add(rivTower); nightLit.push(rivTower); cut((x, z) => Math.hypot(x - q.x, z - q.z) < 17); claim(q, 13); }
-            const site = createRivalResort({ at, heightAt: Y, home, water: wet, allow: allowOn(p => mine.includes(p)), parts, tower: rivTower, pisteMat, liftOpts, cut, dress: applyGlassEnv, claim });
-            scene.add(site); nightLit.push(site); rivHubs.push({ at, site, parts, first: RIVAL_SITE.findIndex(e => e.hub === n), len: parts.length });
-            const P = site.userData.plan; mark(q.x, q.z, n ? 6 : 20); for (const h of site.userData.sites) mark(h.x, h.z, h.r);
-            for (const l of P.lifts) for (let i = 0; i <= 40; i++) mark(l.a.x + (l.b.x - l.a.x) * i / 40, l.a.z + (l.b.z - l.a.z) * i / 40, i % 40 ? 5 : 9);
-            for (const p of P.pistes) if (p) for (const c of p.pts) mark(c.x, c.z, 5);
-            landChanged();
-        };
-        rivCtx = {
-            cur: null, geo,
-            /** Platz für Standort n: { x, y, z, yaw, p, land } – `land` = er müsste das Stück erst kaufen. */
-            find(n) {
-                if (this.cur && this.cur.n === n && !(this.cur.land && landOwned[this.cur.p])) return this.cur;
-                const his = (p) => p > 0 && !!landHis[p], away = [{ ...home, r: n === 1 ? 125 : 72 }, ...rivHubs.map(h => ({ ...h.at, r: 88 })), ...towns().map(t => ({ ...t, r: 34 }))], o = { heightAt: Y, home, water: wet, r0: inHalf + 14, r1: half * 1.1, away, hubs: rivHubs.map(h => h.at), pull: n === 1 ? 0.3 : 0.5 };
-                const get = (own, ok, k = 1) => best(rivalSpots({ ...o, away: away.map(a => ({ ...a, r: a.r * k })), allow: allowOn(own) }).filter(c => (parcel(c.x, c.z) < 0 || own(parcel(c.x, c.z))) && ok(c)), (c) => { const p = parcel(c.x, c.z); return allowOn(k => his(k) || k === p); }, 2);
-                const freeP = (p) => p > 0 && !landOwned[p] && !landHis[p];
-                // Jeder neue Standort liegt näher bei dir als der letzte. Der zweite gern noch auf eigenem Grund, der dritte in deinem
-                // Landring, also auf einem Stück, das auch du kaufen könntest. Erst wenn es das nicht gibt, wird es lockerer.
-                const last = rivHubs[rivHubs.length - 1].at, dl = Math.hypot(last.x - home.x, last.z - home.z);
-                const closer = (c) => Math.hypot(c.x - home.x, c.z - home.z) < dl - 14, ring = (c) => closer(c) && parcel(c.x, c.z) > 0;
-                const q = n === 1 ? get(his, closer) || get(freeP, closer) : get(freeP, ring) || get(his, ring) || get(freeP, closer) || get(freeP, c => Math.hypot(c.x - home.x, c.z - home.z) < Math.hypot(rivHubs[0].at.x - home.x, rivHubs[0].at.z - home.z) - 14, 0.65);
-                if (!q) return (this.cur = null);
-                const p = parcel(q.x, q.z);
-                return (this.cur = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, p, n, land: freeP(p) });
-            },
-            open(n) { const q = this.cur && this.cur.n === n ? this.cur : this.find(n); if (!q) return; geo.hubs[n] = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, p: q.p }; this.cur = null; addHub(geo.hubs[n], n); rivalNear(); }
-        };
-        if (!geo.hubs[0]) {
-            const ok = (p) => p > 0 && !landOwned[p], q = best(rivalSpots({ heightAt: Y, home, water: wet, allow: allowOn(ok), r0: inHalf + 48, r1: half * 1.16, view: 1, pull: 0.17, away: [{ ...home, r: 200 }] }), (c) => { const p = parcel(c.x, c.z); return allowOn(k => k === p); }, 3);
-            if (!q) return;
-            geo.hubs[0] = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, p: parcel(q.x, q.z) };
-        }
-        addHub(geo.hubs[0], 0);
-        // ----- Straßennetz und Orte: alle jenseits deiner Karte, zwischen deiner Einfahrt und seiner -----
-        // Deine Zufahrt taucht am Rand des Startgebiets in den Tunnel und kommt hinter der Karte wieder heraus: das Land dazwischen
-        // bleibt Bauland. `geo.v` 2 = Orte im Umland; ältere Stände bekommen neue Plätze (`geo.old` = Standorte, die es da schon gab).
-        if (geo.v !== 2) { geo.towns = null; geo.old = geo.hubs.slice(1).map(h => ({ x: h.x, z: h.z })); geo.v = 2; }
-        const NR = half + 180, p0 = geo.hubs[0].p, T0 = geo.hubs[0], sd = surround.userData, old = geo.old || [], wetAny = (x, z) => (edge(x, z) <= half ? wet(x, z) : sd.wetAt(x, z));
-        const taken = (x, z) => { const a = cell(x), b = cell(z); return a >= 0 && b >= 0 && a < MN && b < MN && !!mask[b * MN + a]; };
-        const pass = (x, z) => { const e = edge(x, z); return e < NR && (e > half + 6 || e > inHalf + 8 && p0 > 0 && parcel(x, z) === p0) && !taken(x, z) && !old.some(h => Math.hypot(h.x - x, h.z - z) < 60); };
-        /** Tunnelmund im Umland mit dem Berg im Rücken: flache, trockene Stelle möglichst nahe (x0, z0) – liegt dort Wasser, ein Stück weiter oder an einer anderen Seite. */
-        const gate = (x0, z0, sx, sz, apart = 0) => {
-            let bst = null; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let a = -half; a <= half; a += 9) for (let o = 16; o <= 40; o += 8) {
-                const x = dx ? dx * (half + o) : a, z = dz ? dz * (half + o) : a, away = Math.hypot(x - x0, z - z0) * 0.16 + (dx === sx && dz === sz ? 0 : 25) + Math.max(0, apart - Math.hypot(x - T0.x, z - T0.z)) * 0.3; if (bst && away > bst.q) continue;
-                const y = Y(x, z); if (y == null || wetAny(x, z)) continue;
-                let m = 0, w = 0; for (let k = 1; k < 7; k++) { const px = x + dx * k * 6, pz = z + dz * k * 6; if (!pass(px, pz) || wetAny(px, pz)) w = 1; else m = Math.max(m, Math.abs(Y(px, pz) - y)); }
-                const q = m * 6 + away + w * 500; if (!bst || q < bst.q) bst = { x, z, dx, dz, q };
+            S.end = rivHubs.reduce((n, h) => n + h.len, 0); S.hub = Math.max(1, Math.min(S.hub, rivHubs.length || 1));
+            // je Standort ein Parkplatz auf der Talseite
+            for (const h of rivHubs) {
+                const [a0, e0] = V.toAE(h.at.x, h.at.z); let b = null;
+                for (let k = 0; k < 270; k++) { const w = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.floor((k % 30 + 1) / 2) * 0.2, r = 26 + Math.floor(k / 30) * 7, a = a0 + Math.cos(w) * r, e = e0 + Math.sin(w) * r, y = Yae(a, e); let m = 0; for (let i = 0; i < 8; i++) { const pa = a + Math.cos(i * 0.785) * 9, pe = e + Math.sin(i * 0.785) * 9; if (busyAE(pa, pe) || pe < V.FAR + 8 || wetAll(...V.toXZ(pa, pe))) m += 50; m = Math.max(m, Math.abs(Yae(pa, pe) - y)); } const s = m + r * 0.05 + Math.max(0, y - V.floorAt(a) * hScale - 0.13 * (e - V.roadE(a))) * 1.5; if (!b || s < b.s) b = { a, e, s }; }
+                lots.push(b);
             }
-            const { x, z, dx, dz } = bst || { x: x0 + sx * 16, z: z0 + sz * 16, dx: sx, dz: sz }; sd.flatten(x, z, 9); return { x: x + dx * 12, z: z + dz * 12, mx: x, mz: z, dx, dz };
-        };
-        const outOf = (x, z) => (Math.abs(x) > Math.abs(z) ? [Math.sign(x) || 1, 0] : [0, Math.sign(z) || 1]);
-        const gMe = outRoad ? gate(outRoad.x, outRoad.z, outRoad.dx, outRoad.dz, 250) : gate(home.x, home.z, ...outOf(home.x, home.z), 250);      // mit Abstand zu seinem Turm, damit Orte dazwischen passen
-        // sein Parkplatz am Turm, auf der Seite zur Straße
-        let lot = null; for (let k = 0; k < 144; k++) { const a = k * 0.2618, r = 24 + Math.floor(k / 24) * 4, x = T0.x + Math.cos(a) * r, z = T0.z + Math.sin(a) * r; let m = 0, ok = true; for (let i = 0; i < 8 && ok; i++) { const px = x + Math.cos(i * 0.785) * 9, pz = z + Math.sin(i * 0.785) * 9; if (!pass(px, pz) || wetAny(px, pz)) ok = false; else m = Math.max(m, Math.abs(Y(px, pz) - Y(x, z))); } if (ok && (!lot || m + r * 0.05 < lot.m)) lot = { x, z, m: m + r * 0.05 }; }
-        const names = TOWNS[level.id] || [], KN = Object.keys(TOWN_KINDS), idx = level.index || 0;
-        const plan = (his, given) => planNet({ R: NR, r0: half + 36, r1: half + 138, heightAt: Y, wet: wetAny, pass, me: gMe, his, n: 5, away: [{ ...T0, r: 62 }, { x: gMe.x, z: gMe.z, r: 55 }, ...old.map(h => ({ ...h, r: 85 }))], flatten: (x, z, r) => sd.flatten(x, z, r + 3), towns: given });
-        let gHis = null, net = lot && geo.gate !== 'tunnel' ? plan(lot, geo.towns) : null;
-        if (!net) { lot = null; geo.gate = 'tunnel'; gHis = gate(T0.x, T0.z, ...outOf(T0.x, T0.z)); net = plan(gHis, geo.towns); }      // kein Weg über sein Grundstück: auch er bekommt einen Tunnel
-        S.geo = geo; if (!net) { if (import.meta.env.DEV) console.warn('[Tal] kein Straßennetz'); return; }
-        if (!geo.towns) geo.towns = net.towns.map((q, i) => ({ x: q.x, z: q.z, name: names[i] || `Ort ${i + 1}`, big: 1 + (i * 2 + idx) % 3, kind: KN[(i + idx) % KN.length] }));
-        // die Straße läuft in den Tunnelmund hinein
-        for (const [g, nd] of [[gMe, net.me], [gHis, net.his]]) if (g) {
-            const end = { x: g.mx - g.dx * 3, z: g.mz - g.dz * 3 }, at0 = net.at; for (const c of net.chains) { if (c.a === nd) c.pts.unshift(end); if (c.b === nd) c.pts.push(end); } net.at = (i) => (i === nd ? end : at0(i));
         }
-        if (lot) { let hi = -1e9; for (const a of [-8, 0, 8]) for (const b of [-8, 0, 8]) hi = Math.max(hi, Y(lot.x + a, lot.z + b)); const c = net.chains.find(q => q.a === net.his || q.b === net.his), n2 = c.a === net.his ? c.pts[1] : c.pts[c.pts.length - 2], o = net.at(net.his); lot.yaw = Math.atan2(o.x - n2.x, o.z - n2.z); lot.x = o.x + Math.sin(lot.yaw) * 5; lot.z = o.z + Math.cos(lot.yaw) * 5; lot.y = hi + 0.22; }
-        rivNet = createNet({ net, heightAt: Y, wet: wetAny, mats: { road: roadMat, line: roadLineMat, bank: bankMat() }, big: geo.towns.map(t => t.big), lot });
-        rivNet.userData.gate = [Math.round(gMe.mx), Math.round(gMe.mz)]; scene.add(rivNet); nightLit.push(rivNet);
-        for (const g of [gMe, gHis]) if (g) addTunnelPortal(gridAt(g.mx, g.mz), gridAt(g.mx + g.dx * 4, g.mz + g.dz * 4), 4.2, Y);
+        // ----- Straßen: Talstraße, deine Einfahrten, seine Parkplätze -----
+        const net = planValleyNet({ V, entries: valEntries, lots, H: Yae, block: (a, e) => e > V.FAR && busyAE(a, e) });
+        lots.forEach((l, i) => {                                           // der Platz schließt an das Ende der Straße an, in deren Richtung gedreht
+            const c = net.chains.find(q => q.a === net.his[i]), o = c.pts[0], n2 = c.pts[1]; l.yaw = Math.atan2(o.x - n2.x, o.z - n2.z); l.x = o.x + Math.sin(l.yaw) * 5; l.z = o.z + Math.cos(l.yaw) * 5;
+            let hi = -1e9; for (const p of [-8, 0, 8]) for (const q of [-5, 0, 5]) hi = Math.max(hi, Y(l.x + Math.cos(l.yaw) * p + Math.sin(l.yaw) * q, l.z - Math.sin(l.yaw) * p + Math.cos(l.yaw) * q) ?? -1e9); l.y = hi + 0.22;
+        });
+        const names = TOWNS[level.id] || [], KN = Object.keys(TOWN_KINDS), T = V.towns.map((t, i) => { const [x, z] = V.toXZ(t.a, t.e); return { x, z, a: t.a, name: names[i] || `Ort ${i + 1}`, big: 1 + (i * 2 + idx) % 3, kind: KN[(i + idx) % KN.length] }; });
+        rivNet = createNet({ net, heightAt: Y, wet, mats: { road: roadMat, line: roadLineMat, bank: bankMat() }, big: T.map(t => t.big), lots }); scene.add(rivNet); nightLit.push(rivNet);
+        // an beiden Enden verschwindet die Talstraße im Tunnel
+        for (const g of net.gates) { const c = net.chains.find(q => q.a === g || q.b === g), p = c.a === g ? c.pts : c.pts.slice().reverse(), dx = p[0].x - p[1].x, dz = p[0].z - p[1].z, l = Math.hypot(dx, dz) || 1; addTunnelPortal(gridAt(p[0].x - dx / l * 3, p[0].z - dz / l * 3), gridAt(p[0].x - dx / l * 7, p[0].z - dz / l * 7), 4.2, Y); }
+        // Galerien: hier geht die Stichstraße in die Straße deines Gebiets über
+        for (const [i, nd] of net.me.entries()) { const p = net.at(nd), g = makeGallery(), q = net.chains.find(c => c.a === nd).pts[1], yaw = Math.atan2(q.x - p.x, q.z - p.z), ux = Math.sin(yaw), uz = Math.cos(yaw), y1 = Y(p.x + ux * 6, p.z + uz * 6), y0 = Y(p.x - ux * 6, p.z - uz * 6); g.rotation.set(-Math.atan2(y1 - y0, 12), yaw, 0, 'YXZ'); g.position.set(p.x, (y0 + y1) / 2 + 0.1, p.z); scene.add(g); claim(p.x, p.z, 5); valEntries[i].p = [Math.round(p.x), Math.round(p.z)]; }
         const hash = new Map(), hk = (x, z) => Math.floor(x / 8) * 4096 + Math.floor(z / 8);
         for (const c of rivNet.userData.chains) for (const q of c.P) { const k = hk(q.x, q.z); (hash.get(k) || hash.set(k, []).get(k)).push(q); }
-        const onRoad = (x, z, r) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of hash.get(hk(x + a * 8, z + b * 8)) || []) if ((q.x - x) ** 2 + (q.z - z) ** 2 < r * r) return true; return false; };
-        cut((x, z) => onRoad(x, z, 5.5) || Math.hypot(x - gMe.mx, z - gMe.mz) < 15 || !!lot && Math.hypot(x - lot.x, z - lot.z) < 12);
-        for (const c of rivNet.userData.chains) for (const q of c.P) mark(q.x, q.z, 5);
-        for (const t of geo.towns) mark(t.x, t.z, 32);
-        { const L = [...rivNet.userData.lines().flat().map(q => [q[0], q[1], 34]), ...geo.towns.map(t => [t.x, t.z, 75]), ...geo.hubs.map(h => [h.x, h.z, 90])]; sd.hideVillages((x, z) => L.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < q[2] ** 2)); }
-        rivTowns = createTowns({ towns: geo.towns.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5, y: rivNet.userData.townY(i) })), heightAt: Y, cut, onRoad });
-        scene.add(rivTowns); nightLit.push(rivTowns); applyGlassEnv(rivTowns);
+        const nearRoad = (x, z, r) => { let b = null, bd = r * r; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const q of hash.get(hk(x + a * 8, z + c * 8)) || []) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; b = q; } } return b; }, onRoad = (x, z, r) => !!nearRoad(x, z, r);
+        /** Fahrbahnhöhe an einem Weltpunkt, `null` neben der Straße. */
+        valRoadAt = (x, z) => { for (const t of T) if (Math.hypot(t.x - x, t.z - z) < 7) return t.y; const q = nearRoad(x, z, 2.5); return q ? q.y : null; };
+        cut((x, z) => onRoad(x, z, 5.5) || lots.some(l => Math.hypot(x - l.x, z - l.z) < 12));
+        for (const c of rivNet.userData.chains) for (const q of c.P) if (inMap(q.x, q.z)) claim(q.x, q.z, 2.7);
+        for (const t of T) claim(t.x, t.z, 27);
+        for (let a = -half - 60; a <= half + 60; a += 6) { const [x, z] = V.toXZ(a, V.riverE(a)); cut((px, pz) => Math.abs(px - x) + Math.abs(pz - z) < 4); if (a > -half - 54) a += 60; }
+        { const L = [...rivNet.userData.lines().flat().map(q => [q[0], q[1], 34]), ...T.map(t => [t.x, t.z, 75])]; sd.hideVillages((x, z) => V.mask(x, z) > 0.4 || L.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < q[2] ** 2)); }
+        T.forEach((t, i) => { t.y = rivNet.userData.townY(i); });
+        rivTowns = createTowns({ towns: T.map((t, i) => ({ ...t, seed: i * 31 + 7 + idx * 5 })), heightAt: Y, cut, onRoad }); scene.add(rivTowns); nightLit.push(rivTowns); applyGlassEnv(rivTowns); valTowns = T;
         // Entfernungen auf der Straße, auf eine feste Spanne gebracht: es zählt, wer von beiden näher liegt, nicht wie groß die Karte ist
-        rivalGame.tal.set(geo.towns.map((t, i) => { const d = rivNet.userData.dist(i), f = d.me / (d.me + d.his || 1); return { name: t.name, big: t.big, kind: t.kind, x: t.x, z: t.z, v0: Math.round((0.5 - f) * 50), dMe: 120 + f * 320, dHis: 90 + (1 - f) * 300, d0: 90 + (1 - f) * 300 }; }), S.tal || []);
-        for (let n = 1; n < rivalGame.state.hub; n++) { if (geo.hubs[n]) addHub(geo.hubs[n], n); else { S.hub = n; break; } }
-        rivalNear();
+        if (story && rivHubs.length) rivalGame.tal.set(T.map((t, i) => { const d = rivNet.userData.dist(i), f = d.me / (d.me + d.his || 1); return { name: t.name, big: t.big, kind: t.kind, x: t.x, z: t.z, v0: Math.round((0.5 - f) * 50), dMe: 120 + f * 320, dHis: 90 + (1 - f) * 300, d0: 90 + (1 - f) * 300 }; }), S.tal || []);
+        S.land9 = Array.isArray(S.land9) ? S.land9 : []; for (const i of S.land9) if (!S.gone && !landOwned[LAND_V + i]) landHis[LAND_V + i] = 1;
+        townOwners(); rivalNear(); landChanged();
     }
-    const rivalNear = () => rivalGame.tal.near(t => Math.max(60, (t.d0 || 260) - 35 * (rivHubs.length - 1)));      // jeder weitere Standort rückt ihm alle Orte ein Stück näher
+    /** Wem der Grund der Orte gehört (Grundstücke LAND_V …), an die Regeln melden. */
+    const townOwners = () => { rivalGame.tal.towns.forEach((t, i) => { t.own = landOwned[LAND_V + i] ? 1 : landHis[LAND_V + i] ? -1 : 0; }); };
+    /** Pacht je Spieltag für den Grund eines Ortes, der dir gehört. */
+    const townRent = (i) => (valTowns[i] ? Math.round(1500 * valTowns[i].big * (1 + (level?.index || 0) * 0.3) / 100) * 100 : 0);
+    const rivalNear = () => rivalGame.tal.near(t => Math.max(60, (t.d0 || 260) - 35 * (rivalGame.state.hub - 1)));      // jeder weitere Standort zieht stärker
     const gridAt = (x, z) => ({ gx: (x + half) / tile, gy: (z + half) / tile });
-    /** Einmal nach dem Laden, noch hinter dem Ladebildschirm: sein Bauplatz, Orte und Straßennetz. */
-    const prepareValley = () => { if (rivTried || !surround || !level || level.isSandbox || !RIVAL_STORY[level.id]) return; rivTried = true; const t0 = performance.now(); rivalSetup(); if (import.meta.env.DEV) console.info(`[Tal] ${Math.round(performance.now() - t0)} ms`); };
+    /** Einmal nach dem Laden, noch hinter dem Ladebildschirm: Orte, Straßen und das Gebiet gegenüber. */
+    const prepareValley = () => { if (rivTried || !surround || !world.valley) return; rivTried = true; const t0 = performance.now(); valleySetup(); if (import.meta.env.DEV) console.info(`[Tal] ${Math.round(performance.now() - t0)} ms, Damm bis ${rivNet.userData.big.toFixed(1)}, Einfahrten ${valEntries.length}, Standorte ${rivHubs.length}`); };
+    let rentDay = null;
     function rivalTick(dt) {
         rivalGame.tick(dt, { day: sim.dayNo || 0, quiet: !!ev || !!cine || !!avalanche || replaying || !!(skiRun && skiRun.active()) });
-        const on = !!rivalGame.state.met;
-        if (rivNet) { const v = rivalGame.tal.view(), run = sim.active >= 1 && guestRoutes.some(r => r.kind === 'lift'); rivNet.userData.sync({ go: v.map(q => (on ? q.go / 100 : 1)), bus: v.map(q => q.bus), lead: v.map(q => (on && !rivalGame.state.gone ? q.side : 1)), me: run, his: on && !rivalGame.state.gone && rivalGame.state.bau > 0 }); rivTowns.userData.show(on); }
+        const on = !!rivalGame.state.met, S = rivalGame.state;
+        if (valTowns.length) { const d = sim.dayNo || 0; if (rentDay != null && d > rentDay) { let r = 0; for (let i = 0; i < valTowns.length; i++) if (landOwned[LAND_V + i]) r += townRent(i); if (r) { money += r * Math.min(5, d - rentDay); if (onMoney) onMoney(money); } } rentDay = d; }
+        if (S.gone && landHis.some(Boolean)) { landHis.fill(0); S.land9 = []; townOwners(); landChanged(); }      // er ist weg, der Grund ist wieder frei
+        if (rivNet) { const v = rivalGame.tal.view(), run = sim.active >= 1 && guestRoutes.some(r => r.kind === 'lift'); rivNet.userData.sync({ go: v.map(q => (on ? q.go / 100 : 1)), flow: on ? rivalGame.tal.flow() : 1, hubs: S.hub, bus: v.map(q => q.bus), lead: v.map(q => (on && !S.gone ? q.side : 1)), me: run, his: on && !S.gone && S.bau > 0 }); rivTowns.userData.show(on); }
         if (rivTower) {
             rivTower.visible = on; for (const h of rivHubs) h.site.visible = on;
             rivTower.userData.setStage(rivalGame.stage());
@@ -2951,7 +2927,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
      * zeichnete sich die Kartenkante als feine Lichtlinie ab.
      */
     const _en = [0, 1, 0];
+    let normHold = false;                       // mehrere Eingriffe hintereinander: Normalen erst am Ende rechnen
     const recomputeTerrainNormals = () => {
+        if (normHold) return;
         terrain.geometry.computeVertexNormals();
         if (!surround) return;
         const nrm = terrain.geometry.attributes.normal, arr = nrm.array, G = gridSize;
@@ -4661,7 +4639,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     let skiPick = false;      // Startpunkt wird gerade gewählt: der nächste Klick setzt die Figur ab
     let dropSki = null;
     const viewDistNow = () => (skiRun && skiRun.active()) ? skiRun.viewDist() : orbit.viewDist();
-    const orbit = attachOrbit(camera, canvas, target, worldSpan, { groundAt: surfaceAt, solidAt, bound: half + (level && !level.isSandbox ? 150 : 0), maxRadius: worldSpan * 1.15 });
+    const orbit = attachOrbit(camera, canvas, target, worldSpan, { groundAt: surfaceAt, solidAt, bound: half + (level && !level.isSandbox ? 40 : 0), maxRadius: worldSpan * 1.15,
+        far: world.valley ? { x: world.valley.west, d: world.valley.FAR + world.valley.INS * 0.9 } : null });
     orbit.setDist(worldSpan * 0.62);
     // ===== DUNST WANDERT MIT =====
     // Die festen Werte (95 … 560) waren auf die kleinste Karte (291 breit) abgestimmt.
@@ -7923,9 +7902,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const shots = [{ secs: 6.5, text: w.resort, sub: w.gone ? 'Geschlossen.' : 'Gipfelgold AG', from: home, to: home,
                 eye: [V(T.x + ix * 62 - iz * 40, T.y + 20, T.z + iz * 62 + ix * 40), V(T.x + ix * 58 + iz * 26, T.y + 26, T.z + iz * 58 - ix * 26)], look: [V(T.x, T.y + 15, T.z), V(T.x, T.y + 13, T.z)] }];
             // je Standort seine neueste Bahn; beim ersten zwei, solange es der einzige ist
-            const ls = rivHubs.flatMap((h, n) => { const k = h.site.userData.info().lifts; return h.site.userData.plan.lifts.slice(0, k).slice(rivHubs.length > 1 ? -1 : -2).map(l => ({ l, n })); });
+            const ls = rivHubs.flatMap((h, n) => { const k = h.site.userData.info().lifts; return h.site.userData.plan.lifts.slice(0, k).slice(rivalGame.state.hub > 1 ? -1 : -2).map(l => ({ l, n })); });
             ls.forEach(({ l, n }, i) => { const ux = (l.b.x - l.a.x) / l.len, uz = (l.b.z - l.a.z) / l.len, sg = (ix * -uz + iz * ux) > 0 ? 1 : -1, sx = -uz * sg, sz = ux * sg, m = (l.a.y + l.b.y) / 2;
-                shots.push({ secs: 6.5, text: n ? (n === 1 ? 'Er rückt näher.' : 'Direkt an deiner Grenze.') : i ? 'Und er baut weiter.' : 'Sein Gebiet', sub: q0.next && i === ls.length - 1 ? `Als Nächstes: ${q0.next}` : '', from: home, to: home,
+                shots.push({ secs: 6.5, text: n ? (n === 1 ? 'Sein zweiter Standort.' : 'Der ganze Berg gehört ihm.') : i ? 'Und er baut weiter.' : 'Sein Gebiet', sub: q0.next && i === ls.length - 1 ? `Als Nächstes: ${q0.next}` : '', from: home, to: home,
                     eye: [V(l.a.x - ux * 14 + sx * 24, l.a.y + 12, l.a.z - uz * 14 + sz * 24), V(l.a.x + ux * l.len * 0.35 + sx * 40, m + 14, l.a.z + uz * l.len * 0.35 + sz * 40)], look: [V(l.a.x + ux * 14, l.a.y + 5, l.a.z + uz * 14), V(l.a.x + ux * l.len * 0.6, m + 4, l.a.z + uz * l.len * 0.6)] }); });
             for (const q of shots) { const y = Math.max(...rivHubs.map(h => h.site.userData.clearY(q.eye[0], q.eye[1]))); for (const e of q.eye) e.y = Math.max(e.y, y); }
             return { tape: 'chromgipfel', shots };
@@ -8355,9 +8334,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             perf: () => PERF, treeFx: setTreeFx, lod: () => lod, updaters: () => updaters, guests: () => guestPool, villagesNow: () => villages, noRender: (v) => { skipRender = !!v; },
             railTune: () => RAIL_TUNE, railTry: (a, b, kind) => { const pr = railProfile(railPath([a, b]), kind, false); let run = 0, runs = []; for (const t of pr.types) { if (t === 't') run++; else if (run) { runs.push(run); run = 0; } } let dmin = 0, dmax = 0; pr.ys.forEach((y, i) => { dmin = Math.min(dmin, y - pr.gs[i]); dmax = Math.max(dmax, y - pr.gs[i]); }); return { n: pr.n, t: pr.tunnels, b: pr.bridges, runs, dmin: +dmin.toFixed(1), dmax: +dmax.toFixed(1) }; },
             setPass: (v) => { eco.skiPass = v; }, fair: () => ({ fair: fairPass(), demand: skiPassAttract(), protesters: sim.protesters || 0 }),
-            rival: () => rivalGame, rivalTower: () => rivTower, rivalSite: (n = 0) => rivHubs[n] && rivHubs[n].site, rivalCtx: () => rivCtx, rivalTowns: () => rivTowns, roadNet: () => rivNet, rivalTick: (dt) => rivalTick(dt), startDuel: (n = 1000) => startDuel(n),
+            rival: () => rivalGame, rivalTower: () => rivTower, rivalSite: (n = 0) => rivHubs[n] && rivHubs[n].site, valley: () => ({ entries: valEntries, towns: valTowns, V: world.valley }), rivalTowns: () => rivTowns, roadNet: () => rivNet, rivalTick: (dt) => rivalTick(dt), startDuel: (n = 1000) => startDuel(n),
             comp: () => ({ now: compNow(), day: sim.dayNo || 0, compDay: sim.compDay || 0, n: sim.compN || 0, won: sim.compWon || 0, ev: ev ? ev.key : null }), dropSki: (x, z) => dropSki({ x, z }), standUp: (n = 1) => { const b = placedBuildings.find(q => COURSES[q.type]); let k = 0; while (b && k < n && upgradeStand(b)) k++; return b ? b.mesh.userData.seats : null; }, compIn: (days) => { sim.compDay = (sim.dayNo || 0) + days; }, compN: (n) => { sim.compN = n; }, jumpUp: () => { const b = placedBuildings.find(q => q.type === 'skijump'); return b ? (jumpUpWhy(b) || upgradeJump(b)) : null; }, compTick: () => compTick(), dayAdd: (n = 1) => { sim.dayNo = (sim.dayNo || 0) + n; },
-            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaSearch: () => avaSearch, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
+            walkers: () => _dbgWalkers, classes: () => skiClasses, classDbg: () => ({ schools: placedBuildings.filter(b => b.type === 'skischool').length, slots: [...classSlots.entries()], now: clock.getElapsedTime() }), land: () => landState(), landHash: () => { let h = 2166136261; for (let i = 0; i < landMap.length; i++) h = Math.imul(h ^ landMap[i], 16777619) >>> 0; return h; }, ownAllLand: () => ownAllLand(), buyLand: (i) => buyLand(i), cars: () => _dbgCars, radio: () => { radio.wait = 0; radioTick(0); }, sim: () => sim, event: (k) => { evWait = 0; if (k) { lastEvent = ''; ev = { def: EVENTS[k], left: EVENTS[k].secs, secs: EVENTS[k].secs }; ev.def.start(); } else eventTick(0.01); return ev && ev.def.name; }, eventStep: (dt) => eventTick(dt), getSave: () => getSave(), loadSave: (d) => loadSave(d), roads: () => ({ tiles: roadTiles, entries: roadEntries, discs: roadDiscs, lines: roadLines, lots: parkingLots }), breakLift: () => { const L = guestRoutes.find(r => r.kind === 'lift' && !r.broken); if (L && !breakdown) startBreakdown(L); return breakdown && { name: breakdown.L.name, phase: breakdown.phase }; }, runAt: (x, z, w) => skiRunAt(x, z, w), buildMid: (i, f) => buildMid(guestRoutes.filter(r => r.kind === 'lift')[i], f), lightPiste: (i) => { const rt = guestRoutes.filter(r => r.kind === 'piste')[i]; return rt && { cost: floodCost(rt), n: floodMasts(rt).length, ok: lightPiste(rt) !== false, lit: rt.lit, night: totalNight() }; }, air: () => airTraffic, show: () => nightShow, torches: () => startTorches(), party: () => partyFireworks(), heliSki: () => heliSki, heliDrop: () => heliDrop(), avaSaved: () => avaSaved, groomAt: (gx, gy, r) => groomAround(gx, gy, r), debris: () => avalanche && avalanche.lumps ? { all: avalanche.lumps.length, left: avalanche.lumps.filter(q => q.on).length, onPiste: pisteDebrisLeft(), pts: avalanche.pts } : null, airStep: (t, dt) => updateAir(t, dt), guards: () => { rebuildGuards(); return { nets: guards.nets, tris: guards.group.children.map(c => (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3), pads: guestRoutes.reduce((n, r) => n + (r.model && r.model.masts ? r.model.masts.filter(m => m.pad).length : 0), 0) }; }, avaSearch: () => avaSearch, avaObj: () => avalanche, avaStep: (t, dt) => updateAvalanche(t, dt), avalanche: () => { const pts = planAvalanche(); if (pts) startAvalanche(pts); return pts && pts.length; }, avaState: () => avalanche && { t: avalanche.t, hit: avalanche.hit, result: avalanche.result }, removePiste: (i) => removePiste(guestRoutes.filter(r => r.kind === 'piste')[i]), removeLoipe: (i) => removeLoipe(loipen.list()[i]), eco: () => eco, breakStep: (t, dt) => updateBreakdowns(t, dt), breakState: () => breakdown && { phase: breakdown.phase, t: breakdown.t, broken: breakdown.L.broken },
             // Prüfhilfe: einen Gast an dieser Stelle verletzt hinlegen (braucht Gäste im Vorrat)
             terraform: (kind, gx, gy) => terraWhy(kind, gx, gy) || terraform(kind, gx, gy),      // Gelände formen (Prüfungen)
             jumps: (on = true) => { if (on && !jumpLog) jumpLog = { n: 0, list: [] }; const j = jumpLog; if (!on) jumpLog = null; return j; },
@@ -10119,8 +10098,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
 
         // Kampagne: die Orte liegen draußen im Tal (rivalSetup), im Gebiet bleibt nur der Hauptort. Nebenorte alter Stände stehen weiter,
         // wenn der Spieler dort schon gebaut hat – sonst hingen seine Häuser und Bahnen ohne Straße in der Luft.
-        if (!level?.isSandbox && RIVAL_STORY[level?.id]) {
-            const sv = opts.save, sh = !sv ? 0 : sv.land === 3 ? 0 : sv.land === 2 ? IN0 - 64 : IN0, near = (sp) => (sv?.log || []).some(a => {
+        if (world.valley) {
+            const sv = opts.save, sh = !sv ? 0 : sv.land >= 3 ? 0 : sv.land === 2 ? IN0 - 64 : IN0, near = (sp) => (sv?.log || []).some(a => {
                 const hit = (x, y) => Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x - sp.gx, y - sp.gy) < 48, w = (x, z) => hit((+x + half) / tile, (+z + half) / tile);
                 return a.a === 'b' ? hit(+a.x + sh, +a.y + sh) : a.a === 'p' ? (a.pts || []).some(q => hit(+q[0] + sh, +q[1] + sh)) : a.a === 'r' ? hit(+a.x0 + sh, +a.y0 + sh) || hit(+a.x1 + sh, +a.y1 + sh) : a.a === 'l' ? w(a.ax, a.az) || w(a.bx, a.bz) : false;
             });
@@ -10213,9 +10192,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 const e0 = mainRoad[Math.max(0, k0)];
                 if (e0) addRoadDisc(e0.gx, e0.gy, 3.1);
             }
-            // … und am Kartenrand kommt sie aus einem Tunnel.
+            // … und am Kartenrand kommt sie aus einem Tunnel (Hauptort in der Kampagne: aus der Galerie der Stichstraße vom Tal).
             if (i === 0) outRoad = { x: bx * tile - half, z: by * tile - half, dx: dirX, dz: dirY };
-            if (mainRoad.length > 2) addTunnelPortal(mainRoad[mainRoad.length - 1], mainRoad[mainRoad.length - 3], 4.2);
+            if (mainRoad.length > 2 && !(world.valley && i === 0)) addTunnelPortal(mainRoad[mainRoad.length - 1], mainRoad[mainRoad.length - 3], 4.2);
             const entryKeyV = roadKey(bx, by);
             roadEntries.push({ key: entryKeyV, gx: bx, gy: by });
             if (!carEntryKey) carEntryKey = entryKeyV;
@@ -10320,6 +10299,31 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         });
     }
     placeVillages();
+    // ===== EINFAHRTEN VOM TAL =====
+    // Je Level zwei bis fünf Stichstraßen von der Talstraße in dein Gebiet; jede endet in einem Kreisverkehr. Die Fahrbahn gehört zum
+    // Straßenraster: ein Parkplatz oder Parkhaus daneben schließt sich von selbst an, eigene Straßen lassen sich ansetzen.
+    if (world.valley && outRoad) {
+        const V = world.valley, g = (a, e) => { const [x, z] = V.toXZ(a, e); return [(x + half) / tile, (z + half) / tile]; }, H = (a, e) => yAtSmooth(...g(a, e));
+        const main = V.toAE(outRoad.x, outRoad.z)[0], n = valleyEntries(level?.index || 0), pts = savePoints(opts.save, IN0, half).map(([x, y, r]) => [...V.toAE(x - half, y - half), r]);
+        const busy = (a, e) => { const [x, y] = g(a, e), i = Math.round(y) * gridSize + Math.round(x); return occGrid[i] !== OCC_FREE || world.landcover[i] === 2 || world.landcover[i] === 8 || Math.hypot(x - RVX, y - RVY) < 24; };
+        valEntries = [{ a: main, main: 1 }, ...planEntries({ H0: V.H0, main, n, H, busy, floor: (a) => V.floorAt(a) * hScale, room: (a, e) => pts.reduce((d, p) => Math.min(d, Math.hypot(p[0] - a, p[1] - e) - p[2]), 99), given: opts.save?.vl?.ein })];
+        normHold = true;
+        valEntries.forEach((q, k) => {
+            if (q.main) return;
+            const P = (a, e) => { const [gx, gy] = g(a, e); return { gx, gy }; }, c = P(q.a, -q.d), st = footprintStats(c.gx, c.gy, 8);
+            flattenUnderBuilding(c.gx, c.gy, 7.5, (st.minY + worldPosSmooth(c.gx, c.gy).y) / 2);
+            const way = [0, 1, 2, 3].map(j => P(q.a, 0.5 - (q.d - RING_R + 0.5) * j / 3)); for (let i = 1; i < way.length; i++) clearForestAlongPath([way[i - 1], way[i]]);
+            for (let o = -9; o <= 9; o += 2.2) clearForestAlongPath([P(q.a - Math.sqrt(81 - o * o) - 0.5, -q.d + o), P(q.a + Math.sqrt(81 - o * o) + 0.5, -q.d + o)]);
+            if (rocks?.userData?.clearAlong) { rocks.userData.clearAlong([way[0], way[3]], 5); rocks.userData.clearAlong([P(q.a - 3, -q.d), P(q.a + 3, -q.d)], 9); }
+            addRoadCurve(way, 4.2);
+            const ring = []; for (let i = 0; i <= 36; i++) ring.push({ gx: c.gx + Math.cos(i / 36 * Math.PI * 2) * RING_R, gy: c.gy + Math.sin(i / 36 * Math.PI * 2) * RING_R });
+            roadRibbon(ring, 3.6, false, false);
+            const isl = makeIsland(RING_R - 1.9, k + (level?.index || 0)), p = worldPosSmooth(c.gx, c.gy); isl.position.set(p.x, p.y + 0.06, p.z); isl.rotation.y = k * 1.3; scene.add(isl); roadDiscs.push({ mesh: isl, gx: c.gx, gy: c.gy, off: 0.06 });
+            for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (x * x + y * y < 11) { const i = Math.round(c.gy + y) * gridSize + Math.round(c.gx + x); if (occGrid[i] === OCC_FREE) { occGrid[i] = OCC_BUILD; occOwner.set(Math.round(c.gx + x) + ',' + Math.round(c.gy + y), 'insel'); } }
+            const e0 = { gx: Math.round(way[0].gx), gy: Math.round(way[0].gy) }; q.g = [c.gx, c.gy]; roadEntries.push({ key: roadKey(e0.gx, e0.gy), gx: e0.gx, gy: e0.gy });
+        });
+        normHold = false; recomputeTerrainNormals();
+    }
     // ===== NACHGEZOGENES EINEBNEN DER STARTBEBAUUNG =====
     // Erst hier existiert flattenUnderBuilding. Nach dem Einebnen muss das
     // Gebäude neu aufgesetzt werden, weil sich der Boden darunter geändert hat.
@@ -11656,7 +11660,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                     // unten von recomputeCarPath auf Kachelbasis vervollständigt;
                     // der Stich sorgt dafür, dass die Autos an der Padkante
                     // starten und nicht mitten auf dem Platz.
-                    lot._stub = stubP;
+                    lot._stub = stubP; lot._dock = roadKey(dock.gx, dock.gy);
                 }
             }
             // Nächste Randeinfahrt als eigene merken, damit die Autos nicht
@@ -12247,6 +12251,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     };
     const skiSurfaceAt = (wx, wz) => {
         const base = surfaceAt(wx, wz);
+        if (valRoadAt) { const y = valRoadAt(wx, wz); if (y != null) return Math.max(base, y); }      // Talstraße, Damm, Brücke
         const ri = rinkAt(wx, wz);
         if (ri && Math.abs(ri.lx) < ri.rink.hw && Math.abs(ri.lz) < ri.rink.hd) return ri.y;
         if (rivHubs.length && rivHubs.some(h => h.site.userData.onPiste(wx, wz))) return base + 0.17;      // sein Pistenband liegt etwas über dem Gelände
@@ -12320,7 +12325,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         scene, camera, dom: canvas, surfaceAt: skiSurfaceAt, solidAt: (wx, wz) => Math.max(solidAt(wx, wz), skiSurfaceAt(wx, wz)), half, tile, lcAt, hasSnowAt,
         runAt: skiRunAt,
         huts: () => placedBuildings.filter(b => HUT_NAMES[b.type] && b.rec).map(b => ({ x: b.rec.x, z: b.rec.z, name: HUT_NAMES[b.type] })),
-        isBuilt: (gx, gy) => occAt(gx, gy) === OCC_BUILD,
+        isBuilt: (gx, gy) => occAt(gx, gy) === OCC_BUILD && !(valRoadAt && valRoadAt(gx * tile - half, gy * tile - half) != null),
         routes: () => guestRoutes,
         rinkAt,
         rivalPiste: (x, z) => rivHubs.some(h => h.site.userData.onPiste(x, z)),
@@ -12374,7 +12379,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             lots: () => parkingLots.map(l => { const wp = worldPosSmooth(l.gx, l.gy); return { x: wp.x, z: wp.z }; }),
             make: () => makeCar(3 + Math.floor(Math.random() * 40)),
             settle: (mesh, dx, dz) => settleCat(mesh, { dx, dy: dz }, 0.9 / tile, 0.45 / tile),
-            onRoad: (wx, wz) => roadTiles.has(roadKey((wx + half) / tile, (wz + half) / tile))
+            onRoad: (wx, wz) => roadTiles.has(roadKey((wx + half) / tile, (wz + half) / tile)) || !!valRoadAt && valRoadAt(wx, wz) != null
         },
         cat: {
             garages: () => placedBuildings.filter(b => b.type.startsWith('garage')).map(b => ({ x: b.rec.x, z: b.rec.z })),
@@ -12482,7 +12487,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // jeder Schritt bergauf oder bergab kostet extra. Die Grenzen bleiben deshalb an Graten, Steilstufen und in Rinnen
     // hängen statt schnurgerade zu laufen, und die Stücke fallen verschieden groß aus (jeder Keim startet mit eigenem
     // Vorsprung). `landMap` nennt je Kachel das Stück: 0 = Startgebiet, 1…LAND_K = kaufbar.
-    const LAND_K = 8;
+    // 1…8 = kaufbar rundherum; in der Kampagne dazu je Ort im Tal ein Stück (LAND_V + Nummer des Ortes): neutraler Boden zwischen beiden Gebieten.
+    const LAND_R = 8, LAND_V = LAND_R + 1, LAND_K = LAND_R + (world.valley ? world.valley.towns.length : 0), landWas = [];
     const landMap = new Uint8Array(gridSize * gridSize);
     const landArea = new Float64Array(LAND_K + 1), landCx = new Float64Array(LAND_K + 1), landCy = new Float64Array(LAND_K + 1);
     const landAdj = Array.from({ length: LAND_K + 1 }, () => new Set());
@@ -12495,8 +12501,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const c = (G - 1) / 2, hs = INS / 2 + IN0 / 2, per = hs * 8, off0 = rnd();
             const heap = [];                                       // [Kosten, Kachel, Stück]
             const push = (k, i, id) => { heap.push([k, i, id]); let n = heap.length - 1; while (n > 0) { const m = (n - 1) >> 1; if (heap[m][0] <= heap[n][0]) break; [heap[m], heap[n]] = [heap[n], heap[m]]; n = m; } };
-            for (let k = 0; k < LAND_K; k++) {
-                const u = (((k + off0 + (rnd() - 0.5) * 0.55) / LAND_K) % 1 + 1) % 1 * per;
+            for (let k = 0; k < LAND_R; k++) {
+                const u = (((k + off0 + (rnd() - 0.5) * 0.55) / LAND_R) % 1 + 1) % 1 * per;
                 let x, y;
                 if (u < hs * 2) { x = c - hs + u; y = c - hs; } else if (u < hs * 4) { x = c + hs; y = c - hs + (u - hs * 2); }
                 else if (u < hs * 6) { x = c + hs - (u - hs * 4); y = c + hs; } else { x = c - hs; y = c + hs - (u - hs * 6); }
@@ -12536,6 +12542,13 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 }
             }
         }
+        // Talstreifen: jede Kachel gehört zum nächsten Ort. Was von einem alten Stück übrig bleibt und zu klein ist, geht im Nachbarn auf.
+        if (world.valley && IN0 >= 1) {
+            const V = world.valley, left = new Float64Array(LAND_K + 1), near = (a) => { let b = 0, bd = 1e9; V.towns.forEach((t, k) => { const d = Math.abs(t.a + Math.sin(k * 5) * 6 - a); if (d < bd) { bd = d; b = k; } }); return LAND_V + b; };
+            for (let k = 0; k <= LAND_K; k++) landWas.push(new Float64Array(LAND_K + 1));
+            for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const i = y * G + x, [a, e] = V.toAE(x - half, y - half); if (e > 0.5 && landMap[i]) { const n = near(a + Math.sin(e * 0.09) * 5); landWas[n][landMap[i]]++; landMap[i] = n; } else left[landMap[i]]++; }
+            for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const i = y * G + x, id = landMap[i]; if (id && id < LAND_V && left[id] < 2600) { landWas[near(V.toAE(x - half, y - half)[0])][id]++; landMap[i] = near(V.toAE(x - half, y - half)[0]); } }
+        }
         for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
             const i = y * G + x, id = landMap[i];
             landArea[id]++; landCx[id] += x; landCy[id] += y;
@@ -12558,7 +12571,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
     // Übersichtskarte fürs Menü: das Stück je Punkt eines groben Rasters
     const LAND_MAP_N = 72;
     const landMini = (() => { const out = new Array(LAND_MAP_N * LAND_MAP_N); for (let y = 0; y < LAND_MAP_N; y++) for (let x = 0; x < LAND_MAP_N; x++) out[y * LAND_MAP_N + x] = landIdx((x + 0.5) / LAND_MAP_N * (gridSize - 1), (y + 0.5) / LAND_MAP_N * (gridSize - 1)); return out; })();
-    const landState = () => ({ v: 3, n: LAND_K + 1, mapN: LAND_MAP_N, map: landMini, owned: Array.from(landOwned), his: Array.from(landHis), buyable: Array.from(landOwned, (_, i) => landBuyable(i)),
+    const landState = () => ({ v: 4, v0: LAND_V, names: Array.from(landOwned, (_, i) => (i >= LAND_V && valTowns[i - LAND_V] ? valTowns[i - LAND_V].name : '')), rent: Array.from(landOwned, (_, i) => (i >= LAND_V ? townRent(i - LAND_V) : 0)), n: LAND_K + 1, mapN: LAND_MAP_N, map: landMini, owned: Array.from(landOwned), his: Array.from(landHis), buyable: Array.from(landOwned, (_, i) => landBuyable(i)),
         prices: Array.from(landOwned, (_, i) => landPrice(i)), sizes: Array.from(landArea, a => Math.round(a / landAvg() * 100)),
         all: landOwned.every((v, i) => v || landHis[i] || !landArea[i]) });
     /** Grenzpfähle: gelber Stab mit orangem Kopf entlang der Grenze zwischen eigenem und fremdem Grund (und am Kartenrand). */
@@ -12614,6 +12627,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (!free) { money -= cost; if (onMoney) onMoney(money); }
         landOwned[i] = 1; landBought++;
         logAction({ a: 'ld', i });
+        if (i >= LAND_V) { townOwners(); if (!replaying) rivalGame.tal.owned(i - LAND_V); }
         landChanged(); showLand(-1);
         if (!free) { emitStats(); if (onToast) onToast(`Grundstück gekauft · −${cost.toLocaleString('de-DE')} €`); }
         return true;
@@ -12626,10 +12640,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         const simOut = {};
         for (const k of SIM_KEYS) if (Number.isFinite(sim[k])) simOut[k] = +sim[k].toFixed(3);
         return {
-            v: 1, st: START_EMPTY ? 1 : 0, land: 3, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
+            v: 1, st: START_EMPTY ? 1 : 0, land: 4, gen: world.gen || 1, level: level?.id || '', t: Date.now(),
             money: Math.round(money), played: Math.round(playSeconds),
             sim: simOut,
             rival: rivalGame.save(), nv: nearOld.slice(),
+            // Lage der Orte und Einfahrten: sie weichen beim ersten Mal dem aus, was schon gebaut ist, und bleiben dann, wo sie sind
+            ...(world.valley ? { vl: { towns: world.valley.towns.map(t => { const [x, z] = world.valley.toXZ(t.a, t.e); return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; }), ein: valEntries.filter(q => !q.main).map(q => ({ a: q.a, d: q.d })) } } : {}),
             eco: { skiPass: eco.skiPass, ad: { id: eco.ad.id, daysLeft: eco.ad.daysLeft } },
             lots: parkingLots.filter(l => l.price != null).map(l => ({ x: +l.gx.toFixed(1), y: +l.gy.toFixed(1), p: l.price })),
             // Kurzfassung für die Anzeige im Menü: was der Spieler selbst gebaut hat
@@ -12657,9 +12673,9 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         // Stände aus der Zeit vor dem Landring zählen ihre Kacheln ab der alten Spielfeldkante: um den Ring verschieben.
         // (Weltkoordinaten – Lifte, Abriss – sind gleich geblieben.)
         // land: 3 = heutiger Ring; 2 = der frühere, schmalere Ring (64 Kacheln); ohne Angabe = vor dem Landring.
-        const sh = data.land === 3 ? 0 : data.land === 2 ? IN0 - 64 : IN0;
+        const sh = data.land >= 3 ? 0 : data.land === 2 ? IN0 - 64 : IN0;
         const at = (x, z) => new THREE.Vector3(x, yAtSmooth((x + half) / tile, (z + half) / tile), z);
-        let applied = 0, skipped = 0;
+        let applied = 0, skipped = 0, back = 0, gone = 0;
         const shifted = (a) => {
             if (!sh) return a;
             if (a.a === 'b' || a.a === 'dp' || a.a === 'dq' || a.a === 't') return { ...a, x: +a.x + sh, y: +a.y + sh };
@@ -12693,7 +12709,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 } else if (a.a === 'ld') {
                     const li = +a.i;
                     let id = -1;
-                    if (data.land === 3) id = li;
+                    if (data.land >= 3) id = li;
                     else if (data.land === 2 && li >= 0 && li < 16) {
                         // Stand mit dem alten 4 × 4-Raster: das heutige Stück nehmen, in dem die Mitte des alten Felds liegt
                         const G0 = INS, B = [0, 64, 64 + G0 / 2, 64 + G0, G0 + 128], lx = li % 4, ly = Math.floor(li / 4);
@@ -12729,7 +12745,11 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             } catch (err) {
                 console.warn('[Spielstand] Aktion übersprungen:', a, err);
             }
-            if (ok) { applied++; saveLog.push(a); } else skipped++;
+            if (ok) { applied++; saveLog.push(a); } else {
+                skipped++;
+                // Umzug eines Stands aus der Zeit vor dem Tal: was dort jetzt nicht mehr stehen kann, wird voll erstattet
+                if (!(data.land >= 4)) { if (a.a === 'b') { back += BUILD_DEFS[a.t]?.cost || 0; gone++; } else if (a.a === 'l' && LIFT_PARAMS[a.k]) { liftKind = a.k; back += liftCost(at(+a.ax, +a.az), at(+a.bx, +a.bz)) || 0; gone++; } }
+            }
         }
         // Bauzeiten überspringen: alles steht sofort fertig da
         for (const c of constructions) c.t = c.dur;
@@ -12737,7 +12757,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         if (garagePos) garageReady = true;
         recomputeCarPath();
         // Zahlen übernehmen
-        money = Number.isFinite(data.money) ? data.money : ((level && level.startingMoney) || 2000000);
+        money = (Number.isFinite(data.money) ? data.money : ((level && level.startingMoney) || 2000000)) + back;
         playSeconds = Number.isFinite(data.played) ? data.played : 0;
         for (const k of SIM_KEYS) if (data.sim && Number.isFinite(data.sim[k])) sim[k] = data.sim[k];
         rivalGame.load(data.rival);
@@ -12746,6 +12766,8 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
             const ad = data.eco.ad;
             eco.ad = (ad && AD_PACKAGES.some(pk => pk.id === ad.id) && ad.daysLeft > 0) ? { id: ad.id, daysLeft: +ad.daysLeft } : { id: null, daysLeft: 0 };
         }
+        // Stand aus der Zeit vor dem Tal: wem ein Talstück vorher überwiegend gehörte, dem gehört es weiter
+        if (!(data.land >= 4)) for (let k = LAND_V; k <= LAND_K; k++) { const w = landWas[k]; if (!w) continue; let a = 0, b = 0; for (let i = 1; i < LAND_V; i++) { a += w[i]; if (landOwned[i]) b += w[i]; } if (a && b / a > 0.5 && !landOwned[k]) { landOwned[k] = 1; logAction({ a: 'ld', i: k, g: 1 }); } }
         for (const q of (Array.isArray(data.lots) ? data.lots : [])) {
             const lot = parkingLots.find(l => Math.abs(l.gx - (q.x + sh)) < 1 && Math.abs(l.gy - (q.y + sh)) < 1);
             if (lot && Number.isFinite(q.p)) lot.price = q.p;
@@ -12756,6 +12778,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         deselect();
         if (onMoney) onMoney(money);
         emitStats();
+        if (gone && onToast) onToast(`Im Tal liegt jetzt eine Straße: ${gone === 1 ? 'ein Bau musste' : gone + ' Bauten mussten'} weichen, der volle Preis ist zurück auf dem Konto.`);
         return { ok: true, applied, skipped };
     };
 
@@ -12765,7 +12788,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         loadSave(data){ return loadSave(data); },
         prepareValley,
         /** Talkarte: Straßen, Karte, seine Standorte (fest) – Orte und Zahlen kommen über `rival`. */
-        getValley: () => (rivNet ? { half, home: INS / 2 * tile, roads: rivNet.userData.lines(), gate: rivNet.userData.gate, hubs: rivHubs.map(h => [Math.round(h.at.x), Math.round(h.at.z)]) } : null),
+        getValley: () => (rivNet ? { half, home: INS / 2 * tile, west: world.valley.west, far: world.valley.FAR, roads: rivNet.userData.lines(), gates: valEntries.map(q => [q.p, q.g ? [Math.round(q.g[0] * tile - half), Math.round(q.g[1] * tile - half)] : null]), hubs: rivHubs.map(h => [Math.round(h.at.x), Math.round(h.at.z)]) } : null),
         setOnSaveChange(cb){ onSaveChange = cb; },
         // ----- Selbst fahren -----
         pickSki(on){ pickSki(on); },
@@ -12836,6 +12859,7 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
         townAct(i, k) {
             const t = rivalGame.tal.towns[i]; if (!t) return false;
             if (k === 'look') return this.focusAt(t.x, t.z);
+            if (k === 'grund') return buyLand(LAND_V + i);
             const q = rivalGame.townAct(i, k); if (q.why && onToast) onToast(q.why);
             if (q.fest) nightShow.fireworks(t.x, t.z, 9, 0.9);
             if (q.ok && rivTowns) rivTowns.userData.sync(rivalGame.tal.view());
@@ -12881,11 +12905,12 @@ export function createScene3D(canvas, world, gridSize, theme = {}, level = {}, o
                 pistes: guestRoutes.filter(r => r.kind === 'piste' && !r.rodel && r.path && r.path.length > 1).map(r => ({ pts: thin(r.path, 2), diff: r.diff || pisteDifficulty(r.path) })),
                 loipen: loipen.list().map(r => thin(r.mid, 3)),
                 rodel: guestRoutes.filter(r => r.rodel && r.path).map(r => thin(r.path, 2)),
-                roads: roadLines.filter(l => l.samples && l.samples.length > 1).map(l => thin(l.samples, 3)),
+                roads: [...roadLines.filter(l => l.samples && l.samples.length > 1).map(l => thin(l.samples, 3)), ...(rivNet ? rivNet.userData.lines().map(l => l.map(p => [(p[0] + half) / tile / G, (p[1] + half) / tile / G])) : [])],
                 villages: villages.map(v => ({ p: n(v), name: v.name, main: !!v.main })),
-                towns: rivalGame.state.met ? rivalGame.tal.towns.filter(t => Math.abs(t.x) < half && Math.abs(t.z) < half).map(t => ({ p: [(t.x + half) / tile / G, (t.z + half) / tile / G], name: t.name, side: t.side })) : [],
+                towns: valTowns.map((t, i) => ({ p: [(t.x + half) / tile / G, (t.z + half) / tile / G], name: t.name, side: rivalGame.state.met ? rivalGame.tal.towns[i]?.side || 0 : 0 })),
                 rival: rivHubs.map(h => { const w = (p) => [(p.x + half) / tile / G, (p.z + half) / tile / G], P = h.site.userData.plan, k = h.site.userData.info(); return { at: w(h.at), lifts: P.lifts.slice(0, k.lifts).map(l => ({ a: w(l.a), b: w(l.b) })), pistes: h.site.userData.open().map(p => p.filter((_, i) => i % 2 === 0).map(w)) }; }),
                 valley: rivTowns ? rivTowns.userData.towns.length : 0,
+                entries: valEntries.filter(q => q.g).map(q => n({ gx: q.g[0], gy: q.g[1] })),
                 peaks: mapPeaks.map(p => ({ p: n(p), name: p.name, alt: p.alt })),
                 houses: placedBuildings.filter(b => b.type !== 'lift' && b.type !== 'village' && b.rec).map(b => n(worldToTile(b.rec.x, b.rec.z)))
             };

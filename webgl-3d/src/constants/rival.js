@@ -3,13 +3,11 @@
 
 export const RIVAL = { name: 'Falk Protzmann', short: 'Protzmann', firm: 'Gipfelgold AG', role: 'Gipfelgold AG' };
 
+// Im ersten Level gibt es ihn noch nicht (dort lernt man das Spiel kennen): kein Eintrag = kein Rivale.
 // resort = sein Haus gegenüber, hello = erster Funkspruch, win = wenn das Gebiet geschafft ist (er zieht ab)
 export const RIVAL_STORY = {
-    mittelgebirge: { resort: 'Goldtanne',
-        hello: 'Ach, wie süß, ein Hang vom Großonkel! Protzmann mein Name, Gipfelgold AG. Siehst du den Turm gegenüber? Meiner. In vier Wochen fahren deine Gäste bei mir.',
-        win: 'Zufall! Reiner Zufall! Den Schwarzwald schenke ich dir, der war mir eh zu grün. Wir sehen uns im Alpenvorland. Und da mache ich ernst.' },
     vorland: { resort: 'Goldrücken',
-        hello: 'Na, Kleiner? Du dachtest, du bist mich los? Ich habe den Hügel gegenüber gekauft. Bar. Der Verband kommt übrigens gern zu mir zum Essen.',
+        hello: 'Ach, wie süß, ein Familienbetrieb! Falk Protzmann mein Name, Gipfelgold AG. Der Berg auf der anderen Talseite? Meiner. Bar bezahlt. In vier Wochen fahren deine Gäste bei mir.',
         win: 'Deine Vereinsmeisterschaft war … ganz nett. Ich gehe ins Wallis. Da gibt es richtige Berge, und richtige Berge gehören mir.' },
     schweiz: { resort: 'Goldhorn',
         hello: 'Grüezi! Bei mir gibt es Fondue aus vergoldeten Töpfen. Und bei dir? Eine Bank und ein Mülleimer? Köstlich.',
@@ -51,15 +49,15 @@ export const RIVAL_SITE = [
     { hub: 0, id: 'licht', what: 'Flutlicht und goldene Raupe', say: 'Ab heute wird bei mir auch nachts gefahren. Schlaf gut.' },
     { hub: 0, id: 'lift', what: 'Sesselbahn „Gipfel der Bescheidenheit“', say: 'Dritte Bahn! Ich habe sie „Gipfel der Bescheidenheit“ genannt. Weil ich so bescheiden bin.' },
     { hub: 0, id: 'piste', what: 'Piste „Tausend Taler“' },
-    { hub: 1, id: 'lift', what: 'Sesselbahn „Nachbarschaftshilfe“', say: 'Huhu! Ich bin jetzt dein Nachbar. Meine neue Sesselbahn steht fast an deinem Zaun. Winkst du mal?' },
+    { hub: 1, id: 'lift', what: 'Sesselbahn „Nachbarschaftshilfe“', say: 'Huhu! Ich habe am Berg gegenüber gleich noch eine Seite aufgemacht. Meine neue Sesselbahn schaut dir jetzt direkt ins Fenster. Winkst du mal?' },
     { hub: 1, id: 'piste', what: 'Piste „Goldrausch“' },
-    { hub: 1, id: 'haus', what: 'Chaletdorf „Zaungast“', say: 'Mein Chaletdorf direkt an deiner Grenze ist fertig. Der Rasenmäher läuft auch im Winter.' },
+    { hub: 1, id: 'haus', what: 'Chaletdorf „Zaungast“', say: 'Mein Chaletdorf auf der anderen Talseite ist fertig. Der Rasenmäher läuft auch im Winter. Hörst du ihn?' },
     { hub: 1, id: 'lift', what: 'Kabinenbahn „Überholspur“' },
     { hub: 1, id: 'piste', what: 'Piste „Freie Fahrt“' },
     { hub: 1, id: 'piste', what: 'Piste „Drängler“' },
     { hub: 1, id: 'hotel', what: 'Hotel „Zur guten Aussicht“', say: 'Hotel „Zur guten Aussicht“, eröffnet! Die gute Aussicht ist dein leerer Parkplatz.' },
     { hub: 1, id: 'lift', what: 'Sesselbahn „Rückenwind“' },
-    { hub: 2, id: 'lift', what: 'Sesselbahn „Umarmung“', say: 'Noch ein Standort, noch näher! Von oben sieht es aus, als würde ich dich umarmen. Schön, oder?' },
+    { hub: 2, id: 'lift', what: 'Sesselbahn „Umarmung“', say: 'Dritter Standort! Jetzt gehört mir der ganze Berg gegenüber. Von oben sieht es aus, als würde ich das Tal umarmen. Schön, oder?' },
     { hub: 2, id: 'piste', what: 'Piste „Klammergriff“' },
     { hub: 2, id: 'haus', what: 'Chalets „Gleich nebenan“' },
     { hub: 2, id: 'lift', what: 'Kabinenbahn „Größenwahn“', say: 'Die Kabinenbahn „Größenwahn“ fährt! Den Namen hat meine Mutter ausgesucht.' },
@@ -76,7 +74,7 @@ export const TOWN_KINDS = {
     hof: { label: 'Bauerndorf', want: 'price', wish: 'Faire Preise' },
     uni: { label: 'Studentenstadt', want: 'action', wish: 'Sprünge, Rodeln, Action' }
 };
-// Umkämpfte Orte im Umland zwischen den Gebieten, je Level-Id (erfundene Namen)
+// Orte im Tal zwischen den Gebieten, je Level-Id (erfundene Namen)
 export const TOWNS = {
     mittelgebirge: ['Moosbronn', 'Kaltenzell', 'Birkach', 'Schönmatt', 'Eulengrund'],
     vorland: ['Hinterried', 'Kirchmoos', 'Sonnthal', 'Unterstein', 'Haslach am Hang'],

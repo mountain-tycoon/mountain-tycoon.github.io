@@ -1,15 +1,13 @@
-// Das Straßennetz im Tal: verbindet die Orte jenseits deines Gebiets untereinander, mit deiner Einfahrt (Tunnel am
-// Kartenrand) und mit dem Skigebiet des Rivalen. `planNet` sucht Orte und Trassen, `createNet` baut Fahrbahn, Dämme und
-// Verkehr. Die Autos sind keine Deko: jeder Wagen gehört zu einem Ort und fährt dorthin, wohin es die Leute von dort nach
-// Angebot und Nachfrage zieht (`go` aus engine/valley.js). Alles im Umland, dein Bauland bleibt frei.
+// Das Straßennetz im Tal, geplant in engine/valleyRoads.js: `createNet` baut Talstraße, Stichstraßen, Brücken, Dämme und
+// Verkehr. Die Autos sind keine Deko: jeder Wagen gehört zu einem Ort (oder kommt durch einen der beiden Tunnel von auswärts) und
+// fährt dorthin, wohin es die Leute nach Angebot und Nachfrage zieht (`go` aus engine/valley.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeCar, makeBus } from './Cars3D.js';
 
-const C = 6, HW = 1.9, LANE = 0.85;                               // Zellengröße der Trassensuche, halbe Fahrbahnbreite, Abstand zur Mitte
-const NB = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1], [2, 1], [1, 2], [-1, 2], [-2, 1], [-2, -1], [-1, -2], [1, -2], [2, -1]].map(([a, b]) => [a, b, Math.hypot(a, b)]);
+const HW = 1.9, LANE = 0.85;                                      // halbe Fahrbahnbreite, Abstand zur Mitte
 
-/** Halde für die Wegsuche (Zelle, Kosten). */
+/** Halde für die Wegsuche (Knoten, Kosten). */
 const heap = () => {
     const v = [], k = [];
     return {
@@ -18,79 +16,6 @@ const heap = () => {
         pop() { const a = v[0], c = k[0], b = v.pop(), d = k.pop(), n = v.length; if (n) { let i = 0; for (;;) { let q = i * 2 + 1; if (q >= n) break; if (q + 1 < n && k[q + 1] < k[q]) q++; if (k[q] >= d) break; v[i] = v[q]; k[i] = k[q]; i = q; } v[i] = b; k[i] = d; } return [a, c]; }
     };
 };
-
-/**
- * @param o.R        halbe Kantenlänge des Suchgebiets · o.r0 / o.r1  Abstand der Orte von der Mitte (Quadrat)
- * @param o.pass(x,z)  darf dort eine Straße liegen? · o.wet(x,z)  Wasser · o.heightAt
- * @param o.me, o.his  Einfahrten { x, z } · o.n  Zahl der Orte · o.away  Kreise ohne Orte · o.flatten(x,z,r)  Ortsplatz einebnen
- * @returns {{ towns: {x,z}[], chains: {x,z}[][], ends } | null}
- */
-export function planNet({ R, r0, r1, heightAt, wet, pass, me, his, n, away = [], flatten, towns: given }) {
-    const N = Math.floor(R * 2 / C) + 1, id = (x, z) => Math.round((z + R) / C) * N + Math.round((x + R) / C), X = (i) => (i % N) * C - R, Z = (i) => Math.floor(i / N) * C - R;
-    const H = new Float32Array(N * N), W = new Uint8Array(N * N), OK = new Uint8Array(N * N);
-    const fill = (i) => { const x = X(i), z = Z(i); OK[i] = pass(x, z) ? 1 : 0; if (OK[i]) { const h = heightAt(x, z); if (h == null) OK[i] = 0; else { H[i] = h; W[i] = wet(x, z) ? 1 : 0; } } };
-    for (let i = 0; i < N * N; i++) fill(i);
-    const near = (x, z, r = 40) => { let b = -1, bd = r * r; for (let i = 0; i < N * N; i++) if (OK[i] && !W[i]) { const d = (X(i) - x) ** 2 + (Z(i) - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
-    const road = new Map();                                          // Zelle → Nachbarzellen im Netz
-    const link = (a, b) => { for (const [p, q] of [[a, b], [b, a]]) { if (!road.has(p)) road.set(p, new Set()); road.get(p).add(q); } };
-    /** Billigste Wege ab `from`; `known` = Rabatt auf vorhandene Straßen, `beside` = Aufschlag für Parallelstraßen. */
-    const search = (from, to = -1, known = 1, beside = null) => {
-        const D = new Float64Array(N * N).fill(Infinity), P = new Int32Array(N * N).fill(-1), Q = heap(); for (const f of from) { D[f] = 0; Q.push(f, 0); }
-        while (Q.n) {
-            const [a, c] = Q.pop(); if (c > D[a]) continue; if (a === to) break;
-            const ax = a % N, az = Math.floor(a / N);
-            for (const [dx, dz, l] of NB) {
-                const bx = ax + dx, bz = az + dz; if (bx < 0 || bz < 0 || bx >= N || bz >= N) continue; const b = bz * N + bx; if (!OK[b]) continue;
-                const on = known < 1 && road.get(a)?.has(b), g = W[a] || W[b] ? 0 : Math.abs(H[b] - H[a]) / (l * C);
-                const w = c + l * C * (on ? known : 1) * (1 + Math.min(45, (g / 0.115) ** 2 * 1.6) + (W[b] ? 7 : 0)) * (!on && beside && beside[b] ? 2.6 : 1);
-                if (w < D[b]) { D[b] = w; P[b] = a; Q.push(b, w); }
-            }
-        }
-        return { D, P };
-    };
-    const lay = ({ P }, to) => { for (let b = to, k = 0; P[b] >= 0 && k < 9999; k++) { link(b, P[b]); b = P[b]; } };
-    const A = near(me.x, me.z), B = near(his.x, his.z); if (A < 0 || B < 0) return null;
-    const S0 = search([A]), S1 = search([B]); if (!Number.isFinite(S0.D[B])) return null;
-    // ----- Orte: flach, trocken, am Weg zwischen beiden Gebieten, gut verteilt -----
-    let towns = given ? given.map(t => ({ x: t.x, z: t.z })) : null;
-    if (!towns) {
-        const cand = [];
-        for (let i = 0; i < N * N; i++) {
-            if (!OK[i] || W[i] || !Number.isFinite(S0.D[i])) continue; const x = X(i), z = Z(i), e = Math.max(Math.abs(x), Math.abs(z)); if (e < r0 || e > r1) continue;
-            let m = 0; for (let k = 0; k < 14 && m < 99; k++) { const r = k < 7 ? 10 : 20, a = k * 0.898, j = id(x + Math.cos(a) * r, z + Math.sin(a) * r); m = Math.max(Math.abs(x), Math.abs(z)) + r > R || !OK[j] || W[j] ? 99 : Math.max(m, Math.abs(H[j] - H[i]) * (r === 10 ? 1.3 : 1)); }
-            if (m > 15 || away.some(o => Math.hypot(o.x - x, o.z - z) < o.r)) continue;
-            cand.push({ x, z, s: m * 9 + (S0.D[i] + S1.D[i] - S0.D[B]) * 0.09, me: S0.D[i] < S1.D[i] });
-        }
-        cand.sort((p, q) => p.s - q.s); towns = [];
-        // Auf jede Seite höchstens drei, solange es geht: sonst drängt sich alles bei einem von beiden
-        for (const [gap, side] of [[170, 3], [130, 3], [95, 3], [130, n], [95, n], [70, n]]) for (const q of cand) { if (towns.length >= n) break; if (towns.filter(t => t.me === q.me).length >= side) continue; if (towns.some(t => Math.hypot(t.x - q.x, t.z - q.z) < gap)) continue; towns.push({ x: q.x, z: q.z, me: q.me }); }
-        towns.sort((p, q) => S0.D[id(p.x, p.z)] - S0.D[id(q.x, q.z)]);
-    }
-    if (!towns.length) return null;
-    for (const t of towns) flatten(t.x, t.z, t.r || 24);
-    for (let i = 0; i < N * N; i++) if (OK[i] && towns.some(t => Math.abs(t.x - X(i)) < 52 && Math.abs(t.z - Z(i)) < 52)) fill(i);
-    if (given) for (const t of towns) { const i = id(t.x, t.z), h = heightAt(X(i), Z(i)); if (h != null) { OK[i] = 1; H[i] = h; W[i] = 0; } }      // gespeicherte Orte bleiben, auch wenn das Gelände auf diesem Gerät etwas anders gerechnet ist
-    // ----- Netz: Talstraße, dann jeder Ort daran, zuletzt Querverbindungen, wo der Umweg groß ist -----
-    lay(search([A], B), B);
-    const T = towns.map(t => id(t.x, t.z));
-    for (const t of T) if (!road.has(t)) { lay(search([...road.keys()], t), t); }
-    const walk = (a) => { const D = new Map([[a, 0]]), Q = heap(); Q.push(a, 0); while (Q.n) { const [p, c] = Q.pop(); if (c > D.get(p)) continue; for (const q of road.get(p)) { const w = c + Math.hypot(X(p) - X(q), Z(p) - Z(q)); if (!(w >= D.get(q))) { D.set(q, w); Q.push(q, w); } } } return D; };
-    for (let k = 0; k < 2; k++) {
-        let best = null; const nodes = [...T, B];
-        for (let i = 0; i < nodes.length; i++) { if (!road.has(nodes[i])) continue; const D = walk(nodes[i]); for (let j = i + 1; j < nodes.length; j++) { const air = Math.hypot(X(nodes[i]) - X(nodes[j]), Z(nodes[i]) - Z(nodes[j])), q = (D.get(nodes[j]) || 0) / air; if (air < 420 && q > 1.7 && (!best || q > best.q)) best = { q, a: nodes[i], b: nodes[j] }; } }
-        if (!best) break;
-        const by = new Uint8Array(N * N); for (const c of road.keys()) for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) by[c + a * N + b] = 1;
-        const q = search([best.a], best.b, 0.8, by); if (q.P[best.b] < 0) break; lay(q, best.b);
-    }
-    // ----- in Stücke zwischen den Kreuzungen zerlegen -----
-    const keep = new Set([A, B, ...T]), node = (c) => keep.has(c) || road.get(c).size !== 2, chains = [], used = new Set(), ek = (a, b) => (a < b ? a + '_' + b : b + '_' + a);
-    for (const c of road.keys()) if (node(c)) for (const d of road.get(c)) {
-        if (used.has(ek(c, d))) continue; const l = [c]; let p = c, q = d;
-        for (;;) { used.add(ek(p, q)); l.push(q); if (node(q)) break; const nx = [...road.get(q)].find(e => e !== p); if (nx == null) break; p = q; q = nx; }
-        chains.push({ a: l[0], b: l[l.length - 1], pts: l.map(i => ({ x: X(i), z: Z(i) })) });
-    }
-    return { towns: towns.map(t => ({ ...t, node: id(t.x, t.z) })), chains, me: A, his: B, deg: (i) => (road.get(i) ? road.get(i).size : 0), at: (i) => ({ x: X(i), z: Z(i) }), len: S0.D[B] };
-}
 
 /** Enden fest, dazwischen rund; danach gleichmäßig alle zwei Einheiten ein Punkt. */
 const curve = (pts) => {
@@ -102,10 +27,10 @@ const curve = (pts) => {
 };
 
 /**
- * @param o.net  Ergebnis von planNet · o.mats { road, line, bank } der Szene · o.wet, o.heightAt
- * @param o.big  Größe je Ort · o.lots  Parkplatz beim Rivalen: { x, z, yaw, y } | null
+ * @param o.net  Ergebnis von planValleyNet · o.mats { road, line, bank } der Szene · o.wet, o.heightAt
+ * @param o.big  Größe je Ort · o.lots  Parkplätze beim Rivalen, einer je `net.his`: { x, z, yaw, y }
  */
-export function createNet({ net, heightAt, wet, mats, big, lot }) {
+export function createNet({ net, heightAt, wet, mats, big, lots: parks }) {
     const group = new THREE.Group(), ground = (x, z) => heightAt(x, z) ?? 0;
     const cross = (p, tx, tz) => { if (wet(p.x, p.z)) return null; let y = -1e9; for (const o of [-HW - 0.3, -HW * 0.5, 0, HW * 0.5, HW + 0.3]) y = Math.max(y, ground(p.x - tz * o, p.z + tx * o)); return y + 0.2; };
     const nodeY = new Map(), ny = (i) => { if (!nodeY.has(i)) { const c = net.at(i); let y = ground(c.x, c.z); for (let k = 0; k < 8; k++) y = Math.max(y, ground(c.x + Math.cos(k * 0.785) * 2.6, c.z + Math.sin(k * 0.785) * 2.6)); nodeY.set(i, y + 0.2); } return nodeY.get(i); };
@@ -115,6 +40,8 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
         P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; p.tx = (b.x - a.x) / l; p.tz = (b.z - a.z) / l; p.g = cross(p, p.tx, p.tz); });
         const ya = ny(c.a), yb = ny(c.b); let last = ya, from = 0;
         for (let i = 0; i < n; i++) { const g = i === n - 1 ? yb : i ? P[i].g : ya; if (g == null) continue; for (let k = from + 1; k < i; k++) if (P[k].g == null) y[k] = last + (g - last) * (k - from) / (i - from); y[i] = g; last = g; from = i; }
+        // über Wasser: Brücke, in der Mitte leicht gewölbt; die Auflager reichen je zwei Punkte aufs Ufer
+        const dry = P.map(p => p.g != null); for (let i = 1; i < n - 1; i++) if (!dry[i] && dry[i - 1]) { let j = i; while (j < n - 1 && !dry[j]) j++; const s = Math.max(0, i - 2), e = Math.min(n - 1, j + 1), up = Math.min(2.6, 0.5 + (e - s) * 0.09); for (let k = s + 1; k < e; k++) { y[k] += Math.sin((k - s) / (e - s) * Math.PI) * up; if (!dry[k]) P[k].wet = 1; } i = j; }
         c.y = y; c.lo = P.map((p, i) => (p.g == null ? y[i] : p.g));
         return { a: c.a, b: c.b, P, L, n, y, lo: c.lo };
     });
@@ -122,10 +49,12 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
     const ease = () => { for (let k = 0; k < 14; k++) { let mv = 0; for (const { y, n, a, b, L } of chains) { const m = 0.17 * L / (n - 1); y[0] = nodeY.get(a); y[n - 1] = nodeY.get(b); for (let i = 1; i < n; i++) y[i] = Math.max(y[i], y[i - 1] - m); for (let i = n - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1] - m); for (const [q, v] of [[a, y[0]], [b, y[n - 1]]]) if (v > nodeY.get(q) + 0.01) { nodeY.set(q, v); mv = 1; } } if (!mv) break; } };
     ease(); for (const { y, lo, n } of chains) for (let k = 0; k < 26; k++) { const o = y.slice(); for (let i = 1; i < n - 1; i++) y[i] = Math.max(lo[i], (o[i - 1] + 2 * o[i] + o[i + 1]) / 4); } ease();
     for (const c of chains) c.P.forEach((p, i) => { p.y = c.y[i]; });
+    // Hohe Dämme werden zum Viadukt: ab 3,4 Einheiten über dem Boden stehen Pfeiler statt einer Böschung
+    for (const { P, y, lo, n } of chains) for (let i = 2; i < n - 2; i++) if (!P[i].wet && y[i] - lo[i] > 3.4) P[i].wet = 1;
     // ----- Fahrbahn, Mittellinie, geräumter Rand mit Böschung -----
     const rp = [], ri = [], lp = [], li = [], bp = [], bi = [], ends = chains.flatMap(c => [[c.a, c, 0], [c.b, c, 1]]);
     const town = new Set(net.towns.map(t => t.node)), PLAZA = 7;
-    const open = (x, z, c, i) => { if (lot && Math.hypot(lot.x - x, lot.z - z) < 9.5) return true; for (const nd of [c.a, c.b]) if (town.has(nd) && Math.hypot(net.at(nd).x - x, net.at(nd).z - z) < PLAZA + 0.2) return true; const s = i * c.L / (c.n - 1); for (const [nd, end] of [[c.a, s], [c.b, c.L - s]]) { if (end > 60) continue; for (const [m, q, e] of ends) { if (m !== nd || q === c) continue; for (let k = 0; k < Math.min(q.n, 32); k++) { const p = q.P[e ? q.n - 1 - k : k]; if (Math.hypot(p.x - x, p.z - z) < HW + 0.5) return true; } } if (net.deg(nd) > 2 && Math.hypot(net.at(nd).x - x, net.at(nd).z - z) < 3.1) return true; } return false; };
+    const open = (x, z, c, i) => { if (parks.some(l => Math.hypot(l.x - x, l.z - z) < 9.5)) return true; for (const nd of [c.a, c.b]) if (town.has(nd) && Math.hypot(net.at(nd).x - x, net.at(nd).z - z) < PLAZA + 0.2) return true; const s = i * c.L / (c.n - 1); for (const [nd, end] of [[c.a, s], [c.b, c.L - s]]) { if (end > 60) continue; for (const [m, q, e] of ends) { if (m !== nd || q === c) continue; for (let k = 0; k < Math.min(q.n, 32); k++) { const p = q.P[e ? q.n - 1 - k : k]; if (Math.hypot(p.x - x, p.z - z) < HW + 0.5) return true; } } if (net.deg(nd) > 2 && Math.hypot(net.at(nd).x - x, net.at(nd).z - z) < 3.1) return true; } return false; };
     for (const c of chains) {
         const r0 = rp.length / 3, l0 = lp.length / 3, b0 = bp.length / 3;
         c.P.forEach((p, i) => {
@@ -133,7 +62,7 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
             const cut = [];
             for (const s of [1, -1]) {
                 const at = (o) => [p.x + nx * o * s, p.z + nz * o * s], [gx, gz] = at(HW + 1.1), h = Math.max(0, p.y - ground(gx, gz)), w = HW + 1.1 + Math.min(9, h * 1.1), [fx, fz] = at(w), [ax, az] = at(HW - 0.05), [mx, mz] = at(HW + 0.4);
-                bp.push(ax, p.y - 0.06, az, mx, p.y + 0.24, mz, gx, p.y + 0.02, gz, fx, Math.min(p.y - 0.1, ground(fx, fz) - 0.35), fz); cut.push(open(mx, mz, c, i));
+                bp.push(ax, p.y - 0.06, az, mx, p.y + 0.24, mz, gx, p.y + 0.02, gz, fx, Math.min(p.y - 0.1, ground(fx, fz) - 0.35), fz); cut.push(!!p.wet || open(mx, mz, c, i));
             }
             p.cut = cut; p.plaza = [c.a, c.b].some(nd => town.has(nd) && Math.hypot(net.at(nd).x - p.x, net.at(nd).z - p.z) < PLAZA);
             if (!i) return;
@@ -145,15 +74,26 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
     // Kreuzungen: Asphaltplatte; in der Ortsmitte größer (Dorfplatz)
     const disc = (x, y, z, r) => { const o = rp.length / 3; rp.push(x, y, z); for (let k = 0; k <= 24; k++) rp.push(x + Math.cos(k / 24 * 6.2832) * r, y, z + Math.sin(k / 24 * 6.2832) * r); for (let k = 0; k < 24; k++) ri.push(o, o + k + 2, o + k + 1); };
     for (const [i, y] of nodeY) { const p = net.at(i), t = town.has(i); if (t) disc(p.x, y + 0.01, p.z, PLAZA); else if (net.deg(i) > 2) disc(p.x, y + 0.01, p.z, 2.7); }
-    if (lot) { const s = Math.sin(lot.yaw), k = Math.cos(lot.yaw), o = rp.length / 3; for (const [a, b] of [[-8, -4], [8, -4], [8, 4], [-8, 4]]) rp.push(lot.x + k * a + s * b, lot.y, lot.z - s * a + k * b); ri.push(o, o + 2, o + 1, o, o + 3, o + 2); }
+    for (const lot of parks) { const s = Math.sin(lot.yaw), k = Math.cos(lot.yaw), o = rp.length / 3; for (const [a, b] of [[-8, -4], [8, -4], [8, 4], [-8, 4]]) rp.push(lot.x + k * a + s * b, lot.y, lot.z - s * a + k * b); ri.push(o, o + 2, o + 1, o, o + 3, o + 2); }
     mesh(rp, ri, mats.road); mesh(lp, li, mats.line); mesh(bp, bi, mats.bank);
+    // Brücken: Betonträger mit Brüstung je Seite, Pfeiler im Wasser
+    {
+        const g = [], conc = new THREE.MeshStandardMaterial({ color: 0xb9bfc7, roughness: 0.85 }), bar = (a, b, o, h0, h1) => { const L = Math.hypot(b.x - a.x, b.z - a.z), q = new THREE.BoxGeometry(0.28, h1 - h0, L + 0.12); q.rotateX(-Math.atan2(b.y - a.y, L)); q.rotateY(Math.atan2(b.x - a.x, b.z - a.z)); const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L; return q.translate((a.x + b.x) / 2 + nx * o, (a.y + b.y) / 2 + (h0 + h1) / 2, (a.z + b.z) / 2 + nz * o); };
+        for (const { P } of chains) for (let i = 1; i < P.length; i++) if (P[i].wet || P[i - 1].wet) {
+            for (const o of [-HW - 0.1, HW + 0.1]) g.push(bar(P[i - 1], P[i], o, -0.75, 0.55));
+            if (i % 4 === 0 && P[i].wet) for (const o of [-1.1, 1.1]) { const px = P[i].x - P[i].tz * o, pz = P[i].z + P[i].tx * o, H = Math.max(7, P[i].y - ground(px, pz) + 1); g.push(new THREE.CylinderGeometry(0.34, 0.42, H, 9).translate(px, P[i].y - 0.6 - H / 2, pz)); }
+        }
+        if (g.length) { const m = new THREE.Mesh(mergeGeometries(g), conc); m.castShadow = m.receiveShadow = true; group.add(m); }
+    }
 
     // ===== VERKEHR =====
     const kinds = ['wagon', 'suv', 'bulli', 'mini', 'ev', 'pickup', 'woody'], FIX = { glass: 0x1c2c3a, lamp: 0xfff6d8, tail: 0xb01818 };
     const flat = (g) => { const l = []; g.children.forEach((m) => { if (!m.isMesh) return; const q = m.geometry.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'color'].includes(k)) q.deleteAttribute(k); if (!q.attributes.color) { const n = q.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(m.material.emissive?.r > 0.5 && m.material.emissive.g < 0.2 ? FIX.tail : m.material.emissive?.r > 0.5 ? FIX.lamp : FIX.glass); for (let i = 0; i < n; i++) c.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); } l.push(q.index ? q.toNonIndexed() : q); }); return mergeGeometries(l); };
     const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15 }), cars = [], per = net.towns.map((_, i) => 5 + (big[i] || 1) * 3);
+    for (const g of net.gates) for (let k = 0; k < 7; k++) cars.push({ t: -1, hn: g, kind: (k * 2 + g) % kinds.length, k, bus: 0 });      // von auswärts, durch die Tunnel
     net.towns.forEach((t, i) => { for (let k = 0; k < per[i]; k++) cars.push({ t: i, kind: (i * 3 + k) % kinds.length, k, bus: 0 }); cars.push({ t: i, kind: kinds.length, k: per[i], bus: 1 }, { t: i, kind: kinds.length + 1, k: per[i] + 1, bus: -1 }); });
     const ims = [...kinds.map((q, i) => flat(makeCar(i * 7 + 3, q))), flat(makeBus(0)), flat(makeBus(0))].map((g, v) => { const l = cars.filter(c => c.kind === v), im = new THREE.InstancedMesh(g, carMat, Math.max(1, l.length)); im.count = l.length; im.frustumCulled = false; l.forEach((c, i) => { c.im = im; c.i = i; im.setColorAt(i, new THREE.Color(v < kinds.length ? 0xffffff : v === kinds.length ? 0x9fd2ff : 0xffc83c)); }); im.userData.noLod = true; group.add(im); return im; });
+    for (const c of cars) c.hn ??= net.towns[c.t].node;
     // Scheinwerfer und Rücklichter: ein Punktnetz
     const lpos = new Float32Array(cars.length * 6).fill(-9999), lcol = new Float32Array(cars.length * 6); cars.forEach((_, i) => { lcol.set([1, 0.93, 0.72, 0.9, 0.1, 0.06], i * 6); });
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lpos, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lcol, 3));
@@ -171,14 +111,16 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
     const ring = (t, k) => { const p = net.at(net.towns[t].node), a = k * 0.45 + t, r = 5.7; return { x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r, y: ny(net.towns[t].node) + 0.02, yaw: Math.PI / 2 - a }; };      // Stellplätze rings um den Platz, innen läuft der Kreisverkehr um den Brunnen
     cars.forEach((c) => { c.st = 'home'; c.wait = R() * 40; c.v = 0; c.at = 'home'; c.slot = null; });
     const buck = chains.map(() => [[], []]), m4 = new THREE.Matrix4(), e4 = new THREE.Euler(0, 0, 0, 'YXZ'), q4 = new THREE.Quaternion(), v4 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), nil = new THREE.Vector3(0, 0, 0);
-    const lots = lot ? Array.from({ length: 14 }, (_, i) => { const a = (i % 7 - 3) * 2.1, b = i < 7 ? -2.2 : 2.2, s = Math.sin(lot.yaw), k = Math.cos(lot.yaw); return { x: lot.x + k * a + s * b, z: lot.z - s * a + k * b, y: lot.y + 0.02, yaw: lot.yaw + (i < 7 ? 0 : Math.PI), by: null }; }) : [];
+    const lots = parks.map(lot => Array.from({ length: 14 }, (_, i) => { const a = (i % 7 - 3) * 2.1, b = i < 7 ? -2.2 : 2.2, s = Math.sin(lot.yaw), k = Math.cos(lot.yaw); return { x: lot.x + k * a + s * b, z: lot.z - s * a + k * b, y: lot.y + 0.02, yaw: lot.yaw + (i < 7 ? 0 : Math.PI), by: null }; }));
     const free = (c) => { if (c.slot) { c.slot.by = null; c.slot = null; } };
     let last = null, dark = 0, S = { go: [], bus: [], his: false, me: false, lead: [] };
     const sent = { me: 0, his: 0 };
+    /** Meist die nächste Einfahrt, manchmal eine andere. */
+    const near = (T, l) => { if (R() < 0.3) return l[Math.floor(R() * l.length)]; let b = l[0], bd = 1e9; for (const q of l) { const d = route(T, q)?.L ?? 1e8; if (d < bd) { bd = d; b = q; } } return b; };
     const start = (c) => {
-        const T = net.towns[c.t].node, my = c.bus > 0 ? 1 : c.bus < 0 ? 0 : S.go[c.t] ?? 0.5; let to = R() < my ? 'me' : 'his';
+        const T = c.hn, my = c.bus > 0 ? 1 : c.bus < 0 ? 0 : S.go[c.t] ?? S.flow ?? 0.5; let to = R() < my ? 'me' : 'his';
         if (to === 'his' && !S.his) to = 'me'; if (to === 'me' && !S.me) to = S.his && !c.bus ? 'his' : 'town'; if (!c.bus && R() < 0.12) to = 'town';
-        const o = net.towns[Math.floor(R() * net.towns.length)].node, dst = to === 'me' ? net.me : to === 'his' ? net.his : o; if (dst === T || c.bus && to === 'town') { c.wait = 8; return; }
+        const o = c.t < 0 && R() < 0.5 ? net.gates.find(g => g !== T) : net.towns[Math.floor(R() * net.towns.length)].node, dst = to === 'me' ? near(T, net.me) : to === 'his' ? near(T, net.his.slice(0, S.hubs || 1)) : o; if (dst === T || c.bus && to === 'town') { c.wait = 8; return; }
         const r = route(T, dst); if (!r) { c.wait = 30; return; }
         if (to !== 'town') sent[to]++; c.to = to; c.dst = dst; go(c, r);
     };
@@ -187,12 +129,13 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
         c.x = x; c.y = show ? y : -9999; c.z = z; c.ry = yaw; c.im.setMatrixAt(c.i, m4.compose(v4.set(x, y, z), q4.setFromEuler(e4.set(pitch, yaw, 0)), show ? one : nil));
         const o = cars.indexOf(c) * 6, on = show && c.st === 'drive', hx = Math.sin(yaw), hz = Math.cos(yaw); if (on) { lpos[o] = x + hx * 1.1; lpos[o + 1] = y + 0.45; lpos[o + 2] = z + hz * 1.1; lpos[o + 3] = x - hx * 1.1; lpos[o + 4] = y + 0.45; lpos[o + 5] = z - hz * 1.1; } else lpos.fill(-9999, o, o + 6);
     };
-    const park = (c) => { const h = c.at === 'home' ? ring(c.t, c.k) : c.at === 'his' ? c.slot : null; const on = h && !(c.bus > 0 && !S.bus[c.t] || c.bus < 0 && S.lead[c.t] >= 0); put(c, h ? h.x : 0, h ? h.y : -9999, h ? h.z : 0, h ? h.yaw : 0, 0, on ? 1 : 0); };
+    const park = (c) => { const h = c.at === 'home' ? (c.t < 0 ? null : ring(c.t, c.k)) : c.at === 'his' ? c.slot : null; const on = h && !(c.bus > 0 && !S.bus[c.t] || c.bus < 0 && S.lead[c.t] >= 0); put(c, h ? h.x : 0, h ? h.y : -9999, h ? h.z : 0, h ? h.yaw : 0, 0, on ? 1 : 0); };
     cars.forEach(park);
     group.userData = {
         chains, cars, net, sent, route,
         /** Straßenlänge von einem Ort zu beiden Gebieten. */
-        dist: (i) => ({ me: route(net.towns[i].node, net.me)?.L ?? 600, his: route(net.towns[i].node, net.his)?.L ?? 600 }),
+        dist: (i) => { const L = (l) => Math.min(600, ...l.map(q => route(net.towns[i].node, q)?.L ?? 600)); return { me: L(net.me), his: L(net.his) }; },
+        big: Math.max(0, ...chains.flatMap(c => c.y.map((v, i) => v - c.lo[i]))),
         townY: (i) => ny(net.towns[i].node),
         /** Netz als Linien für die Talkarte. */
         lines: () => chains.map(c => c.P.filter((_, i) => i % 6 === 0 || i === c.n - 1).map(p => [Math.round(p.x), Math.round(p.z)])),
@@ -210,7 +153,7 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
                     if (c.bus > 0 && !S.bus[c.t] && c.at === 'home' || c.bus < 0 && S.lead[c.t] >= 0 && c.at === 'home') { if (!c.off) { c.off = 1; park(c); } continue; } if (c.off) { c.off = 0; park(c); }
                     c.wait -= dt * (c.bus ? 1 : 1 - dark * 0.8);
                     if (c.wait > 0) continue;
-                    if (c.at === 'home') { start(c); if (c.st !== 'drive') c.wait = Math.max(c.wait, 4); } else { const r = route(c.dst, net.towns[c.t].node); if (r) go(c, r); c.back = 1; }
+                    if (c.at === 'home') { start(c); if (c.st !== 'drive') c.wait = Math.max(c.wait, 4); } else { const r = route(c.dst, c.hn); if (r) go(c, r); c.back = 1; }
                     continue;
                 }
                 const [i, d] = c.r.legs[c.li], ch = chains[i], left = ch.L - c.s, lastLeg = c.li === c.r.legs.length - 1;
@@ -225,8 +168,8 @@ export function createNet({ net, heightAt, wet, mats, big, lot }) {
                     else {
                         c.st = 'rest';
                         if (c.back) { c.back = 0; c.at = 'home'; c.wait = c.bus ? 6 : 10 + R() * 34; }
-                        else { c.at = c.to; c.wait = c.bus ? 5 : 16 + R() * 30; if (c.to === 'his') { const q = lots.find(l => !l.by); if (q) { q.by = c; c.slot = q; } } }
-                        c.v = 0; const h = c.at === 'home' ? ring(c.t, c.k) : c.slot; if (h) { c.sl = 1.6; c.goal = h; c.fx = c.px; c.fz = c.pz; c.fy = c.yaw; put(c, c.px, c.y, c.pz, c.yaw, 0); } else park(c); continue;
+                        else { c.at = c.to; c.wait = c.bus ? 5 : 16 + R() * 30; if (c.to === 'his') { const q = lots[net.his.indexOf(c.dst)]?.find(l => !l.by); if (q) { q.by = c; c.slot = q; } } }
+                        c.v = 0; const h = c.at === 'home' ? (c.t < 0 ? null : ring(c.t, c.k)) : c.slot; if (h) { c.sl = 1.6; c.goal = h; c.fx = c.px; c.fz = c.pz; c.fy = c.yaw; put(c, c.px, c.y, c.pz, c.yaw, 0); } else park(c); continue;
                     }
                 }
                 let x = a.x + (b.x - a.x) * w - hz * LANE, z = a.z + (b.z - a.z) * w + hx * LANE; for (const nd of [ch.a, ch.b]) if (town.has(nd)) { const p = net.at(nd), r = Math.hypot(x - p.x, z - p.z); if (r < 2.9) { x = p.x + (x - p.x) / (r || 1) * 2.9; z = p.z + (z - p.z) / (r || 1) * 2.9; } }

@@ -29,7 +29,7 @@ export function planResort({ at, heightAt, home, water, allow, quick = false }) 
             const an = i / 24 * 6.2832 + r, ax = at.x + Math.cos(an) * r, az = at.z + Math.sin(an) * r, ay = H(ax, az);
             if (ay == null || !flat(ax, az, ay, 4, 1.9 * soft)) continue;
             const hx = ax - home.x, hz = az - home.z, hl = Math.hypot(hx, hz) || 1;
-            for (let j = 0; j < 24; j++) for (const len of [46, 62, 80, 100, 120]) {
+            for (let j = 0; j < 24; j++) for (const len of quick ? [46, 62, 80, 100, 120] : [46, 62, 80, 100, 120, 155, 195]) {
                 const ux = Math.cos(j / 24 * 6.2832), uz = Math.sin(j / 24 * 6.2832), bx = ax + ux * len, bz = az + uz * len, by = H(bx, bz);
                 if (by == null) continue;
                 const rise = by - ay, gr = rise / len;

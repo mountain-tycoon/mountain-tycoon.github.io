@@ -8,11 +8,11 @@ const mk = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 
 const okText = (t, w) => { if (typeof t !== 'string' || !t.trim() || /undefined|NaN|\[object/.test(t)) fail(`${w}: ${t}`); };
 const ids = Object.keys(RIVAL_STORY);
 const run = (id, idx, style, seed) => {
-    let news = 0, hubs = 1, bought = 0;
+    let news = 0, hubs = 1, bought = 0; const owned = [];
     const rnd = mk(seed), W = { money: 400000, rep: 0.2, mood: 70, broke: 0, t: 0 };
     const env = { money: () => W.money, pay: (n) => { if (!Number.isFinite(n)) fail('Betrag'); W.money += n; }, attract: () => Math.min(90, 18 + W.t / 22), reput: () => W.rep, addReput: (d) => { W.rep = Math.max(0, Math.min(1, W.rep + d)); },
         addMood: () => {}, addGroom: () => {}, laune: () => W.mood, breakLift: () => { W.broke++; return 'Talbahn 1'; }, running: () => true, canDuel: () => true, say: (tone, t) => okText(t, 'Funk ' + id), changed: () => {}, news: (tone, t) => { news++; okText(t, 'Ort ' + id); },
-        hub: (n) => ({ land: n === 2, price: 60000, can: true }), openHub: (n) => { hubs = n + 1; }, buyHub: () => { bought++; } };
+hub: () => true, openHub: (n) => { hubs = n + 1; }, townLand: (i) => (owned[i] ? null : { price: 60000, can: true }), buyTown: (i) => { bought++; owned[i] = 1; g.tal.owned(i); }, hisTown: (i) => { owned[i] = -1; g.tal.towns[i].own = -1; g.state.land9.push(i); } };
     const towns = [0, 1, 2, 3, 4].map(k => ({ name: 'Ort' + k, big: 1 + k % 3, x: k, z: 0, v0: k ? 0 : 34, dMe: 120 + k * 60, dHis: 330 - k * 45 }));
     const near = () => g.tal.near(t => Math.max(40, 330 - t.x * 45 - hubs * 45));
     let g = createRival({ levelId: id, idx, last: idx === 10, env, rnd }), pays = W.money, duels = 0, asks = 0, fMin = 9, fMax = 0, first = 0;
@@ -35,8 +35,8 @@ const run = (id, idx, style, seed) => {
     return { id, style, erste: first, zuege: asks, duelle: duels, anteil: v.share, kraft: v.pow, gebaut: v.site.n, orte: g.tal.view().map(t => (t.side > 0 ? '+' : t.side < 0 ? '-' : 'o')).join(''), meldungen: news, gekauft: bought, standorte: g.state.hub, weg: st, geld: Math.round((W.money - pays) / 1000) + 'k', ruf: +W.rep.toFixed(2), pannen: W.broke, zustrom: fMin.toFixed(2) + '…' + fMax.toFixed(2) };
 };
 const rows = [];
-ids.forEach((id, i) => { for (const st of ['stark', 'zufall', 'faul']) rows.push(run(id, i, st, 77 + i)); });
-for (let k = 0; k < 60; k++) run(ids[k % 11], k % 11, 'zufall', 1000 + k * 13);
+ids.forEach((id, i) => { for (const st of ['stark', 'zufall', 'faul']) rows.push(run(id, i + 1, st, 77 + i)); });
+for (let k = 0; k < 60; k++) run(ids[k % ids.length], k % ids.length + 1, 'zufall', 1000 + k * 13);
 console.table(rows);
 console.log('geprüfte Antworten:', seen.size); if (seen.size < 28) fail('nicht jede Antwort kam vor: ' + [...seen.keys()].join(' '));
 console.log(bad ? bad + ' Fehler' : 'alles in Ordnung'); process.exit(bad ? 1 : 0);

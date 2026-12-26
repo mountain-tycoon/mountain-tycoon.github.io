@@ -1,6 +1,7 @@
-// Die Ortschaften zwischen deinem Gebiet und dem des Rivalen: jeder Ort neigt mehr oder weniger zu dir oder zu ihm (`v`:
+// Die Ortschaften im Tal zwischen deinem Gebiet und dem des Rivalen: jeder Ort neigt mehr oder weniger zu dir oder zu ihm (`v`:
 // −100 … +100). Wer nah dran ist und viel bietet, zieht von selbst; dazu kommen Skibus, Gästekarte und Dorffest. Ab `WIN`
-// schließt sich ein Ort an (Fahne, Ballon), unter `KEEP` springt er wieder ab. Reine Regeln, geprüft von `tools/rivaltest.mjs`.
+// schließt sich ein Ort an (Fahne, Ballon), unter `KEEP` springt er wieder ab. Wem der Grund eines Ortes gehört (`own`: 1 dir, −1 ihm), der
+// zieht dauerhaft stärker. Reine Regeln, geprüft von `tools/rivaltest.mjs`.
 // Jeder Ort hat einen Charakter (`TOWN_KINDS`) und damit einen Wunsch: erfüllst du ihn (`env.fit`), zieht es die Leute stärker zu
 // dir. Wie viele wirklich fahren, schwankt mit der Nachfrage (`dem`: Wochenende, Fest); `go` ist der Anteil, der zu dir fährt.
 import { TOWN_KINDS } from '../constants/rival.js';
@@ -37,7 +38,7 @@ export function createValley({ E, env, onAll }) {
             T.length = 0;
             for (const q of list) {
                 const k = keep.find(e => e && e.name === q.name) || {}, n = (a, b) => (Number.isFinite(a) ? a : b);
-                T.push({ ...q, v: clamp(n(k.v, q.v0 || 0), -100, 100), side: [1, -1].includes(k.side) ? k.side : 0, bus: k.bus ? 1 : 0, card: k.card ? 1 : 0, fest: Math.max(0, n(k.fest, 0)) });
+                T.push({ ...q, v: clamp(n(k.v, q.v0 || 0), -100, 100), side: [1, -1].includes(k.side) ? k.side : 0, bus: k.bus ? 1 : 0, card: k.card ? 1 : 0, fest: Math.max(0, n(k.fest, 0)), own: 0 });
             }
             for (const t of T) if (!t.side && Math.abs(t.v) >= WIN) t.side = Math.sign(t.v);
         },
@@ -46,7 +47,7 @@ export function createValley({ E, env, onAll }) {
         /** Wohin ein Ort von selbst neigt (−100 … 100). */
         lean(t, { attract, reput, pow, gone }) {
             const me = (24 + attract * 0.55 + reput * 26) * Math.exp(-t.dMe / 520), his = gone ? 0 : (12 + pow * 1.1) * Math.exp(-t.dHis / 260);
-            return clamp(clamp(175 * (me - his) / (me + his + 1), -62, 62) + (t.bus ? 30 : 0) + (t.card ? 20 : 0) + (gone ? 0 : (fit(t) - 0.45) * 60), -100, 100);
+            return clamp(clamp(175 * (me - his) / (me + his + 1), -62, 62) + (t.bus ? 30 : 0) + (t.card ? 20 : 0) + (gone && t.own < 0 ? 0 : (t.own || 0) * 28) + (gone ? 0 : (fit(t) - 0.45) * 60), -100, 100);
         },
         days(dd, now, d = 0) {
             day = d;
@@ -58,6 +59,8 @@ export function createValley({ E, env, onAll }) {
             if (tax - bus) env.pay(Math.round((tax - bus) * Math.min(dd, 5)));
         },
         push,
+        /** Der Spieler hat den Grund des Ortes gekauft: wirkt sofort und dann dauerhaft (`own`). */
+        owned(i) { const t = T[i]; if (!t) return; t.own = 1; push(t, 22); env.changed(); },
         /** Eine Maßnahme des Spielers: 'bus' (an/aus), 'card' (an/aus), 'fest'. */
         act(i, k) {
             const t = T[i]; if (!t) return { ok: false };
@@ -74,7 +77,7 @@ export function createValley({ E, env, onAll }) {
         balance: () => (T.length ? 2 * flow() - 1 : 0), flow, go: (i) => (T[i] ? go(T[i]) : 0.5),
         /** Der Ort, um den er sich als Nächstes bemüht: am liebsten einer, der noch schwankt oder nur knapp bei dir ist. */
         target(rnd) { const c = T.filter(t => t.side !== -1); if (!c.length) return null; return c.map(t => [t, Math.abs(t.v - 10) + t.dHis * 0.08 + rnd() * 30]).sort((a, b) => a[1] - b[1])[0][0]; },
-        view: () => T.map((t, i) => ({ i, name: t.name, big: t.big, kind: t.kind || '', x: t.x, z: t.z, go: Math.round(go(t) * 100), fit: fit(t) > 0.62 ? 2 : fit(t) > 0.38 ? 1 : 0, v: Math.round(t.v), side: t.side, bus: !!t.bus, card: !!t.card, fest: Math.ceil(t.fest) })),
+        view: () => T.map((t, i) => ({ i, name: t.name, big: t.big, kind: t.kind || '', x: t.x, z: t.z, go: Math.round(go(t) * 100), fit: fit(t) > 0.62 ? 2 : fit(t) > 0.38 ? 1 : 0, v: Math.round(t.v), side: t.side, bus: !!t.bus, card: !!t.card, own: t.own || 0, fest: Math.ceil(t.fest) })),
         costs: () => ({ bus: cost.bus(), fest: cost.fest(), run: cost.run(), tax: E(1500) }),
         save: () => T.map(t => ({ name: t.name, v: Math.round(t.v * 10) / 10, side: t.side, bus: t.bus, card: t.card, fest: Math.round(t.fest * 10) / 10 }))
     };

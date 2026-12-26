@@ -2087,3 +2087,19 @@ npm run build                            # muss fehlerfrei durchlaufen, bevor et
   sagt 0…1, wie gut du das bietest; es geht mit bis zu ±33 Punkten in die Neigung ein. Neue Attraktionen dort einsortieren. Nachfrage (`dem` in `valley.js`) schwankt mit Wochenende und Dorffest, `balance()` rechnet mit Anteilen.
 - HUD: Reiter „Orte“ mit Talkarte (`ValleyMap`, `getValley`), Ortsart, Wunsch und Anteil. Die Kamera darf in der Kampagne 150 Einheiten über die Karte hinaus.
 - Prüfen: `__mtCam.roadNet().userData` (`chains`, `cars`, `sent`, `route`, `net`), `node tools/rivaltest.mjs`. Laden auf dem echten Weg: Stand nach `localStorage['mt.devStand']`, dann `?level=<id>&stand=1`.
+
+## Das Tal zwischen den beiden Skigebieten (26. Dez. 2026)
+- Wunsch des Nutzers: „Die Orte sollen in einem Tal zwischen den beiden Skigebieten sein, der Gegner baut auf der anderen Seite ein ähnlich großes Gebiet, eine Straße im Tal verbindet die Orte, von ihr gehen
+  je nach Level 2 bis 5 Straßen ins Skigebiet, dort ein Kreisverkehr für Parkhaus und so weiter. Die Orte auf neutralem Gebiet, das man kaufen kann. Im ersten Level noch ohne Gegner.“ Gilt vor den beiden älteren
+  Abschnitten zu Orten und Straßennetz (Lage rings im Umland, `planNet`, EIN Tunnelportal, Standort im Landring) und vor `land: 3`.
+- **`engine/valleyLand.js`** (`shapeValley`, gerufen in `World3D.jsx` direkt nach `buildLevelWorld`, nicht in der Sandbox): formt nur den Streifen HINTER dem Startgebiet, `terrainGen.js`/`TERRAIN_GEN` bleiben unberührt.
+  Koordinaten `a` = längs, `e` = Abstand hinter der Startgebietskante (`toXZ`, `toAE`). Reihenfolge: eigener Hangfuß, Talboden mit Orten und Talstraße (`e` um 62), Fluss (104, Norwegen ein Fjord), ab 112 der Berg gegenüber =
+  das eigene Gebiet um 180° gedreht. Talseite West bei mittelgebirge, frankreich, alpen, japan, sonst Nord. Der Talboden bleibt über der Schneegrenze (mindestens 9 Höhenwerte), sonst liegen dort apere Flecken.
+- **`engine/valleyRoads.js`**: `planEntries` (Einfahrten, Zahl `valleyEntries(idx)` = 2…5; weniger, wo Meer oder Steilkante im Weg sind – Norwegen 2) und `planValleyNet` (Talstraße, Stiche ohne Kreuzungen, möglichst wenig Bauhöhe).
+  Jede Einfahrt endet im Gebiet in einem Kreisverkehr (`RING_R`, Schmuckinseln und Galerie aus `ValleyParts3D.js`), Parkplätze und Parkhäuser docken dort an. Der Zufahrtsweg muss aus gleich langen Stücken bestehen:
+  `addRoadCurve` verteilt die Punkte je Stück, sonst hat das Straßenraster Lücken und es kommt kein Auto an. Über 3,4 Einheiten Dammhöhe wird in `RoadNet3D.js` ein Viadukt daraus.
+- **Land:** acht Stücke rund ums Startgebiet (`LAND_R`), ab `LAND_V` je Ort ein Stück im Tal. Neutral, bis du oder er kauft: bringt Pacht je Tag (`townRent`) und bindet den Ort (`own` in `engine/valley.js`, ±28). Er kauft höchstens zwei (Zug
+  `grund`). Kaufen geht im Land-Menü, im Pistenplan und auf der Ortskarte (`townAct(i, 'grund')`).
+- **Spielstand:** `land: 4`, `vl: { towns, ein }` = Lage der Orte und Einfahrten; ältere Stände bekommen neue Plätze, Einfahrten weichen vorhandenen Bauten aus (`savePoints`), alte Käufe werden umgelegt (über 50 % Überdeckung). Was beim Umzug nicht mehr stehen kann, wird in `loadSave` voll erstattet.
+- **Level 1** (`mittelgebirge`) hat keinen Rivalen (kein Eintrag in `RIVAL_STORY`), aber Tal, drei Orte und Straße; die erste Begegnung ist im Alpenvorland.
+- Prüfen: `__mtCam.valley()` (`entries`, `towns`, `V`), `roadNet().userData` (`big` = höchster Damm), `roads().tiles`, Regeln `node tools/rivaltest.mjs`.

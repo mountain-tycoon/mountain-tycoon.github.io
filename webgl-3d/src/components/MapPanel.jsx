@@ -113,6 +113,7 @@ const draw = (cv, map, sel, zoom = 1) => {
         h.pistes.forEach((q) => { line(q, 'rgba(60,40,0,0.75)', 5.5); line(q, '#f0b22a', 3.4); });
         h.lifts.forEach((l) => { line([l.a, l.b], '#3a2600', 4); line([l.a, l.b], '#ffd257', 1.6, [5, 4]); });
     });
+    (map.entries || []).forEach((e) => { const [x, y] = P(e); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.lineWidth = 6; ctx.strokeStyle = '#10141b'; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); });      // Kreisverkehre der Einfahrten
     (map.towns || []).forEach((t) => {
         const [x, y] = P(t.p);
         ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = t.side > 0 ? '#2f93dd' : t.side < 0 ? '#f0b22a' : '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#10141b'; ctx.stroke();
@@ -219,8 +220,8 @@ export default function MapPanel({ map, title, money, fmt, onClose, onPick, onBu
                 {sel >= 0 && L ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '0 4px', minHeight: 44 }}>
                         <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.4 }}>
-                            {L.buyable[sel] ? <>Grundstück · <b>{L.sizes[sel]} %</b> eines mittleren Stücks · <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}</>
-                                : L.his?.[sel] ? 'Dieses Stück gehört Protzmann. Wer zuerst kauft, hat den Platz.'
+                            {L.buyable[sel] ? <>{L.names?.[sel] ? <><b>{L.names[sel]}</b> im Tal, {fmt(L.rent[sel])} Pacht am Tag</> : 'Grundstück'} · <b>{L.sizes[sel]} %</b> eines mittleren Stücks · <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}</>
+                                : L.his?.[sel] ? `${L.names?.[sel] ? 'Der Grund von ' + L.names[sel] : 'Dieses Stück'} gehört Protzmann. Wer zuerst kauft, hat den Platz.`
                                 : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
                         </div>
                         {L.buyable[sel] && (

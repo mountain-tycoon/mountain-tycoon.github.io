@@ -105,6 +105,7 @@ export function buildSurround(world, gridSize, opts = {}) {
             w = 1 - (1 - sm01((dw - 14) / 75)) * sm01(dIn / 60);
         }
         if (far && far.ocean) { const e = far.oceanEase((wx + half) / (tile * F), (wz + half) / (tile * F)); w *= sm01((0.55 - e) / 0.55); }
+        if (world.valley) w *= 1 - world.valley.mask(wx, wz);               // im Tal und auf dem Berg gegenüber keine aufgesetzten Ketten
         return w;
     };
     const lift = far ? makeRanges({ levelId: opts.levelId, seed: opts.seed, half, rim: half + REACH, start: START, top: Math.max(60, range * hScale), weight: rangeWeight, lo: minZ * hScale }) : () => 0;

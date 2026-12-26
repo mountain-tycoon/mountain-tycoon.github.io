@@ -2,6 +2,7 @@ import { RivalCard, DuelHud } from '../components/RivalPanel.jsx';
 import { RIVAL } from '../constants/rival.js';
 import { skiSoundWanted } from './SkiSound.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { shapeValley } from '../engine/valleyLand.js';
 import { buildLevelWorld } from '../engine/utils';
 import { createScene3D } from './Scene3D.js';
 import { evaluateObjective, objectiveLabel, formatObjectiveValue, markLevelCompleted, loadProgress, CAMPAIGN_LEVELS, MASSIFS } from '../constants/campaign';
@@ -1044,9 +1045,9 @@ const LandPanel = ({ land, money, fmt, compact, onPick, onBuy, onClose }) => {
             <div style={{ marginTop: 10, fontSize: 12, lineHeight: 1.45, opacity: .92 }}>
                 {land.all ? 'Das ganze Gebiet gehört dir.'
                     : sel < 0 ? 'Grün ist dein Gebiet – gelbe Pfähle im Gelände zeigen die Grenze. Die Stücke rundherum folgen dem Gelände und sind verschieden groß: tippe ein gelbes an, um es dir anzusehen.'
-                    : land.owned[sel] ? 'Dieses Stück gehört dir bereits.'
-                    : land.buyable[sel] ? <>Größe: <b>{land.sizes[sel]} %</b> eines mittleren Stücks · Preis: <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
-                    : land.his?.[sel] ? `Dieses Stück gehört ${RIVAL.short}. Wer zuerst kauft, hat den Platz.`
+                    : land.owned[sel] ? (land.names?.[sel] ? `Der Grund von ${land.names[sel]} gehört dir und bringt ${fmt(land.rent[sel])} Pacht am Tag.` : 'Dieses Stück gehört dir bereits.')
+                    : land.buyable[sel] ? <>{land.names?.[sel] ? <><b>{land.names[sel]}</b>, neutraler Grund im Tal. Bringt {fmt(land.rent[sel])} Pacht am Tag{land.his ? ' und bindet den Ort an dich' : ''}.<br /></> : null}Größe: <b>{land.sizes[sel]} %</b> eines mittleren Stücks · Preis: <b>{fmt(price)}</b>{money < price ? ' – dafür reicht das Geld noch nicht.' : ''}<br />Jedes weitere Stück wird teurer.</>
+                    : land.his?.[sel] ? `${land.names?.[sel] ? 'Der Grund von ' + land.names[sel] : 'Dieses Stück'} gehört ${RIVAL.short}. Wer zuerst kauft, hat den Platz.`
                     : 'Dieses Stück grenzt nicht an dein Gebiet. Kaufe zuerst ein Nachbarstück.'}
             </div>
             {sel >= 0 && land.buyable[sel] && (
@@ -1120,7 +1121,7 @@ const arrivalBrief = (level, map) => {
     if (N && wood / N > 0.3) land.push('Viel Wald: für Pisten und Bodenlifte wird gerodet.');
     else if (N && wood / N < 0.1) land.push('Kaum Wald, viel freies Gelände für breite Pisten.');
     if (map?.villages?.length > 1) land.push(`${map.villages.length} Orte liegen im Gebiet – jeder braucht seine Kasse.`);
-    if (map?.valley) land.push(`${map.valley === 5 ? 'Fünf' : map.valley} Orte liegen draußen im Tal. Wohin die Leute fahren, entscheidet dein Angebot.`);
+    if (map?.valley) land.push(`${map.valley === 5 ? 'Fünf' : map.valley} Orte liegen unten an der Talstraße${level?.index ? ', gegenüber steht der nächste Skiberg. Wohin die Leute fahren, entscheidet dein Angebot' : ''}.${map.entries?.length ? ` ${map.entries.length === 1 ? 'Eine zweite Straße führt' : map.entries.length + 1 + ' Straßen führen'} vom Tal ins Gebiet; an ${map.entries.length === 1 ? 'ihrem Kreisverkehr' : 'den Kreisverkehren'} schließt du Parkplätze an.` : ''}`);
     // Was in diesem Gebiet zum ersten Mal gebaut werden kann (je Gruppe nur ein Eintrag), mit Bild aus dem Baumenü
     const fresh = [], seen = new Set();
     if (Number.isInteger(level?.index) && level.index > 0 && !level.isSandbox) for (const cat of CATEGORIES) for (const it of (cat.items || [])) {
@@ -1291,6 +1292,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
         // Das Umland drumherum (world.outer, world.far) zeichnet die Szene als Fortsetzung.
         const t0 = performance.now();
         const world = buildLevelWorld(level, MASSIFS[level?.id]);
+        if (level && !level.isSandbox) shapeValley(world, level, { idx: level.index || 0, save: initialSave || null });      // Tal und Berg gegenüber (nur Kampagne)
         const gridSize = world.gridSize;
         const t1 = performance.now();
         // Spielstände aus der Zeit, als jedes Gebiet mit Bahn und Abfahrt begann, behalten diese Startanlage
@@ -1955,7 +1957,7 @@ const World3D = ({ level, onExit, initialSave = null, onReady = null }) => {
             {/* Unterer Stapel: Meldung, Werkzeug-Hinweis und (Finger) die Bestätigen-Leiste.
                 Der Stapel selbst fängt keine Berührungen ab – das Gelände dahinter bleibt bedienbar. */}
             {/* ===== FUNK UND EREIGNIS: oben in der Mitte, unter der Kopfleiste ===== */}
-            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} onTown={(i, k) => apiRef.current?.townAct?.(i, k)} getValley={() => apiRef.current?.getValley?.()} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
+            {!(skiing && ski.duel) && <GameIsland compact={compact} event={gameEvent} comp={skiing ? null : comp} rival={skiing ? null : rival} onDuel={() => apiRef.current?.rivalDuel?.()} onRivalLook={() => apiRef.current?.playCine?.('rival')} onTown={(i, k) => apiRef.current?.townAct?.(i, k)} land={land} getValley={() => apiRef.current?.getValley?.()} stats={skiing ? null : stats} money={money} fmt={fmt} level={level} onFocus={focusProblem}
                         more={skiing ? null : { sound: skiSoundWanted(), onSound: () => { apiRef.current?.skiSound?.(!skiSoundWanted()); bumpSound(n => n + 1); }, onMap: () => setMapData(apiRef.current?.getMap?.() || null), onCine: () => apiRef.current?.playCine?.('tour'), land: !!land && !land.all, landOpen, onLand: () => (landOpen ? closeLand() : setLandOpen(true)), gfx, choices: GFX_CHOICES,
                                                 onGfx: (n) => apiRef.current?.setQualityFix?.(n) }}
                         icons={Ico} wIcon={WEATHER_ICON[stats?.weatherKey]}
